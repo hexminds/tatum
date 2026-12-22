@@ -1,4 +1,4 @@
-; tatum listing for <root>/cases/apx_ccmp.tasm
+; tatum listing for <root>/cases/apx_ccmp.asm
 ; format bin
     1  00000000                           bits 64
     2  00000000                           cpu apx

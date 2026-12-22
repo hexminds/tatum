@@ -1,10 +1,10 @@
 ---
 title: Test Strategy and Test Specification
 doc_id: TESTING
-version: 0.53
+version: 0.54
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: quality
 source_of_truth: true
 ---
@@ -78,9 +78,9 @@ tests/
 │   │   └── CMakeLists.txt
 │   └── CMakeLists.txt
 ├── golden/               Golden end-to-end tests
-│   ├── cases/            normal case inputs (*.tasm)
+│   ├── cases/            normal case inputs (*.asm)
 │   ├── expected/         normal case expected outputs (*.asm)
-│   ├── fail_cases/       error case inputs (*.tasm)
+│   ├── fail_cases/       error case inputs (*.asm)
 │   ├── run_case.cmake    normal case driver
 │   ├── run_fail.cmake    error case driver
 │   ├── run_deps.cmake    -M dependency-output driver
@@ -131,7 +131,7 @@ and adjudicated before deciding which side to change.
 
 **Real-program verification (`tools/bios-port/`, not in CTest)** uses the IBM
 5150 BIOS (ROM date `04/24/81`) for end-to-end validation:
-`masm2tatum.py` translates MASM source into `.tasm` compilable by the `lang`
+`masm2tatum.py` translates MASM source into `.asm` compilable by the `lang`
 frontend and `cmp_rom.py` compares Tatum output with the original 8 KB ROM
 instruction by instruction using iced-x86. The input material is external and
 not committed (default `temp/bios/`, overridable with `TATUM_BIOS_DIR`), so it
@@ -185,7 +185,7 @@ through its PUBLIC include directories.
 
 ### 4.1 Normal cases
 
-- Input: `tests/golden/cases/<name>.tasm`.
+- Input: `tests/golden/cases/<name>.asm`.
 - Expected: `tests/golden/expected/<name>.asm`.
 - Driver: `run_case.cmake`. When ARGS does not name a frontend or execution
   mode, **add `-E` first** (the default frontend is `lang` and
@@ -225,7 +225,7 @@ Supported arguments:
 
 ### 4.2 Error cases
 
-- Input: `tests/golden/fail_cases/<name>.tasm`.
+- Input: `tests/golden/fail_cases/<name>.asm`.
 - Driver: `run_fail.cmake`. Like normal cases it adds `-E` first (when ARGS
   does not name a frontend or execution mode; negative cases mostly pin
   preprocessing-stage diagnostics), requires a nonzero exit code and writes

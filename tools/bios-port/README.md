@@ -1,6 +1,6 @@
 # bios-port —— IBM 5150 BIOS 移植与对拍
 
-把 IBM 5150（PC/XT 前期，ROM 日期 `04/24/81`）的 MASM 源码翻译成 tatum `lang` 前端可编译的 `.tasm`，并逐条对拍原始 ROM。两个脚本都**不进 CTest**：输入材料是外部文件（不入库），目的是可复现地验证「真实程序能编出正确 8KB ROM」，而不是回归门禁。回归门禁见 `tests/compare_nasm/`。
+把 IBM 5150（PC/XT 前期，ROM 日期 `04/24/81`）的 MASM 源码翻译成 tatum `lang` 前端可编译的 `.asm`，并逐条对拍原始 ROM。两个脚本都**不进 CTest**：输入材料是外部文件（不入库），目的是可复现地验证「真实程序能编出正确 8KB ROM」，而不是回归门禁。回归门禁见 `tests/compare_nasm/`。
 
 ## 输入材料（自备，不入库）
 
@@ -21,7 +21,7 @@ python tools/bios-port/masm2tatum.py --tatum temp/build-v2/bin/Debug/tatum.exe
 # 2. 汇编（第 1 步已顺带做了；单独重编时务必带 -l，清单是数据区判定的依据）
 temp/build-v2/bin/Debug/tatum.exe --no-config --frontend lang -f bin \
     -l temp/bios/tatum/pcbios.lst \
-    -o temp/bios/tatum/pcbios.bin temp/bios/tatum/pcbios.tasm
+    -o temp/bios/tatum/pcbios.bin temp/bios/tatum/pcbios.asm
 
 # 3. 字节级对拍（需要 Python 包 iced-x86）
 python tools/bios-port/cmp_rom.py \

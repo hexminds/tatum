@@ -39,6 +39,18 @@ TEMPLATE = REPORT_DIR / "template.html"
 CASE_TEMPLATE = REPORT_DIR / "case.template.html"
 GOLDEN_CMAKE = TESTS_DIR / "golden" / "CMakeLists.txt"
 
+# 含 '#' 指令的 lang 用例源文件后缀为 .ttm，其余 golden 用例为 .asm（ADR-0259 D1）
+TTM_CASES = {
+    "lang_basic",
+    "lang_doc",
+    "lang_dump_tokens",
+    "lang_break_outside",
+    "lang_multi_exec",
+    "lang_multi_parse",
+    "lang_redefinition",
+    "lang_trace",
+}
+
 # 类型分布条的固定顺序与配色类: (标签, css 类)
 TYPE_ORDER = [("单元", "unit"), ("宏", "macro"), ("Golden 正常", "golden"), ("Golden 错误", "fail")]
 
@@ -232,8 +244,9 @@ def case_inputs(name):
     blocks = ""
     if name.startswith("golden_"):
         case = name[len("golden_"):]
-        for path in (TESTS_DIR / "golden" / "cases" / f"{case}.tasm",
-                     TESTS_DIR / "golden" / "fail_cases" / f"{case}.tasm"):
+        ext = ".ttm" if case in TTM_CASES else ".asm"
+        for path in (TESTS_DIR / "golden" / "cases" / f"{case}{ext}",
+                     TESTS_DIR / "golden" / "fail_cases" / f"{case}{ext}"):
             blocks += code_block(path)
     elif name.startswith("test_"):
         blocks += code_block(TESTS_DIR / "unit" / f"{name}.c")

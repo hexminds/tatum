@@ -21,7 +21,7 @@ def show(hexs, bits=64):
     body = bytes.fromhex(hexs.replace(" ", ""))
     with tempfile.TemporaryDirectory(prefix="disasm-one-") as work:
         raw = pathlib.Path(work, "d1.bin")
-        asm = pathlib.Path(work, "d1.tasm")
+        asm = pathlib.Path(work, "d1.asm")
         out = pathlib.Path(work, "d1.out")
         raw.write_bytes(body)
         d = subprocess.run([T, "--disasm", str(raw), "--disasm-bits", str(bits)],

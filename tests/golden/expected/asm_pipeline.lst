@@ -1,15 +1,15 @@
-; tatum listing for <root>/cases/asm_pipeline.tasm
+; tatum listing for <root>/cases/asm_pipeline.asm
 ; format bin
     7  0000                           bits 16
 ; section .text
     8  0000                           start:
-    9  0000  03                       db 3  ; <- @1/3 <- %fill (<root>/cases/asm_pipeline.tasm:9)
-    9  0001  03                       db 3  ; <- @2/3 <- %fill (<root>/cases/asm_pipeline.tasm:9)
-    9  0002  03                       db 3  ; <- @3/3 <- %fill (<root>/cases/asm_pipeline.tasm:9)
-; source <root>/cases/pp_list_inc.tasm
+    9  0000  03                       db 3  ; <- @1/3 <- %fill (<root>/cases/asm_pipeline.asm:9)
+    9  0001  03                       db 3  ; <- @2/3 <- %fill (<root>/cases/asm_pipeline.asm:9)
+    9  0002  03                       db 3  ; <- @3/3 <- %fill (<root>/cases/asm_pipeline.asm:9)
+; source <root>/cases/pp_list_inc.asm
     1  0003  AA                       db 0xAA
     2  0004  BB                       db 0xBB
-; source <root>/cases/asm_pipeline.tasm
+; source <root>/cases/asm_pipeline.asm
    11  0005  B8 34 12                 mov ax, 0x1234
    12  0008  EB F6                    jmp start
 

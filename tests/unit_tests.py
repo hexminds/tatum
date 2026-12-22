@@ -411,7 +411,7 @@ class TestListing(TatumTestCase):
 
     def _run_file(self, directory, source, *args):
         assert BINARY is not None, "BINARY 未初始化"
-        src = Path(directory) / "case.tasm"
+        src = Path(directory) / "case.asm"
         src.write_text(source, encoding="utf-8")
         lst = Path(directory) / "case.lst"
         proc = subprocess.run(
@@ -463,7 +463,7 @@ class TestAssemble(TatumTestCase):
 
     def _run_src(self, directory, *args):
         assert BINARY is not None, "BINARY 未初始化"
-        src = Path(directory) / "case.tasm"
+        src = Path(directory) / "case.asm"
         src.write_text(self.SRC, encoding="utf-8")
         proc = subprocess.run(
             [BINARY, "--no-config", *args, str(src)],
@@ -477,7 +477,7 @@ class TestAssemble(TatumTestCase):
     def test_preprocess_flag_matches_preproc_frontend(self):
         """-E 与 --frontend=preproc 逐字节相同（同一件事的两种写法）。"""
         with tempfile.TemporaryDirectory() as d:
-            src = Path(d) / "case.tasm"
+            src = Path(d) / "case.asm"
             src.write_text(self.SRC, encoding="utf-8")
             short = subprocess.run(
                 [BINARY, "--no-config", "-E", str(src)],
@@ -535,7 +535,7 @@ class TestAssemble(TatumTestCase):
             "    jmp start\n"
         )
         with tempfile.TemporaryDirectory() as d:
-            src = Path(d) / "case64.tasm"
+            src = Path(d) / "case64.asm"
             src.write_text(src64, encoding="utf-8")
             one = Path(d) / "one.o"
             proc = subprocess.run(
@@ -592,7 +592,7 @@ class TestAssemble(TatumTestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "case.bin"
             lst = Path(d) / "case.lst"
-            src = Path(d) / "case.tasm"
+            src = Path(d) / "case.asm"
             src.write_text("%error boom\n    nop\n", encoding="utf-8")
             proc = subprocess.run(
                 [BINARY, "--no-config", "--assemble", "-o", str(out),
@@ -619,7 +619,7 @@ class TestTimes(TatumTestCase):
         """汇编一段源码，返回 (proc, bytes)。bytes 为 None 表示没有产物。"""
         assert BINARY is not None, "BINARY 未初始化"
         with tempfile.TemporaryDirectory() as d:
-            src = Path(d) / "t.tasm"
+            src = Path(d) / "t.asm"
             src.write_text(source, encoding="utf-8")
             out = Path(d) / "t.bin"
             proc = subprocess.run(
@@ -845,7 +845,7 @@ class TestDefaultFrontend(TatumTestCase):
 
     SRC64 = "bits 64\nstart:\n    mov rax, rbx\n    jmp start\n"
 
-    def _case(self, directory, text=None, name="case.tasm"):
+    def _case(self, directory, text=None, name="case.asm"):
         src = Path(directory) / name
         src.write_text(self.SRC16 if text is None else text, encoding="utf-8")
         return src
@@ -877,7 +877,7 @@ class TestDefaultFrontend(TatumTestCase):
     def test_default_elf64_derives_object(self):
         """-f elf64 派生 .o（不是 .bin），且与显式 -o 的对象逐字节相同。"""
         with tempfile.TemporaryDirectory() as d:
-            src = self._case(d, self.SRC64, name="case64.tasm")
+            src = self._case(d, self.SRC64, name="case64.asm")
             proc = self._run(d, "-f", "elf64", str(src))
             self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
             derived = Path(d) / "case64.o"
@@ -915,7 +915,7 @@ class TestDefaultFrontend(TatumTestCase):
             src = self._case(d)
             proc = self._run(d, "-M", str(src))
             self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
-            self.assertIn("case.tasm", proc.stdout)
+            self.assertIn("case.asm", proc.stdout)
             self.assertFalse((Path(d) / "case.bin").exists(), "-M 也写了产物")
 
     def test_stdin_without_output_is_rejected(self):
@@ -1121,15 +1121,15 @@ class TestReportCommand(unittest.TestCase):
         """run_case 未点名前端 → 命令里带 `-E`（与 run_case.cmake 一致）。"""
         line = self._run(
             "golden_define_basic", "cmake",
-            "-DEXE=C:/t/tatum.exe", "-DCASE=C:/g/define_basic.tasm",
+            "-DEXE=C:/t/tatum.exe", "-DCASE=C:/g/define_basic.asm",
             "-DOUT=C:/b/define_basic.out", "-P", "C:/g/run_case.cmake")
         self.assertIn("tatum.exe -E -o", line)
-        self.assertIn("define_basic.tasm", line)
+        self.assertIn("define_basic.asm", line)
 
     def test_case_with_frontend_not_doubled(self):
         """ARGS 已点名前端 → 不重复补 `-E`。"""
         line = self._run(
-            "golden_x", "cmake", "-DEXE=t.exe", "-DCASE=c.tasm",
+            "golden_x", "cmake", "-DEXE=t.exe", "-DCASE=c.asm",
             "-DOUT=o.out", "-DARGS=--frontend=preproc",
             "-P", "run_case.cmake")
         self.assertIn("--frontend=preproc", line)
@@ -1138,7 +1138,7 @@ class TestReportCommand(unittest.TestCase):
     def test_fail_case_gets_dash_e_without_output(self):
         """run_fail 未点名前端 → 带 `-E`，且不出现 `-o`（失败用例不产出）。"""
         line = self._run(
-            "golden_f", "cmake", "-DEXE=t.exe", "-DCASE=c.tasm",
+            "golden_f", "cmake", "-DEXE=t.exe", "-DCASE=c.asm",
             "-P", "run_fail.cmake")
         self.assertIn(" -E ", line)
         self.assertNotIn(" -o ", line)
@@ -1146,7 +1146,7 @@ class TestReportCommand(unittest.TestCase):
     def test_pipeline_shows_both_stages(self):
         """两段式用例显示两条命令，前段是 `-E`、后段是 ARGS2。"""
         line = self._run(
-            "golden_p", "cmake", "-DEXE=t.exe", "-DCASE=C:/g/a.tasm",
+            "golden_p", "cmake", "-DEXE=t.exe", "-DCASE=C:/g/a.asm",
             "-DARGS2=--frontend=lang;-f;bin", "-P", "run_pipeline.cmake")
         self.assertIn(" && ", line)
         self.assertIn(" -E ", line)
@@ -4590,16 +4590,16 @@ class TestLangIncludeAndDeps(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             sub = Path(d) / "sub"
             sub.mkdir()
-            (sub / "defs.tasm").write_text(
+            (sub / "defs.asm").write_text(
                 "#const VAL = 0x2A\n"
                 "#macro emit_byte(v) {\n"
                 "    db v\n"
                 "}\n",
                 encoding="utf-8",
             )
-            main_f = sub / "main.tasm"
+            main_f = sub / "main.asm"
             main_f.write_text(
-                "#include \"defs.tasm\"\n"
+                "#include \"defs.asm\"\n"
                 "bits 64\n"
                 "nop\n"
                 "emit_byte(VAL)\n",
@@ -4615,13 +4615,13 @@ class TestLangIncludeAndDeps(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             inc = Path(d) / "inc"
             inc.mkdir()
-            (inc / "leaf.tasm").write_text("db 0x11, 0x22\n", encoding="utf-8")
-            (inc / "mid.tasm").write_text("#include \"leaf.tasm\"\n", encoding="utf-8")
-            main_f = Path(d) / "main.tasm"
+            (inc / "leaf.asm").write_text("db 0x11, 0x22\n", encoding="utf-8")
+            (inc / "mid.asm").write_text("#include \"leaf.asm\"\n", encoding="utf-8")
+            main_f = Path(d) / "main.asm"
             main_f.write_text(
                 "bits 64\n"
-                "#include \"mid.tasm\"\n"
-                "#include \"leaf.tasm\"\n",
+                "#include \"mid.asm\"\n"
+                "#include \"leaf.asm\"\n",
                 encoding="utf-8",
             )
             out = Path(d) / "out.bin"
@@ -4632,29 +4632,29 @@ class TestLangIncludeAndDeps(unittest.TestCase):
     def test_include_error_attribution_and_trace(self):
         """Errors in included files report child filename/line + EX058 traceback."""
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "bad.tasm").write_text(
+            (Path(d) / "bad.asm").write_text(
                 "nop\n"
                 "#const x = 1 / 0\n",
                 encoding="utf-8",
             )
-            main_f = Path(d) / "main.tasm"
-            main_f.write_text("#include \"bad.tasm\"\n", encoding="utf-8")
+            main_f = Path(d) / "main.asm"
+            main_f.write_text("#include \"bad.asm\"\n", encoding="utf-8")
             out = Path(d) / "out.bin"
             proc = self._run_lang(d, "-f", "bin", "-o", str(out), str(main_f))
             self.assertEqual(proc.returncode, 1)
-            self.assertIn("bad.tasm:2:", proc.stderr)
+            self.assertIn("bad.asm:2:", proc.stderr)
             self.assertIn("EX058", proc.stderr)
-            self.assertIn("main.tasm:1:", proc.stderr)
+            self.assertIn("main.asm:1:", proc.stderr)
 
     def test_include_asm_error_and_listing_source_switch(self):
         """Assembly diagnostics and -l listings attribute child file paths."""
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "frag.tasm").write_text("nop\n", encoding="utf-8")
-            main_f = Path(d) / "main.tasm"
+            (Path(d) / "frag.asm").write_text("nop\n", encoding="utf-8")
+            main_f = Path(d) / "main.asm"
             main_f.write_text(
                 "bits 64\n"
                 "nop\n"
-                "#include \"frag.tasm\"\n"
+                "#include \"frag.asm\"\n"
                 "ret\n",
                 encoding="utf-8",
             )
@@ -4665,29 +4665,29 @@ class TestLangIncludeAndDeps(unittest.TestCase):
             self.assertEqual(out.read_bytes(), bytes([0x90, 0x90, 0xC3]))
             lst_text = lst.read_text(encoding="utf-8")
             self.assertIn("; source ", lst_text)
-            self.assertIn("frag.tasm", lst_text)
+            self.assertIn("frag.asm", lst_text)
 
             # Assembly-time error inside included file points to child file.
-            (Path(d) / "bad_asm.tasm").write_text("nop\ndb 300\n", encoding="utf-8")
-            main_err = Path(d) / "main_err.tasm"
-            main_err.write_text("bits 64\n#include \"bad_asm.tasm\"\n", encoding="utf-8")
+            (Path(d) / "bad_asm.asm").write_text("nop\ndb 300\n", encoding="utf-8")
+            main_err = Path(d) / "main_err.asm"
+            main_err.write_text("bits 64\n#include \"bad_asm.asm\"\n", encoding="utf-8")
             proc2 = self._run_lang(d, "-f", "bin", "-o", str(out), str(main_err))
             self.assertEqual(proc2.returncode, 1)
-            self.assertIn("bad_asm.tasm:2:", proc2.stderr)
+            self.assertIn("bad_asm.asm:2:", proc2.stderr)
             self.assertIn("AS023", proc2.stderr)
 
     def test_include_max_depth_and_missing(self):
         """Cyclic #include hits --max-include (EX057); missing/empty hits EX056."""
         with tempfile.TemporaryDirectory() as d:
-            loop_f = Path(d) / "loop.tasm"
-            loop_f.write_text("#include \"loop.tasm\"\n", encoding="utf-8")
+            loop_f = Path(d) / "loop.asm"
+            loop_f.write_text("#include \"loop.asm\"\n", encoding="utf-8")
             out = Path(d) / "out.bin"
             proc = self._run_lang(d, "--max-include=2", "-o", str(out), str(loop_f))
             self.assertEqual(proc.returncode, 1)
             self.assertIn("EX057", proc.stderr)
 
-            miss_f = Path(d) / "miss.tasm"
-            miss_f.write_text("#include \"no_such_file.tasm\"\n", encoding="utf-8")
+            miss_f = Path(d) / "miss.asm"
+            miss_f.write_text("#include \"no_such_file.asm\"\n", encoding="utf-8")
             proc2 = self._run_lang(d, "-o", str(out), str(miss_f))
             self.assertEqual(proc2.returncode, 1)
             self.assertIn("EX056", proc2.stderr)
@@ -4697,20 +4697,20 @@ class TestLangIncludeAndDeps(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             inc = Path(d) / "inc"
             inc.mkdir()
-            (inc / "a.tasm").write_text("db 1\n", encoding="utf-8")
-            (inc / "b.tasm").write_text("#include \"a.tasm\"\n", encoding="utf-8")
-            main_f = Path(d) / "app.tasm"
+            (inc / "a.asm").write_text("db 1\n", encoding="utf-8")
+            (inc / "b.asm").write_text("#include \"a.asm\"\n", encoding="utf-8")
+            main_f = Path(d) / "app.asm"
             main_f.write_text(
-                "#include \"b.tasm\"\n"
-                "#include \"a.tasm\"\n",
+                "#include \"b.asm\"\n"
+                "#include \"a.asm\"\n",
                 encoding="utf-8",
             )
             proc = self._run_lang(d, "-I", str(inc), "-M", str(main_f))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(proc.stdout.startswith("app.o: "), proc.stdout)
-            self.assertIn("app.tasm", proc.stdout)
-            self.assertIn("b.tasm", proc.stdout)
-            self.assertEqual(proc.stdout.count("a.tasm"), 1, proc.stdout)
+            self.assertIn("app.asm", proc.stdout)
+            self.assertIn("b.asm", proc.stdout)
+            self.assertEqual(proc.stdout.count("a.asm"), 1, proc.stdout)
             self.assertFalse((Path(d) / "app.bin").exists())
 
             # Custom -o overrides dependency target name.
@@ -4751,14 +4751,14 @@ class TestLangImportNamespaces(unittest.TestCase):
     def test_import_exports_expr_macro_and_closure(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
-            self._write(base, "lib/sub.tasm", "#const SUBVAL = 0x07\n")
+            self._write(base, "lib/sub.asm", "#const SUBVAL = 0x07\n")
             self._write(
                 base,
-                "lib/os.tasm",
+                "lib/os.asm",
                 "#const MAGIC = 0x2A\n"
                 "#var hidden = 99\n"
                 "#expr twice(v: value) = v * 2\n"
-                "#import \"sub.tasm\" as sub\n"
+                "#import \"sub.asm\" as sub\n"
                 "#macro emit_pair(v) {\n"
                 "    db v, MAGIC\n"
                 "}\n"
@@ -4768,50 +4768,50 @@ class TestLangImportNamespaces(unittest.TestCase):
             )
             self._write(
                 base,
-                "main.tasm",
+                "main.asm",
                 "bits 64\n"
-                "#import \"lib/os.tasm\" as os\n"
+                "#import \"lib/os.asm\" as os\n"
                 "#const doubled = os::twice(3)\n"
                 "db os::MAGIC\n"
                 "db doubled\n"
                 "os::emit_pair(1)\n"
                 "os::emit_sub()\n",
             )
-            proc, data = self._build(d, base / "main.tasm")
+            proc, data = self._build(d, base / "main.asm")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(data, bytes([0x2A, 0x06, 0x01, 0x2A, 0x07]))
 
             # Default alias comes from the filename stem.
-            self._write(base, "defs.tasm", "#const VAL = 0x2A\n")
-            self._write(base, "defmain.tasm", "#import \"defs.tasm\"\ndb defs::VAL\n")
-            proc2, data2 = self._build(d, base / "defmain.tasm")
+            self._write(base, "defs.asm", "#const VAL = 0x2A\n")
+            self._write(base, "defmain.asm", "#import \"defs.asm\"\ndb defs::VAL\n")
+            proc2, data2 = self._build(d, base / "defmain.asm")
             self.assertEqual(proc2.returncode, 0, proc2.stderr)
             self.assertEqual(data2, bytes([0x2A]))
 
             # -I search directory works for #import too.
-            self._write(base, "inc/ext.tasm", "#const EXT = 0x55\n")
-            self._write(base, "incmain.tasm", "#import \"ext.tasm\"\ndb ext::EXT\n")
-            proc3, data3 = self._build(d, base / "incmain.tasm", "-I", str(base / "inc"))
+            self._write(base, "inc/ext.asm", "#const EXT = 0x55\n")
+            self._write(base, "incmain.asm", "#import \"ext.asm\"\ndb ext::EXT\n")
+            proc3, data3 = self._build(d, base / "incmain.asm", "-I", str(base / "inc"))
             self.assertEqual(proc3.returncode, 0, proc3.stderr)
             self.assertEqual(data3, bytes([0x55]))
 
     def test_import_idempotent_and_dependencies(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
-            self._write(base, "decl.tasm", "COUNT equ 3\n#const K = 5\n")
+            self._write(base, "decl.asm", "COUNT equ 3\n#const K = 5\n")
             main_f = self._write(
                 base,
-                "app.tasm",
-                "#import \"decl.tasm\" as d\n"
-                "#import \"decl.tasm\" as d\n"
-                "#import \"decl.tasm\" as d2\n"
+                "app.asm",
+                "#import \"decl.asm\" as d\n"
+                "#import \"decl.asm\" as d\n"
+                "#import \"decl.asm\" as d2\n"
                 "db d::K\n",
             )
             # -M lists the import dependency once (deduplicated by exact path).
             proc = self._run(d, "-M", str(main_f))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(proc.stdout.startswith("app.o: "), proc.stdout)
-            self.assertEqual(proc.stdout.count("decl.tasm"), 1, proc.stdout)
+            self.assertEqual(proc.stdout.count("decl.asm"), 1, proc.stdout)
 
             # Re-import is a no-op: declarative statement emitted only once.
             proc2 = self._run(d, "--syntax=nasm", "--emit-asm", str(main_f))
@@ -4830,40 +4830,40 @@ class TestLangImportNamespaces(unittest.TestCase):
             "label": "foo:\n",
             "global": "global foo\n",
             "org": "org 0\n",
-            "through_include": "#include \"emit.tasm\"\n",
+            "through_include": "#include \"emit.asm\"\n",
         }
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
-            self._write(base, "emit.tasm", "nop\n")
+            self._write(base, "emit.asm", "nop\n")
             for name, body in disallowed.items():
                 with self.subTest(case=name):
-                    self._write(base, f"bad_{name}.tasm", body)
+                    self._write(base, f"bad_{name}.asm", body)
                     main_f = self._write(
-                        base, f"main_{name}.tasm",
-                        f"bits 64\n#import \"bad_{name}.tasm\" as b\nnop\n")
+                        base, f"main_{name}.asm",
+                        f"bits 64\n#import \"bad_{name}.asm\" as b\nnop\n")
                     proc, _ = self._build(d, main_f)
                     self.assertEqual(proc.returncode, 1, name)
                     self.assertIn("EX061", proc.stderr, name)
 
             # Allowed declarative statements enter IR once and can be used later.
             self._write(
-                base, "ok.tasm",
+                base, "ok.asm",
                 "extern ext_sym\n"
                 "type ext_sym function\n"
                 "COUNT equ 7\n")
             main_ok = self._write(
-                base, "main_ok.tasm",
-                "bits 64\n#import \"ok.tasm\" as ok\nnop\ndb COUNT\n")
+                base, "main_ok.asm",
+                "bits 64\n#import \"ok.asm\" as ok\nnop\ndb COUNT\n")
             proc = self._run(d, "--syntax=nasm", "--emit-asm", str(main_ok))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(proc.stdout.count("extern ext_sym"), 1, proc.stdout)
             self.assertEqual(proc.stdout.count("type ext_sym function"), 1, proc.stdout)
             self.assertEqual(proc.stdout.count("COUNT equ 7"), 1, proc.stdout)
 
-            self._write(base, "equ_only.tasm", "COUNT equ 7\n")
+            self._write(base, "equ_only.asm", "COUNT equ 7\n")
             main_equ = self._write(
-                base, "main_equ.tasm",
-                "bits 64\n#import \"equ_only.tasm\" as eq\ndb COUNT\n")
+                base, "main_equ.asm",
+                "bits 64\n#import \"equ_only.asm\" as eq\ndb COUNT\n")
             proc, data = self._build(d, main_equ, "--syntax=nasm")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(data, bytes([7]))
@@ -4874,33 +4874,33 @@ class TestLangImportNamespaces(unittest.TestCase):
             out = Path(d) / "out.bin"
 
             # Missing file / empty path -> EX056.
-            miss = self._write(base, "m1.tasm", "#import \"nope_missing.tasm\"\n")
+            miss = self._write(base, "m1.asm", "#import \"nope_missing.asm\"\n")
             p = self._run(d, "-f", "bin", "-o", str(out), str(miss))
             self.assertEqual(p.returncode, 1)
             self.assertIn("EX056", p.stderr)
 
-            empty = self._write(base, "m2.tasm", "#import \"\"\n")
+            empty = self._write(base, "m2.asm", "#import \"\"\n")
             p = self._run(d, "-f", "bin", "-o", str(out), str(empty))
             self.assertEqual(p.returncode, 1)
             self.assertIn("EX056", p.stderr)
 
             # Invalid default alias stem -> EX059.
-            self._write(base, "bad-name.tasm", "#const X = 1\n")
-            badstem = self._write(base, "m3.tasm", "#import \"bad-name.tasm\"\n")
+            self._write(base, "bad-name.asm", "#const X = 1\n")
+            badstem = self._write(base, "m3.asm", "#import \"bad-name.asm\"\n")
             p = self._run(d, "-f", "bin", "-o", str(out), str(badstem))
             self.assertEqual(p.returncode, 1)
             self.assertIn("EX059", p.stderr)
 
             # Direct and indirect cycles -> EX060 + EX058 trace.
-            self._write(base, "self.tasm", "#import \"self.tasm\" as s\n")
-            selfcycle = self._write(base, "m4.tasm", "#import \"self.tasm\" as s\n")
+            self._write(base, "self.asm", "#import \"self.asm\" as s\n")
+            selfcycle = self._write(base, "m4.asm", "#import \"self.asm\" as s\n")
             p = self._run(d, "-f", "bin", "-o", str(out), str(selfcycle))
             self.assertEqual(p.returncode, 1)
             self.assertIn("EX060", p.stderr)
 
-            self._write(base, "ca.tasm", "#import \"cb.tasm\" as b\n")
-            self._write(base, "cb.tasm", "#import \"ca.tasm\" as a\n")
-            cycle = self._write(base, "m5.tasm", "#import \"ca.tasm\" as a\n")
+            self._write(base, "ca.asm", "#import \"cb.asm\" as b\n")
+            self._write(base, "cb.asm", "#import \"ca.asm\" as a\n")
+            cycle = self._write(base, "m5.asm", "#import \"ca.asm\" as a\n")
             p = self._run(d, "-f", "bin", "-o", str(out), str(cycle))
             self.assertEqual(p.returncode, 1)
             self.assertIn("EX060", p.stderr)
@@ -4908,12 +4908,12 @@ class TestLangImportNamespaces(unittest.TestCase):
             self.assertIn("imported from", p.stderr)
 
             # Parser errors for malformed #import.
-            bad_syntax = self._write(base, "m6.tasm", "#import \"x.tasm\" as\n")
+            bad_syntax = self._write(base, "m6.asm", "#import \"x.asm\" as\n")
             p = self._run(d, "-f", "bin", "-o", str(out), str(bad_syntax))
             self.assertEqual(p.returncode, 1)
             self.assertIn("PA025", p.stderr)
 
-            bad_path = self._write(base, "m7.tasm", "#import x.tasm\n")
+            bad_path = self._write(base, "m7.asm", "#import x.asm\n")
             p = self._run(d, "-f", "bin", "-o", str(out), str(bad_path))
             self.assertEqual(p.returncode, 1)
             self.assertIn("PA024", p.stderr)
@@ -4921,9 +4921,9 @@ class TestLangImportNamespaces(unittest.TestCase):
     def test_import_collisions_scope_and_unknown_members(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
-            self._write(base, "lib.tasm", "#const X = 1\n#var hidden = 2\n")
-            self._write(base, "other.tasm", "#const Y = 3\n")
-            self._write(base, "wraps.tasm", "#import \"lib.tasm\" as inner\n")
+            self._write(base, "lib.asm", "#const X = 1\n#var hidden = 2\n")
+            self._write(base, "other.asm", "#const Y = 3\n")
+            self._write(base, "wraps.asm", "#import \"lib.asm\" as inner\n")
 
             def fail_case(name: str, src: str, code: str):
                 f = self._write(base, name, src)
@@ -4932,17 +4932,17 @@ class TestLangImportNamespaces(unittest.TestCase):
                 self.assertIn(code, p.stderr, name)
 
             # Alias collides with #const / existing alias (EX062).
-            fail_case("c1.tasm",
-                      "#const a = 1\n#import \"lib.tasm\" as a\ndb a\n", "EX062")
-            fail_case("c2.tasm",
-                      "#import \"lib.tasm\" as a\n#import \"other.tasm\" as a\ndb a::X\n", "EX062")
+            fail_case("c1.asm",
+                      "#const a = 1\n#import \"lib.asm\" as a\ndb a\n", "EX062")
+            fail_case("c2.asm",
+                      "#import \"lib.asm\" as a\n#import \"other.asm\" as a\ndb a::X\n", "EX062")
 
             # Inner block may shadow an outer alias.
             ok_shadow = self._write(
-                base, "s1.tasm",
-                "#import \"lib.tasm\" as a\n"
+                base, "s1.asm",
+                "#import \"lib.asm\" as a\n"
                 "#if (1) {\n"
-                "    #import \"other.tasm\" as a\n"
+                "    #import \"other.asm\" as a\n"
                 "    db a::Y\n"
                 "}\n"
                 "db a::X\n")
@@ -4951,22 +4951,22 @@ class TestLangImportNamespaces(unittest.TestCase):
             self.assertEqual((Path(d) / "s1.bin").read_bytes(), bytes([3, 1]))
 
             # Block-scoped alias is not visible outside its block (EX063).
-            fail_case("s2.tasm",
-                      "bits 64\n#if (1) {\n    #import \"lib.tasm\" as a\n}\ndb a::X\n",
+            fail_case("s2.asm",
+                      "bits 64\n#if (1) {\n    #import \"lib.asm\" as a\n}\ndb a::X\n",
                       "EX063")
 
             # Unknown alias / unknown member / #var private / transitive access.
-            fail_case("u1.tasm", "#import \"lib.tasm\" as a\ndb nope::X\n", "EX063")
-            fail_case("u2.tasm", "#import \"lib.tasm\" as a\ndb a::MISSING\n", "EX063")
-            fail_case("u3.tasm", "#import \"lib.tasm\" as a\ndb a::hidden\n", "EX063")
-            fail_case("u4.tasm", "#import \"wraps.tasm\" as w\ndb w::inner::X\n", "EX063")
+            fail_case("u1.asm", "#import \"lib.asm\" as a\ndb nope::X\n", "EX063")
+            fail_case("u2.asm", "#import \"lib.asm\" as a\ndb a::MISSING\n", "EX063")
+            fail_case("u3.asm", "#import \"lib.asm\" as a\ndb a::hidden\n", "EX063")
+            fail_case("u4.asm", "#import \"wraps.asm\" as w\ndb w::inner::X\n", "EX063")
 
             # Qualified #expr call with unknown member / transitive call.
-            fail_case("u5.tasm", "#import \"lib.tasm\" as a\n#const v = a::no_such()\n", "EX063")
+            fail_case("u5.asm", "#import \"lib.asm\" as a\n#const v = a::no_such()\n", "EX063")
 
             # Imported macro invoked by importer may emit instructions (guardrail off).
-            self._write(base, "gen.tasm", "#macro two_nops() {\n    nop\n    nop\n}\n")
-            gm = self._write(base, "gm.tasm", "#import \"gen.tasm\" as g\ng::two_nops()\n")
+            self._write(base, "gen.asm", "#macro two_nops() {\n    nop\n    nop\n}\n")
+            gm = self._write(base, "gm.asm", "#import \"gen.asm\" as g\ng::two_nops()\n")
             p = self._run(d, "-f", "bin", "-o", str(Path(d) / "gm.bin"), str(gm))
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual((Path(d) / "gm.bin").read_bytes(), bytes([0x90, 0x90]))
@@ -4995,7 +4995,7 @@ class TestLangMacroExpansionChain(unittest.TestCase):
             base = Path(d)
             main_f = self._write(
                 base,
-                "main.tasm",
+                "main.asm",
                 "bits 64\n"
                 "#macro inner(v) {\n"
                 "    db v\n"
@@ -5009,14 +5009,14 @@ class TestLangMacroExpansionChain(unittest.TestCase):
             p = self._run(d, "-f", "bin", "-o", str(base / "o.bin"), str(main_f))
             self.assertEqual(p.returncode, 1)
             err = p.stderr
-            self.assertIn("main.tasm:3:5: error[AS023]", err)
-            inner_call = "main.tasm:6:5: note[EX015]: in expansion of #macro 'inner'"
-            outer_call = "main.tasm:9:1: note[EX015]: in expansion of #macro 'outer'"
+            self.assertIn("main.asm:3:5: error[AS023]", err)
+            inner_call = "main.asm:6:5: note[EX015]: in expansion of #macro 'inner'"
+            outer_call = "main.asm:9:1: note[EX015]: in expansion of #macro 'outer'"
             self.assertIn(inner_call, err)
             self.assertIn(outer_call, err)
             self.assertLess(err.index(inner_call), err.index(outer_call))
-            outer_def = "main.tasm:5: note[PP105]: from macro 'outer' defined here"
-            inner_def = "main.tasm:2: note[PP105]: from macro 'inner' defined here"
+            outer_def = "main.asm:5: note[PP105]: from macro 'outer' defined here"
+            inner_def = "main.asm:2: note[PP105]: from macro 'inner' defined here"
             self.assertIn(outer_def, err)
             self.assertIn(inner_def, err)
             self.assertLess(err.index(outer_def), err.index(inner_def))
@@ -5026,32 +5026,32 @@ class TestLangMacroExpansionChain(unittest.TestCase):
             base = Path(d)
             self._write(
                 base,
-                "defs.tasm",
+                "defs.asm",
                 "#macro emit(v) {\n"
                 "    db v\n"
                 "}\n",
             )
             main_f = self._write(
                 base,
-                "main.tasm",
+                "main.asm",
                 "bits 64\n"
-                "#include \"defs.tasm\"\n"
+                "#include \"defs.asm\"\n"
                 "section .text\n"
                 "emit(300)\n",
             )
             p = self._run(d, "-f", "bin", "-o", str(base / "o.bin"), str(main_f))
             self.assertEqual(p.returncode, 1)
             err = p.stderr
-            self.assertIn("defs.tasm:2:5: error[AS023]", err)
-            self.assertIn("main.tasm:4:1: note[EX015]: in expansion of #macro 'emit'", err)
-            self.assertIn("defs.tasm:1: note[PP105]: from macro 'emit' defined here", err)
+            self.assertIn("defs.asm:2:5: error[AS023]", err)
+            self.assertIn("main.asm:4:1: note[EX015]: in expansion of #macro 'emit'", err)
+            self.assertIn("defs.asm:1: note[PP105]: from macro 'emit' defined here", err)
 
     def test_listing_chain_for_native_macro(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
             main_f = self._write(
                 base,
-                "main.tasm",
+                "main.asm",
                 "bits 64\n"
                 "#macro inner(v) {\n"
                 "    db v\n"
@@ -5079,7 +5079,7 @@ class TestLangMacroExpansionChain(unittest.TestCase):
             base = Path(d)
             main_f = self._write(
                 base,
-                "main.tasm",
+                "main.asm",
                 "bits 64\n"
                 "#macro emit(v) {\n"
                 "    db v\n"
@@ -5116,7 +5116,7 @@ class TestLangOperandCategories(unittest.TestCase):
             base = Path(d)
             main_f = self._write(
                 base,
-                "main.tasm",
+                "main.asm",
                 "bits 64\n"
                 "#macro load(dst: reg, src: mem, off: imm) {\n"
                 "    mov dst, src\n"
@@ -5144,7 +5144,7 @@ class TestLangOperandCategories(unittest.TestCase):
             base = Path(d)
             main_f = self._write(
                 base,
-                "main.tasm",
+                "main.asm",
                 "bits 64\n"
                 "section .text\n"
                 "#macro classify(x: tokens) {\n"
@@ -5215,24 +5215,24 @@ class TestLangOperandCategories(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
             cases = [
-                ("reg_mem.tasm", "reg", "[rbp - 8]", "EX064", "a register"),
-                ("reg_imm.tasm", "reg", "5", "EX064", "a register"),
-                ("mem_reg.tasm", "mem", "rax", "EX065", "a memory operand"),
-                ("mem_imm.tasm", "mem", "5", "EX065", "a memory operand"),
-                ("mem_badseg.tasm", "mem", "es:rax", "EX065", "a memory operand"),
-                ("mem_trail.tasm", "mem", "[rax] + 1", "EX065", "a memory operand"),
-                ("imm_mem.tasm", "imm", "[rax]", "EX066", "an immediate operand"),
-                ("imm_reg.tasm", "imm", "rax", "EX066", "an immediate operand"),
-                ("imm_seg.tasm", "imm", "es:[bx]", "EX066", "an immediate operand"),
-                ("imm_comma.tasm", "imm", "(1, 2)", "EX066", "an immediate operand"),
+                ("reg_mem.asm", "reg", "[rbp - 8]", "EX064", "a register"),
+                ("reg_imm.asm", "reg", "5", "EX064", "a register"),
+                ("mem_reg.asm", "mem", "rax", "EX065", "a memory operand"),
+                ("mem_imm.asm", "mem", "5", "EX065", "a memory operand"),
+                ("mem_badseg.asm", "mem", "es:rax", "EX065", "a memory operand"),
+                ("mem_trail.asm", "mem", "[rax] + 1", "EX065", "a memory operand"),
+                ("imm_mem.asm", "imm", "[rax]", "EX066", "an immediate operand"),
+                ("imm_reg.asm", "imm", "rax", "EX066", "an immediate operand"),
+                ("imm_seg.asm", "imm", "es:[bx]", "EX066", "an immediate operand"),
+                ("imm_comma.asm", "imm", "(1, 2)", "EX066", "an immediate operand"),
             ]
             for name, cls, arg, code, phrase in cases:
                 with self.subTest(case=name):
                     self._assert_category_error(base, name, cls, arg, code, phrase)
             defaults = [
-                ("def_reg.tasm", "reg", "[rax]", "EX064", "a register"),
-                ("def_mem.tasm", "mem", "rax", "EX065", "a memory operand"),
-                ("def_imm.tasm", "imm", "[rax]", "EX066", "an immediate operand"),
+                ("def_reg.asm", "reg", "[rax]", "EX064", "a register"),
+                ("def_mem.asm", "mem", "rax", "EX065", "a memory operand"),
+                ("def_imm.asm", "imm", "[rax]", "EX066", "an immediate operand"),
             ]
             for name, cls, default, code, phrase in defaults:
                 with self.subTest(case=name):
@@ -5245,7 +5245,7 @@ class TestLangOperandCategories(unittest.TestCase):
             base = Path(d)
             f = self._write(
                 base,
-                "trace.tasm",
+                "trace.asm",
                 "bits 64\n"
                 "#macro need_reg(v: reg) {\n"
                 "    db v\n"
@@ -5260,11 +5260,11 @@ class TestLangOperandCategories(unittest.TestCase):
             self.assertEqual(p.returncode, 1)
             err = p.stderr
             self.assertIn(
-                "trace.tasm:6:5: error[EX064]: parameter 'v' expects a register",
+                "trace.asm:6:5: error[EX064]: parameter 'v' expects a register",
                 err,
             )
-            inner = "trace.tasm:6:5: note[EX015]: in expansion of #macro 'need_reg'"
-            outer = "trace.tasm:9:1: note[EX015]: in expansion of #macro 'forward'"
+            inner = "trace.asm:6:5: note[EX015]: in expansion of #macro 'need_reg'"
+            outer = "trace.asm:9:1: note[EX015]: in expansion of #macro 'forward'"
             self.assertIn(inner, err)
             self.assertIn(outer, err)
             self.assertLess(err.index(inner), err.index(outer))
@@ -5273,7 +5273,7 @@ class TestLangOperandCategories(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
             for cls in ("reg", "mem", "imm"):
-                name = f"expr_{cls}.tasm"
+                name = f"expr_{cls}.asm"
                 f = self._write(base, name, f"#expr bad(v: {cls}) = v\n")
                 p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(f))
                 self.assertEqual(p.returncode, 1, cls)
@@ -5289,7 +5289,7 @@ class TestLangOperandCategories(unittest.TestCase):
                 ("is_imm(1, 2)", "is_imm"),
             ]
             for call, name in preds:
-                fname = f"pred_{name}.tasm"
+                fname = f"pred_{name}.asm"
                 f = self._write(base, fname, f"#const a = {call}\n")
                 p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(f))
                 self.assertEqual(p.returncode, 1, name)
@@ -5301,7 +5301,7 @@ class TestLangOperandCategories(unittest.TestCase):
 
             var_f = self._write(
                 base,
-                "varargs.tasm",
+                "varargs.asm",
                 "bits 64\n"
                 "#macro check(xs...) {\n"
                 "    #const c = is_reg(xs)\n"
@@ -5313,11 +5313,11 @@ class TestLangOperandCategories(unittest.TestCase):
             p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(var_f))
             self.assertEqual(p.returncode, 1)
             self.assertIn(
-                "varargs.tasm:3:16: error[EX067]: is_reg() expects one operand",
+                "varargs.asm:3:16: error[EX067]: is_reg() expects one operand",
                 p.stderr,
             )
             self.assertIn(
-                "varargs.tasm:7:1: note[EX015]: in expansion of #macro 'check'",
+                "varargs.asm:7:1: note[EX015]: in expansion of #macro 'check'",
                 p.stderr,
             )
 
@@ -5602,7 +5602,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     ]
     for name in basic_cases:
         method = _make_golden_pass_method(
-            f"cases/{name}.tasm",
+            f"cases/{name}.asm",
             f"expected/{name}.asm",
         )
         method_name = f"test_pass_{name}"
@@ -5611,70 +5611,70 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # 各种注释相关用例
     tests["test_pass_comment_block_keep"] = _make_golden_pass_method(
-        "cases/comment_block_keep.tasm",
+        "cases/comment_block_keep.asm",
         "expected/comment_block_keep.asm",
     )
     tests["test_pass_comment_keep_line"] = _make_golden_pass_method(
-        "cases/comment_keep_line.tasm",
+        "cases/comment_keep_line.asm",
         "expected/comment_keep_line.asm",
     )
     tests["test_pass_comment_drop_line"] = _make_golden_pass_method(
-        "cases/comment_drop_line.tasm",
+        "cases/comment_drop_line.asm",
         "expected/comment_drop_line.asm",
     )
     tests["test_pass_comment_keep_block"] = _make_golden_pass_method(
-        "cases/comment_keep_block.tasm",
+        "cases/comment_keep_block.asm",
         "expected/comment_keep_block.asm",
     )
     tests["test_pass_comment_drop_block"] = _make_golden_pass_method(
-        "cases/comment_drop_block.tasm",
+        "cases/comment_drop_block.asm",
         "expected/comment_drop_block.asm",
     )
     tests["test_pass_comment_priority_keep"] = _make_golden_pass_method(
-        "cases/comment_priority_keep.tasm",
+        "cases/comment_priority_keep.asm",
         "expected/comment_priority_keep.asm",
         args=["--comment-priority=keep"],
     )
 
     # 嵌套注释
     tests["test_pass_comment_nesting_default"] = _make_golden_pass_method(
-        "cases/comment_nesting.tasm",
+        "cases/comment_nesting.asm",
         "expected/comment_nesting_off.asm",
     )
     tests["test_pass_comment_nesting_cli"] = _make_golden_pass_method(
-        "cases/comment_nesting.tasm",
+        "cases/comment_nesting.asm",
         "expected/comment_nesting_on.asm",
         args=["--comment-nesting=on"],
     )
     tests["test_pass_comment_nesting_config"] = _make_golden_pass_method(
-        "cases/comment_nesting.tasm",
+        "cases/comment_nesting.asm",
         "expected/comment_nesting_on.asm",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'comment_nesting.jsonc'}"],
     )
 
     # 空白保留
     tests["test_pass_whitespace_preserve"] = _make_golden_pass_method(
-        "cases/whitespace_preserve.tasm",
+        "cases/whitespace_preserve.asm",
         "expected/whitespace_preserve.asm",
         args=["--whitespace=preserve"],
     )
     tests["test_pass_config_whitespace_preserve"] = _make_golden_pass_method(
-        "cases/whitespace_preserve.tasm",
+        "cases/whitespace_preserve.asm",
         "expected/whitespace_preserve.asm",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'whitespace_preserve.jsonc'}"],
     )
     tests["test_pass_empty_ws_keep"] = _make_golden_pass_method(
-        "cases/empty_ws.tasm",
+        "cases/empty_ws.asm",
         "expected/empty_ws_keep.asm",
         args=["--whitespace=preserve", "--empty-ws=keep"],
     )
     tests["test_pass_empty_ws_drop"] = _make_golden_pass_method(
-        "cases/empty_ws.tasm",
+        "cases/empty_ws.asm",
         "expected/empty_ws_drop.asm",
         args=["--whitespace=preserve", "--empty-ws=drop"],
     )
     tests["test_pass_config_empty_ws_drop"] = _make_golden_pass_method(
-        "cases/empty_ws.tasm",
+        "cases/empty_ws.asm",
         "expected/empty_ws_drop.asm",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'empty_ws.jsonc'}"],
     )
@@ -5707,42 +5707,42 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # max-limits
     tests["test_pass_max_rep_cli"] = _make_golden_pass_method(
-        "cases/max_limits.tasm",
+        "cases/max_limits.asm",
         "expected/max_limits.asm",
         args=["--max-rep=5"],
     )
     tests["test_pass_max_rep_config"] = _make_golden_pass_method(
-        "cases/max_limits.tasm",
+        "cases/max_limits.asm",
         "expected/max_limits.asm",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'max_rep.jsonc'}"],
     )
 
     # include 路径
     tests["test_pass_include_path"] = _make_golden_pass_method(
-        "cases/include_path.tasm",
+        "cases/include_path.asm",
         "expected/include_path.asm",
         args=[f"-I{GOLDEN_DIR / 'cases' / 'libdir'}"],
     )
     tests["test_pass_include_macro"] = _make_golden_pass_method(
-        "cases/include_macro.tasm",
+        "cases/include_macro.asm",
         "expected/include_macro.asm",
         args=[f"-I{GOLDEN_DIR / 'cases' / 'libdir'}"],
     )
     tests["test_pass_pathsearch"] = _make_golden_pass_method(
-        "cases/pathsearch.tasm",
+        "cases/pathsearch.asm",
         "expected/pathsearch.asm",
         args=[f"-I{GOLDEN_DIR / 'cases' / 'libdir'}"],
     )
 
     # 环境变量
     tests["test_pass_cond_env"] = _make_golden_pass_method(
-        "cases/cond_env.tasm",
+        "cases/cond_env.asm",
         "expected/cond_env.asm",
         env_name="TATUM_TEST_ENV",
         env_value="1",
     )
     tests["test_pass_cond_env_empty"] = _make_golden_pass_method(
-        "cases/cond_env_empty.tasm",
+        "cases/cond_env_empty.asm",
         "expected/cond_env_empty.asm",
         env_name="TATUM_TEST_EMPTY_ENV",
         env_value="",
@@ -5750,17 +5750,17 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # 自定义前缀
     tests["test_pass_prefix"] = _make_golden_pass_method(
-        "cases/prefix.tasm",
+        "cases/prefix.asm",
         "expected/prefix.asm",
         args=["-p!"],
     )
 
     # include 绝对路径：动态替换 @GOLDEN_DIR@ 后临时生成
     def _gen_test_include_abs(self):
-        include_abs_in = GOLDEN_DIR / "cases" / "include_abs.tasm.in"
+        include_abs_in = GOLDEN_DIR / "cases" / "include_abs.asm.in"
         include_abs_content = include_abs_in.read_text(encoding="utf-8")
         include_abs_content = include_abs_content.replace("@GOLDEN_DIR@", str(GOLDEN_DIR).replace("\\", "/"))
-        temp_include_abs = GOLDEN_DIR / f"_temp_inc_abs_{os.urandom(8).hex()}.tasm"
+        temp_include_abs = GOLDEN_DIR / f"_temp_inc_abs_{os.urandom(8).hex()}.asm"
         temp_include_abs.write_text(include_abs_content, encoding="utf-8")
         temp_out = GOLDEN_DIR / f"_temp_out_{os.urandom(8).hex()}.tmp"
         try:
@@ -5781,49 +5781,49 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # 命令行 -D
     tests["test_pass_cmdline_define"] = _make_golden_pass_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         "expected/cmdline_define.asm",
         args=["-DWITHDEF=123"],
     )
     tests["test_pass_cmdline_define_long"] = _make_golden_pass_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         "expected/cmdline_define.asm",
         args=["--define=WITHDEF=123"],
     )
     tests["test_pass_cmdline_define_abbrev"] = _make_golden_pass_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         "expected/cmdline_define.asm",
         args=["--def=WITHDEF=123"],
     )
     tests["test_pass_include_long"] = _make_golden_pass_method(
-        "cases/include_path.tasm",
+        "cases/include_path.asm",
         "expected/include_path.asm",
         args=[f"--include={GOLDEN_DIR / 'cases' / 'libdir'}"],
     )
 
     # stdin
     tests["test_pass_cmdline_stdin"] = _make_golden_pass_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         "expected/define_basic.asm",
         use_stdin=True,
     )
 
     # 参数排列
     tests["test_pass_cmdline_permute"] = _make_golden_pass_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         "expected/cmdline_define.asm",
         args_post=["-DWITHDEF=123"],
     )
 
     # 行标记
     tests["test_pass_line_markers"] = _make_golden_pass_method(
-        "cases/line_markers.tasm",
+        "cases/line_markers.asm",
         "expected/line_markers.asm",
         args=["--line-markers"],
         normalize_prefix=str(GOLDEN_DIR),
     )
     tests["test_pass_rep_line_markers"] = _make_golden_pass_method(
-        "cases/rep_line_markers.tasm",
+        "cases/rep_line_markers.asm",
         "expected/rep_line_markers.asm",
         args=["--line-markers"],
         normalize_prefix=str(GOLDEN_DIR),
@@ -5832,7 +5832,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     # 替换已存在输出文件：先预写 stale 内容到目标输出路径，再运行 tatum
     def _gen_test_preexist(self):
         assert BINARY is not None, "BINARY 未初始化"
-        case_path = GOLDEN_DIR / "cases" / "define_basic.tasm"
+        case_path = GOLDEN_DIR / "cases" / "define_basic.asm"
         expected_path = GOLDEN_DIR / "expected" / "define_basic.asm"
         temp_out = GOLDEN_DIR / f"_temp_preexist_{os.urandom(8).hex()}.out"
         temp_out.write_text("stale\n", encoding="utf-8")
@@ -5852,17 +5852,17 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # 配置文件相关
     tests["test_pass_config_file"] = _make_golden_pass_method(
-        "cases/config_comment.tasm",
+        "cases/config_comment.asm",
         "expected/config_comment.asm",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}"],
     )
     tests["test_pass_config_default"] = _make_golden_pass_method(
-        "cases/config_comment.tasm",
+        "cases/config_comment.asm",
         "expected/config_comment.asm",
         working_dir=GOLDEN_DIR / "configdir",
     )
     tests["test_pass_config_cli_comment"] = _make_golden_pass_method(
-        "cases/config_comment.tasm",
+        "cases/config_comment.asm",
         "expected/config_comment_cli.asm",
         args=[
             f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}",
@@ -5870,7 +5870,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         ],
     )
     tests["test_pass_config_no_config"] = _make_golden_pass_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         "expected/define_basic.asm",
         args=["--no-config"],
         working_dir=GOLDEN_DIR / "configdir",
@@ -5878,36 +5878,36 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # lang 前端
     tests["test_pass_lang_basic"] = _make_golden_pass_method(
-        "cases/lang_basic.tasm",
+        "cases/lang_basic.ttm",
         "expected/lang_basic.asm",
         args=["--frontend=lang", "--emit-asm"],
     )
     tests["test_pass_lang_bin"] = _make_golden_pass_method(
-        "cases/lang_bin.tasm",
+        "cases/lang_bin.asm",
         "expected/lang_bin.hex",
         args=["--frontend=lang"],
         hex_output=True,
     )
     tests["test_pass_lang_facilities"] = _make_golden_pass_method(
-        "cases/lang_facilities.tasm",
+        "cases/lang_facilities.asm",
         "expected/lang_facilities.hex",
         args=["--frontend=lang"],
         hex_output=True,
     )
     tests["test_pass_lang_cli_default_asm"] = _make_golden_pass_method(
-        "cases/lang_basic.tasm",
+        "cases/lang_basic.ttm",
         "expected/lang_basic.hex",
         args=["--frontend=lang"],
         hex_output=True,
     )
     tests["test_pass_lang_cli_branch_auto"] = _make_golden_pass_method(
-        "cases/lang_branch.tasm",
+        "cases/lang_branch.asm",
         "expected/lang_branch_auto.hex",
         args=["--frontend=lang"],
         hex_output=True,
     )
     tests["test_pass_lang_cli_branch_none"] = _make_golden_pass_method(
-        "cases/lang_branch.tasm",
+        "cases/lang_branch.asm",
         "expected/lang_branch_none.hex",
         args=["--frontend=lang", "--branch-relax=none"],
         hex_output=True,
@@ -5962,7 +5962,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         ("fail_macro_overload_case", "must agree on case sensitivity"),
     ]
     for name, regex in fail_specs:
-        method = _make_golden_fail_method(f"fail_cases/{name}.tasm", regex)
+        method = _make_golden_fail_method(f"fail_cases/{name}.asm", regex)
         method_name = f"test_fail_{name}"
         method.__name__ = method_name
         tests[method_name] = method
@@ -5970,13 +5970,13 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     # 失败位置格式。诊断码是必需契约（ADR-0056 D9），这里连码一起钉住：
     # 位置、码、消息三者在同一行，任一处回退都会红。
     tests["test_fail_location"] = _make_golden_fail_method(
-        "fail_cases/fail_unknown_directive.tasm",
-        r"fail_unknown_directive\.tasm:1:1: error\[PP070\]: unknown directive",
+        "fail_cases/fail_unknown_directive.asm",
+        r"fail_unknown_directive\.asm:1:1: error\[PP070\]: unknown directive",
     )
 
     # fail_fatal
     tests["test_fail_fatal"] = _make_golden_fail_method(
-        "fail_cases/fail_fatal.tasm",
+        "fail_cases/fail_fatal.asm",
         r"stop here",
         expected_stdout_relpath="fail_cases/fail_fatal.stdout",
         expect_rc=1,
@@ -5984,87 +5984,87 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # fail_ifdef_badarg
     tests["test_fail_ifdef_badarg"] = _make_golden_fail_method(
-        "fail_cases/fail_ifdef_badarg.tasm",
+        "fail_cases/fail_ifdef_badarg.asm",
         r"expects exactly one macro name",
     )
 
     # 各种 CLI 参数非法用例
     tests["test_fail_cli_comment_priority_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid comment priority",
         args=["--comment-priority=bogus"],
         expect_rc=2,
     )
     tests["test_fail_cli_comment_nesting_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid comment nesting mode",
         args=["--comment-nesting=bogus"],
         expect_rc=2,
     )
     tests["test_fail_cli_whitespace_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid whitespace mode",
         args=["--whitespace=bogus"],
         expect_rc=2,
     )
     tests["test_fail_cli_empty_ws_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid empty whitespace mode",
         args=["--empty-ws=bogus"],
         expect_rc=2,
     )
     tests["test_fail_cli_show_config_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid show-config",
         args=["--show-config=bogus"],
         expect_rc=2,
     )
     tests["test_fail_max_rep_exceeded"] = _make_golden_fail_method(
-        "fail_cases/fail_rep_too_large.tasm",
+        "fail_cases/fail_rep_too_large.asm",
         r"exceeds limit",
         args=["--max-rep=10"],
     )
     tests["test_fail_max_depth_cli"] = _make_golden_fail_method(
-        "fail_cases/fail_rmacro_depth.tasm",
+        "fail_cases/fail_rmacro_depth.asm",
         r"depth exceeds",
         args=["--max-depth=1"],
     )
     tests["test_fail_max_include_cli"] = _make_golden_fail_method(
-        "fail_cases/fail_include_depth.tasm",
+        "fail_cases/fail_include_depth.asm",
         r"nesting exceeds",
         args=["--max-include=1"],
     )
     tests["test_fail_cli_max_rep_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid max-rep",
         args=["--max-rep=0"],
         expect_rc=2,
     )
     tests["test_fail_cli_max_depth_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid max-depth",
         args=["--max-depth=abc"],
         expect_rc=2,
     )
     tests["test_fail_cli_max_include_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid max-include",
         args=["--max-include=-1"],
         expect_rc=2,
     )
     tests["test_fail_cli_unknown_option"] = _make_golden_fail_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         r"unrecognized option",
         args=["--bogus"],
     )
     tests["test_fail_cli_duplicate_output"] = _make_golden_fail_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         r"duplicate output option",
         args=["-o", "/tmp/dup1", "-o", "/tmp/dup2"],
         expect_rc=2,
     )
     tests["test_fail_cli_empty_output"] = _make_golden_fail_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         r"empty output file name",
         args=["--output="],
         expect_rc=2,
@@ -6073,8 +6073,8 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     # 同一文件输入输出：先复制源文件到临时路径，输入输出完全相同
     def _gen_test_same_file(self):
         assert BINARY is not None, "BINARY 未初始化"
-        orig_src = GOLDEN_DIR / "cases" / "define_basic.tasm"
-        temp_both = GOLDEN_DIR / f"_temp_same_{os.urandom(8).hex()}.tasm"
+        orig_src = GOLDEN_DIR / "cases" / "define_basic.asm"
+        temp_both = GOLDEN_DIR / f"_temp_same_{os.urandom(8).hex()}.asm"
         import shutil
         shutil.copy2(orig_src, temp_both)
         try:
@@ -6098,45 +6098,45 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # 输出目录不可写
     tests["test_fail_cli_output_unwritable"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"cannot write output file",
         args=["-o", str(GOLDEN_DIR)],
         expect_rc=1,
     )
 
     tests["test_fail_cli_invalid_define"] = _make_golden_fail_method(
-        "cases/cmdline_define.tasm",
+        "cases/cmdline_define.asm",
         r"invalid macro name",
         args=["-D1FOO=1"],
         expect_rc=1,
     )
     tests["test_fail_cli_prefix_multichar"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid prefix character",
         args=["-pab"],
         expect_rc=2,
     )
     tests["test_fail_cli_prefix_alnum"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid prefix character",
         args=["-p1"],
         expect_rc=2,
     )
     tests["test_fail_prefix_unknown"] = _make_golden_fail_method(
-        "fail_cases/fail_prefix_unknown.tasm",
+        "fail_cases/fail_prefix_unknown.asm",
         r"unknown directive.*bogus",
         args=["-p!"],
         expect_rc=1,
     )
     tests["test_fail_cli_depend_stdin"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"dependency output requires an output file",
         args=["-M"],
         use_stdin=True,
         expect_rc=2,
     )
     tests["test_fail_depend_error"] = _make_golden_fail_method(
-        "fail_cases/fail_include.tasm",
+        "fail_cases/fail_include.asm",
         r"not found",
         args=["-M"],
         expect_rc=1,
@@ -6145,37 +6145,37 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # 配置文件错误
     tests["test_fail_config_missing"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"cannot open configuration file",
         args=["--config=no_such_config.jsonc"],
         expect_rc=2,
     )
     tests["test_fail_config_bad"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"unknown key",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'bad.jsonc'}"],
         expect_rc=2,
     )
     tests["test_fail_config_bad_default"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid directive prefix character",
         working_dir=GOLDEN_DIR / "configdir_bad",
         expect_rc=2,
     )
     tests["test_fail_config_conflict"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"mutually exclusive",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}", "--no-config"],
         expect_rc=2,
     )
     tests["test_fail_cli_comment_invalid"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"invalid comment character",
         args=["--comment=ab"],
         expect_rc=2,
     )
     tests["test_fail_config_same_char"] = _make_golden_fail_method(
-        "cases/define_basic.tasm",
+        "cases/define_basic.asm",
         r"must differ",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}", "--comment=!"],
         expect_rc=2,
@@ -6183,66 +6183,66 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
 
     # lang 前端失败用例
     tests["test_fail_lang_align_invalid"] = _make_golden_fail_method(
-        "fail_cases/lang_align_invalid.tasm",
+        "fail_cases/lang_align_invalid.asm",
         r"align argument must be a positive power of two",
         args=["--frontend=lang"],
     )
     tests["test_fail_lang_cli_emit_without_lang"] = _make_golden_fail_method(
-        "cases/lang_basic.tasm",
+        "cases/lang_basic.ttm",
         r"--emit-asm requires --frontend=lang or --assemble",
         args=["--frontend=preproc", "--emit-asm"],
         expect_rc=2,
     )
     tests["test_fail_lang_cli_invalid_frontend"] = _make_golden_fail_method(
-        "cases/lang_basic.tasm",
+        "cases/lang_basic.ttm",
         r"invalid frontend",
         args=["--frontend=bogus"],
         expect_rc=2,
     )
     tests["test_fail_lang_cli_dependencies"] = _make_golden_fail_method(
-        "cases/lang_basic.tasm",
+        "cases/lang_basic.ttm",
         r"--dependencies and --emit-asm are mutually exclusive",
         args=["--frontend=lang", "--emit-asm", "-M"],
         expect_rc=2,
     )
     tests["test_fail_lang_redefinition"] = _make_golden_fail_method(
-        "fail_cases/lang_redefinition.tasm",
+        "fail_cases/lang_redefinition.ttm",
         r"redefinition of .a.",
         args=["--frontend=lang", "--emit-asm"],
         expect_rc=1,
     )
     tests["test_fail_lang_break_outside"] = _make_golden_fail_method(
-        "fail_cases/lang_break_outside.tasm",
+        "fail_cases/lang_break_outside.ttm",
         r"#break outside loop",
         args=["--frontend=lang", "--emit-asm"],
         expect_rc=1,
     )
     tests["test_fail_lang_trace"] = _make_golden_fail_method(
-        "fail_cases/lang_trace.tasm",
+        "fail_cases/lang_trace.ttm",
         r"in expansion of #macro .inner.",
         args=["--frontend=lang", "--emit-asm"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_undefined"] = _make_golden_fail_method(
-        "fail_cases/lang_asm_undefined.tasm",
+        "fail_cases/lang_asm_undefined.asm",
         r"undefined symbol .nowhere.",
         args=["--frontend=lang"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_duplicate"] = _make_golden_fail_method(
-        "fail_cases/lang_asm_duplicate.tasm",
+        "fail_cases/lang_asm_duplicate.asm",
         r"duplicate symbol .x.",
         args=["--frontend=lang"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_range"] = _make_golden_fail_method(
-        "fail_cases/lang_asm_range.tasm",
+        "fail_cases/lang_asm_range.asm",
         r"out of range for db",
         args=["--frontend=lang"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_insn"] = _make_golden_fail_method(
-        "fail_cases/lang_asm_insn.tasm",
+        "fail_cases/lang_asm_insn.asm",
         r"unsupported instruction .xtest.",
         args=["--frontend=lang"],
         expect_rc=1,

@@ -8,7 +8,7 @@
 选项::
 
     --limit N      最多打印多少个差异块（默认 20）
-    --lst FILE     tatum 的 `-l` 清单，用来把偏移映射回 .tasm 源行
+    --lst FILE     tatum 的 `-l` 清单，用来把偏移映射回 .asm 源行
     --context N    每个差异块两侧各多解几条指令（默认 1）
 
 为什么不用「线性 zip 两串指令」：数据表（ASCII_TBL、CRT_CHAR_GEN 等）被当成

@@ -6,5 +6,5 @@ m N
 %rep 2
     db 1
 %endrep
-%include "pp_list_inc.tasm"
+%include "pp_list_inc.asm"
     db 2

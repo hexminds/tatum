@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.52
+version: 0.53
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: guide
 source_of_truth: false
 ---
@@ -416,9 +416,9 @@ db 1   /* block comment */ , 2
 Output: `01 02 03`. Newlines inside block comments **do not** end a statement.
 
 The lang frontend also recognises documentation comments `/** ... */` and `///` (ADR-0253). They
-still produce no tokens or bytes, but `tatum --emit-doc html file.tasm` collects them into an API
+still produce no tokens or bytes, but `tatum --emit-doc html file.asm` collects them into an API
 page with parameter names/classes and `#expr` result types. Run
-`tatum --emit-doc json file.tasm` for the machine-readable model; `-o` writes to a file instead of
+`tatum --emit-doc json file.asm` for the machine-readable model; `-o` writes to a file instead of
 standard output. The preproc frontend keeps its own configurable comment rules and is unaffected.
 
 ## 3.3 Line continuation

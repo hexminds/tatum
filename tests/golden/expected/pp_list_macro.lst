@@ -1,11 +1,11 @@
-; tatum preprocessed listing for <root>/cases/pp_list_macro.tasm
+; tatum preprocessed listing for <root>/cases/pp_list_macro.asm
 ; frontend preproc
-; file <root>/cases/pp_list_macro.tasm
+; file <root>/cases/pp_list_macro.asm
     5      db 3  ; "m"
     7      db 1  ; "@1/2"
     7      db 1  ; "@2/2"
-; file <root>/cases/pp_list_inc.tasm
+; file <root>/cases/pp_list_inc.asm
     1      db 0xAA
     2      db 0xBB
-; file <root>/cases/pp_list_macro.tasm
+; file <root>/cases/pp_list_macro.asm
    10      db 2

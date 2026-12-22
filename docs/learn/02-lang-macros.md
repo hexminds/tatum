@@ -1,10 +1,10 @@
 ---
 title: The lang frontend — the # macro language
 doc_id: LEARN-LANG-MACROS
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: guide
 source_of_truth: false
 ---
@@ -149,7 +149,7 @@ Tier B/C names used at expansion time report `EX069`; a Tier C name or a string 
 
 ## 2.8 `#include` and `#import`
 
-`#import "path" as alias` loads another `lang` file as an isolated compile-time module. Given `lib.tasm`:
+`#import "path" as alias` loads another `lang` file as an isolated compile-time module. Given `lib.ttm`:
 
 ```asm
 #const MASK = 0xFF
@@ -159,7 +159,7 @@ Tier B/C names used at expansion time report `EX069`; a Tier C name or a string 
 
 ```asm
 bits 64
-#import "lib.tasm" as os
+#import "lib.ttm" as os
 db os::MASK          ; db 255
 #const d = os::double(21)
 db d                 ; db 42

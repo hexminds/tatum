@@ -1102,7 +1102,7 @@ static void run_tests(void) {
 
     /* #include error paths (ADR-0241 D1 / TC-384) */
     exec_fail("#include \"\"\n");
-    exec_fail("#include \"definitely_missing_tc384.tasm\"\n");
+    exec_fail("#include \"definitely_missing_tc384.asm\"\n");
 
     /* ADR-0242 D1 / TC-386 expansion-chain pool */
     run_expansion_pool_tests();

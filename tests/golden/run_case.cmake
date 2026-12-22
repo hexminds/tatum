@@ -117,6 +117,9 @@ else()
                 "--- actual hex ---\n${hex_actual}\n"
                 "--- expected hex ---\n${hex_expected}")
         endif()
+        if(NOT stderr STREQUAL "")
+            message("${stderr}")
+        endif()
         return()
     endif()
 
@@ -136,4 +139,10 @@ if(NOT actual STREQUAL expected)
         "output mismatch for ${CASE}\n"
         "--- actual ---\n${actual}\n"
         "--- expected ---\n${expected}")
+endif()
+
+# 成功路径把 stderr 转给 ctest：CL025 这类 warn 档诊断只在 stderr 出现，
+# 用例要能用 PASS/FAIL_REGULAR_EXPRESSION 断言它（与 run_pipeline.cmake 同款）。
+if(NOT stderr STREQUAL "")
+    message("${stderr}")
 endif()

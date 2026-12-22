@@ -78,7 +78,7 @@ BYTES = re.compile(r'^(?:(?:[0-9A-Fa-f]{2} ){0,7}[0-9A-Fa-f]{2})'
                    r'(?:\s{2,}(?:[0-9A-Fa-f]{2} ){0,7}[0-9A-Fa-f]{2})*'
                    r'(?=\s{2,}|\s*$)')
 
-pathlib.Path(str(W / "rte.tasm")).parent.mkdir(parents=True, exist_ok=True)
+pathlib.Path(str(W / "rte.asm")).parent.mkdir(parents=True, exist_ok=True)
 
 
 def split_bytes(rest):
@@ -97,10 +97,10 @@ for ncase, src in enumerate(CASES):
         print(f"  .. {ncase}/{len(CASES)} ok={ok} bad={bad}", flush=True)
     if not src.strip():
         continue
-    pathlib.Path(str(W / "rte.tasm")).write_text(
+    pathlib.Path(str(W / "rte.asm")).write_text(
         src if src.endswith("\n") else src + "\n", encoding="utf-8", newline="\n")
     p = run([T, "--frontend", "lang", "-f", "bin", "-o", str(W / "rte.bin"),
-                        "-l", "-", str(W / "rte.tasm")], capture_output=True, text=True,
+                        "-l", "-", str(W / "rte.asm")], capture_output=True, text=True,
                        errors="replace", stdin=subprocess.DEVNULL, timeout=120)
     if p.returncode != 0:
         asmfail += 1
@@ -152,9 +152,9 @@ for ncase, src in enumerate(CASES):
             if not ok_lines or rr:
                 continue
             asm = f"bits {mode}\n" + "\n".join(texts) + "\n"
-            pathlib.Path(str(W / "rts2.tasm")).write_text(asm, encoding="utf-8", newline="\n")
+            pathlib.Path(str(W / "rts2.asm")).write_text(asm, encoding="utf-8", newline="\n")
             q = run([T, "--frontend", "lang", "-f", "bin", "-o", str(W / "rts2.bin"),
-                                str(W / "rts2.tasm")], capture_output=True, text=True,
+                                str(W / "rts2.asm")], capture_output=True, text=True,
                                errors="replace", stdin=subprocess.DEVNULL, timeout=120)
             if q.returncode != 0:
                 continue

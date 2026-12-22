@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""把 IBM 5150 BIOS 的 MASM 源码翻译成 tatum 可编译的 .tasm。
+"""把 IBM 5150 BIOS 的 MASM 源码翻译成 tatum 可编译的 .asm。
 
 用法（在 tatum 仓库根目录）：
     python tools/bios-port/masm2tatum.py [--tatum <tatum.exe>]
 
 输入：`temp/bios/PCBIOS.ASM`（IBM 5150 BIOS 04/24/81 的 MASM 源码，
       外部材料，不入库，需自备，见 tools/bios-port/README.md）
-产物：`temp/bios/tatum/pcbios.tasm`
-编译：tatum --no-config --frontend lang -f bin -o pcbios.bin pcbios.tasm
+产物：`temp/bios/tatum/pcbios.asm`
+编译：tatum --no-config --frontend lang -f bin -o pcbios.bin pcbios.asm
 
 地址模型
 --------
@@ -65,7 +65,7 @@ BIOS_DIR = os.environ.get('TATUM_BIOS_DIR') or os.path.normpath(
     os.path.join(ROOT, 'temp', 'bios'))
 SRC = os.path.join(BIOS_DIR, 'PCBIOS.ASM')
 OUT_DIR = os.path.join(BIOS_DIR, 'tatum')
-OUT = os.path.join(OUT_DIR, 'pcbios.tasm')
+OUT = os.path.join(OUT_DIR, 'pcbios.asm')
 
 SEG_BASE = {
     'ABS0': 0x0000,
@@ -101,7 +101,7 @@ def write_tasm(lines):
 
 
 def assemble(src, out_bin):
-    """用 tatum 汇编 .tasm，并同时刷新清单（`-l`）。
+    """用 tatum 汇编 .asm，并同时刷新清单（`-l`）。
 
     清单是 `verify_rom.py` 判定数据区的唯一依据：它给出哪些区间是
     `db`/`dw`/`resb`，从而把「数据被当指令解码」的假差异排除掉。
@@ -809,7 +809,7 @@ def main():
     # 而指令长度要两趟布局才知道 —— 所以先编一次拿长度，再写死填充常量。
     pad = None
     if TATUM_EXE:
-        probe = os.path.join(OUT_DIR, '_probe.tasm')
+        probe = os.path.join(OUT_DIR, '_probe.asm')
         io.open(probe, 'w', encoding='utf-8', newline='\n').write('\n'.join(head + body) + '\n')
         binp = os.path.join(OUT_DIR, '_probe.bin')
         try:

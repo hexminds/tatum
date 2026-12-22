@@ -1,5 +1,6 @@
 #include "cli_internal.h"
 
+#include "compat.h"
 #include "diag.h"
 #include "disasm_cmd.h"
 #include "outfile.h"
@@ -38,7 +39,7 @@ static const char *format_suffix(int format) {
 }
 
 /* 无 -o 时按输入名派生产物名（ADR-0072 D2）：取 basename、去掉最后一个
- * 扩展名（点在首位时保留，`.tasm` 这种纯隐藏文件名不剥），拼格式后缀，
+ * 扩展名（点在首位时保留，`.asm` 这种纯隐藏文件名不剥），拼格式后缀，
  * 落在当前目录。返回堆内存，调用方负责 free。 */
 static char *derive_output_name(const char *input, int format) {
     const char *base = input;
@@ -57,6 +58,25 @@ static char *derive_output_name(const char *input, int format) {
     memcpy(name, base, stem);
     strcpy(name + stem, suffix);
     return name;
+}
+
+/* .ttm 后缀判定（ADR-0259 D2）：取 basename 后看是否以 .ttm 结尾，大小写
+ * 不敏感；标准输入 '-' 没有文件名，恒为假。 */
+static bool has_ttm_extension(const char *input) {
+    if (!input || input[0] == '\0' || strcmp(input, "-") == 0) {
+        return false;
+    }
+    const char *base = input;
+    for (const char *p = input; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    const char *dot = strrchr(base, '.');
+    if (!dot || dot == base) {
+        return false;
+    }
+    return strcasecmp(dot, ".ttm") == 0;
 }
 
 int cli_run(CliArgs *a) {
@@ -238,6 +258,16 @@ int cli_run(CliArgs *a) {
         diag_tool_error_c("CL006", "--rom-* requires --syntax=asm86|masm and -f bin");
         usage(stderr);
         return 2;
+    }
+    /* .ttm 源点用 NASM/MASM 方言几乎必是误配（ADR-0259 D2）：tatum 原生源
+     * 用 '#' 指令，--syntax=nasm|masm 会改变指令方言；告警但不阻止编译，
+     * 退出码不变。 */
+    if (has_ttm_extension(a->input) &&
+        (a->syntax == TATUM_SYNTAX_NASM || a->syntax == TATUM_SYNTAX_MASM)) {
+        diag_warn_c("CL025", a->input, -1,
+                    "'.ttm' source with --syntax=%s: tatum '#' directives may not "
+                    "assemble under a NASM/MASM dialect",
+                    a->syntax == TATUM_SYNTAX_NASM ? "nasm" : "masm");
     }
     if (a->format != TATUM_FORMAT_BIN && a->emit_asm) {
         diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive",

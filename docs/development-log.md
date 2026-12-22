@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.482
+version: 0.483
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 category: history
 source_of_truth: true
 ---
@@ -8455,3 +8455,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Docs**: `requirements.md` 0.10 → 0.11, `traceability.md` 0.81 → 0.82,
   `development-status.md` 2.292 → 2.293, `development-log.md` 0.479 → 0.480,
   `adr/README.md` 1.227 → 1.228.
+
+## 2026-12-22 TC-410 standardize source extensions on `.asm`/`.ttm` and add `CL025` (ADR-0259)
+
+- **Scope**: CLI contract + repository test-file naming. No parser, encoder, or emitted-byte change; the new `CL025` warning is the only language-visible output change and it does not change the exit code.
+- **Change**: registered `CL025` (warning) in `src/diag_codes.def`; `src/cli_run.c` emits `diag_warn_c("CL025", ...)` after frontend normalization when the input basename ends in `.ttm` (case-insensitive) and `--syntax=nasm`/`--syntax=masm` is in effect, skipping standard input (`-`). Renamed `tests/golden/cases/*.tasm` and `tests/golden/fail_cases/*.tasm` by content (files with `#` directives become `.ttm`, the rest become `.asm`; `include_abs.tasm.in` becomes `include_abs.asm.in`); rewrote every `.tasm` reference in `tests/golden/CMakeLists.txt`, `tests/test-cases.cmake`, and the English fact-source docs. Added six golden cases (`golden_syntax_nasm_ttm_warn`, `golden_syntax_masm_ttm_warn`, `golden_syntax_asm86_ttm_silent`, `golden_syntax_nasm_stdin_silent`, `golden_ttm_default_silent`, `golden_syntax_nasm_asm_silent`).
+- **Deviation**: none (the Accepted ADR history, the `docs/zh-Hans/` translation mirror, and historical examples keep their legacy `.tasm` wording per the collaboration contract).
+- **Verification**: `gen_diag_codes.py` regenerated 597 codes / 1639/1639 call sites; `gen_test_docs.py --check` green; full Debug and Release ctest 324/324.
+- **Docs**: `development-status.md` 2.297 -> 2.298, `development-log.md` 0.482 -> 0.483, `adr/README.md` 1.229 -> 1.230, `diagnostics.md` regenerated, `ADR-0259` 0.1 (Accepted), `test-cases.md` regenerated.

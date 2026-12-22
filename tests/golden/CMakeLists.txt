@@ -55,7 +55,7 @@ foreach(c ${GOLDEN_CASES})
     add_test(NAME golden_${c}
         COMMAND ${CMAKE_COMMAND}
             -DEXE=$<TARGET_FILE:tatum>
-            -DCASE=${GOLDEN_DIR}/cases/${c}.tasm
+            -DCASE=${GOLDEN_DIR}/cases/${c}.asm
             -DEXPECTED=${GOLDEN_DIR}/expected/${c}.asm
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${c}.out
             -P ${GOLDEN_DIR}/run_case.cmake)
@@ -65,7 +65,7 @@ endforeach()
 add_test(NAME golden_comment_block_keep
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_block_keep.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_block_keep.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_block_keep.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_block_keep.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -74,7 +74,7 @@ add_test(NAME golden_comment_block_keep
 add_test(NAME golden_comment_keep_line
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_keep_line.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_keep_line.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_keep_line.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_keep_line.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -82,7 +82,7 @@ add_test(NAME golden_comment_keep_line
 add_test(NAME golden_comment_drop_line
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_drop_line.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_drop_line.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_drop_line.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_drop_line.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -90,7 +90,7 @@ add_test(NAME golden_comment_drop_line
 add_test(NAME golden_comment_keep_block
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_keep_block.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_keep_block.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_keep_block.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_keep_block.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -98,7 +98,7 @@ add_test(NAME golden_comment_keep_block
 add_test(NAME golden_comment_drop_block
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_drop_block.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_drop_block.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_drop_block.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_drop_block.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -107,7 +107,7 @@ add_test(NAME golden_comment_drop_block
 add_test(NAME golden_comment_priority_keep
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_priority_keep.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_priority_keep.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_priority_keep.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_priority_keep.out
         -DARGS=--comment-priority=keep
@@ -117,7 +117,7 @@ add_test(NAME golden_comment_priority_keep
 add_test(NAME golden_cli_comment_priority_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--comment-priority=bogus
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -128,7 +128,7 @@ set_tests_properties(golden_cli_comment_priority_invalid PROPERTIES
 add_test(NAME golden_cli_number_overflow_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--number-overflow=bogus
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -139,7 +139,7 @@ set_tests_properties(golden_cli_number_overflow_invalid PROPERTIES
 add_test(NAME golden_comment_nesting_default
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_nesting_off.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_nesting_default.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -148,7 +148,7 @@ add_test(NAME golden_comment_nesting_default
 add_test(NAME golden_comment_nesting_cli
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_nesting_on.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_nesting_cli.out
         -DARGS=--comment-nesting=on
@@ -158,7 +158,7 @@ add_test(NAME golden_comment_nesting_cli
 add_test(NAME golden_comment_nesting_config
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.tasm
+        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/comment_nesting_on.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_nesting_config.out
         -DARGS=--config=${GOLDEN_DIR}/configdir/comment_nesting.jsonc
@@ -168,7 +168,7 @@ add_test(NAME golden_comment_nesting_config
 add_test(NAME golden_cli_comment_nesting_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--comment-nesting=bogus
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -179,7 +179,7 @@ set_tests_properties(golden_cli_comment_nesting_invalid PROPERTIES
 add_test(NAME golden_whitespace_preserve
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/whitespace_preserve.tasm
+        -DCASE=${GOLDEN_DIR}/cases/whitespace_preserve.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/whitespace_preserve.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/whitespace_preserve.out
         -DARGS=--whitespace=preserve
@@ -189,7 +189,7 @@ add_test(NAME golden_whitespace_preserve
 add_test(NAME golden_cli_whitespace_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--whitespace=bogus
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -200,7 +200,7 @@ set_tests_properties(golden_cli_whitespace_invalid PROPERTIES
 add_test(NAME golden_config_whitespace_preserve
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/whitespace_preserve.tasm
+        -DCASE=${GOLDEN_DIR}/cases/whitespace_preserve.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/whitespace_preserve.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_whitespace_preserve.out
         -DARGS=--config=${GOLDEN_DIR}/configdir/whitespace_preserve.jsonc
@@ -210,7 +210,7 @@ add_test(NAME golden_config_whitespace_preserve
 add_test(NAME golden_empty_ws_keep
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/empty_ws.tasm
+        -DCASE=${GOLDEN_DIR}/cases/empty_ws.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/empty_ws_keep.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/empty_ws_keep.out
         "-DARGS=--whitespace=preserve;--empty-ws=keep"
@@ -220,7 +220,7 @@ add_test(NAME golden_empty_ws_keep
 add_test(NAME golden_empty_ws_drop
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/empty_ws.tasm
+        -DCASE=${GOLDEN_DIR}/cases/empty_ws.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/empty_ws_drop.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/empty_ws_drop.out
         "-DARGS=--whitespace=preserve;--empty-ws=drop"
@@ -230,7 +230,7 @@ add_test(NAME golden_empty_ws_drop
 add_test(NAME golden_config_empty_ws_drop
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/empty_ws.tasm
+        -DCASE=${GOLDEN_DIR}/cases/empty_ws.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/empty_ws_drop.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_empty_ws_drop.out
         -DARGS=--config=${GOLDEN_DIR}/configdir/empty_ws.jsonc
@@ -240,7 +240,7 @@ add_test(NAME golden_config_empty_ws_drop
 add_test(NAME golden_cli_empty_ws_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--empty-ws=bogus
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -276,7 +276,7 @@ add_test(NAME golden_show_config_actual_merged
 add_test(NAME golden_cli_show_config_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--show-config=bogus
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -287,7 +287,7 @@ set_tests_properties(golden_cli_show_config_invalid PROPERTIES
 add_test(NAME golden_max_rep_cli
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/max_limits.tasm
+        -DCASE=${GOLDEN_DIR}/cases/max_limits.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/max_limits.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/max_rep_cli.out
         -DARGS=--max-rep=5
@@ -297,7 +297,7 @@ add_test(NAME golden_max_rep_cli
 add_test(NAME golden_max_rep_config
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/max_limits.tasm
+        -DCASE=${GOLDEN_DIR}/cases/max_limits.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/max_limits.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/max_rep_config.out
         -DARGS=--config=${GOLDEN_DIR}/configdir/max_rep.jsonc
@@ -307,7 +307,7 @@ add_test(NAME golden_max_rep_config
 add_test(NAME golden_max_rep_exceeded
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_rep_too_large.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_rep_too_large.asm
         -DARGS=--max-rep=10
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_max_rep_exceeded PROPERTIES
@@ -317,7 +317,7 @@ set_tests_properties(golden_max_rep_exceeded PROPERTIES
 add_test(NAME golden_max_depth_cli
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_rmacro_depth.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_rmacro_depth.asm
         -DARGS=--max-depth=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_max_depth_cli PROPERTIES
@@ -327,7 +327,7 @@ set_tests_properties(golden_max_depth_cli PROPERTIES
 add_test(NAME golden_max_include_cli
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_include_depth.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_include_depth.asm
         -DARGS=--max-include=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_max_include_cli PROPERTIES
@@ -337,7 +337,7 @@ set_tests_properties(golden_max_include_cli PROPERTIES
 add_test(NAME golden_cli_max_rep_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--max-rep=0
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -347,7 +347,7 @@ set_tests_properties(golden_cli_max_rep_invalid PROPERTIES
 add_test(NAME golden_cli_max_depth_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--max-depth=abc
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -357,7 +357,7 @@ set_tests_properties(golden_cli_max_depth_invalid PROPERTIES
 add_test(NAME golden_cli_max_include_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--max-include=-1
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -368,7 +368,7 @@ set_tests_properties(golden_cli_max_include_invalid PROPERTIES
 add_test(NAME golden_include_path
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/include_path.tasm
+        -DCASE=${GOLDEN_DIR}/cases/include_path.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/include_path.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_path.out
         -DARGS=-I${GOLDEN_DIR}/cases/libdir
@@ -378,7 +378,7 @@ add_test(NAME golden_include_path
 add_test(NAME golden_include_macro
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/include_macro.tasm
+        -DCASE=${GOLDEN_DIR}/cases/include_macro.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/include_macro.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_macro.out
         -DARGS=-I${GOLDEN_DIR}/cases/libdir
@@ -388,7 +388,7 @@ add_test(NAME golden_include_macro
 add_test(NAME golden_pathsearch
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/pathsearch.tasm
+        -DCASE=${GOLDEN_DIR}/cases/pathsearch.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/pathsearch.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pathsearch.out
         -DARGS=-I${GOLDEN_DIR}/cases/libdir
@@ -398,7 +398,7 @@ add_test(NAME golden_pathsearch
 add_test(NAME golden_cond_env
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cond_env.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cond_env.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/cond_env.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cond_env.out
         -DENV_NAME=TATUM_TEST_ENV
@@ -409,7 +409,7 @@ add_test(NAME golden_cond_env
 add_test(NAME golden_cond_env_empty
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cond_env_empty.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cond_env_empty.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/cond_env_empty.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cond_env_empty.out
         -DENV_NAME=TATUM_TEST_EMPTY_ENV
@@ -420,7 +420,7 @@ add_test(NAME golden_cond_env_empty
 add_test(NAME golden_prefix
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/prefix.tasm
+        -DCASE=${GOLDEN_DIR}/cases/prefix.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/prefix.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/prefix.out
         -DARGS=-p!
@@ -431,7 +431,7 @@ add_test(NAME golden_depend
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DWORKING_DIR=${GOLDEN_DIR}
-        -DCASE=cases/depend.tasm
+        -DCASE=cases/depend.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/depend.deps
         -DARGS=-Icases/libdir
         -P ${GOLDEN_DIR}/run_deps.cmake)
@@ -443,7 +443,7 @@ add_test(NAME golden_depend_output
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DWORKING_DIR=${GOLDEN_DIR}
-        -DCASE=cases/depend.tasm
+        -DCASE=cases/depend.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/depend_o.deps
         -DARGS=-Icases/libdir
         -DDEPS_OUT=${DEP_OUT_PATH}
@@ -451,12 +451,12 @@ add_test(NAME golden_depend_output
         -P ${GOLDEN_DIR}/run_deps.cmake)
 
 # %include 绝对路径（配置期把 GOLDEN_DIR 展开为绝对路径）
-configure_file(${GOLDEN_DIR}/cases/include_abs.tasm.in
-               ${CMAKE_CURRENT_BINARY_DIR}/include_abs.tasm @ONLY)
+configure_file(${GOLDEN_DIR}/cases/include_abs.asm.in
+               ${CMAKE_CURRENT_BINARY_DIR}/include_abs.asm @ONLY)
 add_test(NAME golden_include_abs
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${CMAKE_CURRENT_BINARY_DIR}/include_abs.tasm
+        -DCASE=${CMAKE_CURRENT_BINARY_DIR}/include_abs.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/include_abs.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_abs.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -465,7 +465,7 @@ add_test(NAME golden_include_abs
 add_test(NAME golden_cmdline_define
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/cmdline_define.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_define.out
         -DARGS=-DWITHDEF=123
@@ -475,7 +475,7 @@ add_test(NAME golden_cmdline_define
 add_test(NAME golden_cmdline_define_long
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/cmdline_define.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_define_long.out
         -DARGS=--define=WITHDEF=123
@@ -485,7 +485,7 @@ add_test(NAME golden_cmdline_define_long
 add_test(NAME golden_cmdline_define_abbrev
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/cmdline_define.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_define_abbrev.out
         -DARGS=--def=WITHDEF=123
@@ -495,7 +495,7 @@ add_test(NAME golden_cmdline_define_abbrev
 add_test(NAME golden_include_long
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/include_path.tasm
+        -DCASE=${GOLDEN_DIR}/cases/include_path.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/include_path.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_long.out
         -DARGS=--include=${GOLDEN_DIR}/cases/libdir
@@ -505,7 +505,7 @@ add_test(NAME golden_include_long
 add_test(NAME golden_cmdline_stdin
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/define_basic.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_stdin.out
         -DUSE_STDIN=1
@@ -515,7 +515,7 @@ add_test(NAME golden_cmdline_stdin
 add_test(NAME golden_cmdline_permute
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/cmdline_define.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_permute.out
         -DARGS_POST=-DWITHDEF=123
@@ -525,7 +525,7 @@ add_test(NAME golden_cmdline_permute
 add_test(NAME golden_cli_unknown_option
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         -DARGS=--bogus
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_unknown_option PROPERTIES
@@ -535,7 +535,7 @@ set_tests_properties(golden_cli_unknown_option PROPERTIES
 add_test(NAME golden_cli_duplicate_output
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         "-DARGS=-o;${CMAKE_CURRENT_BINARY_DIR}/dup1.out;-o;${CMAKE_CURRENT_BINARY_DIR}/dup2.out"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -560,7 +560,7 @@ set_tests_properties(golden_cli_no_input_code PROPERTIES
 add_test(NAME golden_cli_config_error_code
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--config=${GOLDEN_DIR}/configdir/bad.jsonc
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -572,7 +572,7 @@ set_tests_properties(golden_cli_config_error_code PROPERTIES
 add_test(NAME golden_line_markers
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/line_markers.tasm
+        -DCASE=${GOLDEN_DIR}/cases/line_markers.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/line_markers.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/line_markers.out
         -DARGS=--line-markers
@@ -583,7 +583,7 @@ add_test(NAME golden_line_markers
 add_test(NAME golden_rep_line_markers
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/rep_line_markers.tasm
+        -DCASE=${GOLDEN_DIR}/cases/rep_line_markers.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/rep_line_markers.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rep_line_markers.out
         -DARGS=--line-markers
@@ -608,7 +608,7 @@ set_tests_properties(golden_cli_version PROPERTIES
 add_test(NAME golden_cli_empty_output
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         -DARGS=--output=
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -669,7 +669,7 @@ foreach(spec ${GOLDEN_FAIL_CASES})
     add_test(NAME golden_${c}
         COMMAND ${CMAKE_COMMAND}
             -DEXE=$<TARGET_FILE:tatum>
-            -DCASE=${GOLDEN_DIR}/fail_cases/${c}.tasm
+            -DCASE=${GOLDEN_DIR}/fail_cases/${c}.asm
             -P ${GOLDEN_DIR}/run_fail.cmake)
     set_tests_properties(golden_${c} PROPERTIES
         PASS_REGULAR_EXPRESSION "${re}")
@@ -681,17 +681,17 @@ endforeach()
 add_test(NAME golden_fail_location
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_unknown_directive.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_unknown_directive.asm
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_fail_location PROPERTIES
     PASS_REGULAR_EXPRESSION
-    "fail_unknown_directive.tasm:1:1: error\\[PP070\\]: unknown directive")
+    "fail_unknown_directive.asm:1:1: error\\[PP070\\]: unknown directive")
 
 # %fatal 立即终止：后续行不输出，且不级联报告未闭合条件块
 add_test(NAME golden_fail_fatal
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_fatal.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_fatal.asm
         -DEXPECT_STDOUT=${GOLDEN_DIR}/fail_cases/fail_fatal.stdout
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -703,21 +703,21 @@ set_tests_properties(golden_fail_fatal PROPERTIES
 add_test(NAME golden_fail_ifdef_badarg
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_ifdef_badarg.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_ifdef_badarg.asm
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_fail_ifdef_badarg PROPERTIES
     PASS_REGULAR_EXPRESSION "expects exactly one macro name"
     FAIL_REGULAR_EXPRESSION "unterminated conditional block")
 
 # 输出安全：输入与输出为同一文件时必须拒绝，且不得修改源文件
-set(SAME_FILE_COPY ${CMAKE_CURRENT_BINARY_DIR}/same_file_input.tasm)
+set(SAME_FILE_COPY ${CMAKE_CURRENT_BINARY_DIR}/same_file_input.asm)
 add_test(NAME golden_cli_same_file
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         "-DARGS=-o;${SAME_FILE_COPY}"
         -DCOPY_CASE=${SAME_FILE_COPY}
-        -DORIGINAL=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DORIGINAL=${GOLDEN_DIR}/cases/define_basic.asm
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_same_file PROPERTIES
@@ -727,7 +727,7 @@ set_tests_properties(golden_cli_same_file PROPERTIES
 add_test(NAME golden_cli_output_unwritable
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         "-DARGS=-o;${CMAKE_CURRENT_BINARY_DIR}"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -738,7 +738,7 @@ set_tests_properties(golden_cli_output_unwritable PROPERTIES
 add_test(NAME golden_cli_replace_existing
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/define_basic.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/replace_existing.out
         -DPREEXISTING=1
@@ -748,7 +748,7 @@ add_test(NAME golden_cli_replace_existing
 add_test(NAME golden_cli_invalid_define
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.asm
         -DARGS=-D1FOO=1
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -759,7 +759,7 @@ set_tests_properties(golden_cli_invalid_define PROPERTIES
 add_test(NAME golden_cli_prefix_multichar
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=-pab
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -769,7 +769,7 @@ set_tests_properties(golden_cli_prefix_multichar PROPERTIES
 add_test(NAME golden_cli_prefix_alnum
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=-p1
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -780,7 +780,7 @@ set_tests_properties(golden_cli_prefix_alnum PROPERTIES
 add_test(NAME golden_fail_prefix_unknown
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_prefix_unknown.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_prefix_unknown.asm
         -DARGS=-p!
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -791,7 +791,7 @@ set_tests_properties(golden_fail_prefix_unknown PROPERTIES
 add_test(NAME golden_cli_depend_stdin
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=-M
         -DUSE_STDIN=1
         -DEXPECT_RC=2
@@ -803,7 +803,7 @@ set_tests_properties(golden_cli_depend_stdin PROPERTIES
 add_test(NAME golden_depend_error
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/fail_include.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_include.asm
         -DARGS=-M
         -DEXPECT_RC=1
         -DEXPECT_EMPTY_STDOUT=1
@@ -815,7 +815,7 @@ set_tests_properties(golden_depend_error PROPERTIES
 add_test(NAME golden_config_file
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/config_comment.tasm
+        -DCASE=${GOLDEN_DIR}/cases/config_comment.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/config_comment.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_file.out
         -DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc
@@ -826,7 +826,7 @@ add_test(NAME golden_config_default
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DWORKING_DIR=${GOLDEN_DIR}/configdir
-        -DCASE=${GOLDEN_DIR}/cases/config_comment.tasm
+        -DCASE=${GOLDEN_DIR}/cases/config_comment.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/config_comment.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_default.out
         -P ${GOLDEN_DIR}/run_case.cmake)
@@ -835,7 +835,7 @@ add_test(NAME golden_config_default
 add_test(NAME golden_config_cli_comment
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/config_comment.tasm
+        -DCASE=${GOLDEN_DIR}/cases/config_comment.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/config_comment_cli.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_cli_comment.out
         "-DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc;--comment=/"
@@ -846,7 +846,7 @@ add_test(NAME golden_config_no_config
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DWORKING_DIR=${GOLDEN_DIR}/configdir
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/define_basic.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_no_config.out
         -DARGS=--no-config
@@ -856,7 +856,7 @@ add_test(NAME golden_config_no_config
 add_test(NAME golden_config_missing
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--config=no_such_config.jsonc
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -867,7 +867,7 @@ set_tests_properties(golden_config_missing PROPERTIES
 add_test(NAME golden_config_bad
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--config=${GOLDEN_DIR}/configdir/bad.jsonc
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -879,7 +879,7 @@ add_test(NAME golden_config_bad_default
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DWORKING_DIR=${GOLDEN_DIR}/configdir_bad
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_config_bad_default PROPERTIES
@@ -889,7 +889,7 @@ set_tests_properties(golden_config_bad_default PROPERTIES
 add_test(NAME golden_config_conflict
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         "-DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc;--no-config"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -900,7 +900,7 @@ set_tests_properties(golden_config_conflict PROPERTIES
 add_test(NAME golden_cli_comment_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         -DARGS=--comment=ab
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -911,7 +911,7 @@ set_tests_properties(golden_cli_comment_invalid PROPERTIES
 add_test(NAME golden_config_same_char
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.asm
         "-DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc;--comment=!"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -926,7 +926,7 @@ set_tests_properties(golden_config_same_char PROPERTIES
 add_test(NAME golden_lang_basic
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.ttm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_basic.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_basic.out
         "-DARGS=--frontend=lang;--emit-asm"
@@ -936,7 +936,7 @@ add_test(NAME golden_lang_basic
 add_test(NAME golden_lang_bin
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_bin.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_bin.bin
         "-DARGS=--frontend=lang"
@@ -947,7 +947,7 @@ add_test(NAME golden_lang_bin
 add_test(NAME golden_lang_seg_override
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_seg_override.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_seg_override.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_seg_override.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_seg_override.bin
         "-DARGS=--frontend=lang"
@@ -958,7 +958,7 @@ add_test(NAME golden_lang_seg_override
 add_test(NAME golden_lang_far_ptr
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_far_ptr.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_far_ptr.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_far_ptr.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_far_ptr.bin
         "-DARGS=--frontend=lang"
@@ -969,7 +969,7 @@ add_test(NAME golden_lang_far_ptr
 add_test(NAME golden_lang_indirect_near
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_indirect_near.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_indirect_near.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_indirect_near.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_indirect_near.bin
         "-DARGS=--frontend=lang"
@@ -980,7 +980,7 @@ add_test(NAME golden_lang_indirect_near
 add_test(NAME golden_lang_push_pop_16
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_push_pop_16.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_push_pop_16.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_push_pop_16.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_push_pop_16.bin
         "-DARGS=--frontend=lang"
@@ -991,7 +991,7 @@ add_test(NAME golden_lang_push_pop_16
 add_test(NAME golden_lang_desc_rm_prefix
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_desc_rm_prefix.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_desc_rm_prefix.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_desc_rm_prefix.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_desc_rm_prefix.bin
         "-DARGS=--frontend=lang"
@@ -1002,7 +1002,7 @@ add_test(NAME golden_lang_desc_rm_prefix
 add_test(NAME golden_quote_semantics
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/quote_semantics.tasm
+        -DCASE=${GOLDEN_DIR}/cases/quote_semantics.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/quote_semantics.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/quote_semantics.bin
         "-DARGS=--frontend=lang"
@@ -1013,7 +1013,7 @@ add_test(NAME golden_quote_semantics
 add_test(NAME golden_lang_facilities
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_facilities.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_facilities.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_facilities.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_facilities.bin
         "-DARGS=--frontend=lang"
@@ -1025,7 +1025,7 @@ add_test(NAME golden_lang_facilities
 add_test(NAME golden_lang_8086_short
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_8086_short.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_8086_short.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_8086_short.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_8086_short.bin
         "-DARGS=--frontend=lang"
@@ -1037,7 +1037,7 @@ add_test(NAME golden_lang_8086_short
 add_test(NAME golden_lang_8086_branch
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_8086_branch.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_8086_branch.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_8086_branch.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_8086_branch.bin
         "-DARGS=--frontend=lang"
@@ -1048,7 +1048,7 @@ add_test(NAME golden_lang_8086_branch
 add_test(NAME golden_lang_elf64_basic
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_elf64_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_elf64_basic.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_elf64_basic.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_elf64_basic.o
         -DHEX=1
@@ -1059,7 +1059,7 @@ add_test(NAME golden_lang_elf64_basic
 add_test(NAME golden_lang_listing
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_listing.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_listing.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_listing.lst
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_listing.bin
         "-DARGS=--frontend=lang;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_listing.lst"
@@ -1072,7 +1072,7 @@ add_test(NAME golden_lang_listing
 add_test(NAME golden_pp_list
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/pp_list.tasm
+        -DCASE=${GOLDEN_DIR}/cases/pp_list.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/pp_list.lst
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pp_list.pp
         "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/pp_list.lst"
@@ -1085,7 +1085,7 @@ add_test(NAME golden_pp_list
 add_test(NAME golden_pp_list_macro
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/pp_list_macro.tasm
+        -DCASE=${GOLDEN_DIR}/cases/pp_list_macro.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/pp_list_macro.lst
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pp_list_macro.pp
         "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/pp_list_macro.lst"
@@ -1099,7 +1099,7 @@ add_test(NAME golden_pp_list_macro
 add_test(NAME golden_asm_pipeline
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/asm_pipeline.tasm
+        -DCASE=${GOLDEN_DIR}/cases/asm_pipeline.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/asm_pipeline.lst
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/asm_pipeline.bin
         "-DARGS=--assemble;-l;${CMAKE_CURRENT_BINARY_DIR}/asm_pipeline.lst"
@@ -1111,7 +1111,7 @@ add_test(NAME golden_asm_pipeline
 add_test(NAME golden_asm_pipeline_bin
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/asm_pipeline.tasm
+        -DCASE=${GOLDEN_DIR}/cases/asm_pipeline.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/asm_pipeline.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/asm_pipeline_hex.bin
         -DARGS=--assemble
@@ -1122,7 +1122,7 @@ add_test(NAME golden_asm_pipeline_bin
 add_test(NAME golden_cli_default_derives_bin
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/default_derive.tasm
+        -DCASE=${GOLDEN_DIR}/cases/default_derive.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/default_derive.hex
         -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/default_derive
         -P ${GOLDEN_DIR}/run_default.cmake)
@@ -1133,7 +1133,7 @@ set_tests_properties(golden_cli_default_derives_bin PROPERTIES
 add_test(NAME golden_pp_list_deps
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/pp_list.tasm
+        -DCASE=${GOLDEN_DIR}/cases/pp_list.asm
         "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/pp_list_deps.unused.lst;-M"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1144,7 +1144,7 @@ set_tests_properties(golden_pp_list_deps PROPERTIES
 add_test(NAME golden_lang_list_emit_asm
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.asm
         "-DARGS=--frontend=lang;--emit-asm;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.unused2.lst"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1157,7 +1157,7 @@ set_tests_properties(golden_lang_list_emit_asm PROPERTIES
 add_test(NAME golden_lang_list_stdout
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_listing.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_listing.asm
         "-DARGS=--frontend=lang;-o;-;-l;-"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1169,7 +1169,7 @@ set_tests_properties(golden_lang_list_stdout PROPERTIES
 add_test(NAME golden_lang_list_same_output
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_listing.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_listing.asm
         "-DARGS=--frontend=lang;-o;${CMAKE_CURRENT_BINARY_DIR}/lang_list_same.bin;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list_same.bin"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1180,7 +1180,7 @@ set_tests_properties(golden_lang_list_same_output PROPERTIES
 add_test(NAME golden_lang_list_dump_tokens
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_dump_tokens.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_dump_tokens.ttm
         "-DARGS=--frontend=lang;--dump-tokens;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.unused3.lst"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1191,7 +1191,7 @@ set_tests_properties(golden_lang_list_dump_tokens PROPERTIES
 add_test(NAME golden_lang_list_duplicate
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.asm
         "-DARGS=--frontend=lang;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.a.lst;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.b.lst"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1202,7 +1202,7 @@ set_tests_properties(golden_lang_list_duplicate PROPERTIES
 add_test(NAME golden_lang_list_empty_name
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.asm
         "-DARGS=--frontend=lang;--list="
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1213,7 +1213,7 @@ set_tests_properties(golden_lang_list_empty_name PROPERTIES
 add_test(NAME golden_lang_elf64_org
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_org.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_org.asm
         "-DARGS=--frontend=lang;--format=elf64"
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_elf64_org PROPERTIES
@@ -1223,7 +1223,7 @@ set_tests_properties(golden_lang_elf64_org PROPERTIES
 add_test(NAME golden_lang_elf64_imm_sym
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_imm_sym.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_imm_sym.asm
         "-DARGS=--frontend=lang;--format=elf64"
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_elf64_imm_sym PROPERTIES
@@ -1234,7 +1234,7 @@ set_tests_properties(golden_lang_elf64_imm_sym PROPERTIES
 add_test(NAME golden_lang_elf64_cross_diff
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_cross_diff.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_cross_diff.asm
         "-DARGS=--frontend=lang;--format=elf64"
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_elf64_cross_diff PROPERTIES
@@ -1245,7 +1245,7 @@ set_tests_properties(golden_lang_elf64_cross_diff PROPERTIES
 add_test(NAME golden_lang_align_invalid
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_align_invalid.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_align_invalid.asm
         "-DARGS=--frontend=lang"
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_align_invalid PROPERTIES
@@ -1255,7 +1255,7 @@ set_tests_properties(golden_lang_align_invalid PROPERTIES
 add_test(NAME golden_lang_cli_default_asm
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.ttm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_basic.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_basic.bin
         "-DARGS=--frontend=lang"
@@ -1266,7 +1266,7 @@ add_test(NAME golden_lang_cli_default_asm
 add_test(NAME golden_lang_cli_branch_auto
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_branch.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_branch.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_branch_auto.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_branch_auto.bin
         "-DARGS=--frontend=lang"
@@ -1277,7 +1277,7 @@ add_test(NAME golden_lang_cli_branch_auto
 add_test(NAME golden_lang_cli_branch_none
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_branch.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_branch.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_branch_none.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_branch_none.bin
         "-DARGS=--frontend=lang;--branch-relax=none"
@@ -1289,7 +1289,7 @@ add_test(NAME golden_lang_cli_branch_none
 add_test(NAME golden_apx_ccmp
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/apx_ccmp.tasm
+        -DCASE=${GOLDEN_DIR}/cases/apx_ccmp.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/apx_ccmp.hex
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/apx_ccmp.bin
         "-DARGS=--frontend=lang"
@@ -1300,7 +1300,7 @@ add_test(NAME golden_apx_ccmp
 add_test(NAME golden_apx_ccmp_listing
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/apx_ccmp.tasm
+        -DCASE=${GOLDEN_DIR}/cases/apx_ccmp.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/apx_ccmp.lst
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/apx_ccmp_listing.bin
         "-DARGS=--frontend=lang;-l;${CMAKE_CURRENT_BINARY_DIR}/apx_ccmp.lst"
@@ -1312,7 +1312,7 @@ add_test(NAME golden_apx_ccmp_listing
 add_test(NAME golden_lang_cli_emit_without_lang
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.ttm
         "-DARGS=--frontend=preproc;--emit-asm"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1323,7 +1323,7 @@ set_tests_properties(golden_lang_cli_emit_without_lang PROPERTIES
 add_test(NAME golden_lang_cli_invalid_frontend
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.ttm
         -DARGS=--frontend=bogus
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1334,7 +1334,7 @@ set_tests_properties(golden_lang_cli_invalid_frontend PROPERTIES
 add_test(NAME golden_lang_cli_dependencies
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.ttm
         "-DARGS=--frontend=lang;--emit-asm;-M"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1345,7 +1345,7 @@ set_tests_properties(golden_lang_cli_dependencies PROPERTIES
 add_test(NAME golden_lang_redefinition
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_redefinition.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_redefinition.ttm
         "-DARGS=--frontend=lang;--emit-asm"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1356,7 +1356,7 @@ set_tests_properties(golden_lang_redefinition PROPERTIES
 add_test(NAME golden_lang_break_outside
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_break_outside.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_break_outside.ttm
         "-DARGS=--frontend=lang;--emit-asm"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1367,7 +1367,7 @@ set_tests_properties(golden_lang_break_outside PROPERTIES
 add_test(NAME golden_lang_trace
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_trace.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_trace.ttm
         "-DARGS=--frontend=lang;--emit-asm"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1378,7 +1378,7 @@ set_tests_properties(golden_lang_trace PROPERTIES
 add_test(NAME golden_lang_asm_undefined
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_undefined.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_undefined.asm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1389,7 +1389,7 @@ set_tests_properties(golden_lang_asm_undefined PROPERTIES
 add_test(NAME golden_lang_asm_duplicate
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_duplicate.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_duplicate.asm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1400,7 +1400,7 @@ set_tests_properties(golden_lang_asm_duplicate PROPERTIES
 add_test(NAME golden_lang_asm_range
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_range.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_range.asm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1412,7 +1412,7 @@ set_tests_properties(golden_lang_asm_range PROPERTIES
 add_test(NAME golden_str_defstr_pipeline
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/str_defstr.tasm
+        -DCASE=${GOLDEN_DIR}/cases/str_defstr.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/str_defstr.hex
         "-DARGS2=--frontend=lang;-f;bin"
         -P ${GOLDEN_DIR}/run_pipeline.cmake)
@@ -1423,7 +1423,7 @@ add_test(NAME golden_str_defstr_pipeline
 add_test(NAME golden_assign_charconst_bytes
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/assign_charconst_bytes.tasm
+        -DCASE=${GOLDEN_DIR}/cases/assign_charconst_bytes.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/assign_charconst_bytes.hex
         "-DARGS2=--frontend=lang;-f;bin"
         -P ${GOLDEN_DIR}/run_pipeline.cmake)
@@ -1435,7 +1435,7 @@ add_test(NAME golden_assign_charconst_bytes
 add_test(NAME golden_assign_charconst_too_long
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/assign_charconst_too_long.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/assign_charconst_too_long.asm
         -DEXPECT_RC=1
         -DEXPECT_ERRORS=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1448,7 +1448,7 @@ set_tests_properties(golden_assign_charconst_too_long PROPERTIES
 add_test(NAME golden_assign_charconst_db
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/assign_charconst_db.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/assign_charconst_db.asm
         "-DARGS2=--frontend=lang;-f;bin"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
@@ -1460,7 +1460,7 @@ set_tests_properties(golden_assign_charconst_db PROPERTIES
 add_test(NAME golden_number_overflow_warn
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/number_overflow_warn.tasm
+        -DCASE=${GOLDEN_DIR}/cases/number_overflow_warn.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/number_overflow_warn.hex
         "-DARGS2=--frontend=lang;-f;bin;--number-overflow;warn"
         -P ${GOLDEN_DIR}/run_pipeline.cmake)
@@ -1472,7 +1472,7 @@ set_tests_properties(golden_number_overflow_warn PROPERTIES
 add_test(NAME golden_number_overflow_error
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/number_overflow_warn.tasm
+        -DCASE=${GOLDEN_DIR}/cases/number_overflow_warn.asm
         -DSTEM=number_overflow_error
         "-DARGS2=--frontend=lang;-f;bin"
         -DEXPECT_RC=1
@@ -1486,7 +1486,7 @@ set_tests_properties(golden_number_overflow_error PROPERTIES
 add_test(NAME golden_charconst_truncate
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/charconst_truncate.tasm
+        -DCASE=${GOLDEN_DIR}/cases/charconst_truncate.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/charconst_truncate.hex
         "-DARGS2=--frontend=lang;-f;bin;--number-overflow;warn"
         -P ${GOLDEN_DIR}/run_pipeline.cmake)
@@ -1498,7 +1498,7 @@ set_tests_properties(golden_charconst_truncate PROPERTIES
 add_test(NAME golden_charconst_truncate_error
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/charconst_truncate.tasm
+        -DCASE=${GOLDEN_DIR}/cases/charconst_truncate.asm
         -DSTEM=charconst_truncate_error
         "-DARGS2=--frontend=lang;-f;bin"
         -DEXPECT_RC=1
@@ -1511,7 +1511,7 @@ set_tests_properties(golden_charconst_truncate_error PROPERTIES
 add_test(NAME golden_times_mbr
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/times_mbr.tasm
+        -DCASE=${GOLDEN_DIR}/cases/times_mbr.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/times_mbr.hex
         "-DARGS2=--frontend=lang;-f;bin"
         -P ${GOLDEN_DIR}/run_pipeline.cmake)
@@ -1521,7 +1521,7 @@ add_test(NAME golden_times_mbr
 add_test(NAME golden_times_mbr_grow
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/times_mbr_grow.tasm
+        -DCASE=${GOLDEN_DIR}/cases/times_mbr_grow.asm
         -DEXPECTED=${GOLDEN_DIR}/expected/times_mbr_grow.hex
         "-DARGS2=--frontend=lang;-f;bin"
         -P ${GOLDEN_DIR}/run_pipeline.cmake)
@@ -1530,7 +1530,7 @@ add_test(NAME golden_times_mbr_grow
 add_test(NAME golden_times_forward_ref
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/times_forward_ref.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/times_forward_ref.asm
         "-DARGS2=--frontend=lang;-f;bin"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
@@ -1541,7 +1541,7 @@ set_tests_properties(golden_times_forward_ref PROPERTIES
 add_test(NAME golden_lang_asm_insn
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_insn.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_insn.asm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1556,7 +1556,7 @@ set_tests_properties(golden_lang_asm_insn PROPERTIES
 add_test(NAME golden_lang_multi_lex
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_lex.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_lex.asm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -DEXPECT_ERRORS=3
@@ -1568,7 +1568,7 @@ set_tests_properties(golden_lang_multi_lex PROPERTIES
 add_test(NAME golden_lang_multi_parse
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_parse.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_parse.ttm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -DEXPECT_ERRORS=3
@@ -1580,7 +1580,7 @@ set_tests_properties(golden_lang_multi_parse PROPERTIES
 add_test(NAME golden_lang_multi_exec
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_exec.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_exec.ttm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -DEXPECT_ERRORS=3
@@ -1592,7 +1592,7 @@ set_tests_properties(golden_lang_multi_exec PROPERTIES
 add_test(NAME golden_lang_multi_asm
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_asm.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_asm.asm
         "-DARGS=--frontend=lang"
         -DEXPECT_RC=1
         -DEXPECT_ERRORS=4
@@ -1604,7 +1604,7 @@ set_tests_properties(golden_lang_multi_asm PROPERTIES
 add_test(NAME golden_lang_max_errors
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_max_errors.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_max_errors.asm
         "-DARGS=--frontend=lang;--max-errors;2"
         -DEXPECT_RC=1
         -DEXPECT_ERRORS=3
@@ -1616,7 +1616,7 @@ set_tests_properties(golden_lang_max_errors PROPERTIES
 add_test(NAME golden_lang_max_errors_off
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_max_errors.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_max_errors.asm
         "-DARGS=--frontend=lang;--max-errors;0"
         -DEXPECT_RC=1
         -DEXPECT_ERRORS=5
@@ -1628,7 +1628,7 @@ set_tests_properties(golden_lang_max_errors_off PROPERTIES
 add_test(NAME golden_lang_dump_tokens
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_dump_tokens.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_dump_tokens.ttm
         -DEXPECTED=${GOLDEN_DIR}/expected/lang_dump_tokens.dump
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_dump_tokens.dump
         "-DARGS=--frontend=lang;--dump-tokens"
@@ -1640,7 +1640,7 @@ foreach(fmt json markdown html)
         COMMAND ${CMAKE_COMMAND}
             -DEXE=$<TARGET_FILE:tatum>
             "-DARGS=--frontend=lang;--emit-doc;${fmt}"
-            -DARGS_POST=${GOLDEN_DIR}/cases/lang_doc.tasm
+            -DARGS_POST=${GOLDEN_DIR}/cases/lang_doc.ttm
             -DEXPECTED=${GOLDEN_DIR}/expected/lang_doc.${fmt}
             -DCAPTURE_STDOUT=1
             -P ${GOLDEN_DIR}/run_case.cmake)
@@ -1650,7 +1650,7 @@ endforeach()
 add_test(NAME golden_lang_doc_bad_format
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_doc.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_doc.ttm
         "-DARGS=--frontend=lang;--emit-doc;bogus"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1660,7 +1660,7 @@ set_tests_properties(golden_lang_doc_bad_format PROPERTIES
 add_test(NAME golden_lang_doc_wrong_frontend
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_doc.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_doc.ttm
         "-DARGS=--frontend=asm;--emit-doc;html"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1670,7 +1670,7 @@ set_tests_properties(golden_lang_doc_wrong_frontend PROPERTIES
 add_test(NAME golden_lang_doc_conflict
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_doc.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_doc.ttm
         "-DARGS=--frontend=lang;--emit-doc;html;--dump-tokens"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1681,7 +1681,7 @@ set_tests_properties(golden_lang_doc_conflict PROPERTIES
 add_test(NAME golden_lang_dump_tokens_err
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/lang_dump_tokens_err.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_dump_tokens_err.asm
         "-DARGS=--frontend=lang;--dump-tokens"
         -DEXPECT_STDOUT=${GOLDEN_DIR}/expected/lang_dump_tokens_err.dump
         -DEXPECT_RC=1
@@ -1693,7 +1693,7 @@ set_tests_properties(golden_lang_dump_tokens_err PROPERTIES
 add_test(NAME golden_lang_cli_dump_without_lang
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.ttm
         "-DARGS=--frontend=preproc;--dump-tokens"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1707,7 +1707,7 @@ set_tests_properties(golden_lang_cli_dump_without_lang PROPERTIES
 add_test(NAME golden_cli_suppress_warn
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.asm
         -DARGS=--suppress=PP072
         -DEXPECT_RC=0
         -DEXPECT_ERRORS=0
@@ -1719,7 +1719,7 @@ set_tests_properties(golden_cli_suppress_warn PROPERTIES
 add_test(NAME golden_cli_suppress_warn_keep
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.asm
         -DEXPECT_RC=0
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_suppress_warn_keep PROPERTIES
@@ -1730,7 +1730,7 @@ set_tests_properties(golden_cli_suppress_warn_keep PROPERTIES
 add_test(NAME golden_cli_show_suppressed
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.asm
         "-DARGS=--suppress=PP072;--show-suppressed"
         -DEXPECT_RC=0
         -DEXPECT_ERRORS=0
@@ -1743,7 +1743,7 @@ set_tests_properties(golden_cli_show_suppressed PROPERTIES
 add_test(NAME golden_cli_suppress_env
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.asm
         -DEXPECT_RC=0
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_suppress_env PROPERTIES
@@ -1754,7 +1754,7 @@ set_tests_properties(golden_cli_suppress_env PROPERTIES
 add_test(NAME golden_cli_suppress_error
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.asm
         "-DARGS=--suppress=PP072;--suppress=PP071"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
@@ -1769,7 +1769,7 @@ set_tests_properties(golden_cli_suppress_error PROPERTIES
 add_test(NAME golden_disasm_unknown_bytes
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_unknown_bytes.err
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_unknown_bytes.bin
@@ -1780,7 +1780,7 @@ add_test(NAME golden_disasm_unknown_bytes
 add_test(NAME golden_disasm_suppress_all
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_empty.err
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_suppress_all.bin
@@ -1791,7 +1791,7 @@ add_test(NAME golden_disasm_suppress_all
 add_test(NAME golden_disasm_suppress_one
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_suppress_one.err
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_suppress_one.bin
@@ -1802,7 +1802,7 @@ add_test(NAME golden_disasm_suppress_one
 add_test(NAME golden_disasm_clean
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_clean.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_clean.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_clean.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_empty.err
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_clean.bin
@@ -1813,7 +1813,7 @@ add_test(NAME golden_disasm_clean
 add_test(NAME golden_disasm_trunc_unencodable
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_trunc_unencodable.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_trunc_unencodable.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_trunc_unencodable.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_trunc_unencodable.err
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_trunc_unencodable.bin
@@ -1824,7 +1824,7 @@ add_test(NAME golden_disasm_trunc_unencodable
 add_test(NAME golden_disasm_suppress_config
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_empty.err
         -DWORKING_DIR=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok
@@ -1838,7 +1838,7 @@ add_test(NAME golden_disasm_suppress_config
 add_test(NAME golden_disasm_show_suppressed
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_show_suppressed.err
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_show_suppressed.bin
@@ -1849,7 +1849,7 @@ add_test(NAME golden_disasm_show_suppressed
 add_test(NAME golden_disasm_bad_config
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/disasm_clean.tasm
+        -DCASE=${GOLDEN_DIR}/cases/disasm_clean.asm
         -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_empty.out
         -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_bad_config.err
         -DWORKING_DIR=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_bad
@@ -1863,3 +1863,80 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok/tatum.jsonc"
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_bad")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_bad/tatum.jsonc"
      "{ bad json\n")
+
+# ---------------- 源文件后缀契约（ADR-0259 / TC-410） ----------------
+# `.ttm` + `--syntax=nasm|masm` 发 CL025 告警但照常编译（rc 0）；其余组合保持静默。
+
+add_test(NAME golden_syntax_nasm_ttm_warn
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/syntax_ttm_warn.ttm
+        -DEXPECTED=${GOLDEN_DIR}/expected/syntax_ttm_warn.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/syntax_ttm_warn_nasm.bin
+        "-DARGS=--frontend=lang;--syntax=nasm"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+set_tests_properties(golden_syntax_nasm_ttm_warn PROPERTIES
+    PASS_REGULAR_EXPRESSION "warning\\[CL025\\]")
+
+add_test(NAME golden_syntax_masm_ttm_warn
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/syntax_ttm_warn.ttm
+        -DEXPECTED=${GOLDEN_DIR}/expected/syntax_ttm_warn.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/syntax_ttm_warn_masm.bin
+        "-DARGS=--frontend=lang;--syntax=masm"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+set_tests_properties(golden_syntax_masm_ttm_warn PROPERTIES
+    PASS_REGULAR_EXPRESSION "warning\\[CL025\\]")
+
+# 负向：asm86 方言、标准输入、默认方言、`.asm` 后缀均不得告警
+add_test(NAME golden_syntax_asm86_ttm_silent
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/syntax_ttm_warn.ttm
+        -DEXPECTED=${GOLDEN_DIR}/expected/syntax_ttm_warn.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/syntax_ttm_warn_asm86.bin
+        "-DARGS=--frontend=lang;--syntax=asm86"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+set_tests_properties(golden_syntax_asm86_ttm_silent PROPERTIES
+    FAIL_REGULAR_EXPRESSION "CL025")
+
+add_test(NAME golden_syntax_nasm_stdin_silent
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/syntax_ttm_warn.ttm
+        -DEXPECTED=${GOLDEN_DIR}/expected/syntax_ttm_warn.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/syntax_ttm_warn_stdin.bin
+        "-DARGS=--frontend=lang;--syntax=nasm"
+        -DHEX=1
+        -DUSE_STDIN=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+set_tests_properties(golden_syntax_nasm_stdin_silent PROPERTIES
+    FAIL_REGULAR_EXPRESSION "CL025")
+
+add_test(NAME golden_ttm_default_silent
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/syntax_ttm_warn.ttm
+        -DEXPECTED=${GOLDEN_DIR}/expected/syntax_ttm_warn.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/syntax_ttm_warn_default.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+set_tests_properties(golden_ttm_default_silent PROPERTIES
+    FAIL_REGULAR_EXPRESSION "CL025")
+
+add_test(NAME golden_syntax_nasm_asm_silent
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/syntax_ttm_warn.asm
+        -DEXPECTED=${GOLDEN_DIR}/expected/syntax_ttm_warn.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/syntax_ttm_warn_asm.bin
+        "-DARGS=--frontend=lang;--syntax=nasm"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+set_tests_properties(golden_syntax_nasm_asm_silent PROPERTIES
+    FAIL_REGULAR_EXPRESSION "CL025")

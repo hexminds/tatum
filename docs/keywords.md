@@ -1,10 +1,10 @@
 ---
 title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---
@@ -188,7 +188,7 @@ db cat(12, 34)      ; → db 1234
 **No string macros**: `%assign` stores only a value; `%assign ch 'ab'` stores 25185 (character constants are packed little-endian in 1..8 bytes) and expands to `db 25185`. At folding time one warning is emitted at the definition point (ADR-0051):
 
 ```
-test.tasm:1: warning: character constant 'ab' folded into 25185 in
+test.asm:1: warning: character constant 'ab' folded into 25185 in
              '%assign ch'; use %define for a string macro
 ```
 
@@ -744,8 +744,8 @@ tatum [options] <input>
   --                        End option parsing
 ```
 
-- The default frontend is `lang` (only assembles already-expanded input; changed from `asm` on 2026-12-18, superseding ADR-0072): without `--frontend`, `tatum a.tasm` assembles already-expanded input and produces artifacts. To get macro-expanded text you must pass `-E` (preproc) or `--frontend=asm` explicitly.
-- Without `-o`, the artifact name is derived from the input name and written to the **current directory**: strip the last extension of the input name and append the format suffix — `-f bin` → `.bin`, `elf32`/`elf64`/`macho32`/`macho64` → `.o`, `win32`/`win64`/`omf` → `.obj`. `tatum sub/a.tasm` writes `a.bin` in the cwd, not `sub/`. If the derived name equals the input name, "input and output are the same file" is rejected. Standard input (`-`) has no name to derive from and requires an explicit `-o` (`CL021`); `-o -` is an explicit stdout and bypasses derivation. `-E`, `--emit-asm`, `--dump-tokens`, `--disasm`, and `--show-config` do not derive names (they are meant to write to stdout or not write a file).
+- The default frontend is `lang` (only assembles already-expanded input; changed from `asm` on 2026-12-18, superseding ADR-0072): without `--frontend`, `tatum a.asm` assembles already-expanded input and produces artifacts. To get macro-expanded text you must pass `-E` (preproc) or `--frontend=asm` explicitly.
+- Without `-o`, the artifact name is derived from the input name and written to the **current directory**: strip the last extension of the input name and append the format suffix — `-f bin` → `.bin`, `elf32`/`elf64`/`macho32`/`macho64` → `.o`, `win32`/`win64`/`omf` → `.obj`. `tatum sub/a.asm` writes `a.bin` in the cwd, not `sub/`. If the derived name equals the input name, "input and output are the same file" is rejected. Standard input (`-`) has no name to derive from and requires an explicit `-o` (`CL021`); `-o -` is an explicit stdout and bypasses derivation. `-E`, `--emit-asm`, `--dump-tokens`, `--disasm`, and `--show-config` do not derive names (they are meant to write to stdout or not write a file).
 - `-M` belongs to the preprocessing stage only: with no explicit frontend it falls back to `preproc` and dependency rules still go to stdout or `-o`; combining it with `-a`/`--frontend=asm|lang` is a usage error.
 - `--color` affects only **human-readable output**: diagnostics (stderr) and `--disasm` lines (stdout). Data outputs — `-o` artifacts, `-l` listings, `-E` expanded text, `--emit-asm`, `--dump-tokens`, `-M` dependencies, and `--show-config` JSON — are always plain text and never contain SGR sequences. When color is off (pipe, redirection, `NO_COLOR`, `TERM=dumb`, console without VT), output is byte-identical to the pre-color behavior. The role table, theme file format, and precedence are documented in `adr/0103-terminal-color-theme.md` and `reference/tatum-dbg.md` §8.
 - `--syntax` selects the **assembly language dialect**, orthogonal to `--frontend`: `--syntax=nasm -E` still yields expanded text, while `--syntax=nasm` means "macro expansion + NASM-syntax assembly". The default `tatum` preserves existing semantics; lexical differences and unsupported items of the nasm dialect are documented in `design-frontends.md` §2.3 and ADR-0074.
@@ -788,7 +788,7 @@ tatum [options] <input>
 - Input and output being the same file is rejected directly (exit code 1); the source is never truncated.
 - `-M`: emits exactly one Make dependency rule `target: deps...` and no expanded text.
   - Dependency sources: main input file, files successfully opened by `%include`, and files referenced by `%depend`; deduplicated in first-appearance order.
-  - Dependency target: with `-o`, its value; otherwise the input basename with its extension replaced by `.o` (such as `src/foo.tasm` → `foo.o`). Standard input (`-`) without `-o` is a usage error (exit code 2).
+  - Dependency target: with `-o`, its value; otherwise the input basename with its extension replaced by `.o` (such as `src/foo.asm` → `foo.o`). Standard input (`-`) without `-o` is a usage error (exit code 2).
   - Dependency writing: with `-o`, also write `<output>.tmp` first and replace atomically; otherwise write stdout.
   - When an error occurs during processing, no dependency rule is emitted and exit code is 1.
   - Backslashes in paths are normalized to `/`; spaces, `#`, non-drive colons, and `$` are escaped under Make rules (`$` → `$$`).

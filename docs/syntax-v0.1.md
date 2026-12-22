@@ -1,10 +1,10 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.125
+version: 1.126
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---
@@ -829,7 +829,7 @@ done:
 ### 4.7 `#import` and Static Namespaces
 
 ```text
-#import "lib/os.tasm" as os
+#import "lib/os.ttm" as os
 #const mask = os::MASK
 os::emit_pair(1)
 ```

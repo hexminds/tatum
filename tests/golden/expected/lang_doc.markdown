@@ -1,4 +1,4 @@
-# lang_doc.tasm API
+# lang_doc.ttm API
 
 ## MAX (`const`, 9:2)
 

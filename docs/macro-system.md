@@ -1,10 +1,10 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---
@@ -68,7 +68,7 @@ Sections 1–9 cover only that preprocessor macro system; its behavior matches t
 - When a character constant is folded, emit one warning **at the definition point**, pointing to the correct way to write a string macro (ADR-0051 D2):
 
   ```
-  test.tasm:1: warning: character constant 'ab' folded into 25185 in
+  test.asm:1: warning: character constant 'ab' folded into 25185 in
                '%assign ch'; use %define for a string macro
   ```
 
@@ -173,7 +173,7 @@ After all replacements are complete, the output is rendered as text (see section
 
 ### 3.7 Whitespace Handling for Empty Macros
 
-When a macro body is empty (for example `%define EMPTY` in `tests/golden/cases/define_basic.tasm`), expansion deletes the invocation token along with its text, but whitespace is not owned by the macro: every token carries its own leading whitespace (`sp_before`/`sp_count` and the original whitespace text `ws`), and only the token itself is removed. Leading whitespace of an empty macro is handled as follows:
+When a macro body is empty (for example `%define EMPTY` in `tests/golden/cases/define_basic.asm`), expansion deletes the invocation token along with its text, but whitespace is not owned by the macro: every token carries its own leading whitespace (`sp_before`/`sp_count` and the original whitespace text `ws`), and only the token itself is removed. Leading whitespace of an empty macro is handled as follows:
 
 - Default (`empty-ws=keep`): if the invocation token has leading whitespace and another token follows, the leading whitespace is merged into the next token — whitespace text is concatenated in original order and whitespace counts are summed ("no bytes lost by default").
 - `empty-ws=drop`: only when the following token also carries whitespace, the following whitespace is deleted and only the invocation token's leading whitespace is kept; all other cases behave like `keep`.
@@ -194,7 +194,7 @@ Using `%define EMPTY` as an example, the outputs for various combinations are:
 Design rationale:
 
 - **keep as default** follows "no bytes lost by default": after empty-macro deletion the total amount of whitespace is unchanged and whitespace on both sides is concatenated in original order. The cost is a visual double space — `db  7` looks like a mistake but is actually a faithful preservation of two whitespace segments.
-- **drop targets modifier-placeholder usage**: when a macro used as an optional modifier is deleted, adjacent tokens should return to single-space separation rather than leave a double space; configure `empty-ws=drop` explicitly in that case (covered by the `empty_ws_keep`/`empty_ws_drop` cases of `tests/golden/cases/empty_ws.tasm`).
+- **drop targets modifier-placeholder usage**: when a macro used as an optional modifier is deleted, adjacent tokens should return to single-space separation rather than leave a double space; configure `empty-ws=drop` explicitly in that case (covered by the `empty_ws_keep`/`empty_ws_drop` cases of `tests/golden/cases/empty_ws.asm`).
 - The difference is only visible under `whitespace=preserve` (the default): under `normalize` rendering, whitespace between tokens is normalized to a single space, so keep and drop produce the same result (the option is still accepted so scripts can pin the configuration).
 
 ### 3.8 Self-Name, Conditional Comma, and Indirect Reference (NASM dialect)

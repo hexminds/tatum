@@ -441,42 +441,42 @@ static void run_tests(void) {
 
     /* #include directive (ADR-0241 D1 / TC-384) */
     {
-        LangModule inc_mod = parse_ok("#include \"defs.tasm\"\n");
+        LangModule inc_mod = parse_ok("#include \"defs.asm\"\n");
         CHECK(inc_mod.n == 1);
         CHECK(inc_mod.v[0]->kind == LANG_STMT_INCLUDE);
-        CHECK(strcmp(inc_mod.v[0]->u.include.path, "\"defs.tasm\"") == 0);
+        CHECK(strcmp(inc_mod.v[0]->u.include.path, "\"defs.asm\"") == 0);
         lang_module_free(&inc_mod);
     }
     check_parse_fail("#include\n");
-    check_parse_fail("#include defs.tasm\n");
-    check_parse_fail("#include 'defs.tasm'\n");
-    check_parse_fail("#include `defs.tasm`\n");
-    check_parse_fail("#include \"defs.tasm\" extra\n");
+    check_parse_fail("#include defs.asm\n");
+    check_parse_fail("#include 'defs.asm'\n");
+    check_parse_fail("#include `defs.asm`\n");
+    check_parse_fail("#include \"defs.asm\" extra\n");
 
     /* #import directive (ADR-0241 D3.1 / TC-385) */
     {
-        LangModule imp = parse_ok("#import \"os.tasm\"\n");
+        LangModule imp = parse_ok("#import \"os.asm\"\n");
         CHECK(imp.n == 1);
         CHECK(imp.v[0]->kind == LANG_STMT_IMPORT);
-        CHECK_STR(imp.v[0]->u.import.path, "\"os.tasm\"");
+        CHECK_STR(imp.v[0]->u.import.path, "\"os.asm\"");
         CHECK(imp.v[0]->u.import.alias == NULL);
         lang_module_free(&imp);
 
-        LangModule imp_alias = parse_ok("#import \"os.tasm\" as os\n");
+        LangModule imp_alias = parse_ok("#import \"os.asm\" as os\n");
         CHECK(imp_alias.n == 1);
         CHECK(imp_alias.v[0]->kind == LANG_STMT_IMPORT);
-        CHECK_STR(imp_alias.v[0]->u.import.path, "\"os.tasm\"");
+        CHECK_STR(imp_alias.v[0]->u.import.path, "\"os.asm\"");
         CHECK_STR(imp_alias.v[0]->u.import.alias, "os");
         lang_module_free(&imp_alias);
     }
     check_parse_fail("#import\n");
-    check_parse_fail("#import os.tasm\n");
-    check_parse_fail("#import 'os.tasm'\n");
-    check_parse_fail("#import `os.tasm`\n");
-    check_parse_fail("#import \"os.tasm\" as\n");
-    check_parse_fail("#import \"os.tasm\" as 1\n");
-    check_parse_fail("#import \"os.tasm\" as os extra\n");
-    check_parse_fail("#import \"os.tasm\" extra\n");
+    check_parse_fail("#import os.asm\n");
+    check_parse_fail("#import 'os.asm'\n");
+    check_parse_fail("#import `os.asm`\n");
+    check_parse_fail("#import \"os.asm\" as\n");
+    check_parse_fail("#import \"os.asm\" as 1\n");
+    check_parse_fail("#import \"os.asm\" as os extra\n");
+    check_parse_fail("#import \"os.asm\" extra\n");
 
     /* Qualified expressions: alias::NAME and alias::f(...) (ADR-0241 D3.3) */
     {

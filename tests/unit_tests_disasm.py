@@ -261,14 +261,16 @@ def golden_statements_roundtrip() -> None:
         tmp = Path(td)
         # 只看 lang 前端的用例：`cases/` 里还有 % 预处理器用例，它们不走
         # 指令编码路径，与反汇编无关。
-        for src in sorted(CASES_DIR.glob("lang_*.tasm")):
+        for src in sorted(
+            [*CASES_DIR.glob("lang_*.asm"), *CASES_DIR.glob("lang_*.ttm")]
+        ):
             text = src.read_text(encoding="utf-8", errors="replace")
             if re.search(r"^\s*section\b", text, re.M):
                 continue  # 多节用例的地址与 org 语义不同，不在此判据内
             try:
                 text_lines = listing(src, tmp).splitlines()
             except AssertionError:
-                # `lang_dump_tokens.tasm` 一类用例是给 --dump-tokens 用的，
+                # `lang_dump_tokens.ttm` 一类用例是给 --dump-tokens 用的，
                 # 本身就不可装配；清单失败就跳过整个文件。
                 skipped += 1
                 continue
@@ -294,7 +296,7 @@ def golden_statements_roundtrip() -> None:
                 key = f"{src.name}:{addr}"
                 try:
                     txt = disasm_one(body, bits, tmp)
-                    asm = tmp / "rt.tasm"
+                    asm = tmp / "rt.asm"
                     asm.write_text(f"bits {bits}\n{txt}\n", encoding="utf-8",
                                    newline="\n")
                     proc = run(["--frontend", "lang", "-f", "bin", "-o",

@@ -1,4 +1,4 @@
-; tatum listing for <root>/cases/lang_listing.tasm
+; tatum listing for <root>/cases/lang_listing.asm
 ; format bin
     1  0000                           bits 16
     2  0100                           org 0x100

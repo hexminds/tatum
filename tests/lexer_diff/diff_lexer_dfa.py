@@ -33,7 +33,7 @@ C_ERR_RE = re.compile(r":(\d+):(\d+): error(?:\[[A-Z]{2}\d{3}\])?: (.*)$", re.M)
 
 
 def run_c(tatum, witness):
-    with tempfile.NamedTemporaryFile("wb", suffix=".tasm", delete=False) as f:
+    with tempfile.NamedTemporaryFile("wb", suffix=".asm", delete=False) as f:
         f.write(witness.encode("utf-8"))
         path = f.name
     try:
