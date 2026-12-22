@@ -108,6 +108,62 @@ def parse_imports(data, pe):
     return dlls, names
 
 
+def build_kernel32_dll():
+    """Build a minimal PE32 DLL exporting `ExitProcess` (DLL name kernel32.dll).
+
+    Non-Windows hosts have no system kernel32.dll, but the structural check needs
+    a real PE import library to read the export table. This mirrors
+    tests/unit/test_link_pe.c `build_dll(is32)` byte-for-byte, so the test no
+    longer depends on Windows System32.
+    """
+    def p16(buf, off, v):
+        struct.pack_into("<H", buf, off, v)
+
+    def p32(buf, off, v):
+        struct.pack_into("<I", buf, off, v)
+
+    buf = bytearray(0x600)
+    buf[0:2] = b"MZ"
+    p32(buf, 0x3C, 0x40)
+    buf[0x40:0x44] = b"PE\0\0"
+    coff = 0x44
+    p16(buf, coff + 0, 0x014C)    # Machine i386
+    p16(buf, coff + 2, 1)         # NumberOfSections
+    p16(buf, coff + 16, 0xE0)     # SizeOfOptionalHeader
+    p16(buf, coff + 18, 0x2022)   # EXECUTABLE | LARGE_ADDRESS_AWARE | DLL
+    opt = 0x58
+    p16(buf, opt + 0, 0x10B)      # PE32 magic
+    p32(buf, opt + 32, 0x1000)    # SectionAlignment
+    p32(buf, opt + 36, 0x200)     # FileAlignment
+    p32(buf, opt + 56, 0x2000)    # SizeOfImage
+    p32(buf, opt + 60, 0x200)     # SizeOfHeaders
+    p16(buf, opt + 68, 3)         # Subsystem console
+    dd = 96
+    p32(buf, opt + dd - 4, 16)    # NumberOfRvaAndSizes
+    p32(buf, opt + dd, 0x1000)    # Export RVA
+    p32(buf, opt + dd + 4, 0x40)  # Export size
+    sh = 0x58 + 0xE0              # Section table
+    buf[sh:sh + 8] = b".edata\0\0"
+    p32(buf, sh + 8, 0x200)       # VirtualSize
+    p32(buf, sh + 12, 0x1000)     # VirtualAddress
+    p32(buf, sh + 16, 0x200)      # SizeOfRawData
+    p32(buf, sh + 20, 0x400)      # PointerToRawData
+    p32(buf, sh + 36, 0x40000040) # INITIALIZED_DATA | READ
+    ed = 0x400                    # RVA 0x1000
+    p32(buf, ed + 12, 0x1080)     # Name RVA -> "kernel32.dll"
+    p32(buf, ed + 20, 1)          # NumberOfFunctions
+    p32(buf, ed + 24, 1)          # NumberOfNames
+    p32(buf, ed + 28, 0x1040)     # AddressOfFunctions
+    p32(buf, ed + 32, 0x1048)     # AddressOfNames
+    p32(buf, ed + 36, 0x1050)     # AddressOfNameOrdinals
+    p32(buf, 0x440, 0x1100)       # Function RVA (outside export dir: not a forwarder)
+    p32(buf, 0x448, 0x1060)       # Name RVA -> "ExitProcess"
+    p16(buf, 0x450, 0)            # Ordinal
+    buf[0x460:0x460 + 12] = b"ExitProcess\0"
+    buf[0x480:0x480 + 13] = b"kernel32.dll\0"
+    return bytes(buf)
+
+
 def run(cmd, cwd=None):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
 
@@ -131,12 +187,19 @@ def main():
         tmp = Path(tmp)
         obj = tmp / "app.obj"
         exe = tmp / "app.exe"
+        # Non-Windows hosts have no system kernel32.dll; provide a minimal PE32 DLL
+        # fixture for `-l kernel32` export resolution. Windows keeps linking the
+        # real system kernel32.dll to cover its actual export table.
+        dll_extra = []
+        if os.name != "nt":
+            (tmp / "kernel32.dll").write_bytes(build_kernel32_dll())
+            dll_extra = ["-L", str(tmp)]
         p = run([args.tatum, "-f", "win32", "-o", str(obj), str(fixture)])
         if p.returncode != 0:
             print("link_pe32_e2e: 汇编失败\n%s\n%s" % (p.stdout, p.stderr))
             return 1
         p = run([args.link, "-o", str(exe), "-e", "start", "-l", "kernel32",
-                 str(obj)])
+                 *dll_extra, str(obj)])
         if p.returncode != 0:
             print("link_pe32_e2e: 链接失败\n%s\n%s" % (p.stdout, p.stderr))
             return 1
@@ -157,7 +220,7 @@ def main():
         # 可复现。
         exe2 = tmp / "app2.exe"
         assert run([args.link, "-o", str(exe2), "-e", "start", "-l",
-                    "kernel32", str(obj)]).returncode == 0
+                    "kernel32", *dll_extra, str(obj)]).returncode == 0
         assert exe.read_bytes() == exe2.read_bytes()
 
         # 负例：未定义符号。
@@ -169,7 +232,7 @@ def main():
         assert run([args.tatum, "-f", "win32", "-o", str(badobj),
                     str(bad)]).returncode == 0
         p = run([args.link, "-o", str(tmp / "bad.exe"), "-e", "start",
-                 "-l", "kernel32", str(badobj)])
+                 "-l", "kernel32", *dll_extra, str(badobj)])
         assert p.returncode == 1 and "LK005" in p.stderr, (p.returncode,
                                                            p.stderr)
 
@@ -187,7 +250,8 @@ def main():
 
         # 负例：PE32 基址超过 32 位。
         p = run([args.link, "-o", str(tmp / "big.exe"), "-e", "start",
-                 "--image-base", "0x140000000", "-l", "kernel32", str(obj)])
+                 "--image-base", "0x140000000", "-l", "kernel32", *dll_extra,
+                 str(obj)])
         assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode,
                                                            p.stderr)
 
@@ -199,7 +263,7 @@ def main():
         assert run([args.tatum, "-f", "win64", "-o", str(obj64),
                     str(asm64)]).returncode == 0
         p = run([args.link, "-o", str(tmp / "mix.exe"), "-e", "start",
-                 "-l", "kernel32", str(obj), str(obj64)])
+                 "-l", "kernel32", *dll_extra, str(obj), str(obj64)])
         assert p.returncode == 1 and "LK023" in p.stderr, (p.returncode,
                                                            p.stderr)
 
