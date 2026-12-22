@@ -1,10 +1,10 @@
 ---
 title: 上下文定位图
 doc_id: DOC-CONTEXT-MAP
-version: 0.5
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: false
 ---
@@ -256,6 +256,13 @@ source_of_truth: false
 | `## 9. 32 位目标文件（elf32 / win32 / macho32）` | 293 | 5.4 |
 | `## 10. OMF（16/32 位，omf，ADR-0223 / ADR-0224）` | 380 | 6.5 |
 | `## 11. 未决事项` | 397 | 0.1 |
+
+### `docs/design-frontends.md` — 37 KB / 286 行
+
+| 章节 | 起始行 | 约 KB |
+| --- | --- | --- |
+| `## 1. 前端架构` | 18 | 2.1 |
+| `## 2. 输出与 CLI` | 49 | 34.8 |
 
 ### `docs/syntax-v0.1.md` — 219 KB / 1079 行
 

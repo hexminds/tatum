@@ -1,10 +1,10 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.28
+version: 0.30
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 category: guide
 source_of_truth: false
 ---
@@ -189,8 +189,8 @@ Debug 和 Release 都要跑；
 
 ### 4.7 文档与数字
 
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.6 指令覆盖、
-  §9.7 已知缺口；
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.5 指令覆盖、
+  §9.6 已知缺口；
 - [`docs/design-insn-tables.md`](design-insn-tables.md)
   §5 追加本批实施记录；
 - [`docs/development-status.md`](development-status.md) 整体重写；
@@ -645,4 +645,4 @@ EVEX 常用组合：
   §2（三层边界）、§5（批次记录）
 - [`docs/testing.md`](testing.md) §7（新增测试要求）
 - [`docs/syntax-v0.1.md`](syntax-v0.1.md)
-  §9.6/§9.7（指令覆盖与已知缺口）
+  §9.5/§9.6（指令覆盖与已知缺口）

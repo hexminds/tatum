@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.49
+version: 0.52
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 category: guide
 source_of_truth: false
 ---
@@ -183,7 +183,7 @@ I/O 错误等）；`2` 致命（命令行用法错误或内存分配失败）；
 | `--config <file>` | 载入配置文件 | `./tatum.jsonc` |
 | `--no-config` | 不载入默认配置文件 | — |
 | `--show-config <default\|actual>` | 打印内置默认或生效配置（JSON） | — |
-| `--syntax <tatum\|nasm\|asm86\|masm>` | 汇编语言方言：nasm 为 NASM 兼容方言（[`syntax-v0.1.md`](syntax-v0.1.md) §9.5.3、ADR-0074），asm86 为 ASM86/PCBIOS 冻结子集（ADR-0162），masm 为基础 MASM 兼容方言（[`syntax-v0.1.md`](syntax-v0.1.md) §9.5.4、ADR-0217；含 ADR-0218 的 `.MODEL tiny\|small` 简化段，完整化批次见 ADR-0231） | `tatum` |
+| `--syntax <tatum\|nasm\|asm86\|masm>` | 汇编语言方言：nasm 为 NASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.3、ADR-0074），asm86 为 ASM86/PCBIOS 冻结子集（ADR-0162），masm 为基础 MASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.4、ADR-0217；含 ADR-0218 的 `.MODEL tiny\|small` 简化段，完整化批次见 ADR-0231） | `tatum` |
 
 **词法与展开（主要影响 preproc 前端）**
 

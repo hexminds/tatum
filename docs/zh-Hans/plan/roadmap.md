@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.179
+version: 0.200
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -79,14 +79,14 @@ source_of_truth: true
 
 - **A1**：`insns.dat` 头部补全 EVEX 规格（NDS/NDD/W/L0-L2、`+ib`、`.T4…TFV` 元组、装饰符与编码位）与 AVX-512 类型词；「六类」改「七类」。
 - **A2**：落实 D9「新增指令涉及改动范围」：①纯数据 ②新类型词 ③新编码种类；寄存器表独立于三层（只改 `regs.dat`）。
-- **A3**：修正 `syntax-v0.1.md` §9.7 的过时表述。
+- **A3**：修正 `syntax-v0.1.md` §9.6 的过时表述。
 - **A4**：清理 golden 遗留临时文件，核对驱动脚本的失败路径清理。
 
 四项均已完成，细节见 `../development-log.md` 的 A 组条目。
 
 ## 4. 任务组 B：AVX-512 纯数据批次
 
-**通用验收**（B1–B4 每批）：每个新形式至少一个正例（`test_lang_asm`），字节经 NASM 与 iced-x86 双核对；装饰符组合与 xmm/ymm/zmm 三宽度的 disp8 边界必须覆盖；负例覆盖装饰符位置错误、宽度不匹配、`cpu` 未启用、广播 N 不符；完成后同步 `syntax-v0.1.md` §9.6 与实施记录。
+**通用验收**（B1–B4 每批）：每个新形式至少一个正例（`test_lang_asm`），字节经 NASM 与 iced-x86 双核对；装饰符组合与 xmm/ymm/zmm 三宽度的 disp8 边界必须覆盖；负例覆盖装饰符位置错误、宽度不匹配、`cpu` 未启用、广播 N 不符；完成后同步 `syntax-v0.1.md` §9.5 与实施记录。
 
 ### B1 AVX-512F 补全（已完成 B1.1–B1.7）
 
@@ -274,7 +274,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 | --- | --- | --- |
 | H1 | 清单（listing）：`-l/--list <file>` 写清单文件（`-` 为标准输出），逐语句列出行号、段内地址、机器码字节与规范化源码；含表头与段切换标记，超 8 字节续行；地址列宽随位宽；仅限 `--frontend=lang`，与 `--emit-asm`/`--dump-tokens` 互斥，不得与 `-o` 同文件或同为 stdout | ✅ 已完成（2026-11-18） |
 
-**边界**：清单是派生输出，不参与布局决策；`LangAsmOptions.listing` 为 NULL 时零额外开销（不分配记录数组）。格式定义见 `../syntax-v0.1.md` §9.5.1。未做项：符号表/交叉引用附录。
+**边界**：清单是派生输出，不参与布局决策；`LangAsmOptions.listing` 为 NULL 时零额外开销（不分配记录数组）。格式定义见 `../design-frontends.md` §2.1。未做项：符号表/交叉引用附录。
 
 **补测记录（同日）**：H1 落地后补测时发现同文件保护对「尚未创建的目标文件」无效（`outfile_same` 依赖两侧 stat 成功），`-o a.bin -l a.bin` 会让清单覆盖二进制；新增 `outfile_same_path` 修正，并以 golden `golden_lang_list_same_output` 钉住。CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、`--emit-asm`/`--dump-tokens` 互斥、同 stdout、同文件、重复 `-l`、空文件名。
 
@@ -292,7 +292,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 1. **数据批次流程**：改 `insns.dat` → 重新生成 → 检查 diff 只含预期变化→ `check_insn_tables.py` → 先写失败用例 → 实现 → 全套测试。
 2. **交叉核对**：NASM 与 iced-x86 双核对；EVEX 行覆盖三种宽度与 disp8 边界。8086/16 位相关的改动跑入库对拍矩阵 `tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`），缺口修掉后同步改脚本里的期望标签。
 3. **测试覆盖**：正例、负例、交互（装饰符×宽度×前缀）、回归。
-4. **文档同步**：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` 实施记录、`high-level-design.md`（模块能力变化时）。
+4. **文档同步**：`syntax-v0.1.md` §9.5/§9.6、`design-insn-tables.md` 实施记录、`high-level-design.md`（模块能力变化时）。
 5. **提交**：每批次一个独立提交，格式见 `AGENTS.md` §9。
 6. **报告**：按 `../process/definition-of-done.md` §7 输出。
 

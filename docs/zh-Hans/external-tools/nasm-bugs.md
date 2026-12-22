@@ -1,10 +1,10 @@
 ---
 title: NASM 外部工具缺陷台账
 doc_id: NASM-BUGS
-version: 1.4
+version: 1.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -53,7 +53,7 @@ source_of_truth: true
   - 本项目按 SDM + iced-x86 判定实现。
     ADR-0011 决策 3 已把 `smsw ax` 发 `66`、
     `smsw rax` 保留 `REX.W` 写成**刻意偏离**，
-    记入 `docs/syntax-v0.1.md` §9.7（TC-008 已 Done）；本轮补记 `sldt rax` 也属同一条偏离。
+    记入 `docs/syntax-v0.1.md` §9.6（TC-008 已 Done）；本轮补记 `sldt rax` 也属同一条偏离。
   - `docs/reference/sources.md` 的 S-02 行与 §3「关键结论摘录」
     各加一条指针，避免后来者再按 NASM 行为「修正」tatum。
 - **附带观察（不判缺陷，只记口径差异）**：`lldt rax`/`ltr rax`/`verr rax`/`verw rax`

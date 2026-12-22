@@ -1,10 +1,10 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.266
+version: 2.296
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-22
 category: overview
 source_of_truth: true
 ---
@@ -50,7 +50,7 @@ source_of_truth: true
 
 - **指令数据**：`tools/insns.dat` 4949 行 / 4243 形式 / 1873 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
-- **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
+- **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.6。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
 - **语言前端**：一个二进制上的三个前端取值——`lang`（默认；词法 / 语法 / 执行 / 汇编 / 反汇编）、`preproc`（NASM 与 MASM 方言、`%` 宏）与 `asm`（`--assemble` / `--frontend=asm`，在内存中先 preproc 再 lang）；诊断 **568 个码、1506/1506 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）、`tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）、`tatum-link`（链接）与 `tatum-ar`（归档，`r` 创建/合并、`d` 删除、`t`/`x`）。
@@ -70,7 +70,7 @@ source_of_truth: true
 | 事项 | 现状 | 去向 |
 | --- | --- | --- |
 | 16 位 OMF 扩展 | `-f omf` 与 MZ/COM、`SEG`/组/`COMDEF`/`LIDATA`/库按需拉取已落地（ADR-0223）；32 位 OMF writer（ADR-0224）、链接器读入 → PE32（ADR-0225）、归档工具 `tatum-ar`（ADR-0226/0227）、远指针 `LOC=3/11`（ADR-0229）与 32 位段基址 `LOC=13`（ADR-0230）已落地；仍不做 4 GByte 段、组基址的 `LOC=13`、`LOC=5/6` 加载器解析、LE/LX/PharLap、`u`/`q`/`s` 与 COFF/ELF/Mach-O 成员 | ADR-0224/0225/0226/0227/0229/0230 复审触发 |
-| 清单（`-l`）可选增强 | 完整展开链、`%rep` 轮次与 `nobits` 的 `res*`/`align` 长度显示均已按 ADR-0063/0064/0106 落地 | `syntax-v0.1.md` §9.7 |
+| 清单（`-l`）可选增强 | 完整展开链、`%rep` 轮次与 `nobits` 的 `res*`/`align` 长度显示均已按 ADR-0063/0064/0106 落地 | `syntax-v0.1.md` §9.6 |
 | E2/E3 迁移（若重启） | 需放弃「诊断不变」前提并同步 6 处断言 | `design-insn-tables.md` §5 |
 | `vmovq` 的 EVEX 侧合并 GPR 与内存 | 长度无差（EVEX 前缀固定 4 字节），只差 W 位 | ADR-0042 D4 明确不做 |
 | 内存安全 | ASan / UBSan（陷阱 + 行定位）/ 覆盖率引导 fuzz（ADR-0105 / TC-145）/ 结构化变异（TC-148 的 `LLVMFuzzerCustomMutator`，TC-149 验证接管）/ 压力基线均已落地。**真实缺口**：fuzz 输入与 ASan 不能同树生效（本机 LLVM 只有动态 ASan，混链在 libFuzzer 内部假崩；语料需回 ASan 树回放，命令见 `operations.md`）；无泄漏检测（Windows ASan 无 LSan）；输入规模无上限（T-02） | `security-privacy.md` §2；ADR-0055 §6、ADR-0105 §7.2 |

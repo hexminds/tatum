@@ -1,10 +1,10 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.14
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -22,7 +22,7 @@ source_of_truth: true
 | RISK-02 | **disp8×N 元组错误** | 新增元组或改元组归属；边界位移 ±127/N | EVEX 编码最高发错误区，偏移量错一位即静默错 | 交叉核对必须含 xmm/ymm/zmm 三宽度与 N 的倍数/非倍数边界 | 活跃 |
 | RISK-03 | **扩展要求组合**无法表达 | 实现 VAES（需 `avx ∧ aes`） | `feat` 是单键，会要么放过不该放的、要么拒绝该放的 | D3 先评估组合键方案；属语言可见行为（`cpu` 门控）变化，须先定语义 | 活跃 |
 | RISK-04 | **C3 VSIB 改造** 位布局出错 | 实现 gather/scatter | 索引 bit4 走 `V'`、disp8 按**数据元素**宽度压缩，猜错即全族错误 | 2026-11-15 设计说明已写（[`design-insn-tables.md`](../design-insn-tables.md) §4.1），位布局经 NASM 3.02 实测反推（索引 6/14/22/30 四组对照）而非推断；顺带查出 `emit_evex_modrm` 把索引 bit4 写进 P1 bit2 的潜伏缺陷 | 已缓解（实现期仍须逐条对拍） |
-| RISK-05 | 文档与实现**漂移** | 改行为未同步 §9.6/§9.7；改元数据未升版 | 门禁只校结构，语义漂移不报错 | `check_docs` + `doc_version` + DoD 清单；§9.6 须与 `insns.dat` 同步 | 活跃 |
+| RISK-05 | 文档与实现**漂移** | 改行为未同步 §9.5/§9.6；改元数据未升版 | 门禁只校结构，语义漂移不报错 | `check_docs` + `doc_version` + DoD 清单；§9.5 须与 `insns.dat` 同步 | 活跃 |
 | RISK-06 | **范围蔓延** | 「顺手」做链接器/反汇编/16 位 | 阶段目标失焦，验证面爆炸 | [`charter.md`](../charter.md) §3 的 Non-goals；新需求先进 [`roadmap.md`](roadmap.md) §11，确认后排期 | 活跃 |
 | RISK-07 | **本机构建环境**失真 | 代理变量大小写重复、`PYTHONPATH` shim、构建树指向旧路径 | 构建立即失败，或测试假失败/假通过 | [`operations.md`](../operations.md) §3 的三条 `unset` 与重建流程；`build/` 已按新路径重建 | 已缓解（环境仍在，处理方式已固化） |
 | RISK-08 | **无内存安全验证** | 处理畸形/恶意 `.asm` 输入 | 越界读写可能在发布后才暴露 | 2026-11-21 起有 ASan 构建（`-DTATUM_SANITIZE=address`）与 CTest 变异 fuzz `fuzz_smoke`（ADR-0055 / TC-072）；UBSan 与 libFuzzer 因本机无 clang 仍未纳入，[`security-privacy.md`](../security-privacy.md) §2 的 T-01 只算部分补齐 | 已缓解（[`security-privacy.md`](../security-privacy.md) §2 T-01，残余缺口同处登记） |
@@ -35,7 +35,7 @@ source_of_truth: true
 2. **元组边界**：对每个新元组取 disp = 0、±127/N、±127/N±1 三组值。
 3. **组合键语义**：若引入 `avx+aes`，先明确 `cpu` 指令的传递性（启用 `skylake` 是否同时满足），再改生成器与 `lang_cpu_tables` 结构。
 4. **VSIB 位布局**：以 SDM 的 EVEX 表为准逐位对照，禁止按「看起来像」推断。
-5. **文档同步**：行为变化必须同时改 §9.6 清单、§9.7 缺口表与实施记录；三者任一缺失即视为未完成。
+5. **文档同步**：行为变化必须同时改 §9.5 清单、§9.6 缺口表与实施记录；三者任一缺失即视为未完成。
 6. **门控三 cpu**：混合 VEX/EVEX 族必须测「只 VEX 侧扩展」「只 EVEX 侧扩展」「两侧都有」三种 cpu，且注意同一助记符在不同 cpu 下可能选中不同形式（期望字节因此不唯一）。
 
 ## 3. 复审规则

@@ -1,10 +1,10 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.29
+version: 0.31
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-19
 category: design
 source_of_truth: true
 ---
@@ -156,7 +156,8 @@ source_of_truth: true
 
 **文档同步清单**（AGENTS.md 第 9 节，实施时随代码更新）：
 
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md)：§9.3 节属性语法与默认规则、§9.4 符号解析（global/extern、重定位）、§9.5 CLI（`-f`）、§9.7 限制（org 与 flat 的边界）。
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md)：§9.3 节属性语法与默认规则、§9.4 符号解析（global/extern、重定位）、§9.6 限制（org 与 flat 的边界）。
+- [`docs/design-frontends.md`](design-frontends.md)：§2 输出与 CLI（`-f`）。
 - [`docs/high-level-design.md`](high-level-design.md)：模块列表新增 `lang_obj`（输出生成）。
 - [`docs/plan/roadmap.md`](plan/roadmap.md) §12：P9 从「展望」转为进行中/完成记录。
 - [`docs/testing.md`](testing.md)：测试规模数字同步。
@@ -239,7 +240,7 @@ PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A �
 
 `vmsize = 末节 addr + 末节 size`；`filesize` 覆盖从 `fileoff` 到最后一个 progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节头的 `align` 字段写 `log2(节 align)`；`zerofill` 节 `offset = 0`。
 
-头的 `flags` 只有一位会置：写了 `%pragma macho subsections_via_symbols`（ADR-0094）时写 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），其余情况恒 0。同一个 pragma 还按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，见 [`syntax-v0.1.md`](syntax-v0.1.md) §9.5）；两者是同一开关的两半，writer 只看对象上的 `macho_subsections_via_symbols` 字段。macho32 同款。
+头的 `flags` 只有一位会置：写了 `%pragma macho subsections_via_symbols`（ADR-0094）时写 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），其余情况恒 0。同一个 pragma 还按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，见 [`design-frontends.md`](design-frontends.md) §2）；两者是同一开关的两半，writer 只看对象上的 `macho_subsections_via_symbols` 字段。macho32 同款。
 
 ### 8.2 节名映射
 

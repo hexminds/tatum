@@ -1,10 +1,10 @@
 ---
 title: 任务完成定义（DoD）
 doc_id: PROC-DOD
-version: 0.9
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -78,7 +78,7 @@ ctest --test-dir build -C Release --output-on-failure
 - [ ] [`development-status.md`](../development-status.md)
   整体重写（不是追加），关键数字由命令实测
 - [ ] [`syntax-v0.1.md`](../syntax-v0.1.md)
-  §9.7 已知缺口表对应条目已删或已更新
+  §9.6 已知缺口表对应条目已删或已更新
 - [ ] 用户验收通过；未通过项回到「未完成事项」而非直接标完成
 
 ## 5. 六种假完成

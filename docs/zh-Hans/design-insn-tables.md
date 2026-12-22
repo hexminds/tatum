@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.132
+version: 0.135
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 category: design
 source_of_truth: true
 ---
@@ -554,7 +554,7 @@ arpl        gprmW,gpr16       GPR.N64.N66.NONE:63/s    i286
 
 **结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；`test_lang_asm` 7980 → **8008**；三模式逐例与 NASM 3.02 一致（`xchg rax, rbx`、`les eax, dword [eax]`、`les ax, word [eax]`）。
 
-**不做**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，等价同长）与 `rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与 `body_shift`），理由见 ADR-0030 D3/D4，偏离已在 `syntax` §9.7 登记。
+**不做**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，等价同长）与 `rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与 `body_shift`），理由见 ADR-0030 D3/D4，偏离已在 `syntax` §9.6 登记。
 
 ### 2026-11-18：短形式与立即数宽度择优（TC-026 / ADR-0025）
 
@@ -950,7 +950,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
    再在 `emit_gpr_form` 撞上 `a->bits == 16 &&width == 8`
    硬报错并终止整条语句（发射失败不回退到后续形式）。这就是 `jmp [bx]` 此前报
    `64-bit operand is not available in 16-bitmode` 的根因。
-2. `m16` 必须在 `mfar` **之后**：匹配器只校验「要求 `far` 的形式必须写了 `far`」，**不校验反向**。若 `m16` 在前，`jmp far word [bx]` 会被它接走，`far` 静默丢失。根因已登记 `BUG-013` 的同类问题，见 `syntax-v0.1.md` §9.7。
+2. `m16` 必须在 `mfar` **之后**：匹配器只校验「要求 `far` 的形式必须写了 `far`」，**不校验反向**。若 `m16` 在前，`jmp far word [bx]` 会被它接走，`far` 静默丢失。根因已登记 `BUG-013` 的同类问题，见 `syntax-v0.1.md` §9.6。
 
 **验证**：`test_lang_asm` 6766 项全绿（本批 +54）；NASM 3.02 的 28 例逐字节对拍全同（含 `jmp [bp]`=FF 66 00、`jmp [bp+si]`=FF 22、
 `jmp [0x1234]`=FF 26 34 12、`jmp far word [bx]`=FF 2F、`les ax,far word [bx]`=C4 07）；Golden `lang_indirect_near`（28 字节）
@@ -1058,7 +1058,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 
 **验证**：`test_lang_asm` 6504 项（新增 94 项）；Debug/Release ctest 215/215；NASM 3.02 `[BITS 16]` 逐条对拍 122 例，其中 114 例字节完全相同，7 例是 Tatum 统一采用通用形式（`inc ax` 用 `FF C0`、`xchg ax, bx` 用 `87 D8`、`shl ax, 1` 用 `C1 E0 01`、`mov al, [disp16]` 用 ModRM、`add ax, imm16` 用 `81 /0`），1 例是 Tatum 不支持 NASM 的 `short` 关键字（Tatum 用自动松弛达到同样效果）。
 
-**未做**（已写入 `syntax-v0.1.md` §9.7）：段超越前缀、远指针（`jmp seg:off`/`les`/`lds`）、`enter`、8086 短编码形式。（其中段超越/远指针由 TC-002 与 TC-006、短编码由 TC-009（本文 §5 上方的 G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
+**未做**（已写入 `syntax-v0.1.md` §9.6）：段超越前缀、远指针（`jmp seg:off`/`les`/`lds`）、`enter`、8086 短编码形式。（其中段超越/远指针由 TC-002 与 TC-006、短编码由 TC-009（本文 §5 上方的 G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 
 ### 2026-11-18：E 手写编码器迁移评估（结论：三类都暂不迁移）
 
@@ -1107,7 +1107,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 | `bits 16` | `0F 00 C0` | `66 0F 00 C0` | 报错 | `0F 00 07`（`[bx]`） |
 | `bits 64` | `66 0F 00 C0` | `0F 00 C0` | `48 0F 00 C0` | `0F 00 00` |
 
-`smsw ax` 在 `bits 64` 发 `66` 是**刻意偏离 NASM**（NASM 漏发，`0F 01 E0` 实际是 `smsw eax`），记在 `syntax-v0.1.md` §9.7 的偏离清单。「内存不发」的依据是操作码把访存宽度固定为 r/m16，`66` 只影响寄存器目的；ADD 这条规则时不能顺手扩到 `enc_desc_mem`（sgdt 族的内存宽度由显式前缀给，与本族无关）。
+`smsw ax` 在 `bits 64` 发 `66` 是**刻意偏离 NASM**（NASM 漏发，`0F 01 E0` 实际是 `smsw eax`），记在 `syntax-v0.1.md` §9.6 的偏离清单。「内存不发」的依据是操作码把访存宽度固定为 r/m16，`66` 只影响寄存器目的；ADD 这条规则时不能顺手扩到 `enc_desc_mem`（sgdt 族的内存宽度由显式前缀给，与本族无关）。
 
 **为什么三条都选「不迁移」**：三类手写路径的共同代价不在编码本身，而在**诊断质量**。手写文案（`'in' accumulator must be al, ax or eax`、`'in' port register must be dx`、`operand size mismatch in 'sgdt'`、`'smsw' requires a 16-bit register or memory operand`）比通用引擎的「operand N of 'x' must be …」更贴近用户写错的点；通用引擎诊断由类型词的 `E_*` 类别统一格式化（B5 的成果），要逐条对齐这几句就得给数据行加「自定义文案 id」——那是比迁移本身更大的改动。若将来重启迁移，前置条件是：允许诊断文案变更并同步 Golden，或先给通用引擎加数据驱动的文案钩子。
 
@@ -1126,7 +1126,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
   6. `emms` 是固定字节 `0F 77`，无操作数。
   7. `maskmovq` 的目的内存是隐式的 `[rdi]`（iced-x86 把它排在第 0 位并计入 op_count，源码只写两个 mm）。
 - **一处数据布局约束**：生成器要求同一助记符的形式**连续**，所以与 xmm 重名的 55 个助记符（movd/movq/paddb/…）不能集中写成新小节，必须插到各自 xmm 形式之后；只有 MMX 独有的 15 个助记符留在文件末尾的 D6 段。已写进 guide 陷阱 46。
-- **门控数据未改**：`cpus.dat` 的 `mmx` 仍是独立键（父级 `-`，不在 sse 台阶上），因此 `cpu sse2` 单独编不出 `paddb mm0, mm1`，要用 `cpu mmx` 或含该位的型号。本批未改这条既有语义，只在 `syntax` §9.7 写明。
+- **门控数据未改**：`cpus.dat` 的 `mmx` 仍是独立键（父级 `-`，不在 sse 台阶上），因此 `cpu sse2` 单独编不出 `paddb mm0, mm1`，要用 `cpu mmx` 或含该位的型号。本批未改这条既有语义，只在 `syntax` §9.6 写明。
 - **验证**：NASM 3.02 对拍 **188 例 0 差异**（含 3 条「Tatum 更严」单侧断言与 16 条门控）；iced-x86 1.22.0 解码 25 例全一致；13 个历史对拍套件共 1500 例全 0 差异（合计 1688 例）；`test_lang_asm` 6292→**6410**；Debug/Release ctest 均 **215/215**、零告警。
 
 ### 2026-11-17：D5 SSE4a（新增 `+ib2` 双立即数）
@@ -1360,7 +1360,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
   - `vfpclassps`（`EVEX.66.0F3A:66/r+ib`、W0）/`vfpclasspd`（W1）：补 `{1to4}/{1to8}/{1to16}` 与 `{1to2}/{1to4}/{1to8}` 三档广播行。k 目的没有向量操作数可推宽度，此前只能编出 128 位形式。
 - **校验规则修正**：半宽转换的广播数量等于「源宽度 ÷ 元素字节」，与向量宽度不等，`enc_insn_db` 里「N × 元素 == 16<<LL」的派生校验对这批行不成立（会把合法的 `{1to4}` 判错、把越界的 `{1to8}` 放过）。改为 `f->bcst` 非 0 时跳过派生校验——数量已由 `BC<N>` 在匹配期确定。
 - **测试**：新增 32 例（各宽度、`{k}{z}`、disp8 压缩、三档广播、3 条 VL 门控反例、3 条广播数量反例），字节全部经 NASM 3.02 核对（76 条比对 0 差异）；`test_lang_asm` 3798 → 3862 项；套件 215/215。
-- **文档**：syntax §9.7 更新覆盖范围（FR-31 转「已实现」）；requirements/traceability FR-31 转「已实现」并从缺口表移除；guide-add-instruction 陷阱第 11 条已覆盖本类问题。
+- **文档**：syntax §9.6 更新覆盖范围（FR-31 转「已实现」）；requirements/traceability FR-31 转「已实现」并从缺口表移除；guide-add-instruction 陷阱第 11 条已覆盖本类问题。
 
 ### 2026-11-15：B2.5 半宽收窄转换 + 广播数量参与匹配（P8）
 
@@ -1371,7 +1371,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 - **数据（收窄族，5 个助记符 25 行）**：`vcvttpd2udq`/`vcvtpd2udq`（`0F:78/79`、W1、NP）、`vcvttpd2dq`/`vcvtpd2dq`（`0F:E6`、W1、pp=66/F2）、`vcvtpd2ps`（`0F:5A`、W1、pp=66）各补 L2/L1/L0 三行 + 内存 + 三行广播；`vcvtpd2ps` 原先只有 L2 与 L0，缺 L1。
 - **顺带修正**：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄行原写 `xmm,mvx`（L1），会把**无宽度前缀**的内存源默认成 256 位，NASM 给的是 128 位（`c5 f9 5a 48 20` vs Tatum 的 `c5 fd 5a 48 20`）——静默错误字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后，既有单元用例 `vcvtpd2ps xmm0, [rax]` 的期望值随之更正。
 - **测试**：新增 24 例（三宽度各形态、内存 disp8 压缩、三档广播、2 条广播数量反例、VL 门控反例、VEX 回退、zmm 目的反例），字节全部经 NASM 3.02 核对；`test_lang_asm` 3754 → 3798 项；套件 215/215。
-- **文档**：`insns.dat` 头部补 `BC<N>`；`guide-add-instruction` 补标志行与陷阱第 11 条；syntax §9.7 更新覆盖范围；requirements/traceability FR-31 转「部分」。
+- **文档**：`insns.dat` 头部补 `BC<N>`；`guide-add-instruction` 补标志行与陷阱第 11 条；syntax §9.6 更新覆盖范围；requirements/traceability FR-31 转「部分」。
 
 ### 2026-11-15：B3 AVX-512VL 门控（P8）
 
@@ -1383,7 +1383,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
   按行序先命中 VEX 行，不进入该检查；
   未声明 `cpu` 时 `cpu_allows` 恒真，另存既有行为。
 - **测试**：新增 15 个用例（VEX 回退、512 位不需 VL、标量豁免、5 条 VL 负例、4 条 VL 正向字节、`avx512vl` 不含 BW 的负例、未声明 cpu 的豁免）；既有 86 个用例把 `cpu avx512f/dq/bw/cd` 改为 `avx512vl`/`skylake-avx512`——原写法描述的是现实中不存在的「有 DQ 无 VL」目标，改后与硬件一致。全部字节经 NASM 3.02 复核。test_lang_asm 3670 → 3754 项检查；完整套件 215/215（Debug/Release）。
-- **文档**：syntax-v0.1.md §9.3 新增 AVX-512VL 规则与两个例外，§9.7 移除该缺口。
+- **文档**：syntax-v0.1.md §9.3 新增 AVX-512VL 规则与两个例外，§9.6 移除该缺口。
 
 ### 2026-11-11：B2.1–B2.4 AVX-512BW/DQ 数据批次（P8）
 
@@ -1403,7 +1403,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 - **数据**：4 行——`vpmovm2d`/`vpmovm2q`（`vzx,k`，操作码 38）、`vpmovd2m`/`vpmovq2m`（`k,vzx`，操作码 39）；F3.0F38，D→W0、Q→W1；LL 随向量操作数宽度（xmm/ymm/zmm）；要求 avx512dq。形式 1358→1362、助记符 829→833、类型词仍 57。
 - **xmm/ymm 门控**：两族 xmm/ymm 形式在真实硬件上还需 avx512vl；本批按既有约定统一登记 avx512dq，VL 门控留给 B3。
 - **测试**：14 正例 + 11 负例（先确认失败再实现）；全部 14 个正向形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（覆盖 xmm/ymm/zmm、zmm16/zmm31 与 k0..k7）；负例覆盖扩展门控、操作数种类/数量、无内存形式与装饰符拒绝。test_lang_asm 3246→3296 项检查；完整套件 Debug/Release 214/214。
-- **文档**：`syntax-v0.1.md` 9.6/9.7 与 `high-level-design.md` 同步。
+- **文档**：`syntax-v0.1.md` 9.5/9.6 与 `high-level-design.md` 同步。
 - **后续**：B2 补 `vpmovm2b/w` 与 `vpmovb2m/w2m`（avx512bw）。
 
 ### 2026-11-11：C1 掩码寄存器指令（P8）
@@ -1423,7 +1423,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 - **B1.4 数据**：4 行 compress/expand（ps T4、pd T8，目的/源可为寄存器或内存）；18 个窄化存储助记符各 6 行（3 个源宽度 × 寄存器/ 内存目的）：`vpmovdb`/`vpmovdw`/`vpmovqb`/`vpmovqd`/`vpmovqw`/ `vpmovwb` 及 `vpmovs*`/`vpmovus*` 饱和变体，目的内存宽度随源收窄（QV/HV/OV）。形式总数 1167→1291、助记符 750→778。
 - **测试**：51 个正例 + 9 个负例（先确认失败再实现；经本机 NASM 3.02 与 iced-x86 双重核对，69 个交叉用例逐字节一致），覆盖三种宽度、disp8 边界（含 T2/T4/T8/T16/T32 的 N 倍数与非倍数）、掩码存储、寄存器/内存目的、`{z}` 与掩码位置错误、cpu 门控；test_lang_asm 2898→3018 项检查；完整套件 Debug/Release 214/214。
 - **遗留/后续**：`vpmovsx`/`vpmovzx` 的 EVEX 形式与 B2/B3 指令族不在本批；xmm/ymm 的 EVEX 形式仍未按 `avx512vl` 门控（B3 统一处理）；T1S4/T1S8 等固定元素数元组若 B2 转换指令需要再登记。
-- **文档**：syntax-v0.1.md 9.6/9.7 与 9.3 装饰符说明同步；本记录归档。
+- **文档**：syntax-v0.1.md 9.5/9.6 与 9.3 装饰符说明同步；本记录归档。
 
 ### 2026-11-10：B1.5/B1.6 AVX-512 算术扩展与 CD 计数/冲突检测（P8）
 
@@ -1491,12 +1491,12 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 ### 2026-11-10：C7 短立即数形式 + 值域回退 + `strict`
 
 - **数据**：`IMM_CODES` 重编号（按值域宽窄排序，新增 `ibs`=符号扩展 imm8 短形式，值 3）；`insns.dat` 新增 10 行短形式（`$arith` 组的 `83/N+ibs` 模板 ×8、`push 6A/n+ibs`、`imul 6B/r+ibs`），形式总数 1005 → 1015。
-- **匹配语义**（`insn_imm_selectable`，文档见 syntax-v0.1.md 9.6）：
+- **匹配语义**（`insn_imm_selectable`，文档见 syntax-v0.1.md 9.5）：
   - `ibs` 短形式仅当立即数为**常量**且值域满足时匹配；含符号引用（含 `$`）一律跳过 → 宽形式恒可用，两趟长度稳定、语句大小与符号值无关；
   - `strict byte/word/dword/qword`（解析于 `parse_operand`，新增 `Operand.strict`）只匹配对应编码宽度的立即数形式，`strict` 仅允许立即数操作数；单独出现的 `strict` 标识符仍按普通符号处理。
 - **语义变化**（计划内）：`add eax, 5` → `83 C0 05`（原 `81`）、`push 33` → `6A 21`（原 `68`）、`imul eax, ebx, 5` → `6B C3 05`（原 `69`）；符号立即数行为不变（恒用宽形式）。既有测试与 golden 期望（lang_basic.hex）按新语义更新并逐字节核对。
 - **测试**：新增/更新 27 个单元用例（短形式选择、超值域回退、符号立即数确定性、strict 全组合与错误路径），先确认失败再实现；`tests/check_insn_tables.py` 与完整套件（199/199）保障无回归。
-- **文档**：`docs/syntax-v0.1.md` 9.6 节重写立即数形式选择规则并新增 `strict` 说明；本记录同步。
+- **文档**：`docs/syntax-v0.1.md` 9.5 节重写立即数形式选择规则并新增 `strict` 说明；本记录同步。
 
 ### 2026-11-10：B5 类型词语义表驱动化 + B6 组宏展开
 

@@ -1,10 +1,10 @@
 ---
 title: 任务就绪定义（DoR）
 doc_id: PROC-DOR
-version: 0.7
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -46,7 +46,7 @@ P8 的 B2.5 与 B3 就是这一类：两者都卡在「形式模型无法表达�
 ## 4. 看起来就绪、其实没就绪的四种情况
 
 1. **只有助记符，没有形式。** 知道要支持 `vcvtqq2ps`，但没列出它的 operand form 组合——无法写数据行，也无法判断是否"支持完了"。
-2. **有形式，没有门控。** 实现了编码但不给 `isa` key，结果是 `cpu avx512f` 下 `vaddps xmm1, xmm2, xmm3`也被接受（见 [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7 的 B3 缺口）。这类"假覆盖"上线后比没实现更难查。
+2. **有形式，没有门控。** 实现了编码但不给 `isa` key，结果是 `cpu avx512f` 下 `vaddps xmm1, xmm2, xmm3`也被接受（见 [`syntax-v0.1.md`](../syntax-v0.1.md) §9.6 的 B3 缺口）。这类"假覆盖"上线后比没实现更难查。
 3. **有实现，没有 Golden。** 用被测实现自己的输出当期望值，等于没有验证（[`../testing.md`](../testing.md) §7 明确禁止）。
 4. **范围写着"顺便"。** 「顺便把元组词统一一下」这类表述意味着范围不可判定，必须在开工前拆出去或写进 Non-goals。
 
