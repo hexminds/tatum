@@ -365,6 +365,7 @@ SUBDIR_MANIFESTS: dict[str, str | None] = {
     "plan": None,
     "reference": None,
     "onboarding": None,
+    "learn": None,
     "external-tools": None,
 }
 SELF_CLAIM_RE = re.compile(

@@ -2,10 +2,10 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.66
+version: 0.67
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 category: overview
 source_of_truth: true
 ---
@@ -73,6 +73,12 @@ Registered in three groups by responsibility. Grouping changes only presentation
 | [`onboarding/tutorial-30-days.md`](./onboarding/tutorial-30-days.md) | 30-day daily plan, weekly acceptance and capstone | Accepted | No (guide) |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | Flow, checklists and pitfall library (1–50) for adding an instruction | Accepted | No (guide) |
 | [`guide-user-manual.md`](./guide-user-manual.md) | User manual: CLI, macros and meta-statements, pseudo-ops, operands and addressing, output and limits, each with reproducible examples | Draft | No (manual) |
+| [`learn/README.md`](./learn/README.md) | Learning center index: progressive hands-on course, module map, prerequisites and skills checklist | Draft | No (guide) |
+| [`learn/01-foundations.md`](./learn/01-foundations.md) | Module 1: the four tools, three frontends, eight output formats, first bytes, listing and layout directives | Draft | No (guide) |
+| [`learn/02-lang-macros.md`](./learn/02-lang-macros.md) | Module 2: the `#`-directive (`lang`) macro language — constants, expressions, variables, macros, imports, conditionals and loops | Draft | No (guide) |
+| [`learn/03-preproc-macros.md`](./learn/03-preproc-macros.md) | Module 3: the `%`-directive (NASM-compatible) preprocessor — macros, repetition, conditionals, context stack and preprocessor functions | Draft | No (guide) |
+| [`learn/04-assembly.md`](./learn/04-assembly.md) | Module 4: statements, data pseudo-ops, labels, operands and addressing, prefixes, instruction families and dialects | Draft | No (guide) |
+| [`learn/05-toolchain.md`](./learn/05-toolchain.md) | Module 5: `tatum-dbg`, `tatum-link`, `tatum-ar` — object files, linking, archiving and interactive debug/execution | Draft | No (guide) |
 
 **Specifications and tools**
 
