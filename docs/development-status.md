@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.296
+version: 2.297
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-22
@@ -52,11 +52,11 @@ source_of_truth: true
 
 1. **Form-level audit closed (Accepted, 2026-12-03)**: all real gaps among 337 candidates gone (final same 10784 / reject 86 / diff 20 / nasm_fail 156); the 86 are NASM-lenient aliases with frozen three-way evidence in `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11 and ADR-0123/0204/0206. **No open items; do not re-review or fill codes for these 86** (filling AMX 32-bit needs a new ADR overturning §4.2).
 2. **REX2 expansion landed**: `R2OK` forms across arithmetic/mov/jmp/call/push/pop/test/imul/div, `mov cr/dr`, unary/shift, `push imm`, `lea`, `shld`/`shrd`/`bt`; EGPR memory, 32-bit addressing, and 8/16-bit names opened (ADR-0184…0188); `{rex2}` vs `{vex}`/`{evex}`/`{nf}` unified as `AS268` (ADR-0190). Details in `development-log.md`.
-2. **The `bt` family has no EVEX/NF shapes**: the APX specification Rev 7.0 §3.1.5 promotion list does not include this family; ADR-0189 closes the blank, and the `bt` family is REX2-only (ADR-0185).
-3. **The 10 remaining P20 candidates are characterized**: TC-252 judged each one as either an intentional deviation or out of scope, recorded in ADR-0074 §4.2 and locked by the `gap:` labels on the `tc252-*` matrix rows; filling any of them later requires a new ADR/TC with byte-level criteria.
-4. **Maintainability**: there are no known equal-length gaps on the instruction-set side; the 4 residual disassembler expressiveness boundaries (all rip-rel) are no longer treated as work items. `lang_asm.c`, `preproc.c`, `lang_obj.c`, `lang_disasm.c`, `lang_exec.c`, and `cli.c` have been split by responsibility (TC-260–TC-265), the duplicated scanners in `config`/`theme` are merged (TC-266), and this round's extraction of the allocator, the UTF-8 encoder, and the two large files has landed (TC-267–TC-270).
-5. **16-bit DOS linking (ADR-0219 D5 stage 5)**: `-f omf` and the MZ EXE/`.COM` linking batches 1–8 are landed (ADR-0223 D7–D14: segment base and MZ relocation, `group`/`GRPDEF`, group reordering, `COMDEF`, unique-group common folding, `LIDATA`, Microsoft Library on-demand pulls); the 32-bit OMF writer (ADR-0224) and linker read-in → PE32 (ADR-0225) are both in place; archiving is produced by the standalone tool `tatum-ar` (ADR-0226).
-6. **Source formatting is now enforced**: `.clang-format` and `.clang-tidy` live in the repo, `tools/format.py` is the single entry point (`--check`, `--check --staged`, `--tidy`), the pre-commit hook checks only staged C/H files, and `ci.yml` runs the full sweep on a pinned clang-format 23.1.4. Five files are excluded by design: the four generated headers (`diag_codes_table.h`, `lang_cpu_tables.h`, `lang_insn_tables.h`, `lang_asm_reserved.h`) and `nasm_use_pkgs.h`, which embeds NASM `macros/*.mac` verbatim. Rules: `c-coding-style.md` §5, §9.
+3. **The `bt` family has no EVEX/NF shapes**: the APX specification Rev 7.0 §3.1.5 promotion list does not include this family; ADR-0189 closes the blank, and the `bt` family is REX2-only (ADR-0185).
+4. **The 10 remaining P20 candidates are characterized**: TC-252 judged each one as either an intentional deviation or out of scope, recorded in ADR-0074 §4.2 and locked by the `gap:` labels on the `tc252-*` matrix rows; filling any of them later requires a new ADR/TC with byte-level criteria.
+5. **Maintainability**: there are no known equal-length gaps on the instruction-set side; the 4 residual disassembler expressiveness boundaries (all rip-rel) are no longer treated as work items. `lang_asm.c`, `preproc.c`, `lang_obj.c`, `lang_disasm.c`, `lang_exec.c`, and `cli.c` have been split by responsibility (TC-260–TC-265), the duplicated scanners in `config`/`theme` are merged (TC-266), and this round's extraction of the allocator, the UTF-8 encoder, and the two large files has landed (TC-267–TC-270).
+6. **16-bit DOS linking (ADR-0219 D5 stage 5)**: `-f omf` and the MZ EXE/`.COM` linking batches 1–8 are landed (ADR-0223 D7–D14: segment base and MZ relocation, `group`/`GRPDEF`, group reordering, `COMDEF`, unique-group common folding, `LIDATA`, Microsoft Library on-demand pulls); the 32-bit OMF writer (ADR-0224) and linker read-in → PE32 (ADR-0225) are both in place; archiving is produced by the standalone tool `tatum-ar` (ADR-0226).
+7. **Source formatting is now enforced**: `.clang-format` and `.clang-tidy` live in the repo, `tools/format.py` is the single entry point (`--check`, `--check --staged`, `--tidy`), the pre-commit hook checks only staged C/H files, and `ci.yml` runs the full sweep on a pinned clang-format 23.1.4. Five files are excluded by design: the four generated headers (`diag_codes_table.h`, `lang_cpu_tables.h`, `lang_insn_tables.h`, `lang_asm_reserved.h`) and `nasm_use_pkgs.h`, which embeds NASM `macros/*.mac` verbatim. Rules: `c-coding-style.md` §5, §9.
 
 ## Open Items and Known Issues (unclosed items only)
 
