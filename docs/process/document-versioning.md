@@ -1,10 +1,10 @@
 ---
 title: Document Versioning and the Commit Lock
 doc_id: PROC-DOCVER
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -47,6 +47,9 @@ The cost is that version numbers climb faster than the content. That is acceptab
 | [`docs/diagnostics.md`](../diagnostics.md) | Generated artifact; the header is emitted by `tests/gen_diag_codes.py`; likewise exempt from version bumps |
 | [`docs/adr/0000-template.md`](../adr/0000-template.md) | Template whose `adr_id` is a placeholder |
 | `docs/superpowers/**` | Historical records of standalone plans, append-only, outside the controlled document set |
+| `docs/zh-Hans/**` | Chinese translation mirror; its `version` and `last_reviewed` always copy the English source, never bumped independently — `EXEMPT_DIRS` in `tests/doc_version.py` |
+
+A document under `docs/zh-Hans/` carries no independent version history. When it is edited (for example to apply a reference remap), copy the corresponding English source's `version:` and `last_reviewed:` values verbatim — never increment the mirror's own version. The English source is the single point of version truth; `EXEMPT_DIRS` (`zh-Hans`) keeps the mirror out of the commit lock.
 
 If a generated artifact's content changes because cases were added or removed, its `version` comes from a generator constant; change the generator rather than the document ([`../index.md`](../index.md) §1.4).
 

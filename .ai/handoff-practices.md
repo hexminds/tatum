@@ -325,11 +325,12 @@
   scans must not skip it. Skipping it left 70 files / 444 stale names behind.
   Source: `website/scripts/prepare-docs.mjs`, ADR-0234.
 
-- **Bilingual versions must match after a content fix**: bump the English
-  document, then set the `version:` of its `docs/zh-Hans/` mirror to the same
-  value (the mirror is exempt from `doc_version.py`). funnyddq's 2026-12-13
+- **Bilingual versions always mirror the English source — never bump the
+  mirror**: when a `docs/zh-Hans/` document is edited, copy the English source's
+  `version:` **and** `last_reviewed:` verbatim; the mirror never increments its
+  own version (it is exempt from `doc_version.py`). funnyddq's 2026-12-13
   instruction also lifts ADR-0233 D2's freeze on `docs/adr/`.
-  Source: `tests/doc_version.py` `EXEMPT_DIRS`, ADR-0233 D2.
+  Source: `tests/doc_version.py` `EXEMPT_DIRS`, `docs/process/document-versioning.md` §4, ADR-0233 D2.
 
 - **Preserve physical line breaks when translating wrapped ADR bodies**: merging
   Chinese continuation lines (ADR-0158/0159) into one English sentence leaves the

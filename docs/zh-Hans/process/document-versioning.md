@@ -1,10 +1,10 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.8
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -47,6 +47,9 @@ frontmatter 的 `version` 是**文档自身的内容版本**，不是软件版�
 | [`docs/diagnostics.md`](../diagnostics.md) | 生成物，头部由 `tests/gen_diag_codes.py` 输出；同样豁免升版要求 |
 | [`docs/adr/0000-template.md`](../adr/0000-template.md) | 模板，`adr_id` 为占位值 |
 | `docs/superpowers/**` | 独立计划的历史记录，append-only，不属于受控文档集 |
+| `docs/zh-Hans/**` | 中文译文镜像；其 `version` 与 `last_reviewed` 永远复制对应英文源，不单独升版——`tests/doc_version.py` 的 `EXEMPT_DIRS` |
+
+`docs/zh-Hans/` 下的文档没有独立版本史。修改中文文档时（例如应用引用重映射），直接把对应英文源的 `version:` 与 `last_reviewed:` 值逐字复制过来——**永远不要单独给镜像升版本**。英文源是版本事实的唯一来源；`EXEMPT_DIRS`（`zh-Hans`）使镜像不受提交锁约束。
 
 生成物若因用例增减而内容变化，其 `version` 由生成器常量决定；需要变更版本时改生成器，不手改文档（[`../index.md`](../index.md) §1.4）。
 

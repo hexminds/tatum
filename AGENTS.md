@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-22
 source_of_truth: false
 ---
 
@@ -28,7 +28,7 @@ docs/charter.md（范围 / 原则 / 不变量）
 
 发现任何层级不一致时，按 §10 处理，**不要自行「顺手统一」**。修改上述任一受控文档需走 [`docs/process/change-control.md`](docs/process/change-control.md)。
 
-**文档双语口径**：`docs/` 根是英文事实源（root locale，站点 `/`），`docs/zh-Hans/` 是其中文译文镜像（站点 `/zh-Hans/`），由 `website/scripts/prepare-docs.mjs` 构建期生成、不手工编辑。上述优先级链的所有路径均指英文事实源；译文只供阅读，不参与事实源门禁（doc_id / ADR 编号唯一性、索引登记）。当前处于框架阶段——译文正文与事实源同为初始内容，英文正文逐批翻译替换；冲突时以英文事实源为准。仓库根 `README.md`（英文）与 `README.zh-Hans.md` 同为双语入口，英文为准。
+**文档双语口径**：`docs/` 根是英文事实源（站点 `/`），`docs/zh-Hans/` 是其中文译文镜像（站点 `/zh-Hans/`，手工维护）。上述优先级链的所有路径均指英文事实源；译文只供阅读，不参与事实源门禁（doc_id / ADR 编号唯一性、索引登记）。**中文镜像版本永远与英文源对齐**：改中文文档时直接复制英文源的 `version:`/`last_reviewed:`，不单独升版（`doc_version.py` 已豁免 `zh-Hans/`）。当前处于框架阶段——译文正文与事实源同为初始内容，英文正文逐批翻译替换；冲突时以英文事实源为准。仓库根 `README.md`（英文）与 `README.zh-Hans.md` 同为双语入口，英文为准。
 
 **默认开发语言为英文**（funnyddq 2026-12-12 指令）：新增的代码与注释、开发文档、ADR、任务卡、交接记录、git 提交信息一律用英文书写。存量中文内容按 `docs/zh-Hans/` 作为译文保留，不追改；被翻译替换的英文文档取而代之成为事实源。本节与既有中文条款是规则说明，不是新内容语言选择的反例。
 
