@@ -59,7 +59,7 @@ static bool cc_callee_cleans(MasmCallConv cc) {
 }
 
 static int64_t align_to_slot(const Asm *a, int64_t sz) {
-    int64_t slot = a->bits == 32 ? 4 : 2;
+    int64_t slot = a->bits == 64 ? 8 : (a->bits == 32 ? 4 : 2);
     if (sz <= 0) {
         return slot;
     }
@@ -339,9 +339,9 @@ bool masm_proc_begin(Asm *a, const LangIrStmt *s, size_t body) {
 
     if (a->masm) {
         MasmCallConv eff = effective_cc(a, cc);
-        int64_t slot = a->bits == 32 ? 4 : 2;
+        int64_t slot = a->bits == 64 ? 8 : (a->bits == 32 ? 4 : 2);
         int64_t ret_sz = far ? (a->bits == 32 ? 8 : 4) : slot;
-        int64_t base_off = slot + ret_sz; /* saved bp/ebp + retaddr */
+        int64_t base_off = slot + ret_sz; /* saved bp/ebp/rbp + retaddr */
 
         a->masm_frame.active = true;
         a->masm_frame.far = far;
@@ -478,13 +478,32 @@ bool masm_ensure_prologue(Asm *a) {
         return true;
     }
     a->masm_frame.prologue_emitted = true;
-    /* push bp/ebp (55); mov bp,sp / mov ebp,esp (89 E5) */
-    const uint8_t pro[3] = {0x55, 0x89, 0xE5};
-    masm_emit_raw(a, pro, sizeof pro);
+    /* push bp/ebp/rbp (55); mov bp,sp / mov ebp,esp (89 E5) or mov rbp,rsp (48 89 E5) */
+    if (a->bits == 64) {
+        const uint8_t pro64[4] = {0x55, 0x48, 0x89, 0xE5};
+        masm_emit_raw(a, pro64, sizeof pro64);
+    } else {
+        const uint8_t pro[3] = {0x55, 0x89, 0xE5};
+        masm_emit_raw(a, pro, sizeof pro);
+    }
 
     if (a->masm_frame.local_bytes > 0) {
         int64_t lb = a->masm_frame.local_bytes;
-        if (lb <= 127) {
+        if (a->bits == 64) {
+            if (lb <= 127) {
+                uint8_t sub_b[4] = {0x48, 0x83, 0xEC, (uint8_t)lb};
+                masm_emit_raw(a, sub_b, sizeof sub_b);
+            } else {
+                uint8_t sub_d[7] = {0x48,
+                                    0x81,
+                                    0xEC,
+                                    (uint8_t)(lb & 0xFF),
+                                    (uint8_t)((lb >> 8) & 0xFF),
+                                    (uint8_t)((lb >> 16) & 0xFF),
+                                    (uint8_t)((lb >> 24) & 0xFF)};
+                masm_emit_raw(a, sub_d, sizeof sub_d);
+            }
+        } else if (lb <= 127) {
             uint8_t sub_b[3] = {0x83, 0xEC, (uint8_t)lb};
             masm_emit_raw(a, sub_b, sizeof sub_b);
         } else if (a->bits == 32) {
@@ -506,6 +525,9 @@ bool masm_ensure_prologue(Asm *a) {
         if (r && r->code < 8) {
             uint8_t op = (uint8_t)(0x50 + r->code);
             masm_emit_raw(a, &op, 1);
+        } else if (a->bits == 64 && r && r->code >= 8 && r->code < 16) {
+            uint8_t op[2] = {0x41, (uint8_t)(0x50 + (r->code - 8))};
+            masm_emit_raw(a, op, sizeof op);
         }
     }
     return true;
@@ -570,12 +592,20 @@ bool masm_proc_ret(Asm *a, const LangIrStmt *s, size_t body) {
         if (r && r->code < 8) {
             uint8_t op = (uint8_t)(0x58 + r->code);
             masm_emit_raw(a, &op, 1);
+        } else if (a->bits == 64 && r && r->code >= 8 && r->code < 16) {
+            uint8_t op[2] = {0x41, (uint8_t)(0x58 + (r->code - 8))};
+            masm_emit_raw(a, op, sizeof op);
         }
     }
 
-    /* mov sp, bp / mov esp, ebp (89 EC); pop bp/ebp (5D) */
-    const uint8_t epi[3] = {0x89, 0xEC, 0x5D};
-    masm_emit_raw(a, epi, sizeof epi);
+    /* mov sp, bp / mov esp, ebp (89 EC) or mov rsp, rbp (48 89 EC); pop bp/ebp/rbp (5D) */
+    if (a->bits == 64) {
+        const uint8_t epi64[4] = {0x48, 0x89, 0xEC, 0x5D};
+        masm_emit_raw(a, epi64, sizeof epi64);
+    } else {
+        const uint8_t epi[3] = {0x89, 0xEC, 0x5D};
+        masm_emit_raw(a, epi, sizeof epi);
+    }
 
     if (pop_bytes > 0) {
         uint8_t ret_imm[3] = {(uint8_t)(a->masm_frame.far ? 0xCA : 0xC2),

@@ -899,3 +899,27 @@
 - **Fix**: **Fixed (TC-413, 2026-12-23)** — changed `asm86_indirect_jump_reg(int bits, const char *name)` (`src/lang_asm_symbol.c`, `src/lang_asm_internal.h`, `src/lang_asm_parse.c`) to query `reg_lookup()` (`RegDef`) filtered by `!r->sreg` and `bits` (16-bit: `width==2 && code<8`; 32-bit: `(width==2||4) && code<8`; 64-bit: `width==2||4||8`), and required single-token operand (`i + 1 == n`), preserving 16-bit BIOS label behavior (`K1`–`K7` stay labels).
 - **Verification**: TDD Red (`test_masm_indirect_branch_reg_win64_and_win32` failed 1/1 with `AS012`) → Green (1/1 OK, verified `FF D0`, `41 FF D3`, `FF 10`, `FF E0`, `41 FF E7`, 32-bit `FF D0`/`FF E7`, `jmp K1`, negative `call eax` in 64-bit not `AS012`); full Debug & Release `ctest` 324/324 each; `format.py --check` OK.
 - **Lesson**: Never duplicate register sets as hardcoded string lists outside `REGS[]` / `reg_lookup()`, and when a 32/64-bit dialect (`masm`) inherits a 16-bit flag (`a->asm86`), audit every `a->asm86` branch for implicit 16-bit assumptions.
+
+## BUG-062 `--syntax=masm` 32/64-bit unary `NOT` (`~`) silently truncates `0..255` constants to 8 bits
+
+- **Date**: 2026-12-23
+- **Category**: Product bug (expression evaluator; silent miscompilation in 32/64-bit MASM).
+- **Symptom**: Under `--syntax=masm` in 32-bit or 64-bit mode, `and rax, NOT 7` evaluates `NOT 7` as `+248` (`0x000000F8`) instead of `-8` (`0xFFFFFFFFFFFFFFF8`), encoding `48 25 F8 00 00 00` (zeroing bits 8..63 of `rax`) instead of `48 83 E0 F8`.
+- **Trigger**: Any unary `NOT <const>` with `0 <= const <= 255` under `--syntax=masm` in `bits 32` or `bits 64`.
+- **Root Cause**: `src/lang_asm_eval.c:831` gated the 1982 IBM 5150 BIOS 8-bit mask rule (`(~v) & 0xFF`, ADR-0162 D2) on `a->asm86` without checking `a->bits == 16`. Because `masm` sets `a->asm86 = asm86 || masm`, the 8-bit truncation leaked into 32-bit and 64-bit MASM.
+- **Impact**: Silent miscompilation of standard alignment/bitmask idioms such as `and rax, NOT 7` or `and eax, NOT 3`.
+- **Fix**: **Fixed (TC-414, 2026-12-23)** — restricted `src/lang_asm_eval.c:831` 8-bit `NOT` rule to `a->asm86 && a->bits == 16`.
+- **Verification**: TDD Red (`test_masm_not_unary_32_64_no_8bit_truncation` failed 1/1: emitted `48 25 F8 00 00 00`) → Green (1/1 OK: 64-bit `48 83 E0 F8`, 32-bit `83 E0 FC`, 16-bit `24 7F`); full Debug & Release `ctest` 324/324 each.
+- **Lesson**: Every `a->asm86` quirk introduced for 16-bit BIOS compatibility must also check `a->bits == 16` unless it genuinely applies to 32/64-bit MASM.
+
+## BUG-063 `--syntax=masm` 64-bit `PROC`/`LOCAL`/`USES` falls back to 16-bit `bp` and emits 32-bit prologue/epilogue
+
+- **Date**: 2026-12-23
+- **Category**: Product bug (MASM procedure frame & operand base register in 64-bit mode).
+- **Symptom**: Under `--syntax=masm -f win64`, referencing a `PROC` `LOCAL` variable fails or uses 16-bit `bp` (`src/lang_asm_parse.c:938`), `masm_ensure_prologue()` / `masm_proc_ret()` omit the `0x48` REX.W prefix (`mov ebp, esp` / `sub esp, N` / `mov esp, ebp`, truncating `rsp` to 32 bits and truncating `sub` > 127 to 16-bit immediate), `align_to_slot()` uses 2-byte slots, and `USES` silently drops `r8`–`r15`.
+- **Trigger**: Any 64-bit MASM `PROC` using `LOCAL`, parameters, or `USES`.
+- **Root Cause**: 2-way `a->bits == 32 ? ... : ...` ternaries in `src/lang_asm_parse.c:938` and `src/lang_asm_masm_proc.c` (`align_to_slot`, `masm_proc_stmt`, `masm_ensure_prologue`, `masm_proc_ret`) fell into the 16-bit branch when `a->bits == 64`, and `USES` checked `r->code < 8`.
+- **Impact**: Any 64-bit MASM `PROC` with `LOCAL`/`USES` either fails to assemble or emits broken 32-bit stack-pointer instructions.
+- **Fix**: **Fixed (TC-414, 2026-12-23)** — updated `src/lang_asm_parse.c:940` (`rbp`/`ebp`/`bp`) and `src/lang_asm_masm_proc.c` (`align_to_slot`, `masm_proc_stmt`, `masm_ensure_prologue`, `masm_proc_ret`) to emit 8-byte slots, `0x48` REX.W prologue/epilogue (`55 48 89 E5`, `48 83/81 EC`, `48 89 EC 5D`), and `0x41` REX.B for `r8`–`r15` in `USES`.
+- **Verification**: TDD Red (`test_masm_proc_local_uses_win64` failed 1/1: emitted `55 89 E5 83 EC 08 53 67 48 8B 46 F8 5B 89 EC 5D C3`) → Green (1/1 OK: exact `55 48 89 E5 48 83 EC 08 53 41 54 48 8B 45 F8 41 5C 5B 48 89 EC 5D C3` and large 256-byte `48 81 EC 00 01 00 00`); full Debug & Release `ctest` 324/324 each.
+- **Lesson**: Never write 2-way `bits == 32 ? X32 : X16` ternaries in code reachable from 64-bit mode; always branch explicitly on `64`, `32`, and `16`.

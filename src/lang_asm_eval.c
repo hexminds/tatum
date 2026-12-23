@@ -826,9 +826,10 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         if (!asm_eval(a, e->u.unary.operand, &v, acc)) {
             return false;
         }
-        /* ASM86 的 `NOT 常数` 用于 8 位掩码（`NOT 80H` → 7FH）：按常量的
-         * 自然字节宽度取反，避免负值把形式选择推到 16 位（ADR-0162 D2）。 */
-        if (a->asm86 && strcmp(e->u.unary.op, "~") == 0 && v >= 0 && v <= 0xFF) {
+        /* ASM86 16-bit `NOT const` for 8-bit masks (`NOT 80H` -> 7FH, ADR-0162 D2):
+         * restricted to 16-bit mode so 32/64-bit MASM `and rax, NOT 7` uses
+         * full-width bitwise NOT instead of truncating to 0xF8 (BUG-062 / TC-414). */
+        if (a->asm86 && a->bits == 16 && strcmp(e->u.unary.op, "~") == 0 && v >= 0 && v <= 0xFF) {
             *out = (int64_t)((~v) & 0xFF);
             return true;
         }

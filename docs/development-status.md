@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.301
+version: 2.302
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -24,6 +24,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-23 | TC-414 | Fix `BUG-062`/`BUG-063` (L0): restrict MASM 8-bit `NOT` truncation to `bits == 16` (`and rax, NOT 7` → `48 83 E0 F8`); fix 64-bit MASM `PROC`/`LOCAL`/`USES` (`rbp`, 8-byte slots, REX.W prologue/epilogue, REX.B `r8`–`r15`); `unit_python` 503; Debug/Release ctest 324/324 |
 | 2026-12-23 | TC-413 | Fix `BUG-061` (L0): `--syntax=masm` 32/64-bit `call`/`jmp <gpr>` misreported as `AS012` — `asm86_indirect_jump_reg(bits, name)` now queries `reg_lookup()` filtered by mode width (preserving 16-bit `asm86` `K1` labels); `unit_python` 501; Debug/Release ctest 324/324 |
 | 2026-12-23 | TC-412 | Cross-platform git hooks auto-configuration (L1): `CMakeLists.txt` `TATUM_INSTALL_GIT_HOOKS` (default `ON`, skips CI / non-git / custom `core.hooksPath`, supports worktrees); `tools/setup_hooks.py` (stdlib-only); `docs-ci.yml` adds `check_context_budget.py --boot`; `operations.md` & READMEs synced; Debug/Release ctest 324/324 |
 | 2026-12-23 | TC-411 / ADR-0260 | Unify CLI on `--syntax` (L2): remove `--frontend`/`-a`/`--assemble` (`CL011`, exit 2); `--syntax` binds dialect to macro/expansion stage; native `-D` (`#const`), `-E` (pure assembly text), `--no-preprocess` (`CL007`/`CL006`), strict macro isolation (`AS165`/`LX004`), MASM preprocessor shared by `masm`/`asm86`; API `TatumOptions.mode`/`syntax`; 597 codes / 1646/1646; unit_python 500; ctest 324/324 |
@@ -84,7 +85,7 @@ source_of_truth: true
 | CTest | **324** registered; Debug/Release full `ctest` **324/324** (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`); `web_demo_smoke` passes under `-j 8`, TC-399; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
 | Unit tests | 32: `test_lang_asm` **15075**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 419, `test_directives` 1572, `test_lang_exec` **385**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 5, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 43, `test_link_pe` 177, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` **159**, and others (per-item definitions in `testing.md`) |
-| Python black box | `tatum` **501** cases, `tatum-dbg` 70 cases |
+| Python black box | `tatum` **503** cases, `tatum-dbg` 70 cases |
 | Diagnostic error codes | **597**; coverage **1646/1646 (100%)**, a hard gate; `error` cannot be suppressed |
 | Controlled docs / ID references / ADRs | 350 / 7235 / 261 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 106 FR + 8 NFR (all have rows in `traceability.md`); 10 RISK (7 active, 3 mitigated) |

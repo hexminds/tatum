@@ -937,7 +937,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         if (fv) {
             lang_expr_free(e);
             op->kind = OP_MEM;
-            op->base = reg_lookup(a->bits == 32 ? "ebp" : "bp");
+            op->base = reg_lookup(a->bits == 64 ? "rbp" : (a->bits == 32 ? "ebp" : "bp"));
             op->scale = 1;
             char nbuf[32];
             int64_t mag = fv->disp < 0 ? -fv->disp : fv->disp;

@@ -3625,6 +3625,84 @@ class TestMasmSyntax(TatumTestCase):
             self.assertNotEqual(proc_bad.returncode, 0)
             self.assertNotIn("AS012", proc_bad.stderr)
 
+    def test_masm_not_unary_32_64_no_8bit_truncation(self):
+        """TC-414 / BUG-062: 32/64-bit MASM NOT 0..255 must not truncate to 8 bits."""
+        assert BINARY is not None, "BINARY 未初始化"
+        with tempfile.TemporaryDirectory() as d:
+            # 64-bit: and rax, NOT 7 -> 48 83 E0 F8 (NOT 48 25 F8 00 00 00)
+            p64 = Path(d) / "n64.asm"
+            o64 = Path(d) / "n64.obj"
+            p64.write_text(".code\nfoo PROC\n  and rax, NOT 7\n  ret\nfoo ENDP\nEND\n",
+                           encoding="utf-8", newline="\n")
+            r64 = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(o64), str(p64)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(r64.returncode, 0, r64.stderr)
+            self.assertIn(bytes.fromhex("4883e0f8c3"), o64.read_bytes())
+
+            # 32-bit: and eax, NOT 3 -> 83 E0 FC
+            p32 = Path(d) / "n32.asm"
+            o32 = Path(d) / "n32.obj"
+            p32.write_text(".386\n.model flat\n.code\nbar PROC\n  and eax, NOT 3\n  ret\nbar ENDP\nEND\n",
+                           encoding="utf-8", newline="\n")
+            r32 = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win32",
+                 "-o", str(o32), str(p32)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(r32.returncode, 0, r32.stderr)
+            self.assertIn(bytes.fromhex("83e0fcc3"), o32.read_bytes())
+
+            # 16-bit: and al, NOT 80h -> 24 7F (IBM 5150 BIOS 8-bit NOT preserved)
+            proc16, data16 = self._asm(["and al, NOT 80h"], *self.MASM)
+            self.assertEqual(proc16.returncode, 0, proc16.stderr)
+            self.assertEqual(data16, bytes.fromhex("247f"))
+
+    def test_masm_proc_local_uses_win64(self):
+        """TC-414 / BUG-063: 64-bit MASM PROC/LOCAL/USES uses rbp, REX.W, and REX.B."""
+        assert BINARY is not None, "BINARY 未初始化"
+        src_small = (
+            ".code\n"
+            "foo PROC USES rbx r12\n"
+            "  LOCAL x:QWORD\n"
+            "  mov rax, x\n"
+            "  ret\n"
+            "foo ENDP\n"
+            "END\n"
+        )
+        src_large = (
+            ".code\n"
+            "big PROC\n"
+            "  LOCAL buf[32]:QWORD\n"
+            "  ret\n"
+            "big ENDP\n"
+            "END\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            ps = Path(d) / "ps.asm"
+            os_ = Path(d) / "ps.obj"
+            ps.write_text(src_small, encoding="utf-8", newline="\n")
+            rs = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(os_), str(ps)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(rs.returncode, 0, rs.stderr)
+            # 55 48 89 E5 | 48 83 EC 08 | 53 | 41 54 | 48 8B 45 F8 | 41 5C | 5B | 48 89 EC 5D C3
+            want_small = bytes.fromhex("554889e54883ec08534154488b45f8415c5b4889ec5dc3")
+            self.assertIn(want_small, os_.read_bytes())
+
+            pl = Path(d) / "pl.asm"
+            ol = Path(d) / "pl.obj"
+            pl.write_text(src_large, encoding="utf-8", newline="\n")
+            rl = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(ol), str(pl)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(rl.returncode, 0, rl.stderr)
+            # 55 48 89 E5 | 48 81 EC 00 01 00 00 | 48 89 EC 5D C3
+            want_large = bytes.fromhex("554889e54881ec000100004889ec5dc3")
+            self.assertIn(want_large, ol.read_bytes())
+
     def test_simplified_small_segments(self):
         # TC-307 / ADR-0218 D3：固定段序与 16 字节对齐基址。
         # 代码 21 字节 → _DATA 0x20 → CONST 0x30；.STACK/.DATA? 不占文件。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.486
+version: 0.487
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -8489,4 +8489,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: none. Sibling `a->asm86` / 16-bit-ternary audit findings were reported separately to the user rather than mixed into this L0 card.
 - **Verification**: TDD Red (`python tests/unit_tests.py -k test_masm_indirect_branch_reg -q`: 1 failed with `AS012`) → Green (1 OK, verified `FF D0`, `41 FF D3`, `FF 10`, `FF E0`, `41 FF E7`, 32-bit `FF D0`/`FF E7`, `jmp K1`, and negative `call eax` in 64-bit not reporting `AS012`); Debug and Release `cmake --build` + `ctest -j 8` 324/324 each (2 expected Windows skips), 0 warnings; `tools/format.py --check` (140 files) and all doc/index/budget gates green.
 - **Docs**: `.ai/bug-log.md` (`BUG-061`), `development-status.md` 2.300 -> 2.301 (`zh-Hans` header synced), `development-log.md` 0.485 -> 0.486 (`zh-Hans` header synced), `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-23 TC-414 fix MASM 64-bit unary `NOT` truncation (`BUG-062`) and `PROC`/`LOCAL`/`USES` frame generation (`BUG-063`)
+
+- **Scope**: L0 bug fixes (`src/lang_asm_eval.c`, `src/lang_asm_parse.c`, `src/lang_asm_masm_proc.c`, `tests/unit_tests.py`). No CLI, public API, instruction table, or 16-bit `asm86`/BIOS behavior change.
+- **Change**: restricted the 16-bit BIOS 8-bit `NOT` rule (`(~v) & 0xFF`, ADR-0162 D2) in `src/lang_asm_eval.c` to `a->asm86 && a->bits == 16` so 32/64-bit MASM `and rax, NOT 7` / `and eax, NOT 3` evaluate full-width bitwise NOT (`48 83 E0 F8` / `83 E0 FC`). Updated `MasmFrameVar` base register (`src/lang_asm_parse.c`) to `rbp`/`ebp`/`bp` and `src/lang_asm_masm_proc.c` (`align_to_slot`, `masm_proc_stmt`, `masm_ensure_prologue`, `masm_proc_ret`) to use 8-byte slots, `0x48` REX.W prologue/epilogue (`push rbp; mov rbp, rsp`, `sub rsp, imm8/imm32`, `mov rsp, rbp; pop rbp`), and `0x41` REX.B for `r8`–`r15` in `USES`.
+- **Deviations**: none.
+- **Verification**: TDD Red (both `test_masm_not_unary_32_64_no_8bit_truncation` and `test_masm_proc_local_uses_win64` failed 1/1 with exact miscompiled bytes) → Green (both OK, exact SDM bytes verified); Debug and Release `cmake --build` + `ctest -j 8` 324/324 each (2 expected Windows skips), 0 warnings; `tools/format.py --check` (140 files) and all doc/index/budget gates green.
+- **Docs**: `.ai/bug-log.md` (`BUG-062`, `BUG-063`), `development-status.md` 2.301 -> 2.302 (`zh-Hans` header synced), `development-log.md` 0.486 -> 0.487 (`zh-Hans` header synced), `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).
