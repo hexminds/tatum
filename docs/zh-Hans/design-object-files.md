@@ -138,7 +138,7 @@ source_of_truth: true
 
 ## 6. 测试方案与 CLI
 
-**CLI**：新增 `-f, --format <bin|elf64>`（默认 bin）；`--format=elf64` 要求会汇编的前端（`--frontend=lang`，或 `--assemble` 先预处理再汇编；纯 `preproc` 前端输出文本，不能产目标文件），与 `--emit-asm` 互斥报错。
+**CLI**：新增 `-f, --format <bin|elf64>`（默认 bin）；`--format=elf64` 要求处于汇编模式（`--syntax=tatum` 汇编；`--syntax=nasm|masm|asm86` 经预处理后在内存中汇编或配合 `--no-preprocess`；`-E` 只产出文本并报 `CL006`，ADR-0260），与 `--emit-asm` 互斥报错。
 
 **测试组成**：
 

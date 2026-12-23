@@ -27,13 +27,13 @@ source_of_truth: true
 
 ## 1. 愿景
 
-构建一套 x86 汇编工具链——一门**语法清晰、行为可解释、易于扩展**的语言，配上一个汇编器、反汇编器、链接器与归档器，在 Windows / Linux / macOS 上稳定产出字节一致的目标文件与可执行文件。工具链提供三个前端（默认 `lang`、经 `-E` 触发的 `preproc`、作为两阶段流水线的 `asm`），除原生 `tatum` 方言外，还提供对齐 NASM 与对齐 MASM 的方言。我们追求的不是与既有汇编器的兼容层；而是在提供某方言的平台上，同一份源码产出相同的字节，逐字节判定。
+构建一套 x86 汇编工具链——一门**语法清晰、行为可解释、易于扩展**的语言，配上一个汇编器、反汇编器、链接器与归档器，在 Windows / Linux / macOS 上稳定产出字节一致的目标文件与可执行文件。工具链通过 `--syntax` 选择方言（默认 `tatum`，以及 `nasm`、`masm`、`asm86`），每个方言各自绑定其宏/展开阶段（ADR-0260）；除原生 `tatum` 方言外，还提供对齐 NASM 与对齐 MASM 的方言。我们追求的不是与既有汇编器的兼容层；而是在提供某方言的平台上，同一份源码产出相同的字节，逐字节判定。
 
 ## 2. 做什么
 
 | 能力 | 当前状态 | 权威文档 |
 | --- | --- | --- |
-| 语言前端：`lang`（默认，汇编已展开文本）、`preproc`（`-E`）、`asm`（先展开再汇编）；方言 `--syntax tatum\|nasm\|asm86\|masm` | 已实现 | [`high-level-design.md`](high-level-design.md)、[`language-specification.md`](language-specification.md)、[`keywords.md`](keywords.md) |
+| 方言与模式：`--syntax tatum\|nasm\|asm86\|masm`，各方言各自绑定其宏/展开阶段（`-E` 输出展开文本，`--no-preprocess` 汇编已展开输入）；不再设独立前端选择器 | 已实现 | [`high-level-design.md`](high-level-design.md)、[`language-specification.md`](language-specification.md)、[`keywords.md`](keywords.md) |
 | 预处理语言：宏、条件、包含、上下文栈 | 已实现 | [`keywords.md`](keywords.md)、[`macro-system.md`](macro-system.md) |
 | 词法分析与 DFA 文档化 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
 | 指令表驱动的编码（含 AVX-512、APX 与历史指令族；规模由 `tools/insns.dat` 实测，见 [`development-status.md`](development-status.md)） | 已实现 | [`design-insn-tables.md`](design-insn-tables.md)、[`syntax-v0.1.md`](syntax-v0.1.md) §9 |

@@ -1,10 +1,10 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.25
+version: 0.26
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-23
 source_of_truth: false
 ---
 
@@ -185,7 +185,7 @@ breakpoint at 0103 (ax=1234)
 | 场景 | 用什么 |
 | --- | --- |
 | 试探某条指令编出来是什么字节 | `tatum-dbg` 的 `A` 模式 |
-| 编译完整的源码文件 | `tatum`（`--frontend lang` 或默认的 `%` 前端） |
+| 编译完整的源码文件 | `tatum`（默认 `--syntax=tatum`；`--syntax=nasm`：`%` 预处理器 + 汇编） |
 | 需要清单、符号表、交叉引用 | `tatum -l` |
 | 需要 ELF/COFF/Mach-O 目标文件 | `tatum -f` |
 

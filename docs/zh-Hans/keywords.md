@@ -11,7 +11,7 @@ source_of_truth: true
 
 # Tatum 宏语言参考（M6）
 
-Tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义，输出为纯文本，供下游汇编器消费。工具本身自带汇编阶段：默认一条命令把已展开的输入直接汇编并出产物（`--frontend=lang`）；`--frontend=asm` 一条命令走完「宏替换 + 汇编」（原默认，见 ADR-0072），本文描述的宏语言在 `-E` 下单独可见。
+Tatum 是面向 x86 汇编语言的宏汇编器，借鉴 m4 与 NASM 的 `%` 宏语义，输出纯文本供自身的汇编阶段消费。自 ADR-0260 起，单一的 `--syntax` 选择器把方言与宏/展开阶段绑定：`tatum`（默认）展开卫生 `#` 指令并一条命令完成汇编，`nasm` 先跑 `%` 预处理器再在内存中汇编，`masm`/`asm86` 先跑 MASM 文本预处理器再汇编。任一方言的展开结果都可在 `-E` 下单独查看。
 
 ## 1. 词法规则
 
@@ -687,7 +687,8 @@ tatum [options] <input>
 
   -o, --output <file>      输出文件（默认按输入名派生，见下；"-" 表示 stdout）
   -I, --include <dir>      %include 搜索目录（可多次）
-  -D, --define <name[=v]>  预定义宏（默认值为 1；按 %define 无参宏处理）
+  -D, --define <name[=v]>  预定义宏/常量（默认值为 1：nasm/masm/asm86 下为 %define，
+                           tatum 下为顶层 #const）
   -p, --prefix <char>      指令前缀字符（默认 '%'；须为单个标点字符）
       --config <file>      读取指定的 JSONC 配置文件
       --no-config          不读取默认配置文件 ./tatum.jsonc
@@ -707,17 +708,16 @@ tatum [options] <input>
       --max-depth <n>      宏展开递归上限（默认 256）
       --max-include <n>    %include 嵌套上限（默认 64）
       --max-rep <n>        %rep 单次迭代上限（默认 1000000）
-      --max-errors <n>     lang 前端：一次运行最多报多少条错误（默认 20，0 = 不限制）
+      --max-errors <n>     一次运行最多报多少条错误（默认 20，0 = 不限制）
       --branch-relax <auto|none>
-                           lang 前端直接分支位移策略（默认 auto）
+                           直接分支位移策略（默认 auto）
       --number-overflow <error|warn>
-                           lang 前端收窄点越界策略（默认 error：
+                           收窄点越界策略（默认 error：
                            拒收；warn：警告并按字段宽度截断）
       --syntax <tatum|nasm|asm86|masm>
-                           汇编语言方言（默认 tatum；nasm 是 NASM 兼容方言，
-                           asm86 是 ASM86/PCBIOS 冻结子集，masm 是基础 MASM
-                           兼容方言；与 --frontend 正交，详见
-                           design-frontends §2.3、§2.4）
+                           汇编方言与宏/展开阶段选择器（默认 tatum；nasm 是 NASM
+                           兼容方言，asm86 是 ASM86/PCBIOS 冻结子集，masm 是基础
+                           MASM 兼容方言；见 design-frontends.md §2.3 与 §2.4）
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
       --color <auto|always|never>
@@ -728,25 +728,25 @@ tatum [options] <input>
       --no-theme           不读默认主题文件，用内置配色
       --show-colors        打印生效配色（JSONC，可当配置模板）并退出
       --line-markers       输出行前写出 %line 源位置标记
-  -M, --dependencies       输出 Make 依赖规则，不输出产物（隐含 preproc）
-      --frontend <preproc|lang|asm>
-                           选择前端（默认 lang：只汇编已展开的输入）
-  -a, --assemble           显式选择 asm 流水线（等价 --frontend=asm）
-  -E, --preprocess         只做宏替换，输出展开文本（取展开文本的唯一入口）
-      --emit-asm           会汇编的前端：把语句 IR 转储为规范化汇编文本，
+  -M, --dependencies       输出 Make 依赖规则，不输出产物
+  -E, --preprocess         在方言的宏/展开阶段后停止，写出展开文本
+      --no-preprocess      直接汇编已展开的输入（仅 nasm/masm/asm86）
+      --emit-asm           会汇编的模式：把语句 IR 转储为规范化汇编文本，
                            而不是汇编
-      --dump-tokens        会汇编的前端：词法后转储记号流（调试）
+      --dump-tokens        会汇编的模式：词法后转储记号流（调试）
+      --emit-doc <html|markdown|json>
+                           --syntax=tatum：从文档注释写出 API 参考
   -l, --list <file>        把清单（listing）写入 <file>，'-' 表示标准输出
   -h, --help               帮助
   -V, --version            版本
   --                       结束选项解析
 ```
 
-- 默认前端是 `lang`（只汇编已展开的输入；2026-12-18 改自 `asm`，取代 ADR-0072）：不给 `--frontend` 就是「把已展开的输入直接汇编」出产物。要拿宏替换结果必须显式 `-E`（preproc）或 `--frontend=asm`。
-- 不给 `-o` 时产物名由输入名派生，落在**当前目录**：去掉输入文件最后一个扩展名，再按格式补后缀——`-f bin` → `.bin`，`elf32`/`elf64`/`macho32`/ `macho64` → `.o`，`win32`/`win64`/`omf` → `.obj`。`tatum sub/a.tasm` 在 cwd 写 `a.bin`，不写 `sub/`；派生名与输入同名时按「输入与输出是同一个文件」拒绝。标准输入（`-`）没有名字可派生，必须显式 `-o`（`CL021`）；`-o -` 是显式的 stdout，不进派生规则。`-E`、`--emit-asm`、`--dump-tokens`、`--disasm`、`--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
-- `-M` 只属于预处理阶段：未显式给前端时回落 `preproc`，依赖规则照旧写 stdout 或 `-o`；与 `-a`/`--frontend=asm|lang` 同时给按用法错误拒绝。
+- 汇编模式下默认是 `--syntax=tatum`（ADR-0260）：`tatum a.ttm` 展开原生 `#` 指令并产出产物。`--frontend`、`-a`、`--assemble` 已移除；传入其中任何一个都是未识别选项错误（`CL011`，退出码 2）。要拿展开文本，用 `-E` 并指定你想要展开结果的方言（`tatum` 输出卫生 `#` 展开；`nasm`/`masm`/`asm86` 输出文本预处理器结果）。
+- 不给 `-o` 时产物名由输入名派生，落在**当前目录**：去掉输入文件最后一个扩展名，再按格式补后缀——`-f bin` → `.bin`，`elf32`/`elf64`/`macho32`/`macho64` → `.o`，`win32`/`win64`/`omf` → `.obj`。`tatum sub/a.asm` 在 cwd 写 `a.bin`，不写 `sub/`；派生名与输入同名时按「输入与输出是同一个文件」拒绝。标准输入（`-`）没有名字可派生，必须显式 `-o`（`CL021`）；`-o -` 是显式的 stdout，不进派生规则。`-E`、`--emit-asm`、`--dump-tokens`、`--disasm`、`--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
+- `-M` 适用于全部四种方言：依赖规则写 stdout 或 `-o`。与 `-E`、`--no-preprocess`、`--emit-asm`、`--dump-tokens`、`--emit-doc`、`-l`、`-g`、非 `bin` 的 `-f` 互斥（`CL006`）。
 - `--color` 只影响**人读的输出**：诊断（stderr）与 `--disasm` 的行（stdout）。数据类输出——`-o` 产物、`-l` 清单、`-E` 展开文本、`--emit-asm`、`--dump-tokens`、`-M` 依赖、`--show-config` 的 JSON——永远是纯文本，不会被 SGR 污染。关闭（管道、重定向、`NO_COLOR`、`TERM=dumb`、无 VT 的控制台）时输出与上色前逐字节相同。角色表、主题文件格式与优先级见 `adr/0103-terminal-color-theme.md` 与 `reference/tatum-dbg.md` §8。
-- `--syntax` 选的是**汇编语言方言**，与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。默认 `tatum` 不动既有语义；nasm 方言的词法差异与未支持项见 `design-frontends.md` §2.3 与 ADR-0074。
+- `--syntax` 是汇编方言与宏/展开阶段的**唯一选择器**（ADR-0260）：`nasm` 跑 `%` 文本预处理器，`masm` 与 `asm86` 跑 MASM 文本预处理器，`tatum` 跑卫生 `#` 展开；各自都是「预处理 + 汇编」流水线。`--syntax=nasm -E` 输出 `%` 展开文本，`--syntax=nasm --no-preprocess` 直接汇编已展开的文本。默认 `tatum` 保留既有语义；nasm 方言的词法差异与未支持项见 `design-frontends.md` §2.3 与 ADR-0074。
 - 参数解析遵循 GNU 惯例：
   - 短选项可聚簇：`-hV`；带参短选项的参数可粘连：`-Ifoo`、`-DFOO=1`，也可分离：`-I foo`。
   - 长选项参数可用 `--name=value` 或 `--name value` 给出。
@@ -762,17 +762,19 @@ tatum [options] <input>
 - `--whitespace` 只接受 `normalize` 或 `preserve`：`preserve`（默认）表示原地替换，删除/替换宏文本时保留其余记号之间的原始空白字节（空格与制表符均原样输出）；`normalize` 表示被修改的行按记号重新渲染时把相邻记号之间的空白归一化为单个空格。取值非法按用法错误拒绝（退出码 2）。多个 `--whitespace` 以最后一次为准。
 - `--comment-nesting` 只接受 `on` 或 `off`：`on` 表示块注释支持嵌套，`off` 表示遇到首个结束符即终止（默认）。取值非法按用法错误拒绝（退出码 2）。多个 `--comment-nesting` 以最后一次为准。
 - `--max-depth`/`--max-include`/`--max-rep` 只接受十进制正整数（1–1000000000）：分别设置宏展开递归上限（默认 256）、`%include` 嵌套上限（默认 64）与 `%rep` 单次迭代上限（默认 1000000）。取值非法按用法错误拒绝（退出码 2）。多个同名选项以最后一次为准。达到上限的判定为“实际值 ≥ 上限”：例如 `--max-rep=5` 时 5 次迭代允许，6 次报错。
-- `--max-errors` 接受十进制数（0–1000000000），默认 20，`0` 表示不限制：`lang` 前端一次运行最多输出多少条 `error`，达到后补一条 `too many errors (limit N), stopping` 并停止继续收集（警告与附注不受限制）。只作用于 `lang` 前端——`%` 前端是逐行扫逐行报，不查上限（ADR-0039 §5 把「`%` 前端接入上限」列为复审触发条件）。它也没有对应的配置键，只能从命令行给出。取值非法按用法错误拒绝（退出码 2）。
+- `--max-errors` 接受十进制数（0–1000000000），默认 20，`0` 表示不限制：一次运行最多输出多少条 `error`，达到后补一条 `too many errors (limit N), stopping` 并停止继续收集（警告与附注不受限制）。它作用于原生 tatum 与所有会汇编的模式；纯文本预处理的 `-E` 路径逐行扫逐行报，不查上限（ADR-0039 §5 把「`%` 前端接入上限」列为复审触发条件）。它也没有对应的配置键，只能从命令行给出。取值非法按用法错误拒绝（退出码 2）。
 - `--show-config default` 输出当前版本的内置默认配置，`--show-config actual` 输出按“命令行 > 配置文件 > 内置默认”合并后的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要输入文件；输出格式与配置文件语法一致，可作为配置文件重新读取。取值非法按用法错误拒绝（退出码 2）。
-- `--branch-relax` 只接受 `auto` 或 `none`（默认 `auto`），仅作用于 `--frontend=lang`：`auto` 把直接 `jmp`/`jcc` 迭代松弛到可行的最短位移（rel8，必要时升级为 rel32）；`none` 不做松弛，固定使用 rel32。取值非法按用法错误拒绝（退出码 2）。
-- `--number-overflow` 只接受 `error` 或 `warn`（默认 `error`），仅作用于 `--frontend=lang`（ADR-0068）。`error` 下**收窄点**越界报 `AS023` 并拒收；`warn` 下 A 族（字段宽度固定、截断即语义：数据项、立即数字段、8 位立即数、8 位端口号）改报 `AS241` 警告、按字段宽度取低位、照常出产物、退出码 0，字节与 `trunc(...)`／`&` 掩码写法相同。B 族（值域参与形式选择：符号扩展 imm8 的可行域、`AS200`、`AS201`、`AS205`、`EX011`）不受该档影响，恒为错误。取值非法按用法错误拒绝（退出码 2）。
-- `--frontend` 接受 `preproc`、`lang` 或 `asm`（默认 `lang`），取值非法按用法错误拒绝（退出码 2）。三个取值对应三个**阶段**，没有隐式切换（ADR-0071 / ADR-0072）：
-  - `preproc`：只做宏替换，输出展开文本。`-E/--preprocess` 是同一件事的显式写法，也是取展开文本的**唯一**入口——默认值不会替你选它。
-  - `lang`：只汇编，输入**必须已经预处理**（喂未展开的 `%define` 会报 `AS165`）。它是**默认值**：不给 `--frontend` 就是把已展开的输入直接汇编。
-  - `asm`：一条命令走完两段（preproc → lang）；`-a/--assemble` 是显式写法。两者同时给且取值一致不算冲突，与 `preproc`/`lang` 同时给按用法错误拒绝。
+- `--branch-relax` 只接受 `auto` 或 `none`（默认 `auto`），作用于汇编（原生 tatum 与文本预处理方言的汇编阶段）：`auto` 把直接 `jmp`/`jcc` 迭代松弛到可行的最短位移（rel8，必要时升级为 rel32）；`none` 不做松弛，固定使用 rel32。取值非法按用法错误拒绝（退出码 2）。
+- `--number-overflow` 只接受 `error` 或 `warn`（默认 `error`），作用于汇编（ADR-0068）。`error` 下**收窄点**越界报 `AS023` 并拒收；`warn` 下 A 族（字段宽度固定、截断即语义：数据项、立即数字段、8 位立即数、8 位端口号）改报 `AS241` 警告、按字段宽度取低位、照常出产物、退出码 0，字节与 `trunc(...)`／`&` 掩码写法相同。B 族（值域参与形式选择：符号扩展 imm8 的可行域、`AS200`、`AS201`、`AS205`、`EX011`）不受该档影响，恒为错误。取值非法按用法错误拒绝（退出码 2）。
+- 执行模式与阶段标志（ADR-0260 D4）：
+  - 默认（无阶段标志）：汇编出产物。原生 tatum（`--syntax=tatum`）展开 `#` 指令后汇编；`nasm`/`masm`/`asm86` 先跑各自的文本预处理器再在内存中汇编。`-D NAME[=VAL]` 在原生 tatum 下绑定顶层 `#const`（只给 `-D NAME` 时绑定为 1；非法名/值报 `CL002`）。
+  - `-E`、`--preprocess`：在方言的宏/展开阶段后停止，写出展开文本（stdout，除非给 `-o`）。四种方言均可用；原生 tatum 下输出卫生展开结果，即不再含 `#` 指令的纯汇编文本。与 `--no-preprocess`、`--emit-asm`、`--dump-tokens`、`--emit-doc`、`-g`、非 `bin` 的 `-f`、`-M` 互斥（`CL006`）。
+  - `--no-preprocess`：跳过文本预处理阶段，在 `nasm`/`masm`/`asm86` 下直接汇编已展开的输入。`--syntax=tatum` 下以 `CL007` 拒绝；与 `-E` 或 `-M` 同给为 `CL006`。
+  - `-M`、`--dependencies`：不汇编，输出去重后的 Make 依赖规则，四种方言均可用（`tatum`：`#include`/`#import`；`nasm`：`%include`；`masm`/`asm86`：`INCLUDE`）。与 `-E`、`--no-preprocess`、`--emit-asm`、`--dump-tokens`、`--emit-doc`、`-l`、`-g`、非 `bin` 的 `-f` 互斥（`CL006`）。标准输入必须给 `-o`（`CL008`）。
+  - `--emit-doc <html|markdown|json>`：仅在 `--syntax=tatum` 下有效（否则 `CL007`）；与 `--emit-asm`/`--dump-tokens`/`-E`/`--no-preprocess`/`-l`/`-M`/非 `bin` 的 `-f` 互斥（`CL006`）。
 
-  `lang` 与 `asm` 默认把程序汇编为 flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`（`db` 接受双引号字符串，单引号与反引号为字符常量）、`resb`/`resw`/`resd`/ `resq` 预留空间、`align` 对齐、`times` 按次数重复一条语句、`$` 当前位置、`$$` 当前节起始地址、`org`/`section`/`cpu`/`bits` 伪指令（`bits 16` 产出 16 位代码）、标签与符号解析、x86-64 常用整数子集、常用 SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4 扩展指令、AVX/AVX2 的 VEX 浮点、转换、比较、洗牌、排列、掩码传送与打包整数子集、字符串指令与 rep/repe/repne 前缀、lock 与原子指令、系统信息指令、位计数/CRC/字节序、随机数、端口 I/O、系统寄存器与描述符指令及 x87 浮点指令编码，见 `docs/syntax-v0.1.md` 第 9 节），与 `-M/--dependencies` 互斥；给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，记号之间单空格），不生成二进制；`--emit-asm` 在 `preproc` 前端按用法错误拒绝（退出码 2），在 `asm` 下作用于流水线的汇编阶段。
-- `-l, --list <file>` 把清单写入 `<file>`，**内容按前端分两类**：会汇编的前端（`lang` 与 `asm`）是**汇编清单**——逐语句的行号、段内地址、机器码字节与规范化源码，另附符号、交叉引用与统计三节，格式见 `docs/design-frontends.md` §2.1；`asm` 下的行号回指**源文件**并带宏展开链（流水线内部恒开行标记），`lang` 下则是输入文本自身的行号。`preproc` 前端（`-E` 或 `--frontend=preproc`）是**预处理清单**——行号、展开后语句、宏展开链与文件切换标记，**不含地址与字节**，格式见 §2.2。预处理阶段没有段布局与编码，给不出来就不假装给（ADR-0070）。与 `--emit-asm`、`--dump-tokens`、`-M/--dependencies` 互斥，且不能与 `-o` 指向同一文件；`-l -` 要独占 stdout，因此不能同时有产物写 stdout（默认派生到文件时不冲突，`-E` 或 `-o -` 时冲突）。
+  原生 tatum 与文本预处理方言默认把程序汇编为 flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`（`db` 接受双引号字符串，单引号与反引号为字符常量）、`resb`/`resw`/`resd`/`resq` 预留空间、`align` 对齐、`times` 按次数重复一条语句、`$` 当前位置、`$$` 当前节起始地址、`org`/`section`/`cpu`/`bits` 伪指令（`bits 16` 产出 16 位代码）、标签与符号解析、x86-64 常用整数子集、常用 SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4 扩展指令、AVX/AVX2 的 VEX 浮点、转换、比较、洗牌、排列、掩码传送与打包整数子集、字符串指令与 rep/repe/repne 前缀、lock 与原子指令、系统信息指令、位计数/CRC/字节序、随机数、端口 I/O、系统寄存器与描述符指令及 x87 浮点指令编码，见 `docs/syntax-v0.1.md` 第 9 节）。给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，记号之间单空格），不生成二进制。
+- `-l, --list <file>` 把清单写入 `<file>`，**内容分两类**：会汇编的模式是**汇编清单**——逐语句的行号、段内地址、机器码字节与规范化源码，另附符号、交叉引用与统计三节，格式见 `docs/design-frontends.md` §2.1；`nasm`/`masm`/`asm86` 上的 `-E` 是**预处理清单**——行号、展开后语句、宏展开链与文件切换标记，**不含地址与字节**，格式见 §2.2。文本预处理流水线下行号回指**源文件**并带宏展开链（流水线内部恒开行标记），原生 tatum 下则是输入文本自身的行号。`--syntax=tatum` 下 `-l` 与 `-E` 同给互斥（`CL006`）。预处理阶段没有段布局与编码，给不出来就不假装给（ADR-0070）。与 `--emit-asm`、`--dump-tokens`、`-M/--dependencies` 互斥，且不能与 `-o` 指向同一文件；`-l -` 要独占 stdout，因此不能同时有产物写 stdout（默认派生到文件时不冲突，`-E` 或 `-o -` 时冲突）。
 - 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`（列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带用法。
 - 宏展开/执行体与 `%rep` 迭代中发生的错误/警告附带回溯链：紧随该诊断之后按由内向外顺序逐帧输出 note，note 不计入错误/警告数：
   - 多行宏：`文件:行: note: in macro '名字' invoked from here`
@@ -786,11 +788,10 @@ tatum [options] <input>
 - 输入与输出为同一文件时直接报错（退出码 1），不会截断源文件。
 - `-M`：只输出一条 Make 依赖规则 `目标: 依赖...`，展开文本不输出。
   - 依赖来源：主输入文件、`%include` 成功打开的文件、`%depend` 引用的文件；按首次出现顺序去重。
-  - 依赖目标：给出 `-o` 时使用其值；否则取输入文件的 basename，去掉扩展名后追加 `.o`（如 `src/foo.tasm` → `foo.o`）。输入为标准输入（`-`）且未给 `-o` 时为用法错误（退出码 2）。
+  - 依赖目标：给出 `-o` 时使用其值；否则取输入文件的 basename，去掉扩展名后追加 `.o`（如 `src/foo.asm` → `foo.o`）。输入为标准输入（`-`）且未给 `-o` 时为用法错误（退出码 2）。
   - 依赖写入：给出 `-o` 时同样先写 `<output>.tmp` 再原子替换；否则写 stdout。
   - 处理过程中出现错误时不输出依赖规则，退出码 1。
   - 路径中的反斜杠统一为 `/`；空格、`#`、非盘符冒号与 `$` 按 Make 规则转义（`$` → `$$`）。
-
 ### 7.1 配置文件
 
 - `--config <file>` 读取指定配置文件；未指定时尝试读取当前目录的 `tatum.jsonc`，文件不存在则静默使用内置默认值；`--no-config` 明确跳过默认文件。`--config` 与 `--no-config` 互斥。

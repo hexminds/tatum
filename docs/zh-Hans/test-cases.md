@@ -24,433 +24,433 @@ source_of_truth: false
 ### golden_define_basic
 
 - **测试目的**：验证 %define 单行宏的基本替换：WIDTH、HEIGHT 替换为展开体 32、16，无宏体的 EMPTY 展开为空并保留两侧空白；输入使用 db、mov 行承载展开结果，分号注释与未知 %thing 原样保留
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，默认配置、无附加参数；期望 <golden>/expected/define_basic.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/define_basic.asm，默认配置、无附加参数；期望 <golden>/expected/define_basic.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %define 替换、空宏空白处理或未知记号透传回归；有意修改用例时须同步更新期望文件
 
 ### golden_define_param
 
 - **测试目的**：验证 %define 带参宏的实参代入：%1、%2 与宏体中的裸形参名按位置替换，%0 得实参个数，嵌套调用 SUM2(AREA(1, 2)) 先展开内层，花括号内的逗号不分割实参，反引号字符串中的形参名不被替换；输入使用 db 行承载结果
-- **测试条件**：输入 <golden>/cases/define_param.tasm，默认配置、无附加参数；期望 <golden>/expected/define_param.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/define_param.asm，默认配置、无附加参数；期望 <golden>/expected/define_param.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为形参代入、%0 计数、嵌套展开或实参分割回归；有意修改用例时须同步更新期望文件
 
 ### golden_xdefine
 
 - **测试目的**：验证 %define 与 %xdefine 的展开时机差异：lazy 定义时保留宏体 a + 1，到 db 引用时按当前 a 值展开为 2 + 1；eager 在定义时即展开为 1 + 1
-- **测试条件**：输入 <golden>/cases/xdefine.tasm，默认配置、无附加参数；期望 <golden>/expected/xdefine.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/xdefine.asm，默认配置、无附加参数；期望 <golden>/expected/xdefine.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %xdefine 立即展开或 %define 延迟展开语义回归；有意修改用例时须同步更新期望文件
 
 ### golden_assign
 
 - **测试目的**：验证 %assign 数值宏与表达式求值：乘法优先级（1 + 2 * 3 得 7）、负号（-5）、左移（1 << 4 得 16）、引用已有宏（TOTAL + 1 得 8）；字符常量 'ab' 按小端折成数值 25185（ADR-0051 D1）后展开为 dw 25185——dw 与常量同宽，是能装下折叠值的合法写法。用例不写裸 db ch（下游必然拒收，由 golden_assign_charconst_db 端到端钉住），也不写 db ch & 0xFF 之类的显式取低位：那会丢掉 'b'、且与 trunc/掩码的单测重复，钉进 golden 只会让期望文件看起来像在演示一个假修复。折叠值写出来的字节由 golden_assign_charconst_bytes 断言
-- **测试条件**：输入 <golden>/cases/assign.tasm，默认配置、无附加参数；期望 <golden>/expected/assign.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/assign.asm，默认配置、无附加参数；期望 <golden>/expected/assign.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %assign 表达式求值、运算符优先级、已赋值宏引用或字符常量折叠回归（若输出 'ab' 表示 ADR-0051 的纯数值语义被改回保留原文）；有意修改用例时须同步更新期望文件
 
 ### golden_assign_charconst_bytes
 
 - **测试目的**：端到端钉住字符常量在数据伪指令里的四条路线：%assign 只存数值（'ab' 折成 25185 = 0x6261），按元素宽度写回即还原字符字节——dw/dd/dq 三档都断言，文本层面是同一个数值、字节层面是零扩展到元素宽度；64 位满宽用 8 个字符顶到上限，'abcdefgh' 折成 7523094288207667809 = 0x6867666564636261，只有 dq 装得下，这是「上限 8 字节」的正向一侧；db 'ab' 走字符串路径（ADR-0031 D7，宽度 1 无需填充）；%define 'ab' 字符串宏是 PP027 告警指引的写法，证明那条提示照着能用。前段用例 golden_assign 只比较中间文本、钉不住字节，故单立一条真汇编的用例
-- **测试条件**：输入 <golden>/cases/assign_charconst_bytes.tasm；run_pipeline.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0，%assign 折叠的 PP027 警告不视为失败），再以 --frontend=lang -f bin 汇编中间文件；期望 <golden>/expected/assign_charconst_bytes.hex，按字节比较
+- **测试条件**：输入 <golden>/cases/assign_charconst_bytes.asm；run_pipeline.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0，%assign 折叠的 PP027 警告不视为失败），再以 --syntax=nasm --no-preprocess -f bin 汇编中间文件；期望 <golden>/expected/assign_charconst_bytes.hex，按字节比较
 - **可能出现的测试结果**：通过：两段退出码均为 0，产物为 61 62 61 62 00 00 61 62 00 00 00 00 00 00 61 62 63 64 65 66 67 68 61 62 61 62（26 字节：dw/dd/dq 三档折叠值 + dq 满宽 8 字符 + db 'ab' + %define 后的 db 'ab'）；失败：前段中断、后段拒绝（折叠值宽度写错、或字符串被当数值检查）、或字节不符（%assign 折叠值、64 位拼接顺序、字符串逐字节写出、零填充口径回归）；有意修改用例时须同步更新期望文件
 
 ### golden_number_overflow_warn
 
 - **测试目的**：端到端钉住收窄点的 warn 档（ADR-0068 / FR-96）：--number-overflow warn 下 A 族越界（字段宽度固定、截断即语义）报 AS241 警告并按字段宽度取低位、照常出产物——db 300 出 2C、dw 0x12345 出 45 23、dd 0x1FFFFFFFF 出 FF FF FF FF、mov al 300 出 B0 2C、mov byte [rax] 300 出 C6 00 2C。这串字节必须与 trunc(...) / & 掩码写法完全相同：warn 档只改严厉度，不改「截断」的定义
-- **测试条件**：输入 <golden>/cases/number_overflow_warn.tasm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/number_overflow_warn.hex，按字节比较
+- **测试条件**：输入 <golden>/cases/number_overflow_warn.asm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/number_overflow_warn.hex，按字节比较
 - **可能出现的测试结果**：通过：两段退出码均为 0，产物 12 字节 2C 45 23 FF FF FF FF B0 2C C6 00 2C，stderr 匹配 AS241 且文案含 truncated to 8 bits；失败：后段退出码非 0（warn 档没生效、仍按 error 拒收）、字节不符（截断宽度算错，例如 db 取 16 位）、或 AS241 没发出（诊断降级丢失）；有意修改用例时须同步更新期望文件
 
 ### golden_charconst_truncate
 
 - **测试目的**：钉住「折叠值与字面量走同一条 A 族通道」（ADR-0068 D2/D3）：warn 档下 %assign 折出的 64 位常量装进 db/dw/dd/dq 时按字段宽度截断并各报 AS241——db 出 61、dw 出 61 62、dd 出 61 62 63 64、dq 满宽不告警（出 61 62 63 64 65 66 67 68）。它证明 warn 档不区分值来自字面量还是宏折叠，也把「字符常量折叠 → 越界截断」串成闭环
-- **测试条件**：输入 <golden>/cases/charconst_truncate.tasm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0，PP027 折叠告警不视为失败），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/charconst_truncate.hex，按字节比较
+- **测试条件**：输入 <golden>/cases/charconst_truncate.asm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0，PP027 折叠告警不视为失败），再以 --syntax=nasm --no-preprocess -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/charconst_truncate.hex，按字节比较
 - **可能出现的测试结果**：通过：两段退出码均为 0，产物 15 字节 61 61 62 61 62 63 64 61 62 63 64 65 66 67 68，stderr 匹配 AS241 且文案含 7523094288207667809；失败：后段退出码非 0（warn 档对折叠值没生效）、字节不符（截断宽度算错或 64 位拼接顺序反了）、或 AS241 没发出；有意修改用例时须同步更新期望文件
 
 ### golden_times_mbr
 
 - **测试目的**：端到端钉住 times 与段首偏移 $$（ADR-0073）：IBM PC 引导扇区要求产物恰好 512 字节、末两字节 55 AA，填充量由 times 510-($-$$) db 0 按当前位置反算。产物与 nasm -f bin 逐字节一致，证明 layout 期计数、$$ 的节基址口径与 NASM 同义
-- **测试条件**：输入 <golden>/cases/times_mbr.tasm（bits 16 + org 0x7C00 + 25 字节代码 + times 填充 + dw 0xAA55）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --frontend=lang -f bin 汇编；期望 <golden>/expected/times_mbr.hex（512 字节），按字节比较
+- **测试条件**：输入 <golden>/cases/times_mbr.asm（bits 16 + org 0x7C00 + 25 字节代码 + times 填充 + dw 0xAA55）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --syntax=nasm --no-preprocess -f bin 汇编；期望 <golden>/expected/times_mbr.hex（512 字节），按字节比较
 - **可能出现的测试结果**：通过：两段退出码均为 0，产物 512 字节且末两字节 55 AA，其余为 0 填充；失败：产物不是 512 字节（times 计数算错、$-$$ 不是节内偏移、或 org 未参与）、尾部签名不在 510、或编码字节与 NASM 不同；有意修改用例时须同步更新期望文件
 
 ### golden_times_mbr_grow
 
 - **测试目的**：钉住 times 的核心收益——布局自我约束：同一份引导扇区只把 mov ah, 0x0E（2 字节）换成 mov ax, 0x0E01（3 字节），产物仍是 512 字节、签名仍在偏移 510。手算常量（#const USED + resb 510 - USED）在这里会变成 513 字节、签名落到 511-512 且编译器不报错
-- **测试条件**：输入 <golden>/cases/times_mbr_grow.tasm（与 times_mbr 仅差一行）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --frontend=lang -f bin 汇编；期望 <golden>/expected/times_mbr_grow.hex，按字节比较
+- **测试条件**：输入 <golden>/cases/times_mbr_grow.asm（与 times_mbr 仅差一行）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --syntax=nasm --no-preprocess -f bin 汇编；期望 <golden>/expected/times_mbr_grow.hex，按字节比较
 - **可能出现的测试结果**：通过：产物 512 字节、末两字节 55 AA，且与 times_mbr 有 18 个字节不同（代码变长引起后续位移变化）；失败：产物 513 字节（times 未按当前位置反算）、签名不在 510、或与 nasm -f bin 不同；有意修改用例时须同步更新期望文件
 
 ### golden_icase
 
 - **测试目的**：验证 %idefine、%iassign、%ixdefine 的大小写不敏感宏：MAGIC、Magic、magic 均命中，COUNT 与 count、PAIR 同理；%undef MAGIC 后 db magic 不再展开而原样输出
-- **测试条件**：输入 <golden>/cases/icase.tasm，默认配置、无附加参数；期望 <golden>/expected/icase.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/icase.asm，默认配置、无附加参数；期望 <golden>/expected/icase.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为大小写不敏感查找或 %undef 取消定义回归；有意修改用例时须同步更新期望文件
 
 ### golden_concat
 
 - **测试目的**：验证 %+ 记号拼接：宏参数与数字拼接（12 %+ 34 得 1234）、参数与后缀拼接（myvar %+ _t 得 myvar_t）、拼接结果重新词法化并继续宏展开（a %+ b 命中 %define ab 得 99），以及 PRE %+ ff 得 0xff；db 行承载结果
-- **测试条件**：输入 <golden>/cases/concat.tasm，默认配置、无附加参数；期望 <golden>/expected/concat.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/concat.asm，默认配置、无附加参数；期望 <golden>/expected/concat.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %+ 拼接、拼接后重扫描或宏展开顺序回归；有意修改用例时须同步更新期望文件
 
 ### golden_escape
 
 - **测试目的**：验证 %% 转义为字面百分号：db 行中 %% eax 输出 % 1（转义后 eax 仍展开），宏 pct 体内的 %1 %% 2 展开为 10 % 2，普通行 100 %% 100 输出 100 % 100，mov 行中的 %ebx 原样保留
-- **测试条件**：输入 <golden>/cases/escape.tasm，默认配置、无附加参数；期望 <golden>/expected/escape.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/escape.asm，默认配置、无附加参数；期望 <golden>/expected/escape.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %% 转义渲染、转义后继续展开或未知 %name 透传回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment
 
 - **测试目的**：验证注释处理：分号行注释（行首与行尾）原样保留，%dnl 丢弃该行其余内容（位于行首时整行无输出），%define 定义行与宏体中的分号注释不进入宏体；输入使用 db 与 %define、%dnl
-- **测试条件**：输入 <golden>/cases/comment.tasm，默认配置、无附加参数；期望 <golden>/expected/comment.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment.asm，默认配置、无附加参数；期望 <golden>/expected/comment.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为分号注释保留、%dnl 截断范围或宏体注释剥离回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_block
 
 - **测试目的**：验证默认丢弃式块注释 /** 与 **/ 的删除：同行注释删除后两侧空白保留（db 1 与 db 2 仍在同一行），跨行注释内容被移除但其换行保留为空行，后续 db 3 正常输出
-- **测试条件**：输入 <golden>/cases/comment_block.tasm，默认配置、无附加参数；期望 <golden>/expected/comment_block.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_block.asm，默认配置、无附加参数；期望 <golden>/expected/comment_block.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 /** 块注释删除范围或跨行换行保留策略回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_block_scope
 
 - **测试目的**：验证块注释的词法作用域：/** 注释跨 %if 条件块与 %macro 定义边界，注释内的 %endif 与 %endmacro 不生效；字符串常量中的 /* 序列不开启注释，宏 M 随后展开输出 db 7 与 db 8
-- **测试条件**：输入 <golden>/cases/comment_block_scope.tasm，默认配置、无附加参数；期望 <golden>/expected/comment_block_scope.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_block_scope.asm，默认配置、无附加参数；期望 <golden>/expected/comment_block_scope.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或条件/宏未闭合报错，多为块注释跨条件与宏边界的吞并范围或字符串内注释识别回归；有意修改用例时须同步更新期望文件
 
 ### golden_undef
 
 - **测试目的**：验证 %undef 取消宏定义：temp 取消后 db temp 原样输出；并验证同名宏重复 %define 时后定义覆盖前定义（a 由 1 变为 2）
-- **测试条件**：输入 <golden>/cases/undef.tasm，默认配置、无附加参数；期望 <golden>/expected/undef.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/undef.asm，默认配置、无附加参数；期望 <golden>/expected/undef.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %undef 生效范围或重复定义覆盖顺序回归；有意修改用例时须同步更新期望文件
 
 ### golden_continuation
 
 - **测试目的**：验证行尾续行符（反斜杠）的处理：%define 的参数表与宏体跨行书写并合并为单行定义，普通 db 行的加法表达式跨行书写后合并输出 1 + 2
-- **测试条件**：输入 <golden>/cases/continuation.tasm，默认配置、无附加参数；期望 <golden>/expected/continuation.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/continuation.asm，默认配置、无附加参数；期望 <golden>/expected/continuation.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为续行拼接、续行处空白处理或宏定义跨行解析回归；有意修改用例时须同步更新期望文件
 
 ### golden_include_rel
 
-- **测试目的**：验证 %include 相对路径按当前文件所在目录解析：cases/include_rel.tasm 包含 inc/common.inc（其中 %define VALUE 77），被包含文件的宏定义对外部可见，db VALUE 输出 77
-- **测试条件**：输入 <golden>/cases/include_rel.tasm（包含 <golden>/cases/inc/common.inc），默认配置、无附加参数（不传 -I）；期望 <golden>/expected/include_rel.asm，run_case.cmake 驱动比较
+- **测试目的**：验证 %include 相对路径按当前文件所在目录解析：cases/include_rel.asm 包含 inc/common.inc（其中 %define VALUE 77），被包含文件的宏定义对外部可见，db VALUE 输出 77
+- **测试条件**：输入 <golden>/cases/include_rel.asm（包含 <golden>/cases/inc/common.inc），默认配置、无附加参数（不传 -I）；期望 <golden>/expected/include_rel.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：包含文件未找到或输出差异，多为相对包含路径解析（当前文件目录优先）或包含文件宏定义可见性回归；有意修改用例时须同步更新期望文件
 
 ### golden_if_basic
 
 - **测试目的**：验证 %if、%elif、%else、%endif 的分支选择：LEVEL 为 2 时 %if LEVEL > 3 不成立、%elif LEVEL == 2 成立并输出 db 2；%if 0 跳过区域内的 %error 与 %warning 不触发，随后 db 5 正常输出
-- **测试条件**：输入 <golden>/cases/if_basic.tasm，默认配置、无附加参数；期望 <golden>/expected/if_basic.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/if_basic.asm，默认配置、无附加参数；期望 <golden>/expected/if_basic.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或非预期诊断，多为条件表达式求值、分支选择或跳过区域不执行回归；有意修改用例时须同步更新期望文件
 
 ### golden_if_nested
 
 - **测试目的**：验证嵌套条件块：%if ON 内的 %if 0、%else、%if 1 逐层匹配并输出 db 2；%if 0 跳过区域中的畸形 %define、未知 %bogus、未闭合字符串与嵌套 %if 均不产生诊断，随后 db 4 输出
-- **测试条件**：输入 <golden>/cases/if_nested.tasm，默认配置、无附加参数；期望 <golden>/expected/if_nested.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/if_nested.asm，默认配置、无附加参数；期望 <golden>/expected/if_nested.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或多余诊断，多为嵌套条件匹配或跳过区域不做语法与宏校验的行为回归；有意修改用例时须同步更新期望文件
 
 ### golden_ifdef
 
 - **测试目的**：验证 %ifdef 与 %ifndef 依据宏是否已定义而非其值选择分支：FOO 定义时输出 db 1，%undef FOO 后由 %ifndef 输出 db 4；%ifdef foo 因大小写敏感不成立，db 5 不输出
-- **测试条件**：输入 <golden>/cases/ifdef.tasm，默认配置、无附加参数；期望 <golden>/expected/ifdef.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/ifdef.asm，默认配置、无附加参数；期望 <golden>/expected/ifdef.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %ifdef/%ifndef 判定、%undef 后状态或宏名大小写敏感回归；有意修改用例时须同步更新期望文件
 
 ### golden_ifidn
 
 - **测试目的**：验证 %ifidn 与 %ifidni 的记号序列比较：大小写敏感比较、大小写不敏感比较、比较前先宏展开（NAME 展开为 alpha 后与 alpha 相等），以及括号内逗号不分割参数（(a, b) 视为一个序列）；各成立分支输出对应 db
-- **测试条件**：输入 <golden>/cases/ifidn.tasm，默认配置、无附加参数；期望 <golden>/expected/ifidn.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/ifidn.asm，默认配置、无附加参数；期望 <golden>/expected/ifidn.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为比较前宏展开、大小写比较策略或括号深度参数分割回归；有意修改用例时须同步更新期望文件
 
 ### golden_iftypes
 
 - **测试目的**：验证 %ifnum、%ifstr、%iftoken、%ifempty 的形状判断：参数先宏展开（NUM 展开为 42 后判为数字），4 + 2 不是单个数字记号，'x' 为字符串常量，%iftoken 要求恰好一个记号，%ifempty 对展开为空的 EMPTY 成立；各成立分支输出对应 db
-- **测试条件**：输入 <golden>/cases/iftypes.tasm，默认配置、无附加参数；期望 <golden>/expected/iftypes.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/iftypes.asm，默认配置、无附加参数；期望 <golden>/expected/iftypes.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为形状判定（数字、字符串、单记号、空参数）或参数先展开行为回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_basic
 
 - **测试目的**：验证 %macro 与 %endmacro 多行宏定义与调用：emit 两次调用分别按位置代入 %1、%2，宏体内以分号开头的保留式行注释随每次展开一起输出
-- **测试条件**：输入 <golden>/cases/macro_basic.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_basic.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_basic.asm，默认配置、无附加参数；期望 <golden>/expected/macro_basic.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为多行宏参数代入、宏体注释保留或调用展开回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_args
 
 - **测试目的**：验证多行宏的实参展开与计数：sum 的 %1、%2 代入含运算符的表达式并对 %define 宏 VAL 二次展开（结果为 1 + 2 + 3 * 7），argc 的 %0 返回实参个数 3；输入使用 db 行
-- **测试条件**：输入 <golden>/cases/macro_args.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_args.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_args.asm，默认配置、无附加参数；期望 <golden>/expected/macro_args.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为实参展开、%0 计数或实参内宏二次展开回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_local
 
 - **测试目的**：验证 %% 宏局部标号的唯一化：spin 两次调用中的 %%top 分别展开为 ..@1.top 与 ..@2.top，dec 与 jnz 引用同一次展开内的标号
-- **测试条件**：输入 <golden>/cases/macro_local.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_local.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_local.asm，默认配置、无附加参数；期望 <golden>/expected/macro_local.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %% 标号唯一后缀生成或同一展开内引用一致性回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_local_name
 
 - **测试目的**：验证 %local 声明宏局部标识符：done 在每次 twice 展开中整体重命名为 ..@1.done 与 ..@2.done，jmp done 与标签 done: 同步替换，两次调用互不冲突
-- **测试条件**：输入 <golden>/cases/macro_local_name.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_local_name.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_local_name.asm，默认配置、无附加参数；期望 <golden>/expected/macro_local_name.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %local 重命名范围或不同展开间唯一性回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_rotate
 
 - **测试目的**：验证 %rotate 在 %rep 循环中轮转宏实参：pair 的 %rep 2 每次输出当前 %1（先 10 后 20），每次 %rotate 1 将实参列表左移一位
-- **测试条件**：输入 <golden>/cases/macro_rotate.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_rotate.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_rotate.asm，默认配置、无附加参数；期望 <golden>/expected/macro_rotate.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %rotate 轮转方向或 %rep 内实参状态保持回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_rep
 
 - **测试目的**：验证 %rep 与 %endrep 的重复展开：循环体执行 3 次，每次 %assign i i + 1 递增计数宏，db i 依次输出 1、2、3
-- **测试条件**：输入 <golden>/cases/macro_rep.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_rep.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_rep.asm，默认配置、无附加参数；期望 <golden>/expected/macro_rep.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %rep 次数、循环体重复执行或循环内 %assign 状态更新回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_rep_nested
 
 - **测试目的**：验证嵌套 %rep 块的逐层展开顺序，以及内层 %exitrep 只结束最内层循环、外层 %rep 仍继续下一轮迭代（每轮输出 db 1 与 db 2）
-- **测试条件**：输入 <golden>/cases/macro_rep_nested.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_rep_nested.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_rep_nested.asm，默认配置、无附加参数；期望 <golden>/expected/macro_rep_nested.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为嵌套 %rep 配对、%exitrep 作用范围或展开顺序回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_nested
 
 - **测试目的**：验证 %macro 定义的 outer 宏体内调用另一个多行宏 inner 的嵌套展开，以及宏体内 %if 条件对调用的控制：outer 1, 7 输出 db 7，outer 0, 8 不展开 inner
-- **测试条件**：输入 <golden>/cases/macro_nested.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_nested.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_nested.asm，默认配置、无附加参数；期望 <golden>/expected/macro_nested.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为宏体内嵌套宏调用、实参传递或 %if 条件控制回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_empty_arg
 
 - **测试目的**：验证 %macro pair 的两个形参均可接受空实参：pair 1, 省略第二参数、pair ,2 省略第一参数，空实参按空记号序列代入且保留逗号分隔记号
-- **测试条件**：输入 <golden>/cases/macro_empty_arg.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_empty_arg.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_empty_arg.asm，默认配置、无附加参数；期望 <golden>/expected/macro_empty_arg.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为空实参代入、参数个数校验或空白渲染回归；有意修改用例时须同步更新期望文件
 
 ### golden_ctx_stack
 
 - **测试目的**：验证 %push、%pop、%repl 维护的上下文栈与 %ifctx、%ifnctx、%elifctx、%else 的分支选择，包括上下文名大小写敏感（%ifnctx OUTER 在当前 outer 上下文下为真）
-- **测试条件**：输入 <golden>/cases/ctx_stack.tasm，默认配置、无附加参数；期望 <golden>/expected/ctx_stack.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/ctx_stack.asm，默认配置、无附加参数；期望 <golden>/expected/ctx_stack.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为上下文栈 push/pop/repl 配对、%ifctx 系列分支或名称大小写敏感性回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_imacro
 
 - **测试目的**：验证 %imacro 定义大小写不敏感多行宏 emit，emit、EMIT、Emit 三种拼写均能调用并正确代入 db 参数
-- **测试条件**：输入 <golden>/cases/macro_imacro.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_imacro.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_imacro.asm，默认配置、无附加参数；期望 <golden>/expected/macro_imacro.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %imacro 大小写不敏感查找或调用回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_range
 
 - **测试目的**：验证多行宏参数范围 1-3 的默认值填充（缺省时取 30、40）与 %0 实际参数个数，以及 %rotate 1 后 %1 至 %3 的映射变化
-- **测试条件**：输入 <golden>/cases/macro_range.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_range.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_range.asm，默认配置、无附加参数；期望 <golden>/expected/macro_range.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为参数范围默认值填充、%0 计数或 %rotate 位移回归；有意修改用例时须同步更新期望文件
 
 ### golden_str_defstr
 
 - **测试目的**：验证 %defstr 在定义点把宏体或记号序列捕获为字符串常量（含引号与反斜杠转义），且后续 %undef 与 %define 重定义 VER 不影响已捕获的 SC
-- **测试条件**：输入 <golden>/cases/str_defstr.tasm，默认配置、无附加参数；期望 <golden>/expected/str_defstr.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/str_defstr.asm，默认配置、无附加参数；期望 <golden>/expected/str_defstr.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %defstr 定义点捕获、字符串转义或宏重定义隔离回归；有意修改用例时须同步更新期望文件
 
 ### golden_str_deftok
 
 - **测试目的**：验证 %deftok 把字符串常量还原为记号序列：覆盖含空格与逗号的反引号字符串、普通字符串、空字符串以及由 %defstr 生成的字符串宏
-- **测试条件**：输入 <golden>/cases/str_deftok.tasm，默认配置、无附加参数；期望 <golden>/expected/str_deftok.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/str_deftok.asm，默认配置、无附加参数；期望 <golden>/expected/str_deftok.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %deftok 记号还原、空字符串或字符串宏展开回归；有意修改用例时须同步更新期望文件
 
 ### golden_str_strcat
 
 - **测试目的**：验证 %strcat 按顺序拼接多个字符串常量，覆盖空串参与拼接及 %define 字符串宏作为参数的情况
-- **测试条件**：输入 <golden>/cases/str_strcat.tasm，默认配置、无附加参数；期望 <golden>/expected/str_strcat.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/str_strcat.asm，默认配置、无附加参数；期望 <golden>/expected/str_strcat.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %strcat 拼接、空串或字符串宏参数回归；有意修改用例时须同步更新期望文件
 
 ### golden_str_strlen
 
 - **测试目的**：验证 %strlen 计算字符串常量的逻辑长度：转义序列（换行、反引号）按单个字符计数，空串长度为 0
-- **测试条件**：输入 <golden>/cases/str_strlen.tasm，默认配置、无附加参数；期望 <golden>/expected/str_strlen.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/str_strlen.asm，默认配置、无附加参数；期望 <golden>/expected/str_strlen.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %strlen 长度计算或转义序列计数回归；有意修改用例时须同步更新期望文件
 
 ### golden_str_substr
 
 - **测试目的**：验证 %substr 从字符串常量按 1 起始索引、负索引与可选长度截取子串，覆盖长度越界截断与长度为 0 返回空串的边界
-- **测试条件**：输入 <golden>/cases/str_substr.tasm，默认配置、无附加参数；期望 <golden>/expected/str_substr.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/str_substr.asm，默认配置、无附加参数；期望 <golden>/expected/str_substr.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %substr 起始索引、负索引、长度截断或零长度边界回归；有意修改用例时须同步更新期望文件
 
 ### golden_str_str
 
 - **测试目的**：验证 %str 将括号内记号序列先展开再转为字符串常量，覆盖逗号、嵌套 %str、空参数，以及 %str 与左括号间有空格时不作为调用处理（此时括号内记号仍照常展开）
-- **测试条件**：输入 <golden>/cases/str_str.tasm，默认配置、无附加参数；期望 <golden>/expected/str_str.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/str_str.asm，默认配置、无附加参数；期望 <golden>/expected/str_str.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %str 括号识别、记号串化、嵌套转义或宏展开回归；有意修改用例时须同步更新期望文件
 
 ### golden_define_paren_zero
 
 - **测试目的**：验证 %define 零参数函数式宏 f 仅在紧邻括号时展开（f() 展开、f ( ) 与裸 f 保持字面量），以及对象宏别名 alias 与 %xdefine、%assign 定义时求值的差异
-- **测试条件**：输入 <golden>/cases/define_paren_zero.tasm，默认配置、无附加参数；期望 <golden>/expected/define_paren_zero.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/define_paren_zero.asm，默认配置、无附加参数；期望 <golden>/expected/define_paren_zero.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为零参函数式宏调用识别（紧邻括号要求）或 %xdefine/%assign 定义时求值回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_rmacro
 
 - **测试目的**：验证 %rmacro 允许 nest 宏在执行期间递归调用自身，递归由 %if %1 < 3 终止，实参以原文逐层代入形成嵌套括号
-- **测试条件**：输入 <golden>/cases/macro_rmacro.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_rmacro.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_rmacro.asm，默认配置、无附加参数；期望 <golden>/expected/macro_rmacro.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %rmacro 递归展开、%if 终止条件或递归深度控制回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_name_refs
 
 - **测试目的**：验证多行宏内建 %?（调用处拼写）与 %??（声明处拼写）在不同大小写调用下的替换结果，以及 %irmacro 体内 %ifidn %?, Loud 对实际调用名的比较
-- **测试条件**：输入 <golden>/cases/macro_name_refs.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_name_refs.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_name_refs.asm，默认配置、无附加参数；期望 <golden>/expected/macro_name_refs.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %? 与 %?? 替换、调用名拼写保留或 %ifidn 比较回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_label_prefix
 
 - **测试目的**：验证 %%here 生成每次调用唯一的局部标签 ..@N.here，%00 提供同次调用的前缀并与 %+ 拼接出 ..@N.lo、..@N.hi，两次调用序号递增
-- **测试条件**：输入 <golden>/cases/macro_label_prefix.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_label_prefix.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_label_prefix.asm，默认配置、无附加参数；期望 <golden>/expected/macro_label_prefix.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %% 局部标签唯一前缀、%00 前缀或 %+ 拼接回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_exitmacro
 
 - **测试目的**：验证 %exitmacro 只终止当前宏展开：可位于 %if 与 %rep 内，退出后跳过剩余行与未执行迭代，且内层宏退出不阻止外层宏继续输出
-- **测试条件**：输入 <golden>/cases/macro_exitmacro.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_exitmacro.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_exitmacro.asm，默认配置、无附加参数；期望 <golden>/expected/macro_exitmacro.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %exitmacro 作用范围（仅当前宏）、%if/%rep 内退出或剩余行跳过回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_default_expr
 
 - **测试目的**：验证多行宏默认值可引用先前形参（如 %1、%2），并在每次调用时按实际实参重新解析；%0 反映实际传入的参数个数
-- **测试条件**：输入 <golden>/cases/macro_default_expr.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_default_expr.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_default_expr.asm，默认配置、无附加参数；期望 <golden>/expected/macro_default_expr.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为默认值引用先前形参、逐次解析或 %0 计数回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_label_call
 
 - **测试目的**：验证宏调用行前的标签链（label: 与 label::）按调用点逐个单独输出，随后展开 prologue 或大小写不敏感的 %imacro ipro 宏体
-- **测试条件**：输入 <golden>/cases/macro_label_call.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_label_call.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_label_call.asm，默认配置、无附加参数；期望 <golden>/expected/macro_label_call.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为调用点标签输出、宏在标签后展开或 %imacro 大小写不敏感调用回归；有意修改用例时须同步更新期望文件
 
 ### golden_exit_cond_cleanup
 
 - **测试目的**：验证 %exitrep 与 %exitmacro 在 %if 块内触发时静默丢弃未闭合条件帧、不报 unterminated conditional block，并跳过 %rep 剩余迭代与宏剩余行
-- **测试条件**：输入 <golden>/cases/exit_cond_cleanup.tasm，默认配置、无附加参数；期望 <golden>/expected/exit_cond_cleanup.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/exit_cond_cleanup.asm，默认配置、无附加参数；期望 <golden>/expected/exit_cond_cleanup.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %exitrep/%exitmacro 退出时条件帧清理或剩余内容跳过回归；有意修改用例时须同步更新期望文件
 
 ### golden_namespace
 
 - **测试目的**：验证 %define 单行宏与 %macro 多行宏处于独立命名空间、同名互不覆盖：db NAME 取单行宏值而独立 NAME 行调用多行宏，%undef 同时删除两者，%ifdef 与 %ifndef 任一命名空间命中即视为已定义
-- **测试条件**：输入 <golden>/cases/namespace.tasm，默认配置、无附加参数；期望 <golden>/expected/namespace.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/namespace.asm，默认配置、无附加参数；期望 <golden>/expected/namespace.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为单行宏与多行宏命名空间隔离、%undef 双命名空间删除或 %ifdef/%ifndef 判定回归；有意修改用例时须同步更新期望文件
 
 ### golden_unmacro
 
 - **测试目的**：验证 %ifmacro 与 %ifnmacro 只检查多行宏命名空间（不把 %define sv 视为宏），以及 %unmacro 删除多行宏全部重载且匹配大小写不敏感（%unmacro FOO 删除 %imacro Foo）
-- **测试条件**：输入 <golden>/cases/unmacro.tasm，默认配置、无附加参数；期望 <golden>/expected/unmacro.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/unmacro.asm，默认配置、无附加参数；期望 <golden>/expected/unmacro.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为 %unmacro 删除全部重载与大小写不敏感匹配，或 %ifmacro/%ifnmacro 只查多行宏的回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_overload
 
 - **测试目的**：验证同名多行宏按参数范围 1、2、3-4 重载并在调用时依据实际实参个数选择对应定义，覆盖 1 至 3 个参数的 pick 调用
-- **测试条件**：输入 <golden>/cases/macro_overload.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_overload.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_overload.asm，默认配置、无附加参数；期望 <golden>/expected/macro_overload.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为按实参个数选择重载定义或重载注册回归；有意修改用例时须同步更新期望文件
 
 ### golden_macro_label_chain
 
 - **测试目的**：验证一行内连续标签链 first: second: 位于宏调用之前时，每个标签按调用点单独成行输出，随后再展开 emit 宏体
-- **测试条件**：输入 <golden>/cases/macro_label_chain.tasm，默认配置、无附加参数；期望 <golden>/expected/macro_label_chain.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/macro_label_chain.asm，默认配置、无附加参数；期望 <golden>/expected/macro_label_chain.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异或进程非零退出，多为连续标签链逐行输出或宏展开顺序回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_block_keep
 
 - **测试目的**：验证默认注释规则表下块注释 /* */ 按原文保留、双分号行注释整行丢弃：输入首行为双分号丢弃行注释，另含行内块注释 db 1 /* kept */ db 2、跨行块注释与 db 3 普通行
-- **测试条件**：输入 <golden>/cases/comment_block_keep.tasm，无附加参数；期望 <golden>/expected/comment_block_keep.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_block_keep.asm，无附加参数；期望 <golden>/expected/comment_block_keep.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较）；失败：输出差异，多为默认注释规则表或块注释保留逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_drop_block
 
 - **测试目的**：验证不可保留块注释 /** **/ 被删除：行内注释删除后保留原有空白，跨行注释删除但保留其内部换行，输入含 db 1 /** dropped **/ db 2 与跨行 /** dropped multi **/
-- **测试条件**：输入 <golden>/cases/comment_drop_block.tasm，无附加参数；期望 <golden>/expected/comment_drop_block.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_drop_block.asm，无附加参数；期望 <golden>/expected/comment_drop_block.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较）；失败：输出差异，多为不可保留块注释删除或内部换行保留逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_drop_line
 
 - **测试目的**：验证不可保留的双分号行注释连同其后文本从行中删除：输入 db 1 后接双分号丢弃行注释，应只输出 db 1，紧随的 db 2 行不受影响
-- **测试条件**：输入 <golden>/cases/comment_drop_line.tasm，无附加参数；期望 <golden>/expected/comment_drop_line.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_drop_line.asm，无附加参数；期望 <golden>/expected/comment_drop_line.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较）；失败：输出差异，多为不可保留行注释删除逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_keep_block
 
 - **测试目的**：验证可保留块注释 /* ... */ 按原文输出，覆盖行内注释 db 1 /* kept */ db 2、行首跨行注释 /* kept 与 multi */ 以及其后的 db 3
-- **测试条件**：输入 <golden>/cases/comment_keep_block.tasm，无附加参数；期望 <golden>/expected/comment_keep_block.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_keep_block.asm，无附加参数；期望 <golden>/expected/comment_keep_block.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），注释文本与缩进逐字节保留；失败：输出差异，多为可保留块注释原文保留逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_keep_line
 
 - **测试目的**：验证可保留的单分号行注释连同注释文本按原文输出：输入 db 1 后接单分号保留行注释，应原样保留分号与空格，下一行 db 2 不受影响
-- **测试条件**：输入 <golden>/cases/comment_keep_line.tasm，无附加参数；期望 <golden>/expected/comment_keep_line.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_keep_line.asm，无附加参数；期望 <golden>/expected/comment_keep_line.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较）；失败：输出差异，多为可保留行注释原文保留逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_nesting_cli
 
 - **测试目的**：验证命令行 --comment-nesting=on 开启块注释嵌套：输入含 %define X 9 与 db X /** outer /** inner **/ leak **/ db 2，内层 /** 与首个 **/ 成对匹配、外层再匹配第二个 **/
-- **测试条件**：输入 <golden>/cases/comment_nesting.tasm，附加参数 --comment-nesting=on；期望 <golden>/expected/comment_nesting_on.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_nesting.asm，附加参数 --comment-nesting=on；期望 <golden>/expected/comment_nesting_on.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出为 db 9  db 2；失败：输出差异，多为嵌套起止符配对逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_nesting_config
 
 - **测试目的**：验证配置文件键 comment-nesting=true 与命令行 --comment-nesting=on 等价，输入中嵌套的 /** 与 **/ 按成对匹配解析
-- **测试条件**：输入 <golden>/cases/comment_nesting.tasm，附加参数 --config=<golden>/configdir/comment_nesting.jsonc（该文件设置 comment-nesting 为 true）；期望 <golden>/expected/comment_nesting_on.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_nesting.asm，附加参数 --config=<golden>/configdir/comment_nesting.jsonc（该文件设置 comment-nesting 为 true）；期望 <golden>/expected/comment_nesting_on.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），结果与 golden_comment_nesting_cli 相同；失败：输出差异，多为配置文件键 comment-nesting 未被读取或合并问题；有意修改用例时须同步更新期望文件
 
 ### golden_comment_nesting_default
 
 - **测试目的**：验证默认未开启嵌套时块注释在首个结束符 **/ 处终止，输入 db X /** outer /** inner **/ leak **/ db 2 中其后文本 leak **/ 按普通记号保留
-- **测试条件**：输入 <golden>/cases/comment_nesting.tasm，无附加参数（沿用默认 comment-nesting=off）；期望 <golden>/expected/comment_nesting_off.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_nesting.asm，无附加参数（沿用默认 comment-nesting=off）；期望 <golden>/expected/comment_nesting_off.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出为 db 9  leak **/ db 2；失败：输出差异，多为默认嵌套关闭行为或首个结束符终止逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_comment_priority_keep
 
 - **测试目的**：验证 --comment-priority=keep 时起始符冲突优先可保留规则：输入 db 1 后接双分号保留行注释、db 2 后接双星号块注释与 db 3，两类注释均按可保留注释原文输出
-- **测试条件**：输入 <golden>/cases/comment_priority_keep.tasm，附加参数 --comment-priority=keep；期望 <golden>/expected/comment_priority_keep.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/comment_priority_keep.asm，附加参数 --comment-priority=keep；期望 <golden>/expected/comment_priority_keep.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），两行注释原文保留；失败：输出差异，多为注释优先级选择逻辑回归（默认 discard 时这两类注释应被丢弃）；有意修改用例时须同步更新期望文件
 
 ### golden_cond_env
 
 - **测试目的**：验证 %ifenv/%ifnenv/%elifenv 在环境变量存在时的条件选择：运行前设置 TATUM_TEST_ENV=1，%ifenv 分支输出 db 1，%ifnenv 不命中，%elifenv 分支输出 db 4
-- **测试条件**：输入 <golden>/cases/cond_env.tasm，无附加参数；run_case.cmake 在运行前设置环境变量 TATUM_TEST_ENV 为 1（ENV_NAME/ENV_VALUE）；期望 <golden>/expected/cond_env.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/cond_env.asm，无附加参数；run_case.cmake 在运行前设置环境变量 TATUM_TEST_ENV 为 1（ENV_NAME/ENV_VALUE）；期望 <golden>/expected/cond_env.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），仅含 db 1 与 db 4 两行；失败：输出差异，多为 %ifenv/%ifnenv/%elifenv 判定或环境变量读取回归；有意修改用例时须同步更新期望文件
 
 ### golden_cond_env_empty
 
 - **测试目的**：验证空环境变量按不存在处理：运行前把 TATUM_TEST_EMPTY_ENV 设为空值，输入中 %ifenv 判假跳过 db 9，%elifnenv 命中输出 db 8
-- **测试条件**：输入 <golden>/cases/cond_env_empty.tasm，无附加参数；run_case.cmake 在运行前设置环境变量 TATUM_TEST_EMPTY_ENV 为空字符串（ENV_NAME/ENV_VALUE，值为空）；期望 <golden>/expected/cond_env_empty.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/cond_env_empty.asm，无附加参数；run_case.cmake 在运行前设置环境变量 TATUM_TEST_EMPTY_ENV 为空字符串（ENV_NAME/ENV_VALUE，值为空）；期望 <golden>/expected/cond_env_empty.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出仅 db 8；失败：输出差异，多为空环境变量的存在性判定回归；有意修改用例时须同步更新期望文件
 
 ### golden_config_cli_comment
 
 - **测试目的**：验证命令行 --comment=/ 覆盖配置文件 tatum.jsonc 中的注释符，而文件提供的指令前缀 ! 仍生效：输入 !define VALUE 42 与 db VALUE # VALUE 中 # 不再是注释，两个 VALUE 均展开
-- **测试条件**：输入 <golden>/cases/config_comment.tasm，附加参数 --config=<golden>/configdir/tatum.jsonc 与 --comment=/（配置文件设置 comment 为 #、directive-prefix 为 !）；期望 <golden>/expected/config_comment_cli.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/config_comment.asm，附加参数 --config=<golden>/configdir/tatum.jsonc 与 --comment=/（配置文件设置 comment 为 #、directive-prefix 为 !）；期望 <golden>/expected/config_comment_cli.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出为 db 42 # 42；失败：输出差异，多为命令行覆盖配置文件的优先级或 --comment 改写首条行注释规则回归；有意修改用例时须同步更新期望文件
 
 ### golden_config_default
 
 - **测试目的**：验证未指定 --config/--no-config 时自动读取工作目录下的默认配置文件 tatum.jsonc，使注释符 # 与指令前缀 ! 生效，!define VALUE 42 展开且 # 后文本作为注释保留
-- **测试条件**：工作目录设为 <golden>/configdir（其中含 tatum.jsonc），输入 <golden>/cases/config_comment.tasm，无附加参数；期望 <golden>/expected/config_comment.asm，run_case.cmake 驱动比较
+- **测试条件**：工作目录设为 <golden>/configdir（其中含 tatum.jsonc），输入 <golden>/cases/config_comment.asm，无附加参数；期望 <golden>/expected/config_comment.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出为 db 42 # VALUE；失败：输出差异，多为默认配置文件查找或 JSONC 解析回归；有意修改用例时须同步更新期望文件
 
 ### golden_config_empty_ws_drop
 
 - **测试目的**：验证配置文件同时设置 whitespace=preserve 与 empty-ws=drop 时与命令行组合等价：空宏前后均有空白时删除后继空白，输入含 %define EMPTY 与四行含 EMPTY 的 db 语句
-- **测试条件**：输入 <golden>/cases/empty_ws.tasm，附加参数 --config=<golden>/configdir/empty_ws.jsonc（设置 whitespace 为 preserve、empty-ws 为 drop）；期望 <golden>/expected/empty_ws_drop.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/empty_ws.asm，附加参数 --config=<golden>/configdir/empty_ws.jsonc（设置 whitespace 为 preserve、empty-ws 为 drop）；期望 <golden>/expected/empty_ws_drop.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），结果与 golden_empty_ws_drop 相同；失败：输出差异，多为配置键 whitespace/empty-ws 未被读取或合并回归；有意修改用例时须同步更新期望文件
 
 ### golden_config_file
 
 - **测试目的**：验证 --config 显式指定 JSONC 配置文件后可解析其中的 // 行注释与尾逗号，并应用注释符 # 与指令前缀 !，使 !define VALUE 42 生效
-- **测试条件**：输入 <golden>/cases/config_comment.tasm，附加参数 --config=<golden>/configdir/tatum.jsonc（含 // 注释与尾逗号）；期望 <golden>/expected/config_comment.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/config_comment.asm，附加参数 --config=<golden>/configdir/tatum.jsonc（含 // 注释与尾逗号）；期望 <golden>/expected/config_comment.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出为 db 42 # VALUE；失败：输出差异，多为显式配置文件解析（注释与尾逗号）或键应用回归；有意修改用例时须同步更新期望文件
 
 ### golden_config_no_config
 
-- **测试目的**：验证 --no-config 跳过工作目录中的默认配置文件 tatum.jsonc，恢复内置指令前缀 % 与分号行注释：输入 define_basic.tasm 的 %define 宏正常展开、分号注释原样保留
-- **测试条件**：工作目录设为 <golden>/configdir（其中含 tatum.jsonc），输入 <golden>/cases/define_basic.tasm，附加参数 --no-config；期望 <golden>/expected/define_basic.asm，run_case.cmake 驱动比较
+- **测试目的**：验证 --no-config 跳过工作目录中的默认配置文件 tatum.jsonc，恢复内置指令前缀 % 与分号行注释：输入 define_basic.asm 的 %define 宏正常展开、分号注释原样保留
+- **测试条件**：工作目录设为 <golden>/configdir（其中含 tatum.jsonc），输入 <golden>/cases/define_basic.asm，附加参数 --no-config；期望 <golden>/expected/define_basic.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较）；失败：输出差异，多为 --no-config 未阻止默认配置加载或内置默认值恢复不正确；有意修改用例时须同步更新期望文件
 
 ### golden_config_whitespace_preserve
 
 - **测试目的**：验证配置文件 whitespace=preserve 与命令行 --whitespace=preserve 等价：输入中含 %define EMPTY、%define WIDTH 32 及多行 db 语句，被修改行按记号前的原始空白渲染
-- **测试条件**：输入 <golden>/cases/whitespace_preserve.tasm，附加参数 --config=<golden>/configdir/whitespace_preserve.jsonc（设置 whitespace 为 preserve）；期望 <golden>/expected/whitespace_preserve.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/whitespace_preserve.asm，附加参数 --config=<golden>/configdir/whitespace_preserve.jsonc（设置 whitespace 为 preserve）；期望 <golden>/expected/whitespace_preserve.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），结果与 golden_whitespace_preserve 相同；失败：输出差异，多为配置键 whitespace 未被读取或空白保留渲染回归；有意修改用例时须同步更新期望文件
 
 ### golden_empty_ws_drop
 
 - **测试目的**：验证 --whitespace=preserve 配合 --empty-ws=drop 时空宏删除仅保留前导空白、删除后继空白，输入含 %define EMPTY 及 db EMPTY 7、db  EMPTY  8、db EMPTY、db,EMPTY 10 四种位置
-- **测试条件**：输入 <golden>/cases/empty_ws.tasm，附加参数 --whitespace=preserve 与 --empty-ws=drop；期望 <golden>/expected/empty_ws_drop.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/empty_ws.asm，附加参数 --whitespace=preserve 与 --empty-ws=drop；期望 <golden>/expected/empty_ws_drop.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），后继空白被删除；失败：输出差异，多为空宏空白删除策略回归（与 keep 模式混淆）；有意修改用例时须同步更新期望文件
 
 ### golden_empty_ws_keep
 
 - **测试目的**：验证 --whitespace=preserve 配合 --empty-ws=keep（默认值）时空宏前后均有空白时同时保留前导与后继空白，输入含 %define EMPTY 及四种含 EMPTY 的 db 行
-- **测试条件**：输入 <golden>/cases/empty_ws.tasm，附加参数 --whitespace=preserve 与 --empty-ws=keep；期望 <golden>/expected/empty_ws_keep.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/empty_ws.asm，附加参数 --whitespace=preserve 与 --empty-ws=keep；期望 <golden>/expected/empty_ws_keep.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），后继空白保留；失败：输出差异，多为空宏空白保留策略回归（与 drop 模式混淆）；有意修改用例时须同步更新期望文件
 
 ### golden_show_config_actual_default
@@ -474,259 +474,259 @@ source_of_truth: false
 ### golden_whitespace_preserve
 
 - **测试目的**：验证 --whitespace=preserve 时被修改行按每个记号前的原始空白输出：输入定义空宏 EMPTY 与 WIDTH 32，含 db EMPTY 7、db WIDTH、db WIDTH + 1 及未修改的 db   1
-- **测试条件**：输入 <golden>/cases/whitespace_preserve.tasm，附加参数 --whitespace=preserve；期望 <golden>/expected/whitespace_preserve.asm，run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/whitespace_preserve.asm，附加参数 --whitespace=preserve；期望 <golden>/expected/whitespace_preserve.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），空宏原地删除、WIDTH 替换为 32 且其余空白保留；失败：输出差异，多为空白保留渲染或宏原地替换逻辑回归；有意修改用例时须同步更新期望文件
 
 ### golden_max_rep_cli
 
 - **测试目的**：验证 --max-rep=5 时 %rep 迭代次数等于上限属于允许的边界情形：输入 %assign i 0、%rep 5 循环累加、%endrep 与 db i 应正常完成并输出 db 5
-- **测试条件**：输入 <golden>/cases/max_limits.tasm，附加参数 --max-rep=5；期望 <golden>/expected/max_limits.asm，run_case.cmake 驱动比较且要求正常退出
+- **测试条件**：输入 <golden>/cases/max_limits.asm，附加参数 --max-rep=5；期望 <golden>/expected/max_limits.asm，run_case.cmake 驱动比较且要求正常退出
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出 db 5；失败：输出差异或非零退出码，多为迭代上限边界判定回归（把等于上限误判为超出）；有意修改用例时须同步更新期望文件
 
 ### golden_max_rep_config
 
 - **测试目的**：验证配置文件 max-rep=5 时与命令行 --max-rep=5 等价：输入中 5 次 %rep 迭代的循环正常完成，db i 输出 db 5
-- **测试条件**：输入 <golden>/cases/max_limits.tasm，附加参数 --config=<golden>/configdir/max_rep.jsonc（设置 max-rep 为 5）；期望 <golden>/expected/max_limits.asm，run_case.cmake 驱动比较且要求正常退出
+- **测试条件**：输入 <golden>/cases/max_limits.asm，附加参数 --config=<golden>/configdir/max_rep.jsonc（设置 max-rep 为 5）；期望 <golden>/expected/max_limits.asm，run_case.cmake 驱动比较且要求正常退出
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（行尾 CRLF 归一化为 LF 后按文本比较），输出 db 5；失败：输出差异或非零退出码，多为配置键 max-rep 未被读取或合并回归；有意修改用例时须同步更新期望文件
 
 ### golden_cli_replace_existing
 
 - **测试目的**：验证目标输出文件已存在时汇编器以原子替换方式重写输出，且不残留临时文件
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，无附加参数；run_case.cmake 驱动，PREEXISTING=1 先向输出文件 <build>/replace_existing.out 写入 stale 旧内容；期望 <golden>/expected/define_basic.asm
+- **测试条件**：输入 <golden>/cases/define_basic.asm，无附加参数；run_case.cmake 驱动，PREEXISTING=1 先向输出文件 <build>/replace_existing.out 写入 stale 旧内容；期望 <golden>/expected/define_basic.asm
 - **可能出现的测试结果**：通过：退出码 0，输出内容与 define_basic.asm 一致，且 <build>/replace_existing.out.tmp 不存在；失败：输出差异说明宏展开或输出替换回归，残留 tmp 说明临时文件清理失败
 
 ### golden_cmdline_define
 
 - **测试目的**：验证命令行短选项 -DWITHDEF=123 预定义宏 WITHDEF，使输入中唯一的 db WITHDEF 展开为 db 123
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm（内容为 db WITHDEF），附加参数 -DWITHDEF=123；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm（内容为 db WITHDEF），附加参数 -DWITHDEF=123；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 123，与期望文件一致；失败：输出差异，多为命令行宏定义未生效或宏展开回归
 
 ### golden_cmdline_define_abbrev
 
 - **测试目的**：验证长选项唯一前缀缩写 --def=WITHDEF=123 与 --define 等价，预定义宏后 db WITHDEF 展开为 db 123
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm（内容为 db WITHDEF），附加参数 --def=WITHDEF=123；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm（内容为 db WITHDEF），附加参数 --def=WITHDEF=123；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 123，与期望文件一致；失败：输出差异，多为长选项缩写匹配或命令行宏定义回归
 
 ### golden_cmdline_define_long
 
 - **测试目的**：验证长选项 --define=WITHDEF=123 预定义宏 WITHDEF，输入中的 db WITHDEF 展开为 db 123
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm（内容为 db WITHDEF），附加参数 --define=WITHDEF=123；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm（内容为 db WITHDEF），附加参数 --define=WITHDEF=123；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 123，与期望文件一致；失败：输出差异，多为长选项解析或命令行宏定义回归
 
 ### golden_cmdline_permute
 
 - **测试目的**：验证 GNU 排列语义下选项可位于操作数之后，操作数后的 -DWITHDEF=123 仍被识别并预定义宏，使 db WITHDEF 展开为 db 123
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm（内容为 db WITHDEF），输入文件作为操作数先给出，附加参数 ARGS_POST=-DWITHDEF=123 置于操作数之后；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm（内容为 db WITHDEF），输入文件作为操作数先给出，附加参数 ARGS_POST=-DWITHDEF=123 置于操作数之后；期望 <golden>/expected/cmdline_define.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 123，与期望文件一致；失败：输出差异，多为参数排列（操作数后选项）解析回归
 
 ### golden_cmdline_stdin
 
-- **测试目的**：验证以 - 作为输入文件名时从标准输入读取源文件，处理结果与直接传入 define_basic.tasm 相同
-- **测试条件**：输入内容取自 <golden>/cases/define_basic.tasm，由 run_case.cmake 的 USE_STDIN=1 经标准输入传入，命令为 tatum -E -o <build>/cmdline_stdin.out -；期望 <golden>/expected/define_basic.asm
+- **测试目的**：验证以 - 作为输入文件名时从标准输入读取源文件，处理结果与直接传入 define_basic.asm 相同
+- **测试条件**：输入内容取自 <golden>/cases/define_basic.asm，由 run_case.cmake 的 USE_STDIN=1 经标准输入传入，命令为 tatum -E -o <build>/cmdline_stdin.out -；期望 <golden>/expected/define_basic.asm
 - **可能出现的测试结果**：通过：输出与 define_basic.asm 一致；失败：输出差异说明标准输入读取路径或预处理回归
 
 ### golden_include_abs
 
-- **测试目的**：验证 %include 能以绝对路径找到并读取被包含文件；输入由 include_abs.tasm.in 在配置期展开 @GOLDEN_DIR@ 生成，绝对路径指向 cases/libdir/libdir.inc，包含后输出 db 55
-- **测试条件**：输入为配置期生成的 <build>/include_abs.tasm，其中 %include 的路径为 <golden>/cases/libdir/libdir.inc 的绝对路径，无附加参数；期望 <golden>/expected/include_abs.asm，由 run_case.cmake 驱动比较
+- **测试目的**：验证 %include 能以绝对路径找到并读取被包含文件；输入由 include_abs.asm.in 在配置期展开 @GOLDEN_DIR@ 生成，绝对路径指向 cases/libdir/libdir.inc，包含后输出 db 55
+- **测试条件**：输入为配置期生成的 <build>/include_abs.asm，其中 %include 的路径为 <golden>/cases/libdir/libdir.inc 的绝对路径，无附加参数；期望 <golden>/expected/include_abs.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 55，与期望文件一致；失败：输出差异，多为绝对路径包含、配置期路径展开或包含后宏展开回归
 
 ### golden_include_long
 
 - **测试目的**：验证长选项 --include=DIR 指定头文件搜索目录后，输入中的 %include libdir.inc 能在该目录找到文件并把 LIBVAL 展开为 55
-- **测试条件**：输入 <golden>/cases/include_path.tasm（内容为 %include libdir.inc 与 db LIBVAL），附加参数 --include=<golden>/cases/libdir；期望 <golden>/expected/include_path.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/include_path.asm（内容为 %include libdir.inc 与 db LIBVAL），附加参数 --include=<golden>/cases/libdir；期望 <golden>/expected/include_path.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 55，与期望文件一致；失败：输出差异，多为长选项 --include 解析或包含搜索路径回归
 
 ### golden_include_macro
 
 - **测试目的**：验证 %include 的参数为宏时先展开为字符串常量；输入先定义宏 REL 为字符串 libdir.inc（带引号），再 %include REL，从 -I 目录读取文件后把 LIBVAL 展开为 55
-- **测试条件**：输入 <golden>/cases/include_macro.tasm，附加参数 -I<golden>/cases/libdir；期望 <golden>/expected/include_macro.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/include_macro.asm，附加参数 -I<golden>/cases/libdir；期望 <golden>/expected/include_macro.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 55，与期望文件一致；失败：输出差异，多为 %include 参数的宏展开或字符串常量识别回归
 
 ### golden_include_path
 
 - **测试目的**：验证 %include 的相对文件名经 -I 搜索路径定位；输入中的 %include libdir.inc 从 libdir 目录读取并把 LIBVAL 展开为 55
-- **测试条件**：输入 <golden>/cases/include_path.tasm，附加参数 -I<golden>/cases/libdir；期望 <golden>/expected/include_path.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/include_path.asm，附加参数 -I<golden>/cases/libdir；期望 <golden>/expected/include_path.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 55，与期望文件一致；失败：输出差异，多为包含文件搜索顺序或路径拼接回归
 
 ### golden_lang_basic
 
-- **测试目的**：验证新语言前端 --frontend=lang 配合 --emit-asm 输出规范化汇编；输入覆盖 #const、#expr 函数、#var、#while 循环、带语句参数的 #macro、#local 标签以及带 step 的 #for 范围循环
-- **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=lang 与 --emit-asm；期望 <golden>/expected/lang_basic.asm，由 run_case.cmake 按文本比较
+- **测试目的**：验证原生 tatum 方言 --syntax=tatum 配合 --emit-asm 输出规范化汇编；输入覆盖 #const、#expr 函数、#var、#while 循环、带语句参数的 #macro、#local 标签以及带 step 的 #for 范围循环
+- **测试条件**：输入 <golden>/cases/lang_basic.ttm，附加参数 --syntax=tatum 与 --emit-asm；期望 <golden>/expected/lang_basic.asm，由 run_case.cmake 按文本比较
 - **可能出现的测试结果**：通过：输出与期望汇编一致，包含 db 16 加 n、循环展开与 ..@2.done 局部标签；失败：输出差异，多为语言前端执行、宏展开或 IR 汇编输出回归
 
 ### golden_lang_bin
 
-- **测试目的**：验证 lang 前端默认 flat binary 输出；输入覆盖 org 0x10、.text 与 .data 节、全局标签 start 与局部标签 .helper、前向引用 fwd 以及 db/dw/dd/dq 数据伪指令
-- **测试条件**：输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_bin.hex
+- **测试目的**：验证原生 tatum 方言默认 flat binary 输出；输入覆盖 org 0x10、.text 与 .data 节、全局标签 start 与局部标签 .helper、前向引用 fwd 以及 db/dw/dd/dq 数据伪指令
+- **测试条件**：输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_bin.hex
 - **可能出现的测试结果**：通过：生成的二进制字节与期望十六进制一致，含小端数据与标签地址；失败：字节差异，多为 flat binary 布局、org 基址、节拼接或前向引用解析回归
 
 ### golden_lang_seg_override
 
 - **测试目的**：验证 bits 16 的段超越前缀：段寄存器写在方括号外（es:/cs:/ss:/ds:），前缀字节 26/2E/36/3E 发在指令最前，且不影响 ModRM 的 16 位寻址形态
-- **测试条件**：输入 <golden>/cases/lang_seg_override.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_seg_override.hex（21 字节，与 NASM 3.02 逐字节一致）
+- **测试条件**：输入 <golden>/cases/lang_seg_override.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_seg_override.hex（21 字节，与 NASM 3.02 逐字节一致）
 - **可能出现的测试结果**：通过：字节含 268b07/2e8b04/368b4600/3e8b05/268b4004/26c60701；失败：字节差异，多为段前缀缺失、发错位置或宽度前缀顺序（26 必须在 66 之前）回归
 
 ### golden_lang_far_ptr
 
 - **测试目的**：验证 bits 16 的远指针写法：<seg>:<off> 远跳转编 EA/9A（off16 在前、seg16 在后）、jmp/call far [mem] 编 FF /5 与 FF /3、les/lds 编 C4/C5，并可与段超越前缀组合
-- **测试条件**：输入 <golden>/cases/lang_far_ptr.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_far_ptr.hex（27 字节，与 NASM 3.02 逐字节一致）
+- **测试条件**：输入 <golden>/cases/lang_far_ptr.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_far_ptr.hex（27 字节，与 NASM 3.02 逐字节一致）
 - **可能出现的测试结果**：通过：字节含 ea78563412/9a78563412/ff2f/ff1f/26ff6808/c407/c57604/26c45510；失败：字节差异，多为远指针两段顺序、操作码选错（近 FF /4 与远 FF /5 混淆）或 far 修饰符丢失回归
 
 ### golden_lang_indirect_near
 
 - **测试目的**：验证 bits 16 的近间接 jmp/call：寄存器形式编 FF /4、FF /2（jmp ax=FF E0、call ax=FF D0），内存形式编 FF /4、FF /2（jmp [bx]=FF 27、call [bx]=FF 17，裸写法与 word 前缀等价），并覆盖 16 位寻址形态、段超越与 disp16 绝对地址
-- **测试条件**：输入 <golden>/cases/lang_indirect_near.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_indirect_near.hex（28 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）
+- **测试条件**：输入 <golden>/cases/lang_indirect_near.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_indirect_near.hex（28 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）
 - **可能出现的测试结果**：通过：字节含 ffe0/ffd0/ff27/ff17/ff6004/26ff27/36ff5600/ff263412/ff2f；失败：字节差异，多为近 FF /4 与远 FF /5 混淆（far 被丢弃）、D64 行的裸内存误判成 64 位、或 16 位寻址 mod/rm 编错
 
 ### golden_lang_desc_rm_prefix
 
 - **测试目的**：验证描述符类指令的操作数宽度前缀：sldt/str/smsw 的寄存器目的在非默认宽度时发 0x66（bits 64 的 sldt ax=66 0F 00 C0、bits 16 的 sldt eax=66 0F 00 C0），内存形式不发 66（sldt word [rax]=0F 00 00），lmsw/lldt 等只有 16 位形式不受影响
-- **测试条件**：输入 <golden>/cases/lang_desc_rm_prefix.tasm（先 bits 16 段后 bits 64 段），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_desc_rm_prefix.hex（62 字节，前 30 字节 bits 16、后 32 字节 bits 64；smsw 两行按 SDM 修正 NASM 的漏 66/丢 REX.W，已用 iced-x86 按对应位宽反汇编核对 18 条指令逐条还原）
+- **测试条件**：输入 <golden>/cases/lang_desc_rm_prefix.asm（先 bits 16 段后 bits 64 段），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_desc_rm_prefix.hex（62 字节，前 30 字节 bits 16、后 32 字节 bits 64；smsw 两行按 SDM 修正 NASM 的漏 66/丢 REX.W，已用 iced-x86 按对应位宽反汇编核对 18 条指令逐条还原）
 - **可能出现的测试结果**：通过：字节含 0f00c0（bits 16 sldt ax）/660f00c0（bits 64 sldt ax）/660f01e0/480f01e0/0f0000；失败：字节差异，多为 16 位形式漏发 0x66（写成 32 位目的）、bits 16 下的 32 位形式未发 0x66、或内存形式被误加 0x66
 
 ### golden_lang_push_pop_16
 
 - **测试目的**：验证 bits 16 下 push/pop 的裸内存操作数：宽度由模式给（push [bx]=FF 37、pop [bx]=8F 07，不发射 0x66），显式 word 与裸写法同字节，并覆盖 disp16 绝对地址、16 位寻址形态与段超越（push es:[bx]=26 FF 37、pop ss:[bp]=36 8F 46 00）
-- **测试条件**：输入 <golden>/cases/lang_push_pop_16.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_push_pop_16.hex（30 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）
+- **测试条件**：输入 <golden>/cases/lang_push_pop_16.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_push_pop_16.hex（30 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）
 - **可能出现的测试结果**：通过：字节含 ff37/8f07/ff363412/8f063412/ff7004/26ff37/368f4600/ff33/8f05；失败：字节差异，多为裸内存被 m64 的 D64 行接走（报 64 位操作数不可用）或误加 0x66 前缀
 
 ### golden_lang_listing
 
 - **测试目的**：验证 --list/-l 清单输出：表头两行、段切换标记、每条语句的行号与段内地址、机器码字节列与源码列；16 位模式下地址列宽 4，超过 8 字节的 db 数据续行只保留字节列
-- **测试条件**：输入 <golden>/cases/lang_listing.tasm（bits 16 + org 0x100 + cpu 8086 的 .COM 小程序），附加参数 --frontend=lang 与 -l 指定清单文件；run_case.cmake 以 COMPARE 比较清单文本而非二进制；期望 <golden>/expected/lang_listing.lst，路径前缀由 NORMALIZE 归一为 <root>
+- **测试条件**：输入 <golden>/cases/lang_listing.asm（bits 16 + org 0x100 + cpu 8086 的 .COM 小程序），附加参数 --syntax=tatum 与 -l 指定清单文件；run_case.cmake 以 COMPARE 比较清单文本而非二进制；期望 <golden>/expected/lang_listing.lst，路径前缀由 NORMALIZE 归一为 <root>
 - **可能出现的测试结果**：通过：清单文本与期望逐行一致，二进制同时照常生成；失败：文本差异，多为地址列宽、字节切分、续行缩进、段标记或源码列渲染回归
 
 ### golden_pp_list
 
-- **测试目的**：验证传统前端（preproc）的预处理清单：行号 + 展开后语句 + 文件标记，不含地址与机器码（ADR-0070 D1/D2）
-- **测试条件**：输入 <golden>/cases/pp_list.tasm，参数 -l 指向临时清单文件；由 run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>
+- **测试目的**：验证文本预处理（--syntax=nasm -E）的预处理清单：行号 + 展开后语句 + 文件标记，不含地址与机器码（ADR-0070 D1/D2）
+- **测试条件**：输入 <golden>/cases/pp_list.asm，参数 -l 指向临时清单文件；由 run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>
 - **可能出现的测试结果**：通过：清单逐行等于 expected/pp_list.lst（头部两行、; file 一行、四条语句行）；失败：行号错位、混入地址列、或头部标识缺失
 
 ### golden_pp_list_macro
 
 - **测试目的**：验证展开链尾注与 %rep 不去重：宏调用带 ; `m`、%rep 两轮各带 ; `@1`/`@2`、%include 切换打 ; file（ADR-0070 D2/D3）
-- **测试条件**：输入 <golden>/cases/pp_list_macro.tasm（%define + %macro + %rep 2 + %include pp_list_inc.tasm），参数 -l；run_case.cmake 比文本
+- **测试条件**：输入 <golden>/cases/pp_list_macro.asm（%define + %macro + %rep 2 + %include pp_list_inc.asm），参数 -l；run_case.cmake 比文本
 - **可能出现的测试结果**：通过：第 7 行出现两次且链不同，include 前后各打一次 ; file；失败：只出现一次（说明复用了 marker 的去重），或链文本缺失
 
 ### golden_asm_pipeline
 
-- **测试目的**：验证一条命令走完宏替换 + 汇编（--assemble）时 -l 给的是汇编清单：源行号、宏展开链、段内地址与机器码字节俱全（ADR-0071 D1/D4）
-- **测试条件**：输入 <golden>/cases/asm_pipeline.tasm（%define + %macro + %rep 3 + %include pp_list_inc.tasm + 分支），参数 --assemble 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>
+- **测试目的**：验证一条命令走完宏替换 + 汇编（--syntax=nasm）时 -l 给的是汇编清单：源行号、宏展开链、段内地址与机器码字节俱全（ADR-0071 D1/D4）
+- **测试条件**：输入 <golden>/cases/asm_pipeline.asm（%define + %macro + %rep 3 + %include pp_list_inc.asm + 分支），参数 --syntax=nasm 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>
 - **可能出现的测试结果**：通过：清单逐行等于 expected/asm_pipeline.lst（表头不带 (source ...)、三条 db 带 <- @1 <- %fill、include 切换打 ; source、末尾 symbols/xref/stats 与 000A 字节一致）；失败：行号是 .pp 的、宏链缺失，或地址/字节列为空
 
 ### golden_asm_pipeline_bin
 
-- **测试目的**：验证流水线产物与两步式等价：--assemble 的 flat binary 逐字节等于「先预处理再汇编」（ADR-0071 D3）
-- **测试条件**：同一份 cases/asm_pipeline.tasm，参数 --assemble；run_case.cmake 以 HEX 比二进制
+- **测试目的**：验证流水线产物与两步式等价：--syntax=nasm 的 flat binary 逐字节等于「先预处理再汇编」（ADR-0071 D3）
+- **测试条件**：同一份 cases/asm_pipeline.asm，参数 --syntax=nasm；run_case.cmake 以 HEX 比二进制
 - **可能出现的测试结果**：通过：十六进制等于 expected/asm_pipeline.hex（030303aabbb83412ebf6）；失败：字节不同，多为流水线里配置未透传或行标记误入产物
 
 ### golden_cli_default_derives_bin
 
-- **测试目的**：验证默认调用（不给 -o、不给 --frontend）就出产物：默认前端是 lang，直接汇编，产物名由输入名派生（ADR-0072 D1/D2）
-- **测试条件**：输入 <golden>/cases/default_derive.tasm（bits 16 + 标签 + 分支，自包含无宏），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节
+- **测试目的**：验证默认调用（不给 -o、不给 --syntax）就出产物：默认方言是 tatum，直接汇编，产物名由输入名派生（ADR-0072 D1/D2）
+- **测试条件**：输入 <golden>/cases/default_derive.asm（bits 16 + 标签 + 分支，自包含无宏），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节
 - **可能出现的测试结果**：通过：cwd 下生成 default_derive.bin 且十六进制等于 03ebfd（证明派生产物落在 cwd 而不是输入所在目录）；失败：没有产物、命名不是 .bin，或字节不同
 
 ### golden_lang_cli_branch_auto
 
-- **测试目的**：验证直接分支默认采用 auto 松弛策略并选择 rel8 编码；输入 lang_branch.tasm 的 jmp done 生成 eb 01，前后 ret 生成 c3
-- **测试条件**：输入 <golden>/cases/lang_branch.tasm（jmp done、ret、done: ret），附加参数 --frontend=lang 且不指定 --branch-relax；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_auto.hex
+- **测试目的**：验证直接分支默认采用 auto 松弛策略并选择 rel8 编码；输入 lang_branch.asm 的 jmp done 生成 eb 01，前后 ret 生成 c3
+- **测试条件**：输入 <golden>/cases/lang_branch.asm（jmp done、ret、done: ret），附加参数 --syntax=tatum 且不指定 --branch-relax；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_auto.hex
 - **可能出现的测试结果**：通过：二进制为 eb 01 c3 c3，与期望一致；失败：字节差异，多为分支松弛策略、rel8 选择或目标地址计算回归
 
 ### golden_lang_cli_branch_none
 
 - **测试目的**：验证 --branch-relax=none 关闭分支松弛后直接分支固定使用 rel32 编码；同一输入中的 jmp done 生成 e9 01 00 00 00
-- **测试条件**：输入 <golden>/cases/lang_branch.tasm，附加参数 --frontend=lang 与 --branch-relax=none；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_none.hex
+- **测试条件**：输入 <golden>/cases/lang_branch.asm，附加参数 --syntax=tatum 与 --branch-relax=none；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_none.hex
 - **可能出现的测试结果**：通过：二进制为 e9 01 00 00 00 c3 c3，与期望一致；失败：字节差异，多为 --branch-relax 选项处理或 rel32 编码回归
 
 ### golden_apx_ccmp
 
 - **测试目的**：验证 APX 条件族 ccmp/ctest 的 map4 SCC 编码：DFV 写进 P1 的 VEXDEST3/210（位序 OF/SF/ZF/CF），SCC 写进 byte3 低 4 位；覆盖 rm,reg、reg,rm、rm,imm 三种方向与 8/16/32 位立即数
-- **测试条件**：输入 <golden>/cases/apx_ccmp.tasm（bits 64 + cpu apx，8 条 ccmp/ctest），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/apx_ccmp.hex（54 字节，与 NASM 3.02 逐字节一致）
+- **测试条件**：输入 <golden>/cases/apx_ccmp.asm（bits 64 + cpu apx，8 条 ccmp/ctest），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/apx_ccmp.hex（54 字节，与 NASM 3.02 逐字节一致）
 - **可能出现的测试结果**：通过：字节等于期望（含 62 F4 84 05 39 D8、62 F4 94 04 39 03、62 6C 84 0F 39 F8）；失败：字节差异，多为 DFV 位序、SCC 映射、EVEX P0 扩展位或立即数宽度回归
 
 ### golden_apx_ccmp_listing
 
 - **测试目的**：验证 ccmp/ctest 的清单输出：新表面语法 dfv 装饰符按记号规范化渲染（dfv = cf），机器码字节列与源码列对齐，符号/xref 为空时仍打三节表头
-- **测试条件**：输入 <golden>/cases/apx_ccmp.tasm，附加参数 --frontend=lang 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比较清单文本，NORMALIZE 把路径前缀归一为 <root>；期望 <golden>/expected/apx_ccmp.lst
+- **测试条件**：输入 <golden>/cases/apx_ccmp.asm，附加参数 --syntax=tatum 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比较清单文本，NORMALIZE 把路径前缀归一为 <root>；期望 <golden>/expected/apx_ccmp.lst
 - **可能出现的测试结果**：通过：清单逐行等于期望（8 条语句、36 字节、符号与 xref 各 0）；失败：文本差异，多为 dfv 记号渲染、地址列宽、续行缩进或统计数字回归
 
 ### golden_lang_cli_default_asm
 
-- **测试目的**：验证 lang 前端未指定 --emit-asm 时默认输出 flat binary 并包含真实指令编码；输入覆盖循环、宏与 #local，期望输出含 mov rax, 1 等指令字节
-- **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数仅 --frontend=lang（不含 --emit-asm）；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_basic.hex
+- **测试目的**：验证原生 tatum 方言未指定 --emit-asm 时默认输出 flat binary 并包含真实指令编码；输入覆盖循环、宏与 #local，期望输出含 mov rax, 1 等指令字节
+- **测试条件**：输入 <golden>/cases/lang_basic.ttm，附加参数仅 --syntax=tatum（不含 --emit-asm）；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_basic.hex
 - **可能出现的测试结果**：通过：二进制字节与期望十六进制一致，起始为 db 结果与 mov rax 等编码；失败：字节差异，多为默认输出格式选择或指令编码回归
 
 ### golden_lang_elf64_basic
 
 - **测试目的**：验证 ELF64 ET_REL 端到端输出；输入覆盖带属性的 .text(exec)、.data(write)、.bss(nobits) 节、global 符号 _start、extern 符号 puts，以及数据、立即数、内存与分支重定位
-- **测试条件**：输入 <golden>/cases/lang_elf64_basic.tasm，附加参数 --frontend=lang 与 --format=elf64；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_elf64_basic.hex（完整目标文件字节）
+- **测试条件**：输入 <golden>/cases/lang_elf64_basic.asm，附加参数 --syntax=tatum 与 --format=elf64；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_elf64_basic.hex（完整目标文件字节）
 - **可能出现的测试结果**：通过：目标文件字节与期望十六进制一致（以 ELF 魔数 7f454c46 开头）；失败：字节差异，多为 ELF 头、节头表、符号表或重定位项生成回归
 
 ### golden_str_defstr_pipeline
 
 - **测试目的**：验证 preproc 到 lang 的字符串链路（ADR-0069）：%defstr 回写的中间文本是反引号形态，改前 lang 词法器不认（LX004）；本条把 hello world、含引号与反斜杠的实参、数值宏展开四种形态端到端汇编成字节
-- **测试条件**：输入 <golden>/cases/str_defstr.tasm；run_pipeline.cmake 先跑 preproc 得到中间文本，再以 --frontend=lang -f bin 汇编，按十六进制字节比较 <golden>/expected/str_defstr.hex
+- **测试条件**：输入 <golden>/cases/str_defstr.asm；run_pipeline.cmake 先跑 preproc 得到中间文本，再以 --syntax=nasm --no-preprocess -f bin 汇编，按十六进制字节比较 <golden>/expected/str_defstr.hex
 - **可能出现的测试结果**：通过：18 字节与期望一致（含 %defstr 保留的引号原文）；失败：中间文本或反引号串解码回归
 
 ### golden_quote_semantics
 
 - **测试目的**：验证引号与转义语义（ADR-0069）：单/双引号串原样保留反斜杠、反引号串解码 NASM 全集转义（控制字符、八进制、\\xH、\\u/\\U 的 UTF-8 编码、五个单字符转义），以及反引号与单引号字符常量进立即数的字节
-- **测试条件**：输入 <golden>/cases/quote_semantics.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/quote_semantics.hex
+- **测试条件**：输入 <golden>/cases/quote_semantics.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/quote_semantics.hex
 - **可能出现的测试结果**：通过：字节与期望一致（单/双引号串 61 5c 6e 62、反引号串 61 0a 62 起）；失败：字节差异，多为引号转义语义或字符常量打包回归
 
 ### golden_lang_facilities
 
 - **测试目的**：验证汇编期设施：$ 表示当前位置、align 对齐、resw 与 resb 保留空间，以及双引号串 Hi\\n（不处理转义，四个字节）和字符常量 A 加 1 的编码
-- **测试条件**：输入 <golden>/cases/lang_facilities.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_facilities.hex
+- **测试条件**：输入 <golden>/cases/lang_facilities.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_facilities.hex
 - **可能出现的测试结果**：通过：二进制字节与期望一致，包含字符串字节 48 69 5c 6e 与末尾 42；失败：字节差异，多为位置计数、对齐填充、保留空间或字符串字符常量编码回归
 
 ### golden_lang_8086_short
 
 - **测试目的**：验证 bits 16 的 8086 原生短编码与三个别名：A0–A3（mov al/ax 与绝对地址互传，含段超越 26 A1 34 12）、90+r（xchg ax,bx=93 与 xchg ax,ax=90）、40+r/48+r（inc ax=40、dec si=4E）、累加器立即数 04/05…3C/3D 与 A8/A9，以及 retn/retn 4、loopz/loopnz
-- **测试条件**：输入 <golden>/cases/lang_8086_short.tasm（先 bits 16 段 83 字节、后 bits 64 段 23 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_short.hex（106 字节；bits 16 段与 NASM 3.02 逐字节一致，bits 64 段按 ADR-0012 D1 锁「不变」——NASM 在 64 位也选 93/04/A8，Tatum 只在 16 位选短编码，故两侧不同是刻意的；42 条指令已用 iced-x86 1.22.0 按对应位宽逐条反汇编核对）
+- **测试条件**：输入 <golden>/cases/lang_8086_short.asm（先 bits 16 段 83 字节、后 bits 64 段 23 字节），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_short.hex（106 字节；bits 16 段与 NASM 3.02 逐字节一致，bits 64 段按 ADR-0012 D1 锁「不变」——NASM 在 64 位也选 93/04/A8，Tatum 只在 16 位选短编码，故两侧不同是刻意的；42 条指令已用 iced-x86 1.22.0 按对应位宽逐条反汇编核对）
 - **可能出现的测试结果**：通过：字节含 a03412/a13412/a23412/a33412/26a13412/93/90/40/4e/0412/053412/83c012/a812/a93412/c3/c20400/e1fe/e0fe；失败：字节差异，多为 moffs 未生效（仍出 8A 06）、inc/dec 退回 FF /N、累加器立即数退回 80/81、或短行被长行的行序抢先
 
 ### golden_lang_8086_branch
 
 - **测试目的**：验证 cpu 8086 下的长条件分支展开：目标超出 rel8 时不用 386 的 0F 8x，而是「取反的短跳 + jmp rel16」5 字节（je→75 03 E9、jne→74 03 E9），jmp 的 rel16 仍用 8086 原生的 E9，rel8 内的 jcc 仍用短分支
-- **测试条件**：输入 <golden>/cases/lang_8086_branch.tasm（bits 16 + cpu 8086 + org 0x7C00，跨 200 字节的前向与后向分支，共 220 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_branch.hex（与 NASM 3.02 的 bits 16/cpu 8086 逐字节一致；展开形态另用 iced-x86 1.22.0 按 16 位核对「取反条件 + jmp 目标」）
+- **测试条件**：输入 <golden>/cases/lang_8086_branch.asm（bits 16 + cpu 8086 + org 0x7C00，跨 200 字节的前向与后向分支，共 220 字节），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_branch.hex（与 NASM 3.02 的 bits 16/cpu 8086 逐字节一致；展开形态另用 iced-x86 1.22.0 按 16 位核对「取反条件 + jmp 目标」）
 - **可能出现的测试结果**：通过：字节以 7503e9d000 7403e9cb00 e9c800 开头、以 e928ff 7401 90 90 收尾；失败：字节差异，多为长条件分支仍发 0F 8x（缺展开）、展开时条件未取反、jmp 也未展开（错发 EB/E9 混用）、或 jmp 的 rel16 被误当条件分支展开
 
 ### golden_line_markers
 
 - **测试目的**：验证 --line-markers 在输出中插入 %line 指令，使注释、宏定义与宏调用展开后的内容仍指向源文件原始行号与路径
-- **测试条件**：输入 <golden>/cases/line_markers.tasm（含注释、%define、%macro 及其调用），附加参数 --line-markers；run_case.cmake 以 NORMALIZE=<golden> 把路径前缀归一化为 <root>；期望 <golden>/expected/line_markers.asm
+- **测试条件**：输入 <golden>/cases/line_markers.asm（含注释、%define、%macro 及其调用），附加参数 --line-markers；run_case.cmake 以 NORMALIZE=<golden> 把路径前缀归一化为 <root>；期望 <golden>/expected/line_markers.asm
 - **可能出现的测试结果**：通过：%line 指令的行号与文件路径（归一化后）和期望一致；失败：差异多为行号追踪或宏展开位置记录回归，有意修改用例时须同步更新期望文件
 
 ### golden_pathsearch
 
 - **测试目的**：验证 %pathsearch 在 -I 搜索路径中定位 libdir.inc 并定义路径宏 LIB，随后 %include LIB 展开该宏读取文件，把 LIBVAL 展开为 55
-- **测试条件**：输入 <golden>/cases/pathsearch.tasm，附加参数 -I<golden>/cases/libdir；期望 <golden>/expected/pathsearch.asm，由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/pathsearch.asm，附加参数 -I<golden>/cases/libdir；期望 <golden>/expected/pathsearch.asm，由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出为 db 55，与期望文件一致；失败：输出差异，多为 %pathsearch 搜索、路径宏定义或 %include 宏展开回归
 
 ### golden_prefix
 
 - **测试目的**：验证 -p! 把指令前缀改为感叹号后，!define、!ifdef、!endif 与 !str 等指令按新前缀识别和执行，普通文本中的旧前缀不再触发指令
-- **测试条件**：输入 <golden>/cases/prefix.tasm，附加参数 -p!；期望 <golden>/expected/prefix.asm（依次为 db 42、db 1 与反引号包裹 abc 的 db），由 run_case.cmake 驱动比较
+- **测试条件**：输入 <golden>/cases/prefix.asm，附加参数 -p!；期望 <golden>/expected/prefix.asm（依次为 db 42、db 1 与反引号包裹 abc 的 db），由 run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：输出与期望文件一致；失败：输出差异，多为自定义前缀分发、条件指令或字符串指令处理回归
 
 ### golden_rep_line_markers
 
 - **测试目的**：验证 %rep 正文多次展开时每行仍保留正文在源文件中的原始行号，--line-markers 输出的 %line 指令重复指向第 3 行而非展开序号
-- **测试条件**：输入 <golden>/cases/rep_line_markers.tasm（db 1、%rep 2 内的 db 2、%endrep、db 3），附加参数 --line-markers；run_case.cmake 以 NORMALIZE=<golden> 把路径前缀归一化为 <root>；期望 <golden>/expected/rep_line_markers.asm
+- **测试条件**：输入 <golden>/cases/rep_line_markers.asm（db 1、%rep 2 内的 db 2、%endrep、db 3），附加参数 --line-markers；run_case.cmake 以 NORMALIZE=<golden> 把路径前缀归一化为 <root>；期望 <golden>/expected/rep_line_markers.asm
 - **可能出现的测试结果**：通过：两次展开的 db 2 前均为 %line 3，db 3 前为 %line 5，与期望一致；失败：差异多为 %rep 展开行号记录或行标记输出回归
 
 ### golden_depend
 
 - **测试目的**：验证 %depend 显式声明的依赖与 %include 实际包含的文件都被 -M 收集，并按输入文件名推导目标 depend.o，以 stdout 输出相对路径依赖规则
-- **测试条件**：由 run_deps.cmake 驱动；WORKING_DIR=<golden>，CASE=cases/depend.tasm（相对工作目录），附加参数 -Icases/libdir，未设置 DEPS_OUT 故依赖写入 stdout；期望 <golden>/expected/depend.deps
+- **测试条件**：由 run_deps.cmake 驱动；WORKING_DIR=<golden>，CASE=cases/depend.asm（相对工作目录），附加参数 -Icases/libdir，未设置 DEPS_OUT 故依赖写入 stdout；期望 <golden>/expected/depend.deps
 - **可能出现的测试结果**：通过：stdout 与 depend.deps 完全一致且 stderr 为空；失败：依赖规则差异，多为依赖收集、路径形式或 -M 输出回归
 
 ### golden_depend_output
 
 - **测试目的**：验证 -M 与 -o 组合把依赖规则写入指定文件，且目标路径含空格时按 Make 规则转义；依赖内容仍包含源文件与 %include 的文件
-- **测试条件**：由 run_deps.cmake 驱动；WORKING_DIR=<golden>，CASE=cases/depend.tasm，附加参数 -Icases/libdir，DEPS_OUT=<build>/dep dir/depend.o，NORMALIZE=<build> 把构建目录前缀归一化为 <root>；期望 <golden>/expected/depend_o.deps
+- **测试条件**：由 run_deps.cmake 驱动；WORKING_DIR=<golden>，CASE=cases/depend.asm，附加参数 -Icases/libdir，DEPS_OUT=<build>/dep dir/depend.o，NORMALIZE=<build> 把构建目录前缀归一化为 <root>；期望 <golden>/expected/depend_o.deps
 - **可能出现的测试结果**：通过：依赖文件内容与 depend_o.deps 一致、stdout 与 stderr 为空且不残留 .tmp；失败：差异多为 -M -o 写文件、含空格路径转义或临时文件清理回归
 
 ### golden_cli_help
@@ -743,14 +743,32 @@ source_of_truth: false
 
 ### golden_lang_dump_tokens
 
-- **测试目的**：验证 --dump-tokens 把 lang 前端词法记号流转储为每行一条的 行列 种类 原文 格式：覆盖元前缀、标识符、十进制与 0x/0b/0o 数字、浮点、1to16 广播数字、转义字符串、行注释与跨行块注释（吞换行）、分号、括号内换行不产生语句边界、双点与三点运算符、美元符、EOF 位置
-- **测试条件**：输入 tests/golden/cases/lang_dump_tokens.tasm；参数 --frontend=lang --dump-tokens；驱动 run_case；期望 tests/golden/expected/lang_dump_tokens.dump
+- **测试目的**：验证 --dump-tokens 把原生 tatum 方言词法记号流转储为每行一条的 行列 种类 原文 格式：覆盖元前缀、标识符、十进制与 0x/0b/0o 数字、浮点、1to16 广播数字、转义字符串、行注释与跨行块注释（吞换行）、分号、括号内换行不产生语句边界、双点与三点运算符、美元符、EOF 位置
+- **测试条件**：输入 tests/golden/cases/lang_dump_tokens.ttm；参数 --syntax=tatum --dump-tokens；驱动 run_case；期望 tests/golden/expected/lang_dump_tokens.dump
 - **可能出现的测试结果**：通过：退出码 0 且转储输出与期望逐行一致；失败：记号种类、原文转义或行列位置与实现不符（多为词法行为回归或转储格式漂移）
+
+### golden_lang_doc_json
+
+- **测试目的**：验证 --emit-doc json 把 lang 文档注释渲染为稳定 JSON：常量、变量、#expr 形参类别与返回类型、#macro 副作用标签、标签的源位置均来自 AST
+- **测试条件**：输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc json 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.json
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明文档模型或 JSON 渲染漂移
+
+### golden_lang_doc_markdown
+
+- **测试目的**：验证 --emit-doc markdown 把同一文档模型渲染为 API Markdown 包括参数列表 返回类型与标签段
+- **测试条件**：输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc markdown 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.markdown
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 Markdown 渲染格式漂移
+
+### golden_lang_doc_html
+
+- **测试目的**：验证 --emit-doc html 输出自包含单页 HTML 每条目带锚点 参数列表与源位置
+- **测试条件**：输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.html
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 HTML 转义或版式漂移
 
 ### golden_disasm_unknown_bytes
 
 - **测试目的**：验证反汇编的未识别字节会开口（ADR-0058 D2/D4）：四类原因各一个 DS 码，默认开、按类只报首条、运行末尾一行汇总，同时 stdout 与改动前逐字节相同
-- **测试条件**：用例源 cases/disasm_unknown_bytes.tasm 只有 db 字节序列（90 66 8E C0 D6 66 67）；run_disasm.cmake 先 --frontend lang -f bin 生成 flat binary 再 --disasm --disasm-bits 32；分别比较 stdout、stderr 与退出码
+- **测试条件**：用例源 cases/disasm_unknown_bytes.asm 只有 db 字节序列（90 66 8E C0 D6 66 67）；run_disasm.cmake 先以默认 tatum 方言 -f bin 生成 flat binary 再 --disasm --disasm-bits 32；分别比较 stdout、stderr 与退出码
 - **可能出现的测试结果**：通过：stdout 四行不变、stderr 三行（+0x1 DS001、+0x6 DS003、DS005 汇总 3 of 7 bytes 42.9%）、退出码 0；失败：少报、多报、汇总百分比或计数错、或 stdout 被改动
 
 ### golden_disasm_trunc_unencodable
@@ -762,13 +780,13 @@ source_of_truth: false
 ### golden_cli_show_suppressed
 
 - **测试目的**：验证 --show-suppressed（ADR-0059 D2）在批处理路径上的形态：被抑制的诊断仍然丢弃（stderr 里不能出现 warning 行），只在末尾补一条 note[CL020] 统计，说明丢了几条、分别是什么码
-- **测试条件**：用例源 fail_cases/suppress_warn.tasm（%warning keep me，产 PP072）；参数 --suppress=PP072 --show-suppressed；驱动 run_fail（EXPECT_RC=0 + EXPECT_ERRORS=0 + PASS_REGULAR_EXPRESSION 匹配 note[CL020]: suppressed 1 diagnostic: PP072 x1，另加 FAIL_REGULAR_EXPRESSION warning）
+- **测试条件**：用例源 fail_cases/suppress_warn.asm（%warning keep me，产 PP072）；参数 --suppress=PP072 --show-suppressed；驱动 run_fail（EXPECT_RC=0 + EXPECT_ERRORS=0 + PASS_REGULAR_EXPRESSION 匹配 note[CL020]: suppressed 1 diagnostic: PP072 x1，另加 FAIL_REGULAR_EXPRESSION warning）
 - **可能出现的测试结果**：通过：stderr 只有那条 CL020、退出码 0；失败：被抑制的诊断又出现了（退回「降级」形态）或统计缺失/计数错
 
 ### golden_disasm_show_suppressed
 
 - **测试目的**：验证 --show-suppressed 在反汇编这条出口上也生效（ADR-0059 D5：两处都得在解绑 Diag 之前出统计）；同时钉住「DS 全被抑制时 DS005 汇总也不发」这条既有口径
-- **测试条件**：用例源 cases/disasm_unknown_bytes.tasm；参数 --disasm-bits 32 --suppress DS --show-suppressed；期望 stderr 只有 tatum: note[CL020]: suppressed 2 diagnostics: DS001 x1, DS003 x1，stdout 与不抑制时逐字节相同
+- **测试条件**：用例源 cases/disasm_unknown_bytes.asm；参数 --disasm-bits 32 --suppress DS --show-suppressed；期望 stderr 只有 tatum: note[CL020]: suppressed 2 diagnostics: DS001 x1, DS003 x1，stdout 与不抑制时逐字节相同
 - **可能出现的测试结果**：通过：stdout 四行不变、stderr 一行、退出码 0；失败：反汇编路径漏接统计、或 DS005 汇总在被抑制时仍然发出
 
 ### golden_disasm_suppress_all
@@ -795,372 +813,408 @@ source_of_truth: false
 - **测试条件**：工作目录放 disasm_cfg_ok/tatum.jsonc（内容只有一条 suppress 键，值为 DS）；同一份未识别字节；无命令行抑制参数；期望 stderr 为空
 - **可能出现的测试结果**：通过：stderr 为空、退出码 0；失败：--disasm 仍不读配置文件
 
+### golden_syntax_nasm_ttm_warn
+
+- **测试目的**：钉住源文件后缀契约（ADR-0259 / TC-410）：.ttm 文件配合 --syntax=nasm 时发出 CL025 告警（提示 tatum 的 # 指令在 NASM 方言下可能无法汇编）但仍照常编译、退出码 0、产物字节与默认方言一致
+- **测试条件**：输入 <golden>/cases/syntax_ttm_warn_plain.ttm（不含 '#' 指令），附加参数 --syntax=nasm；run_case.cmake 以 HEX=1 按小写十六进制比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 PASS_REGULAR_EXPRESSION 断言 stderr 匹配 warning[CL025]
+- **可能出现的测试结果**：通过：退出码 0、产物 10 11、stderr 出现 CL025；失败：告警缺失（CL025 未发出）、告警升级成错误（退出码非 0）、或字节不符（方言切换改动了产物）
+
+### golden_syntax_masm_ttm_warn
+
+- **测试目的**：钉住源文件后缀契约（ADR-0259 / TC-410）：.ttm 文件配合 --syntax=masm 时同样发出 CL025 告警但仍照常编译、退出码 0、产物字节与默认方言一致——masm 与 nasm 是同一告警的两条方言分支
+- **测试条件**：输入 <golden>/cases/syntax_ttm_warn_plain.ttm（不含 '#' 指令），附加参数 --syntax=masm；run_case.cmake 以 HEX=1 按小写十六进制比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 PASS_REGULAR_EXPRESSION 断言 stderr 匹配 warning[CL025]
+- **可能出现的测试结果**：通过：退出码 0、产物 10 11、stderr 出现 CL025；失败：告警缺失、告警升级成错误、或字节不符
+
+### golden_syntax_asm86_ttm_silent
+
+- **测试目的**：负向钉住 CL025 的方言边界（ADR-0259 / TC-410）：只有 nasm/masm 触发告警，.ttm 配合 --syntax=asm86 必须保持静默、正常编译
+- **测试条件**：输入 <golden>/cases/syntax_ttm_warn_plain.ttm（不含 '#' 指令），附加参数 --syntax=asm86；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025
+- **可能出现的测试结果**：通过：退出码 0、产物 10 11、stderr 无 CL025；失败：asm86 方言也被误报 CL025（告警的方言集合被放宽）
+
+### golden_syntax_nasm_stdin_silent
+
+- **测试目的**：负向钉住 CL025 的输入边界（ADR-0259 / TC-410）：标准输入（输入名为 -）配合 --syntax=nasm 不得触发告警，因为 - 没有 .ttm 后缀可判
+- **测试条件**：输入 <golden>/cases/syntax_ttm_warn_plain.ttm 经标准输入传入（USE_STDIN=1，命令行为 --syntax=nasm -o <out> -）；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025
+- **可能出现的测试结果**：通过：退出码 0、产物 10 11、stderr 无 CL025；失败：标准输入被误判为 .ttm 而误报（后缀判定未排除 -）
+
+### golden_ttm_default_silent
+
+- **测试目的**：负向钉住 CL025 的默认方言边界（ADR-0259 / TC-410）：.ttm 文件在默认方言（tatum）下不得告警，只有显式指定 nasm/masm 才触发
+- **测试条件**：输入 <golden>/cases/syntax_ttm_warn.ttm（含 #const），附加参数 --syntax=tatum（默认 tatum 方言）；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025
+- **可能出现的测试结果**：通过：退出码 0、产物 10 11、stderr 无 CL025；失败：默认方言也被误报（告警触发条件未限定在 nasm/masm）
+
+### golden_syntax_nasm_asm_silent
+
+- **测试目的**：负向钉住 CL025 的后缀边界（ADR-0259 / TC-410）：同样含 # 指令的内容放在 .asm 文件里配合 --syntax=nasm 不得告警——告警由 .ttm 后缀触发，而非由内容里的 # 指令触发
+- **测试条件**：输入 <golden>/cases/syntax_ttm_warn.asm（不含 '#' 指令，与 syntax_ttm_warn_plain.ttm 等价），附加参数 --syntax=nasm；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025
+- **可能出现的测试结果**：通过：退出码 0、产物 10 11、stderr 无 CL025；失败：.asm 文件也被误报（后缀判定未区分 .ttm 与 .asm）
+
 ## 错误用例
 
 ### golden_assign_charconst_too_long
 
 - **测试目的**：钉住字符常量的 64 位上限（EX006）：'abcdefghi' 是 9 个字符 = 72 位，%assign 折叠时就必须拒收，不能静默取前 8 个字节、也不能退回 NASM 的「告警加截断」——上限是硬边界。与 golden_assign_charconst_bytes 的 8 字符满宽互为正负两侧：同一条上限，一边折成 0x6867666564636261 能装进 dq，一边多一个字符就出界
-- **测试条件**：输入 <golden>/fail_cases/assign_charconst_too_long.tasm；由 run_fail.cmake 驱动（ARGS 缺省补 -E），EXPECT_RC=1、EXPECT_ERRORS=1，stderr 匹配 EX006 与 character constant too long
+- **测试条件**：输入 <golden>/fail_cases/assign_charconst_too_long.asm；由 run_fail.cmake 驱动（ARGS 缺省补 --syntax=nasm -E），EXPECT_RC=1、EXPECT_ERRORS=1，stderr 匹配 EX006 与 character constant too long
 - **可能出现的测试结果**：通过：退出码 1、恰好 1 条 error、文案含 character constant too long (max 8 bytes)；失败：退出码 0（上限被放宽或静默截断前 8 字节）、错误条数不是 1（次生错误泄漏，例如后续 %else 或 %endif 失去配对）、或诊断码不再是 EX006；有意修改用例时须同步更新期望文案
 
 ### golden_assign_charconst_db
 
 - **测试目的**：端到端钉住「数据伪指令不做静默截断」这条契约（ADR-0031 D2 / FR-72）：%assign 把字符常量 'ab' 折成数值 25185 之后，db 必须报 AS023 值域错误并拒收，不能像 NASM 那样告警后截断成 0x61。够不着的两段只有串起来才测得到——折叠在 preproc、值域检查在 lang
-- **测试条件**：输入 <golden>/fail_cases/assign_charconst_db.tasm；run_pipeline_fail.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0），再以 --frontend=lang -f bin 汇其中间文件（要求退出码 1）
+- **测试条件**：输入 <golden>/fail_cases/assign_charconst_db.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇其中间文件（要求退出码 1）
 - **可能出现的测试结果**：通过：前段退出码 0；后段退出码 1、stderr 匹配 value 25185 out of range for db、且不留下目标文件；失败：前段就报错（用例本身坏了）、后段退出码为 0（越界值被静默接受或截断）、诊断文案变化，或失败运行仍写出了产物
 
 ### golden_number_overflow_error
 
 - **测试目的**：同一份源的默认档（--number-overflow 缺省为 error）：A 族越界仍报 AS023 并拒收、不留产物（ADR-0031 D2 / FR-72 不变）。与 golden_number_overflow_warn 互为正负两路——档位只改严厉度与是否出产物，不改「越界」这件事本身的判定
-- **测试条件**：输入 <golden>/cases/number_overflow_warn.tasm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）
+- **测试条件**：输入 <golden>/cases/number_overflow_warn.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇编（要求退出码 1、无产物）
 - **可能出现的测试结果**：通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 300 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被意外放宽成 warn，等于默认行为变更）、诊断码变成 AS241、或失败运行仍写出了产物
 
 ### golden_charconst_truncate_error
 
 - **测试目的**：同一份折叠常量源的默认档（--number-overflow 缺省 error）：db/dw/dd 仍按 AS023 拒收、不留产物。与 golden_charconst_truncate 配对，钉住「截断只由档位打开、不由值的来源打开」——ADR-0031 D2 的不静默截断没有被字符常量的折叠路径绕开
-- **测试条件**：输入 <golden>/cases/charconst_truncate.tasm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）
+- **测试条件**：输入 <golden>/cases/charconst_truncate.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇编（要求退出码 1、无产物）
 - **可能出现的测试结果**：通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 7523094288207667809 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被放宽）、诊断码变成 AS241（档位判定反了）、或失败运行仍写出了产物
 
 ### golden_times_forward_ref
 
 - **测试目的**：钉住 times 计数是 critical expression（ADR-0073 D3）：times later-$$ db 0 里 later 在下面才定义，放置这条语句时它在符号表里不存在，必须在布局期就拒绝。诊断是 AS242 并点名符号，不是 AS012 的 undefined symbol——问题不是符号不存在，是布局期还不能要它的值
-- **测试条件**：输入 <golden>/fail_cases/times_forward_ref.tasm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）
+- **测试条件**：输入 <golden>/fail_cases/times_forward_ref.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇编（要求退出码 1、无产物）
 - **可能出现的测试结果**：通过：后段退出码 1、stderr 匹配 AS242 且文案含 later is not defined yet、不留下目标文件；失败：后段退出码 0（前向引用被接受，布局会拿到上一轮的值）、诊断码是 AS012（丢掉了布局期这层约束）、或失败运行仍写出了产物
 
 ### golden_cli_number_overflow_invalid
 
 - **测试目的**：验证 --number-overflow 只接受 error / warn：取值 bogus 按用法错误拒绝（退出码 2），不会退回默认档继续汇编（ADR-0068 D2，与 --branch-relax 同形态）
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --number-overflow=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --number-overflow=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid number overflow mode；失败：退出码为 0 或 1 表示取值校验未生效（会被当成合法档位静默汇编），消息不匹配表示诊断文案或取值集合变化
 
 ### golden_pp_list_deps
 
 - **测试目的**：验证 -l 与 -M 互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）
-- **测试条件**：输入 <golden>/cases/pp_list.tasm，参数 -l 与 -M 同时给出；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/pp_list.asm，参数 -l 与 -M 同时给出；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --list and --dependencies are mutually exclusive；失败：静默接受或诊断文案不符
 
 ### golden_lang_list_emit_asm
 
 - **测试目的**：验证 --list 与 --emit-asm 互斥：--emit-asm 只转储语句 IR，没有二进制可供列出
-- **测试条件**：输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang、--emit-asm 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum、--emit-asm 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --list and --emit-asm are mutually exclusive；失败：退出码不符或缺少该诊断，多为选项冲突校验回归
 
 ### golden_lang_list_stdout
 
 - **测试目的**：验证清单与二进制输出不能同时写到标准输出：-o - 与 -l - 同占 stdout 时拒绝，避免清单覆盖二进制字节
-- **测试条件**：输入 <golden>/cases/lang_listing.tasm，附加参数 --frontend=lang、-o - 与 -l -（显式要 stdout，不触发派生）；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/lang_listing.asm，附加参数 --syntax=tatum、-o - 与 -l -（显式要 stdout，不触发派生）；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 listing and output cannot both go to stdout；失败：退出码不符或缺少该诊断，多为输出目标冲突校验回归
 
 ### golden_lang_list_same_output
 
 - **测试目的**：验证清单与二进制不能写同一个文件：目标文件尚不存在时也必须拒绝，否则清单会覆盖刚写好的二进制（早期实现按 inode 判定，新文件判不出来）
-- **测试条件**：输入 <golden>/cases/lang_listing.tasm，附加参数 --frontend=lang、-o 与 -l 指向构建目录下的同一个 .bin；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/lang_listing.asm，附加参数 --syntax=tatum、-o 与 -l 指向构建目录下的同一个 .bin；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --list and --output must be different files；失败：退出码为 0（清单覆盖了二进制）或缺少该诊断，多为同文件判定回归
 
 ### golden_lang_list_dump_tokens
 
 - **测试目的**：验证清单与 --dump-tokens 互斥：转储记号流时不汇编，没有可列的内容
-- **测试条件**：输入 <golden>/cases/lang_dump_tokens.tasm，附加参数 --frontend=lang、--dump-tokens 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/lang_dump_tokens.ttm，附加参数 --syntax=tatum、--dump-tokens 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --list and --dump-tokens are mutually exclusive；失败：退出码不符或缺少该诊断，多为选项冲突校验回归
 
 ### golden_lang_list_duplicate
 
 - **测试目的**：验证 -l 只能给出一次：重复给出时明确报错，而不是静默采用后一个（避免误以为前一个清单也会生成）
-- **测试条件**：输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang 与两个 -l；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum 与两个 -l；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 duplicate list option；失败：退出码不符或缺少该诊断，多为选项重复校验回归
 
 ### golden_lang_list_empty_name
 
 - **测试目的**：验证 --list= 的空值被拒绝：空文件名会被当成「不写清单」或落到意外位置
-- **测试条件**：输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang 与 --list=（等号后为空）；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum 与 --list=（等号后为空）；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 empty list file name；失败：退出码不符或缺少该诊断，多为选项值校验回归
 
 ### golden_fail_divzero
 
 - **测试目的**：验证表达式求值器对除零的检测：%assign x 1 / 0 在计算赋值表达式时报 division by zero，拒绝继续求值
-- **测试条件**：输入 <golden>/fail_cases/fail_divzero.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_divzero.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 division by zero；失败：退出码为 0 表示除零未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_param_range
 
 - **测试目的**：验证单行宏 %define 定义时的参数引用范围检查：%define bad(a) 只声明 1 个参数，宏体引用 %2 在定义阶段即报参数越界
-- **测试条件**：输入 <golden>/fail_cases/fail_param_range.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_param_range.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 out of range；失败：退出码为 0 表示越界引用未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_unknown_directive
 
 - **测试目的**：验证未知预处理指令的诊断：首行 %bogus 不被识别为任何内建指令，报 unknown directive 并终止，而不是当作普通源码继续处理
-- **测试条件**：输入 <golden>/fail_cases/fail_unknown_directive.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_unknown_directive.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 unknown directive；失败：退出码为 0 表示未知指令被静默接受（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_argcount
 
 - **测试目的**：验证函数式单行宏的实参个数检查：%define m(a,b) 声明 2 个参数，db m(1) 只传 1 个实参即调用 m，报参数数量不符
-- **测试条件**：输入 <golden>/fail_cases/fail_argcount.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_argcount.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 expects 2 argument；失败：退出码为 0 表示缺参调用未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_include
 
 - **测试目的**：验证 %include 对被包含文件的查找：目标 no_such_file_xyz.inc 不存在时报 include file not found，不得静默跳过包含
-- **测试条件**：输入 <golden>/fail_cases/fail_include.tasm（首行为 %include no_such_file_xyz.inc），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_include.asm（首行为 %include no_such_file_xyz.inc），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 not found；失败：退出码为 0 表示缺失包含文件被忽略（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_endif_unmatched
 
 - **测试目的**：验证条件块配对检查：文件仅有一行孤立的 %endif 而未开启任何 %if，报 %endif without matching %if
-- **测试条件**：输入 <golden>/fail_cases/fail_endif_unmatched.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_endif_unmatched.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 without matching；失败：退出码为 0 表示孤立 %endif 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_elif_without_if
 
 - **测试目的**：验证 %elif 的上下文检查：文件首行为孤立的 %elif 1，没有前置 %if，报 %elif without matching %if，不得当作独立条件块处理
-- **测试条件**：输入 <golden>/fail_cases/fail_elif_without_if.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_elif_without_if.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 without matching；失败：退出码为 0 表示孤立 %elif 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_unterminated_if
 
 - **测试目的**：验证 %if 条件块必须闭合：%if 1 之后直到文件结束都没有 %endif，报 unterminated conditional block 并终止
-- **测试条件**：输入 <golden>/fail_cases/fail_unterminated_if.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_unterminated_if.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 unterminated conditional block；失败：退出码为 0 表示未闭合条件块未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_user_error
 
 - **测试目的**：验证 %error 的用户自定义诊断：%error 消息中的宏 REASON 先展开为 missing config，再以 build failed 前缀文本报错并终止汇编
-- **测试条件**：输入 <golden>/fail_cases/fail_user_error.tasm（先 %define REASON missing config，再在 %if 1 块内执行 %error build failed: REASON），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_user_error.asm（先 %define REASON missing config，再在 %if 1 块内执行 %error build failed: REASON），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 missing config；失败：退出码为 0 表示 %error 未终止汇编（回归），stderr 不匹配表示诊断文案、宏展开行为或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_if_divzero
 
 - **测试目的**：验证 %if 条件表达式的求值错误处理：条件 1/0 触发 division by zero 诊断，而不是把条件静默当作假值继续
-- **测试条件**：输入 <golden>/fail_cases/fail_if_divzero.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_if_divzero.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 division by zero；失败：退出码为 0 表示条件除零被静默吞掉（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_unterminated
 
 - **测试目的**：验证多行宏定义必须闭合：%macro m 1 之后直到文件结束都没有 %endmacro，报 unterminated %macro 并终止
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_unterminated.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_unterminated.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 unterminated %macro；失败：退出码为 0 表示未闭合宏定义未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_argcount
 
 - **测试目的**：验证多行宏调用的实参个数检查：%macro m 2 声明 2 个参数，调用 m 1 只给 1 个实参时报参数数量不符
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_argcount.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_argcount.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 expects 2 argument；失败：退出码为 0 表示缺参宏调用未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_rotate_no_macro
 
 - **测试目的**：验证 %rotate 的上下文限制：在宏展开之外执行 %rotate 1 被拒绝，报 outside of a macro
-- **测试条件**：输入 <golden>/fail_cases/fail_rotate_no_macro.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_rotate_no_macro.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 outside of a macro；失败：退出码为 0 表示宏外 %rotate 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_local_outside
 
 - **测试目的**：验证 %local 的上下文限制：在宏展开之外执行 %local orphan 被拒绝，报 outside of a macro
-- **测试条件**：输入 <golden>/fail_cases/fail_local_outside.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_local_outside.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 outside of a macro；失败：退出码为 0 表示宏外 %local 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_local_dup
 
 - **测试目的**：验证宏内 %local 名字的唯一性：宏 m 连续两次声明 %local a，调用 m 时第二次声明报 local name already declared，避免同一次展开中局部名冲突
-- **测试条件**：输入 <golden>/fail_cases/fail_local_dup.tasm（宏 m 内重复 %local a，随后调用 m），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_local_dup.asm（宏 m 内重复 %local a，随后调用 m），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 already declared；失败：退出码为 0 表示重复局部名未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_ifenv_args
 
 - **测试目的**：验证 %ifenv 的参数检查：指令后缺少环境变量名时报 expects exactly one environment variable name，不得默认按未设置处理
-- **测试条件**：输入 <golden>/fail_cases/fail_ifenv_args.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_ifenv_args.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 environment variable name；失败：退出码为 0 表示缺参 %ifenv 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_exitrep
 
 - **测试目的**：验证 %exitrep 的上下文限制：在 %rep 块之外执行 %exitrep 被拒绝，报 outside of a %rep block
-- **测试条件**：输入 <golden>/fail_cases/fail_exitrep.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_exitrep.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 outside of a %rep；失败：退出码为 0 表示 %rep 外 %exitrep 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_rep_unterminated
 
 - **测试目的**：验证 %rep 块必须闭合：%rep 2 之后直到文件结束都没有 %endrep，报 unterminated %rep 并终止
-- **测试条件**：输入 <golden>/fail_cases/fail_rep_unterminated.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_rep_unterminated.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 unterminated %rep；失败：退出码为 0 表示未闭合 %rep 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_param_range
 
 - **测试目的**：验证宏展开时的参数引用范围检查：%macro m 1 仅声明 1 个参数，宏体 db %2 在调用 m 1 展开时被判参数越界并中止展开
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_param_range.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_param_range.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 out of range；失败：退出码为 0 表示展开期越界引用未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_endmacro_orphan
 
 - **测试目的**：验证 %endmacro 必须与 %macro 配对：文件首行孤立的 %endmacro 报 %endmacro without matching %macro
-- **测试条件**：输入 <golden>/fail_cases/fail_endmacro_orphan.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_endmacro_orphan.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 without matching；失败：退出码为 0 表示孤立 %endmacro 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_rep_negative
 
 - **测试目的**：验证 %rep 迭代次数必须非负：%rep -1 报 negative iteration count，而不是静默按 0 次展开
-- **测试条件**：输入 <golden>/fail_cases/fail_rep_negative.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_rep_negative.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 negative iteration count；失败：退出码为 0 表示负迭代次数未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_rep_too_large
 
 - **测试目的**：验证 %rep 迭代次数上限：%rep 0x7fffffffffffffff 超过默认 max-rep 上限 1000000，在展开前报 exceeds limit，避免失控展开
-- **测试条件**：输入 <golden>/fail_cases/fail_rep_too_large.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_rep_too_large.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 exceeds limit；失败：退出码为 0 表示超限迭代未被拒绝（回归），stderr 不匹配表示诊断文案、默认上限或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_recursive
 
 - **测试目的**：验证普通 %macro 的直接递归保护：宏 r 在宏体内调用自身 r，报 recursive invocation 并提示改用 %rmacro
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_recursive.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_recursive.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 recursive invocation；失败：退出码为 0 表示普通宏递归未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_pop_empty
 
 - **测试目的**：验证 %pop 必须与 %push 配对：上下文栈为空时执行 %pop 报 without matching %push
-- **测试条件**：输入 <golden>/fail_cases/fail_pop_empty.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_pop_empty.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 without matching %push；失败：退出码为 0 表示空栈 %pop 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_repl_empty
 
 - **测试目的**：验证 %repl 必须在 %push 建立的上下文内使用：空上下文栈上执行 %repl foo 报 without matching %push
-- **测试条件**：输入 <golden>/fail_cases/fail_repl_empty.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_repl_empty.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 without matching %push；失败：退出码为 0 表示空栈 %repl 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_range
 
 - **测试目的**：验证宏参数范围声明合法性：%macro bad 3-1 的最小值大于最大值，报 invalid parameter range 并拒绝定义
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_range.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_range.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 invalid parameter range；失败：退出码为 0 表示非法范围未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_defaults
 
 - **测试目的**：验证宏默认值个数检查：%macro bad 1-2 只有 1 个可选参数，却给出 5,6 两个默认值，报 too many default values
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_defaults.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_defaults.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 too many default values；失败：退出码为 0 表示多余默认值未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_min_args
 
 - **测试目的**：验证可变参数宏的实参数量下限：%macro m 2-3 声明至少 2 个参数，调用 m 1 只给 1 个实参时报 expects between 2 and 3 argument
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_min_args.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_min_args.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 expects between 2 and 3 argument；失败：退出码为 0 表示实参不足未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_defstr_name
 
 - **测试目的**：验证 %defstr 的参数检查：指令后缺少宏名时报 requires a macro name，不得生成匿名宏
-- **测试条件**：输入 <golden>/fail_cases/fail_defstr_name.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_defstr_name.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 requires a macro name；失败：退出码为 0 表示缺名 %defstr 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_str_argtype
 
 - **测试目的**：验证 %strlen 的操作数类型检查：%strlen S 123 的第二个操作数 123 不是字符串常量，报 expects a string constant
-- **测试条件**：输入 <golden>/fail_cases/fail_str_argtype.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_str_argtype.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 expects a string constant；失败：退出码为 0 表示非字符串操作数未被拒绝（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_strcat_type
 
 - **测试目的**：验证 %strcat 的逐参数类型检查：%strcat S 后第 1 个实参为字符串 a、第 2 个实参为数字 1，后者不是字符串常量时报 is not a string constant
-- **测试条件**：输入 <golden>/fail_cases/fail_strcat_type.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_strcat_type.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 is not a string constant；失败：退出码为 0 表示非字符串实参未被拒绝（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_paren_zero_args
 
 - **测试目的**：验证零参数函数式单行宏的调用检查：%define f() 定义的 f 不允许实参，调用 f(2) 报 expects 0 argument，而不是忽略多余实参
-- **测试条件**：输入 <golden>/fail_cases/fail_paren_zero_args.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_paren_zero_args.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 expects 0 argument；失败：退出码为 0 表示多余实参未被拒绝（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_rmacro_depth
 
 - **测试目的**：验证 %rmacro 的递归深度上限：允许递归的宏 r 无限自调用，达到默认 max-depth 上限 256 时报 depth exceeds，防止无限递归耗尽资源
-- **测试条件**：输入 <golden>/fail_cases/fail_rmacro_depth.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_rmacro_depth.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 depth exceeds；失败：退出码为 0 表示递归深度未受限（回归或挂起），stderr 不匹配表示诊断文案、默认上限或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_exitmacro
 
 - **测试目的**：验证 %exitmacro 的上下文限制：在宏展开之外执行 %exitmacro 被拒绝，报 outside of a macro
-- **测试条件**：输入 <golden>/fail_cases/fail_exitmacro.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_exitmacro.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 outside of a macro；失败：退出码为 0 表示宏外 %exitmacro 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_default_param_range
 
 - **测试目的**：验证宏默认值中的参数引用检查：%macro m 0-1 的默认值 %5 引用了不存在的第 5 个参数，调用 m 补齐默认值时判参数越界
-- **测试条件**：输入 <golden>/fail_cases/fail_default_param_range.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_default_param_range.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 out of range；失败：退出码为 0 表示默认值越界引用未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_define_dup_param
 
 - **测试目的**：验证单行宏形参名唯一性：%define dup(a,a) 的参数列表重复声明 a，报 duplicate parameter name 并拒绝定义
-- **测试条件**：输入 <golden>/fail_cases/fail_define_dup_param.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_define_dup_param.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 duplicate parameter name；失败：退出码为 0 表示重复形参未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_pathsearch
 
 - **测试目的**：验证 %pathsearch 的搜索失败诊断：在包含路径中找不到 no_such.inc 时报 pathsearch file not found，不得把未找到当作空结果
-- **测试条件**：输入 <golden>/fail_cases/fail_pathsearch.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_pathsearch.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 not found；失败：退出码为 0 表示搜索失败被静默忽略（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_depend
 
 - **测试目的**：验证 %depend 对依赖文件的检查：依赖文件 no_such_file_xyz.inc 不存在时报 depend file not found，避免产生缺失的依赖信息
-- **测试条件**：输入 <golden>/fail_cases/fail_depend.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_depend.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 depend file；失败：退出码为 0 表示缺失依赖未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_unmacro_args
 
 - **测试目的**：验证 %unmacro 的参数检查：指令后缺少宏名时报 requires a macro name，不得删除未指定的宏
-- **测试条件**：输入 <golden>/fail_cases/fail_unmacro_args.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_unmacro_args.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 requires a macro name；失败：退出码为 0 表示缺名 %unmacro 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_ifmacro_args
 
 - **测试目的**：验证 %ifmacro 的参数检查：指令后缺少宏名时报 expects exactly one macro name，而不是按宏不存在处理
-- **测试条件**：输入 <golden>/fail_cases/fail_ifmacro_args.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_ifmacro_args.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 expects exactly one macro name；失败：退出码为 0 表示缺参 %ifmacro 未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_overload_overlap
 
 - **测试目的**：验证多行宏重载的区间不得重叠：先定义 %macro dup 1 再定义 %macro dup 1-2，后者与 1-1 重叠时报 overlaps existing definition
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_overload_overlap.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_overload_overlap.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 overlaps existing definition；失败：退出码为 0 表示重叠重载未被拒绝（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_overload_nomatch
 
 - **测试目的**：验证多行宏重载匹配失败的诊断：pick 仅有 1 参数和 2 参数两个版本，以 3 个实参调用时报 no overload of macro，而不是静默选择其一
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_overload_nomatch.tasm（调用 pick 1, 2, 3），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_overload_nomatch.asm（调用 pick 1, 2, 3），默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 no overload of macro；失败：退出码为 0 表示无匹配重载未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_fail_macro_overload_case
 
 - **测试目的**：验证同名多行宏重载的大小写敏感性必须一致：%macro mix 与 %imacro mix 混用时报 must agree on case sensitivity，并拒绝后一个定义
-- **测试条件**：输入 <golden>/fail_cases/fail_macro_overload_case.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
+- **测试条件**：输入 <golden>/fail_cases/fail_macro_overload_case.asm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配
 - **可能出现的测试结果**：通过：非零退出且 stderr 匹配 must agree on case sensitivity；失败：退出码为 0 表示大小写敏感性冲突未被检测（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明
 
 ### golden_cli_comment_invalid
 
 - **测试目的**：验证 --comment 参数只接受单个合法标点：多字符值 ab 按用法错误拒绝（退出码 2），而不是被截取为合法注释符
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --comment=ab；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --comment=ab；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid comment character；失败：退出码为 0 或 1 表示用法校验未生效或走了别的错误路径，消息不匹配表示诊断文案或注释符校验规则变化
 
 ### golden_cli_comment_nesting_invalid
 
 - **测试目的**：验证 --comment-nesting 只接受 on/off：取值 bogus 按用法错误拒绝（退出码 2），不会静默当作 off 继续处理
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --comment-nesting=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --comment-nesting=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid comment nesting mode；失败：退出码为 0 或 1 表示取值校验未生效，消息不匹配表示诊断文案或模式取值集合变化
 
 ### golden_cli_comment_priority_invalid
 
 - **测试目的**：验证 --comment-priority 只接受 keep/discard：取值 bogus 按用法错误拒绝（退出码 2），避免非法优先级进入注释处理
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --comment-priority=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --comment-priority=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid comment priority；失败：退出码为 0 或 1 表示取值校验未生效，消息不匹配表示诊断文案或模式取值集合变化
 
 ### golden_cli_depend_stdin
 
 - **测试目的**：验证 -M 依赖模式与标准输入组合且未给 -o 时无法推导依赖目标，按用法错误拒绝（退出码 2），而不是输出空目标规则
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 -M；USE_STDIN=1 使 Tatum 以 - 读取标准输入且无 -o；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 -M；USE_STDIN=1 使 Tatum 以 - 读取标准输入且无 -o；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 dependency output requires an output file；失败：退出码为 0 或 1 表示该选项组合未被拒绝，消息不匹配表示诊断文案或 -M 前置校验变化
 
 ### golden_cli_duplicate_output
 
 - **测试目的**：验证重复指定 -o 输出选项按用法错误拒绝（退出码 2），避免后一个输出路径静默覆盖前一个
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm，附加参数依次为 -o <build>/dup1.out 与第二个 -o <build>/dup2.out；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm，附加参数依次为 -o <build>/dup1.out 与第二个 -o <build>/dup2.out；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 duplicate output option；失败：退出码为 0 或 1 表示重复 -o 未被检测，消息不匹配表示选项解析诊断变化
 
 ### golden_cli_no_input_code
@@ -1172,301 +1226,319 @@ source_of_truth: false
 ### golden_cli_config_error_code
 
 - **测试目的**：验证配置文件错误按文件相关诊断渲染：带位置与码（configdir/bad.jsonc:2: error[CL013]: unknown key），且不再加 tatum 前缀前缀（ADR-0056 D5）
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --config=<golden>/configdir/bad.jsonc，该文件内容为未知键 bogus；由 run_fail.cmake 驱动，EXPECT_RC=2，并用 FAIL_REGULAR_EXPRESSION 守「不得出现 tatum 前缀」
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --config=<golden>/configdir/bad.jsonc，该文件内容为未知键 bogus；由 run_fail.cmake 驱动，EXPECT_RC=2，并用 FAIL_REGULAR_EXPRESSION 守「不得出现 tatum 前缀」
 - **可能出现的测试结果**：通过：退出码 2、stderr 含 bad.jsonc:2: error[CL013]: unknown key 且不含 tatum 前缀；失败：前缀回来了说明有人退回手工拼接 fprintf，行号或码不符说明配置诊断的定位或归类漂移
 
 ### golden_cli_empty_output
 
 - **测试目的**：验证 --output= 的空文件名为用法错误（退出码 2），在打开输出前拒绝，而不是落入运行时写文件错误
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm，附加参数 --output=；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm，附加参数 --output=；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 empty output file name；失败：退出码为 0 或 1 表示空输出名未被当作用法错误，消息不匹配表示诊断文案或校验位置变化
 
 ### golden_cli_empty_ws_invalid
 
 - **测试目的**：验证 --empty-ws 只接受 keep/drop：取值 bogus 按用法错误拒绝（退出码 2），不会静默当作 keep 继续处理
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --empty-ws=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --empty-ws=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid empty whitespace mode；失败：退出码为 0 或 1 表示取值校验未生效，消息不匹配表示诊断文案或模式取值集合变化
 
 ### golden_cli_invalid_define
 
 - **测试目的**：验证命令行 -D 定义的宏名必须以合法标识符起始：-D1FOO=1 以数字开头的名字被拒绝并报诊断，而不是被静默定义
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm，附加参数 -D1FOO=1；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm，附加参数 -D1FOO=1；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 invalid macro name；失败：退出码为 0 表示非法宏名被接受（回归），退出码为 2 表示错误被误归为用法错误，消息不匹配表示诊断文案变化
 
 ### golden_cli_max_depth_invalid
 
 - **测试目的**：验证 --max-depth 必须是合法正整数：abc 不是数字，按用法错误拒绝（退出码 2），避免非法深度上限进入预处理配置
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --max-depth=abc；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --max-depth=abc；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid max-depth；失败：退出码为 0 或 1 表示上限取值校验未生效，消息不匹配表示诊断文案或取值范围变化
 
 ### golden_cli_max_include_invalid
 
 - **测试目的**：验证 --max-include 必须是合法正整数：-1 为负值，按用法错误拒绝（退出码 2），避免负上限破坏包含深度检查
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --max-include=-1；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --max-include=-1；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid max-include；失败：退出码为 0 或 1 表示上限取值校验未生效，消息不匹配表示诊断文案或取值范围变化
 
 ### golden_cli_max_rep_invalid
 
 - **测试目的**：验证 --max-rep 的下界为 1：取值 0 按用法错误拒绝（退出码 2），避免 0 次迭代上限造成异常语义
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --max-rep=0；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --max-rep=0；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid max-rep；失败：退出码为 0 或 1 表示上限取值校验未生效，消息不匹配表示诊断文案或取值范围变化
 
 ### golden_cli_output_unwritable
 
 - **测试目的**：验证输出目标不可替换（-o 指向已存在的构建目录）时报错并以退出码 1 失败，而不是把目录当成输出文件或残留临时文件
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 -o <build>，其中 <build> 为已存在的测试构建目录；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 -o <build>，其中 <build> 为已存在的测试构建目录；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 cannot write output file；失败：退出码为 0 表示写输出错误未被检测，消息不匹配表示输出提交或诊断文案变化
 
 ### golden_cli_prefix_alnum
 
 - **测试目的**：验证 -p 指令前缀不能是字母或数字：-p1 按用法错误拒绝（退出码 2），防止前缀与标识符或数字字面量混淆
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 -p1；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 -p1；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid prefix character；失败：退出码为 0 或 1 表示前缀字符校验未生效，消息不匹配表示合法字符集合或诊断文案变化
 
 ### golden_cli_prefix_multichar
 
 - **测试目的**：验证 -p 指令前缀必须是单个字符：-pab 为多字符值，按用法错误拒绝（退出码 2）
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 -pab；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 -pab；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid prefix character；失败：退出码为 0 或 1 表示前缀长度校验未生效，消息不匹配表示诊断文案或校验逻辑变化
 
 ### golden_cli_same_file
 
 - **测试目的**：验证输入文件与 -o 输出为同一文件时拒绝处理（退出码 1），避免成功路径覆盖源文件
-- **测试条件**：先把 <golden>/cases/define_basic.tasm 复制为 <build>/same_file_input.tasm 作为输入（COPY_CASE），附加参数 -o <build>/same_file_input.tasm；ORIGINAL=<golden>/cases/define_basic.tasm 用于校验输入内容未被修改；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试条件**：先把 <golden>/cases/define_basic.asm 复制为 <build>/same_file_input.asm 作为输入（COPY_CASE），附加参数 -o <build>/same_file_input.asm；ORIGINAL=<golden>/cases/define_basic.asm 用于校验输入内容未被修改；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1、stderr 匹配 input and output are the same file，且输入文件内容保持不变；失败：退出码为 0 表示同文件保护未生效，消息不匹配表示检测逻辑或诊断文案变化，输入被改动时 run_fail.cmake 直接报错
 
 ### golden_cli_show_config_invalid
 
 - **测试目的**：验证 --show-config 只接受 default/actual：取值 bogus 按用法错误拒绝（退出码 2），不会输出任何配置 JSON
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --show-config=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --show-config=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid show-config；失败：退出码为 0 或 1 表示取值校验未生效，消息不匹配表示诊断文案或模式取值集合变化
 
 ### golden_cli_unknown_option
 
 - **测试目的**：验证未知长选项 --bogus 被识别为选项解析错误并给出诊断，而不是被当作输入文件或静默忽略
-- **测试条件**：输入 <golden>/cases/cmdline_define.tasm，附加参数 --bogus；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试条件**：输入 <golden>/cases/cmdline_define.asm，附加参数 --bogus；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 unrecognized option；失败：退出码为 0 表示未知选项未被检测（回归），消息不匹配表示选项解析或诊断文案变化
 
 ### golden_cli_whitespace_invalid
 
 - **测试目的**：验证 --whitespace 只接受 normalize/preserve：取值 bogus 按用法错误拒绝（退出码 2），不会静默当作 normalize 继续处理
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --whitespace=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --whitespace=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid whitespace mode；失败：退出码为 0 或 1 表示取值校验未生效，消息不匹配表示诊断文案或模式取值集合变化
 
 ### golden_config_bad
 
 - **测试目的**：验证 --config 指定的 JSONC 内容非法（含未知键 bogus）时报错，并给出配置文件行号与原因，退出码 2
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --config=<golden>/configdir/bad.jsonc，该文件内容为未知键 bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --config=<golden>/configdir/bad.jsonc，该文件内容为未知键 bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 unknown key；失败：退出码为 0 表示非法配置被接受（回归），消息不匹配表示配置解析诊断或键名校验变化
 
 ### golden_config_bad_default
 
 - **测试目的**：验证工作目录中的默认配置文件 tatum.jsonc 存在但内容非法（directive-prefix 设为 #）时报错退出，而不是静默退回内置默认配置
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，WORKING_DIR=<golden>/configdir_bad，其中 tatum.jsonc 将 directive-prefix 设为 #；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，WORKING_DIR=<golden>/configdir_bad，其中 tatum.jsonc 将 directive-prefix 设为 #；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid directive prefix character；失败：退出码为 0 表示默认配置错误被静默忽略（回归），消息不匹配表示前缀字符校验或诊断文案变化
 
 ### golden_config_conflict
 
 - **测试目的**：验证 --config 与 --no-config 互斥：同时给出时按用法错误拒绝（退出码 2），不会暗中选择其中一种配置来源
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --config=<golden>/configdir/tatum.jsonc 与 --no-config；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --config=<golden>/configdir/tatum.jsonc 与 --no-config；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 mutually exclusive；失败：退出码为 0 或 1 表示互斥校验未生效，消息不匹配表示诊断文案或选项组合规则变化
 
 ### golden_config_missing
 
 - **测试目的**：验证 --config 指定的文件不存在时报错（退出码 2），而不是静默忽略显式配置并继续使用内置默认值
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --config=no_such_config.jsonc；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --config=no_such_config.jsonc；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 cannot open configuration file；失败：退出码为 0 或 1 表示缺失的显式配置未被当作错误，消息不匹配表示诊断文案或配置加载流程变化
 
 ### golden_config_same_char
 
 - **测试目的**：验证合并配置文件与命令行后的最终注释符不得与指令前缀相同：配置把注释符设为 #、指令前缀设为 !，命令行 --comment=! 使两者冲突，应按用法错误拒绝（退出码 2）
-- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --config=<golden>/configdir/tatum.jsonc 与 --comment=!；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/define_basic.asm，附加参数 --config=<golden>/configdir/tatum.jsonc 与 --comment=!；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 must differ；失败：退出码为 0 或 1 表示合并后的字符冲突未被检测，消息不匹配表示最终配置校验逻辑或诊断文案变化
 
 ### golden_depend_error
 
 - **测试目的**：验证 -M 依赖模式下源文件出错（%include 目标不存在）时只报错误、不输出依赖规则，并以退出码 1 失败
-- **测试条件**：输入 <golden>/fail_cases/fail_include.tasm（%include 引用不存在的 no_such_file_xyz.inc），附加参数 -M，EXPECT_EMPTY_STDOUT=1 要求标准输出为空；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试条件**：输入 <golden>/fail_cases/fail_include.asm（%include 引用不存在的 no_such_file_xyz.inc），附加参数 -M，EXPECT_EMPTY_STDOUT=1 要求标准输出为空；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1、stderr 匹配 not found 且 stdout 为空；失败：退出码为 0 表示源文件错误未被检测，stdout 非空表示出错后仍输出了依赖规则，消息不匹配表示诊断文案变化
 
 ### golden_fail_fatal
 
 - **测试目的**：验证 %fatal 立即终止处理：后续 db 2 不输出，且错误发生在未闭合的 %if 1 内也不会级联报告 unterminated conditional block
-- **测试条件**：输入 <golden>/fail_cases/fail_fatal.tasm（db 1 后在 %if 1 中执行 %fatal stop here），EXPECT_STDOUT=<golden>/fail_cases/fail_fatal.stdout（仅含 db 1）；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试条件**：输入 <golden>/fail_cases/fail_fatal.asm（db 1 后在 %if 1 中执行 %fatal stop here），EXPECT_STDOUT=<golden>/fail_cases/fail_fatal.stdout（仅含 db 1）；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1、stdout 与期望文件一致、stderr 匹配 stop here 且不匹配 unterminated conditional block；失败：退出码为 0 表示 %fatal 未生效，stdout 不符表示终止后仍继续输出，出现 unterminated conditional block 表示级联诊断回归
 
 ### golden_fail_ifdef_badarg
 
 - **测试目的**：验证 %ifdef 参数个数非法（FOO BAR，两个名字）时只报告参数错误，不在文件尾级联报告未闭合条件块
-- **测试条件**：输入 <golden>/fail_cases/fail_ifdef_badarg.tasm（内容为 %ifdef FOO BAR，且没有 %endif）；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试条件**：输入 <golden>/fail_cases/fail_ifdef_badarg.asm（内容为 %ifdef FOO BAR，且没有 %endif）；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零、stderr 匹配 expects exactly one macro name 且不匹配 unterminated conditional block；失败：退出码为 0 表示参数错误未被检测，出现 unterminated conditional block 表示级联诊断回归，消息不匹配表示诊断文案变化
 
 ### golden_fail_location
 
 - **测试目的**：验证诊断位置格式为 文件:行:列: error: 消息：位于第 1 行第 1 列的未知指令 %bogus 报告为 unknown directive
-- **测试条件**：输入 <golden>/fail_cases/fail_unknown_directive.tasm（第 1 行为 %bogus stuff here）；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
-- **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 fail_unknown_directive.tasm:1:1: error: unknown directive；失败：退出码为 0 表示未知指令未被检测，消息不匹配表示诊断位置、格式或指令名发生变化
+- **测试条件**：输入 <golden>/fail_cases/fail_unknown_directive.asm（第 1 行为 %bogus stuff here）；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 fail_unknown_directive.asm:1:1: error: unknown directive；失败：退出码为 0 表示未知指令未被检测，消息不匹配表示诊断位置、格式或指令名发生变化
 
 ### golden_fail_prefix_unknown
 
 - **测试目的**：验证自定义指令前缀 -p! 下未知指令诊断使用实际前缀字符，报告 unknown directive '!bogus'，而不是内置的 % 前缀
-- **测试条件**：输入 <golden>/fail_cases/fail_prefix_unknown.tasm（内容为 !bogus），附加参数 -p!；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试条件**：输入 <golden>/fail_cases/fail_prefix_unknown.asm（内容为 !bogus），附加参数 -p!；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 unknown directive '!bogus'；失败：退出码为 0 表示未知指令未被检测，消息不匹配表示前缀分发或诊断文案变化
 
 ### golden_lang_align_invalid
 
-- **测试目的**：验证 lang 前端下 align 参数必须是 2 的幂：align 3 在汇编期报错并失败，而不是按 3 字节对齐
-- **测试条件**：输入 <golden>/fail_cases/lang_align_invalid.tasm（第 2 行为 align 3），附加参数 --frontend=lang；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试目的**：验证原生 tatum 方言下 align 参数必须是 2 的幂：align 3 在汇编期报错并失败，而不是按 3 字节对齐
+- **测试条件**：输入 <golden>/fail_cases/lang_align_invalid.asm（第 2 行为 align 3），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 align argument must be a positive power of two；失败：退出码为 0 表示非法对齐未被检测，消息不匹配表示对齐校验或诊断文案变化
 
 ### golden_lang_asm_duplicate
 
-- **测试目的**：验证 lang 前端汇编期对重复标签定义的检测：同一文件两次定义 x 时报 duplicate symbol 'x' 并失败
-- **测试条件**：输入 <golden>/fail_cases/lang_asm_duplicate.tasm（两行分别为 x: db 1 与 x: db 2），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试目的**：验证原生 tatum 方言汇编期对重复标签定义的检测：同一文件两次定义 x 时报 duplicate symbol 'x' 并失败
+- **测试条件**：输入 <golden>/fail_cases/lang_asm_duplicate.asm（两行分别为 x: db 1 与 x: db 2），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 duplicate symbol 'x'；失败：退出码为 0 表示重复定义未被检测，消息不匹配表示符号表诊断或重复定义规则变化
 
 ### golden_lang_asm_insn
 
-- **测试目的**：验证 lang 前端汇编期遇到不支持的指令助记符 xtest 时报告 unsupported instruction 'xtest' 并失败，而不是编码为无效机器码
-- **测试条件**：输入 <golden>/fail_cases/lang_asm_insn.tasm（xtest），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试目的**：验证原生 tatum 方言汇编期遇到不支持的指令助记符 xtest 时报告 unsupported instruction 'xtest' 并失败，而不是编码为无效机器码
+- **测试条件**：输入 <golden>/fail_cases/lang_asm_insn.asm（xtest），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 unsupported instruction 'xtest'；失败：退出码为 0 表示未知助记符未被拒绝，消息不匹配表示指令表覆盖或诊断文案变化
 
 ### golden_lang_asm_range
 
-- **测试目的**：验证 lang 前端汇编期对数据伪指令做取值检查：db 300 超出 8 位可表示范围并报错失败
-- **测试条件**：输入 <golden>/fail_cases/lang_asm_range.tasm（db 300），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试目的**：验证原生 tatum 方言汇编期对数据伪指令做取值检查：db 300 超出 8 位可表示范围并报错失败
+- **测试条件**：输入 <golden>/fail_cases/lang_asm_range.asm（db 300），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 out of range for db；失败：退出码为 0 表示越界值未被检测，消息不匹配表示值域检查或诊断文案变化
 
 ### golden_lang_asm_undefined
 
-- **测试目的**：验证 lang 前端汇编期对未定义符号的检测：数据表达式 db nowhere 中 nowhere 未定义，报 undefined symbol 'nowhere' 并失败
-- **测试条件**：输入 <golden>/fail_cases/lang_asm_undefined.tasm（db nowhere），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试目的**：验证原生 tatum 方言汇编期对未定义符号的检测：数据表达式 db nowhere 中 nowhere 未定义，报 undefined symbol 'nowhere' 并失败
+- **测试条件**：输入 <golden>/fail_cases/lang_asm_undefined.asm（db nowhere），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 undefined symbol 'nowhere'；失败：退出码为 0 表示未定义符号未被检测，消息不匹配表示符号解析或诊断文案变化
 
 ### golden_lang_break_outside
 
-- **测试目的**：验证 lang 前端执行期检查：#break 不在任何循环内时报告 #break outside loop 并失败
-- **测试条件**：输入 <golden>/fail_cases/lang_break_outside.tasm（首行为 #break），附加参数 --frontend=lang 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试目的**：验证原生 tatum 方言执行期检查：#break 不在任何循环内时报告 #break outside loop 并失败
+- **测试条件**：输入 <golden>/fail_cases/lang_break_outside.ttm（首行为 #break），附加参数 --syntax=tatum 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 #break outside loop；失败：退出码为 0 表示循环上下文检查未生效，消息不匹配表示执行期诊断或循环深度维护变化
 
 ### golden_lang_cli_dependencies
 
-- **测试目的**：验证 lang 前端不支持 -M 依赖生成：--frontend=lang 与 -M 同时给出时按用法错误拒绝（退出码 2）
-- **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=lang、--emit-asm 与 -M；由 run_fail.cmake 驱动，EXPECT_RC=2
-- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 --dependencies is not supported；失败：退出码为 0 或 1 表示选项组合未被拒绝，消息不匹配表示前端选项校验或诊断文案变化
+- **测试目的**：验证原生 tatum 方言下 -M 与 --emit-asm 互斥（ADR-0241 D2）：同时给出时按用法错误拒绝（退出码 2）
+- **测试条件**：输入 <golden>/cases/lang_basic.ttm，附加参数 --syntax=tatum、--emit-asm 与 -M；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 --dependencies and --emit-asm are mutually exclusive；失败：退出码为 0 或 1 表示互斥未被拒绝，消息不匹配表示选项组合校验或诊断文案变化
 
 ### golden_lang_cli_emit_without_lang
 
-- **测试目的**：验证 --emit-asm 只适用于会汇编的前端：显式给 --frontend=preproc 时按用法错误拒绝（退出码 2）
-- **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=preproc 与 --emit-asm（默认是 lang，必须显式选 preproc 才构成该错误）；由 run_fail.cmake 驱动，EXPECT_RC=2
-- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 --emit-asm requires --frontend=lang or --assemble；失败：退出码为 0 或 1 表示前端选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化
+- **测试目的**：验证 --emit-asm 与 -E（停在宏/展开阶段）互斥（CL006，退出码 2）
+- **测试条件**：输入 <golden>/cases/lang_basic.ttm，附加参数 --syntax=nasm -E 与 --emit-asm（-E 停在展开、--emit-asm 是汇编期输出）；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 --preprocess (-E) and --emit-asm are mutually exclusive；失败：退出码为 0 或 1 表示选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化
 
 ### golden_lang_cli_invalid_frontend
 
-- **测试目的**：验证 --frontend 只接受 preproc/lang：取值 bogus 按用法错误拒绝（退出码 2）
-- **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
-- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid frontend；失败：退出码为 0 或 1 表示非法前端取值未被拒绝，消息不匹配表示诊断文案或前端取值集合变化
+- **测试目的**：验证 --frontend 已移除（ADR-0260 D1）：--frontend=lang 按未知选项拒绝（CL011，退出码 2）
+- **测试条件**：输入 <golden>/cases/lang_basic.ttm，附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 unrecognized option；失败：退出码为 0 或 1 表示已移除的选项仍被接受，消息不匹配表示诊断文案变化
 
 ### golden_lang_elf64_cross_diff
 
 - **测试目的**：验证 ELF64 输出下跨节符号差无法表示为单一重定位：a 定义在 .text、here 定义在 .data 时 a - here 报错失败
-- **测试条件**：输入 <golden>/fail_cases/lang_elf64_cross_diff.tasm（.text 中定义 a，.data 中 dq a - here），附加参数 --frontend=lang 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试条件**：输入 <golden>/fail_cases/lang_elf64_cross_diff.asm（.text 中定义 a，.data 中 dq a - here），附加参数 --syntax=tatum 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 symbol difference requires both symbols to be defined in the same section；失败：退出码为 0 表示跨节差值未被拒绝，消息不匹配表示重定位校验或诊断文案变化
 
 ### golden_lang_elf64_imm_sym
 
 - **测试目的**：验证 ELF64 输出下外部符号不能作为普通指令的立即数操作数：extern ext 后 add rax, ext 被拒绝并失败
-- **测试条件**：输入 <golden>/fail_cases/lang_elf64_imm_sym.tasm（extern ext 后 add rax, ext），附加参数 --frontend=lang 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试条件**：输入 <golden>/fail_cases/lang_elf64_imm_sym.asm（extern ext 后 add rax, ext），附加参数 --syntax=tatum 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 symbol reference is not allowed in the immediate operand；失败：退出码为 0 表示非法符号立即数未被拒绝，消息不匹配表示立即数重定位规则或诊断文案变化
 
 ### golden_lang_elf64_org
 
 - **测试目的**：验证 org 仅适用于 flat binary：ELF64 输出下执行 org 0x100 被拒绝并失败，而不是静默忽略加载地址
-- **测试条件**：输入 <golden>/fail_cases/lang_elf64_org.tasm（org 0x100 后 nop），附加参数 --frontend=lang 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试条件**：输入 <golden>/fail_cases/lang_elf64_org.asm（org 0x100 后 nop），附加参数 --syntax=tatum 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 org requires flat binary output；失败：退出码为 0 表示 ELF64 下的 org 未被拒绝，消息不匹配表示输出格式校验或诊断文案变化
 
 ### golden_lang_redefinition
 
-- **测试目的**：验证 lang 前端执行期对同一作用域重复定义的检测：两次 #const a 在定义第二个同名常量时报 redefinition of 'a' 并失败
-- **测试条件**：输入 <golden>/fail_cases/lang_redefinition.tasm（两行 #const a，值分别为 1 与 2），附加参数 --frontend=lang 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试目的**：验证原生 tatum 方言执行期对同一作用域重复定义的检测：两次 #const a 在定义第二个同名常量时报 redefinition of 'a' 并失败
+- **测试条件**：输入 <golden>/fail_cases/lang_redefinition.ttm（两行 #const a，值分别为 1 与 2），附加参数 --syntax=tatum 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 redefinition of 'a'；失败：退出码为 0 表示重复定义未被检测，消息不匹配表示作用域规则或执行期诊断变化
 
 ### golden_lang_trace
 
 - **测试目的**：验证宏展开链回溯：inner 宏内引用未定义符号时，错误的附注信息包含正在展开的 #macro 'inner'，便于定位展开来源
-- **测试条件**：输入 <golden>/fail_cases/lang_trace.tasm（outer 宏调用 inner，inner 中执行 #const x = missing + 1，随后调用 outer），附加参数 --frontend=lang 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **测试条件**：输入 <golden>/fail_cases/lang_trace.ttm（outer 宏调用 inner，inner 中执行 #const x = missing + 1，随后调用 outer），附加参数 --syntax=tatum 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1
 - **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 in expansion of #macro 'inner'；失败：退出码为 0 表示错误未被检测，消息不匹配表示宏展开回溯栈或附注文案变化
 
 ### golden_max_depth_cli
 
 - **测试目的**：验证 --max-depth 调低后递归宏触发深度上限错误：自调用的 %rmacro r 在 --max-depth=1 下报 depth exceeds，而不是无限展开
-- **测试条件**：输入 <golden>/fail_cases/fail_rmacro_depth.tasm（%rmacro r 0 的宏体再次调用 r，并在文件末调用 r），附加参数 --max-depth=1；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试条件**：输入 <golden>/fail_cases/fail_rmacro_depth.asm（%rmacro r 0 的宏体再次调用 r，并在文件末调用 r），附加参数 --max-depth=1；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 depth exceeds；失败：退出码为 0 表示深度上限未生效（可能递归失控），消息不匹配表示限额检查或诊断文案变化
 
 ### golden_max_include_cli
 
-- **测试目的**：验证 --max-include 调低后自包含文件触发嵌套上限错误：fail_include_depth.tasm 包含 selfinc.inc，后者又包含自身，在 --max-include=1 下报 nesting exceeds
-- **测试条件**：输入 <golden>/fail_cases/fail_include_depth.tasm（%include selfinc.inc，而 selfinc.inc 又包含自身），附加参数 --max-include=1；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试目的**：验证 --max-include 调低后自包含文件触发嵌套上限错误：fail_include_depth.asm 包含 selfinc.inc，后者又包含自身，在 --max-include=1 下报 nesting exceeds
+- **测试条件**：输入 <golden>/fail_cases/fail_include_depth.asm（%include selfinc.inc，而 selfinc.inc 又包含自身），附加参数 --max-include=1；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 nesting exceeds；失败：退出码为 0 表示包含深度上限未生效（可能无限包含），消息不匹配表示限额检查或诊断文案变化
 
 ### golden_max_rep_exceeded
 
 - **测试目的**：验证 --max-rep 调低后超过上限的 %rep 迭代次数被拒绝：%rep 0x7fffffffffffffff 在 --max-rep=10 下报超出限制并失败
-- **测试条件**：输入 <golden>/fail_cases/fail_rep_too_large.tasm（%rep 0x7fffffffffffffff 内含 nop），附加参数 --max-rep=10；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
+- **测试条件**：输入 <golden>/fail_cases/fail_rep_too_large.asm（%rep 0x7fffffffffffffff 内含 nop），附加参数 --max-rep=10；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 exceeds limit；失败：退出码为 0 表示迭代上限未生效，消息不匹配表示限额检查或诊断文案变化
+
+### golden_lang_doc_bad_format
+
+- **测试目的**：验证 --emit-doc 的取值只接受 html markdown json 其他值按 CL001 用法错误拒绝
+- **测试条件**：输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc bogus 驱动 run_fail EXPECT_RC=2
+- **可能出现的测试结果**：通过 退出码 2 且 stderr 含 invalid doc format 失败 说明格式枚举未校验
+
+### golden_lang_doc_wrong_frontend
+
+- **测试目的**：验证 --emit-doc 仅允许 --syntax=tatum 显式 --syntax=masm 时按 CL007 用法错误拒绝
+- **测试条件**：输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=masm --emit-doc html 驱动 run_fail EXPECT_RC=2
+- **可能出现的测试结果**：通过 退出码 2 且 stderr 含 requires --syntax=tatum 失败 说明方言约束缺失
+
+### golden_lang_doc_conflict
+
+- **测试目的**：验证 --emit-doc 与 --dump-tokens 互斥 按 CL006 用法错误拒绝
+- **测试条件**：输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc html --dump-tokens 驱动 run_fail EXPECT_RC=2
+- **可能出现的测试结果**：通过 退出码 2 且 stderr 含 mutually exclusive 失败 说明互斥校验缺失
 
 ### golden_lang_multi_lex
 
 - **测试目的**：验证词法层多错误恢复（ADR-0039 D2）：两处未结束字符串与一处非法字符各报一条、共三条，而不是在第一条处终止；恢复过程中不产生次生诊断
-- **测试条件**：输入 <golden>/fail_cases/lang_multi_lex.tasm（两行 db 后跟未结束的单双引号字符串，第三行 db @），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_lex.asm（两行 db 后跟未结束的单双引号字符串，第三行 db @），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
 - **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 unexpected character '@'；失败：条数不是三说明恢复未前进或多吐了次生诊断，文案不匹配说明词法诊断漂移
 
 ### golden_lang_multi_parse
 
 - **测试目的**：验证语法层多错误恢复（ADR-0039 D3）：三条失败的元语句各报一条、共三条，同步到下一条语句边界后继续，且失败语句整条丢弃不影响后续语句的解析
-- **测试条件**：输入 <golden>/fail_cases/lang_multi_parse.tasm（#bogus 1 / db 1 / #const = 5 / db 2 / #expr），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_parse.ttm（#bogus 1 / db 1 / #const = 5 / db 2 / #expr），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
 - **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 unknown directive 'bogus'；失败：条数偏多说明同步产生了次生诊断，偏少说明同步吞掉了后续语句
 
 ### golden_lang_multi_exec
 
 - **测试目的**：验证执行层多错误恢复（ADR-0039 D4）：三处宏元数错误各报一条、共三条，失败路径已解退宏帧故后续语句仍被执行
-- **测试条件**：输入 <golden>/fail_cases/lang_multi_exec.tasm（#macro m(a) 后连续三次 m(1, 2)），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_exec.ttm（#macro m(a) 后连续三次 m(1, 2)），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
 - **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 expects 1..1 argument；失败：条数小于三说明失败中断了列表遍历，大于三说明宏帧未解退导致连锁伪错误
 
 ### golden_lang_multi_asm
 
 - **测试目的**：验证汇编层多错误恢复（ADR-0039 D5）：第一趟收三个坏助记符、第二趟收未定义符号，共四条——即「出错后仍跑第二趟」这一口径的集成证据
-- **测试条件**：输入 <golden>/fail_cases/lang_multi_asm.tasm（bogus1..bogus3 + db nowhere），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=4
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_asm.asm（bogus1..bogus3 + db nowhere），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=4
 - **可能出现的测试结果**：通过：退出码 1、恰好四条 : error: 且含 undefined symbol 'nowhere'；失败：条数为三说明第二趟没跑（未定义符号被藏起来），偏多说明两趟重复报同一条错误
 
 ### golden_lang_max_errors
 
 - **测试目的**：验证错误条数上限（ADR-0039 D6）：五处汇编期错误在 --max-errors 2 下只输出两条，并补一条 too many errors (limit 2), stopping
-- **测试条件**：输入 <golden>/fail_cases/lang_max_errors.tasm（bogus1..bogus5），参数 --frontend=lang --max-errors 2；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3（两条错误 + 一条终止说明）
+- **测试条件**：输入 <golden>/fail_cases/lang_max_errors.asm（bogus1..bogus5），参数 --syntax=tatum --max-errors 2；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3（两条错误 + 一条终止说明）
 - **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 too many errors (limit 2), stopping；失败：条数不是三说明上限未生效或终止说明缺失
 
 ### golden_lang_max_errors_off
 
 - **测试目的**：验证 --max-errors 0 表示不限制：同一份五处错误的文件在关闭上限后把五条全部输出
-- **测试条件**：输入 <golden>/fail_cases/lang_max_errors.tasm，参数 --frontend=lang --max-errors 0；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=5
+- **测试条件**：输入 <golden>/fail_cases/lang_max_errors.asm，参数 --syntax=tatum --max-errors 0；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=5
 - **可能出现的测试结果**：通过：退出码 1、恰好五条 : error: 且含 unsupported instruction 'bogus5'；失败：条数少于五说明 0 被当成了上限 0，末尾错误缺失说明循环提前结束
 
 ### golden_lang_dump_tokens_err
 
 - **测试目的**：验证词法错误时 --dump-tokens 仍把已扫描的部分记号写往标准输出，再以退出码 1 终止并报 invalid numeric literal（输入 db 0x1G 只转储 db 一个记号）
-- **测试条件**：输入 tests/golden/fail_cases/lang_dump_tokens_err.tasm；参数 --frontend=lang --dump-tokens；驱动 run_fail（EXPECT_STDOUT 比对标准输出 + PASS_REGULAR_EXPRESSION 匹配错误文案）
+- **测试条件**：输入 tests/golden/fail_cases/lang_dump_tokens_err.asm；参数 --syntax=tatum --dump-tokens；驱动 run_fail（EXPECT_STDOUT 比对标准输出 + PASS_REGULAR_EXPRESSION 匹配错误文案）
 - **可能出现的测试结果**：通过：退出码 1、标准输出与期望部分转储一致、stderr 含 invalid numeric literal；失败：错误路径不再转储部分记号、诊断文案漂移或退出码变化
 
 ### golden_lang_cli_dump_without_lang
 
-- **测试目的**：验证 --dump-tokens 只适用于会汇编的前端：显式 --frontend=preproc 下给出该选项按用法错误拒绝（退出码 2 且提示 requires --frontend=lang or --assemble）
-- **测试条件**：输入 tests/golden/cases/lang_basic.tasm；参数 --frontend=preproc 与 --dump-tokens；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配提示）
-- **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --dump-tokens requires --frontend=lang or --assemble；失败：选项校验缺失或提示文案变化
+- **测试目的**：验证 --dump-tokens 与 -E（停在宏/展开阶段）互斥（CL006，退出码 2）
+- **测试条件**：输入 tests/golden/cases/lang_basic.ttm；参数 --syntax=nasm -E 与 --dump-tokens；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配提示）
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --preprocess (-E) and --dump-tokens are mutually exclusive；失败：选项校验缺失或提示文案变化
 
 ### golden_cli_suppress_warn
 
 - **测试目的**：验证 --suppress PP072 把那条 %warning 完全丢弃（ADR-0057 D4）：退出码仍为 0、stderr 为空、不产生任何替代输出
-- **测试条件**：输入 tests/golden/fail_cases/suppress_warn.tasm（一行 %warning + nop）；参数 --suppress=PP072；驱动 run_fail（EXPECT_RC=0、EXPECT_ERRORS=0、FAIL_REGULAR_EXPRESSION 禁止出现 warning）
+- **测试条件**：输入 tests/golden/fail_cases/suppress_warn.asm（一行 %warning + nop）；参数 --suppress=PP072；驱动 run_fail（EXPECT_RC=0、EXPECT_ERRORS=0、FAIL_REGULAR_EXPRESSION 禁止出现 warning）
 - **可能出现的测试结果**：通过：无 warning 输出且退出码 0；失败：抑制未生效（警告仍出现）或抑制越界影响退出码
 
 ### golden_cli_suppress_warn_keep
@@ -1509,13 +1581,13 @@ source_of_truth: false
 
 ### test_lang_lexer
 
-- **测试目的**：验证新语言前端词法：标识符与数字字面量规则、字符串反斜杠转义、// 与 /* */ 注释、换行与分号语句边界、圆括号/方括号内换行抑制、花括号内不抑制、元语句前缀（默认与自定义）、CRLF、BOM、源位置、多字符运算符与变参后缀、词法错误
+- **测试目的**：验证原生 tatum 方言词法：标识符与数字字面量规则、字符串反斜杠转义、// 与 /* */ 注释、换行与分号语句边界、圆括号/方括号内换行抑制、花括号内不抑制、元语句前缀（默认与自定义）、CRLF、BOM、源位置、多字符运算符与变参后缀、词法错误
 - **测试条件**：tests/unit/test_lang_lexer.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示新语言词法规则回归
 
 ### test_lang_parser
 
-- **测试目的**：验证新语言前端语法：普通语句边界与右花括号规则、#const/#var/赋值、#local、#expr/#macro 形参类别/默认值/变参、#if/#elseif/#else 嵌套、#while/#repeat/#for（列表/范围/step/表达式序列）、#break/#continue/#return、表达式优先级与结合性、调用与零参调用、语法错误诊断与源位置
+- **测试目的**：验证原生 tatum 方言语法：普通语句边界与右花括号规则、#const/#var/赋值、#local、#expr/#macro 形参类别/默认值/变参、#if/#elseif/#else 嵌套、#while/#repeat/#for（列表/范围/step/表达式序列）、#break/#continue/#return、表达式优先级与结合性、调用与零参调用、语法错误诊断与源位置
 - **测试条件**：tests/unit/test_lang_parser.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示语法解析或诊断位置回归
 
@@ -1575,9 +1647,9 @@ source_of_truth: false
 
 ### test_console
 
-- **测试目的**：验证控制台代码页对齐（TC-147）：把 Windows 控制台的输出（以及输入，若 stdin 是控制台）代码页切到 UTF-8，且对重定向的流一点不碰——调用前后 GetConsoleOutputCP() 要么不变、要么正好是 CP_UTF8（不出现第三种值），返回值与实际状态一致，重复调用幂等（恒返回 false）；POSIX 上恒为 false
-- **测试条件**：tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；进程是否挂控制台由运行环境决定（stdout 是管道、stdin 可能仍是控制台），故只断言性质不写死期望值
-- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印失败行号，表示代码页被改成 UTF-8 之外的值、返回值与实际状态不符，或重复调用仍在改动
+- **测试目的**：验证控制台代码页对齐（TC-147 / ADR-0252）：Windows 下 stdout/stderr 只对控制台句柄设 _O_U8TEXT，输出代码页前后不变；stdin 是控制台时把输入代码页切到 CP_UTF8，否则保持原值；第一次调用返回 true（尽力而为），之后恒 false；POSIX 上恒为 false
+- **测试条件**：tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；先用 GetConsoleMode 判断 stdin 是否控制台，再按 ADR-0252 的输入/输出契约断言性质
+- **可能出现的测试结果**：通过：退出码 0，5 项 CHECK 断言全部通过；失败：断言失败并打印失败行号，表示输出代码页被改动、输入代码页未按 stdin 是否控制台取值、首次或重复调用返回值不符，或 POSIX 下返回 true
 
 ### test_lang_disasm
 
@@ -1633,11 +1705,17 @@ source_of_truth: false
 - **测试条件**：tests/unit/nasm_macros/test_nasm_macros.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行（可用 ctest -L macro 单独筛选）
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示与 NASM 行为对齐的宏语义回归
 
+### test_lang_doc
+
+- **测试目的**：验证 lang 文档注释的 span 捕获 行注释与块注释 记号流不变 文档模型挂载与渲染 以及 DC001 DC002 DC003 校验
+- **测试条件**：可执行 test_lang_doc 由 tests/unit/CMakeLists.txt 注册 直接调用 lang_lex lang_parse 与 lang_doc_*
+- **可能出现的测试结果**：通过 全部 CHECK 通过 失败 说明词法侧通道改变了记号流或文档模型未与 AST 对齐
+
 ### test_link_coff
 
-- **测试目的**：验证 tatum-link 的 COFF AMD64 读取（TC-308）：手工构造单节目标文件，断言节名/大小、REL32 重定位的偏移与符号名、未定义符号登记，以及机器类型不是 0x8664 时干净失败并报 LK003
+- **测试目的**：验证 tatum-link 的 COFF AMD64 读取（TC-308 / P25-M3）：手工构造单节目标文件，断言节名/大小、REL32 重定位的偏移与符号名、未定义符号登记，以及机器类型不是 0x8664 时干净失败并报 LK003；覆盖 COMDAT ANY 去重、长符号名的 /offset 与 00000000+offset 两种形式（符号表条目与重定位引用均解析为完整长名）
 - **测试条件**：tests/unit/test_link_coff.c 直接编译 src/link 下的非 main 源文件，链接 tatum_core；输入为内存中构造的 COFF 字节，不依赖外部文件
-- **可能出现的测试结果**：通过：17 项检查全部通过（节、重定位、符号与错误路径）；失败：读取结果或诊断码与期望不符，多为 COFF 布局或符号名解析回归
+- **可能出现的测试结果**：通过：43 项检查全部通过（节、重定位、符号、长名与错误路径）；失败：读取结果或诊断码与期望不符，多为 COFF 布局或符号名解析回归
 
 ### test_link_merge
 
@@ -1653,21 +1731,27 @@ source_of_truth: false
 
 ### test_ar_lib
 
-- **测试目的**：验证 tatum-ar 的 Microsoft Library 写出/读取与 OMF 符号收集（TC-321 / ADR-0226）：内存构造 16/32 位 OMF 成员，校验全局头、两个链接成员的大端/小端计数与成员偏移、符号名顺序、偶数填充、// 长名表与 /偏移 引用、两次构建逐字节一致；t 的成员名解析与 x 的安全名判据；负例覆盖 AR002（校验和、缺 THEADR/MODEND、far COMDEF）、AR005（同名成员）、AR006（跨成员重复符号）与 AR004（损坏归档）
+- **测试目的**：验证 tatum-ar 的 Microsoft Library 写出/读取与 OMF 符号收集（TC-321 / ADR-0226）：内存构造 16/32 位 OMF 成员，校验全局头、两个链接成员的大端/小端计数与成员偏移、符号名顺序、偶数填充、// 长名表与 /偏移 引用、两次构建逐字节一致；t 的成员名解析与 x 的安全名判据；负例覆盖 AR002（校验和、缺 THEADR/MODEND、far COMDEF、非 ELF64/截断 ELF）、AR005（同名成员）、AR006（跨成员重复符号）、AR008（与 OMF 混放）与 AR004（损坏归档）；ELF64 段验证 ELF64 ET_REL 成员扫描（全局/弱符号收集）、GNU/SVR4 归档布局（单 `/` 符号索引、`//` 长名表 `name/\n`、`name/` 与 `/offset` 字段）、空归档与解析回读（ADR-0248）
 - **测试条件**：tests/unit/test_ar_lib.c 直接编译 src/ar 下的非 main 源文件，输入为手工构造的 OMF 与归档字节，不依赖外部工具
 - **可能出现的测试结果**：通过：全部检查通过；失败：归档字段、成员偏移、符号索引、长名解析或诊断码与期望不符，多为归档写出或 OMF 扫描回归
 
 ### test_link_pe
 
-- **测试目的**：验证 tatum-link 的 PE32+ 布局与写出（TC-308）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；另构造带导出表的假 DLL，验证导入解析、IAT 槽、FF 25 跳转桩与调用点 REL32 重定位
-- **测试条件**：tests/unit/test_link_pe.c 直接构造 LinkImage 与最小 PE32+ DLL 字节，不依赖系统 DLL
-- **可能出现的测试结果**：通过：50 项检查全部通过；失败：头部字段、节偏移、导入表、桩或重定位不符，多为 PE 布局回归
+- **测试目的**：验证 tatum-link 的 PE32+ 布局与写出（TC-308 / P25-M3）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；构造带导出表的假 DLL 验证导入解析、IAT 槽、FF 25 跳转桩与 REL32 重定位；覆盖单条与多条 RUNTIME_FUNCTION 的 SEH .pdata/.xdata（Exception Directory 覆盖全部条目、ADDR32NB 逐字段回填）以及独立 static COFF 库 + short-import 库的双库混合解析
+- **测试条件**：tests/unit/test_link_pe.c 直接构造 LinkImage 与最小 PE32+ DLL/COFF 库字节，不依赖系统 DLL
+- **可能出现的测试结果**：通过：155 项检查全部通过；失败：头部字段、节偏移、导入表、桩、SEH 条目或重定位不符，多为 PE 布局回归
 
 ### test_link_elf
 
 - **测试目的**：验证 tatum-link 的 ELF64 ET_REL 读取与静态链接（TC-309）：构造带 PC32/64/32/32S/16/8 重定位的 ET_REL，校验节合并、局部符号唯一名、符号偏移、ET_EXEC 头字段、入口地址与逐字节可复现；GOT 系列重定位报 LK016，非 ET_REL 或非 ELF 报 LK012
 - **测试条件**：tests/unit/test_link_elf.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 ELF64 字节，不依赖外部工具
 - **可能出现的测试结果**：通过：全部检查通过；失败：合并偏移、重定位结果、ELF 头或诊断码与期望不符，多为 ELF 读写或布局回归
+
+### test_link_bin
+
+- **测试目的**：验证 tatum-link 平二进制输出（TC-392 / ADR-0246）：ELF64/ELF32/COFF64 输入下按 .text→.rodata/.rdata→.data→.bss 固定顺序布局、rva==file_off、.bss 不写文件字节、--section-first 顶置与缺失节报 LK009、ADR-0245 边界符号（__bss_start/__bss_end/_end 等）在 binary 下的解析，以及 -e 入口与 LK008 越界门禁
+- **测试条件**：tests/unit/test_link_bin.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 ELF64/ELF32/COFF64 字节，不依赖外部工具
+- **可能出现的测试结果**：通过：85 项检查全部通过；失败：节顺序、RVA/文件偏移、.bss 省略、边界符号或诊断码与期望不符，多为平二进制布局回归
 
 ### test_link_elf_dyn
 
@@ -1757,7 +1841,7 @@ source_of_truth: false
 
 ### lexer_dfa_diff
 
-- **测试目的**：词法 DFA 语料差分测试：对 tests/lexer_diff/corpus.json 的每条见证（覆盖全部转移边与错误路径），真 tatum --frontend=lang --dump-tokens 的输出与 lexer-dfa.js 的 δ 解释器输出必须逐字节一致（含行列与诊断文案），保证文档 DFA、网站演示器与 C 实现三方同步
+- **测试目的**：词法 DFA 语料差分测试：对 tests/lexer_diff/corpus.json 的每条见证（覆盖全部转移边与错误路径），真 tatum --syntax=tatum --dump-tokens 的输出与 lexer-dfa.js 的 δ 解释器输出必须逐字节一致（含行列与诊断文案），保证文档 DFA、网站演示器与 C 实现三方同步
 - **测试条件**：tests/lexer_diff/diff_lexer_dfa.py --tatum <构建目录>/tatum；调用 Node 运行 docs/web/js/lexer-dfa-cli.js；未找到 Node 时以 77 退出按跳过处理
 - **可能出现的测试结果**：通过：退出码 0，全部见证两输出一致；失败：某见证的记号转储、退出码或诊断不一致（词法行为漂移或数据源未同步），stderr 指出具体见证与差异
 
@@ -1769,21 +1853,27 @@ source_of_truth: false
 
 ### ar_e2e
 
-- **测试目的**：tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008
+- **测试目的**：tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227，TC-374 / ADR-0238，ADR-0254）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；另覆盖 tatum -f win64 生成 COFF64 对象打入 .lib 并由 tatum-link -l 拉取运行（Windows 宿主），以及 OMF 与 COFF 混放报 AR008 且不改写原归档；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；q/s 段（ADR-0254）验证 q 追加与同名/命令行内重名报 AR005、s 篡改索引后重建为规范字节、s 保持空 Microsoft/GNU 归档布局；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008；ELF64 段（ADR-0248）验证 tatum -f elf64 对象打包为 GNU/SVR4 归档、单 `/` 符号索引、t/x/d、可复现性、tatum-link -L -l 按需拉取与直接链接逐字节相同、缺符号 LK005、成员损坏 LK030 与 ELF/OMF 混放 AR008
 - **测试条件**：tests/link/ar_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar；所有宿主做结构与字节比较，不设运行断言
 - **可能出现的测试结果**：通过：退出码 0，归档结构、t/x、长名、可复现性、合并/替换/删除与链接结果均相符；失败：字典偏移、符号顺序、成员名、成员顺序、链接回填或诊断码与期望不符
 
+### bin_e2e
+
+- **测试目的**：tatum-link 平二进制输出端到端（TC-392 / ADR-0246）：用 tatum -f elf64 现场汇编两模块夹具并 --oformat=binary 链接，逐字节核对 .text/.rodata/.data 布局顺序与绝对重定位回填（低半核 0x100000 与高半核 0xFFFFFFFF80100000）、.bss 省略与两次链接逐字节一致；--section-first .multiboot 把 magic 0xE85250D6 顶到文件偏移 0；另含 P29-M2 / TC-396 合并护栏——多 .o + 高半核 + --section-first .multiboot + 边界符号 _end 与跨模块 _start 回填的唯一组合逐字节锁定；负例覆盖 -l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF（LK009 退出码 2）、缺失 --section-first 节（LK009 退出码 1）与无 --oformat=binary 时误用 --section-first（LK009 退出码 2）
+- **测试条件**：tests/link/bin_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden，不设运行断言
+- **可能出现的测试结果**：通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：镜像字节、节顺序、重定位回填、.bss 省略或诊断码与期望不符
+
 ### link_pe64_e2e
 
-- **测试目的**：tatum-link Windows PE32+ 端到端（TC-308）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess，运行产物并断言退出码 42，同时用 Python 标准库解析 PE 头与导入表确认 kernel32.dll/ExitProcess；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001
+- **测试目的**：tatum-link Windows PE32+ 端到端（TC-308 / TC-369 / TC-371 / TC-372 / P25-M3）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess（含显式 -L System32 与裸 -l kernel32.dll），运行产物并断言退出码 42；另验证 MASM PROC FRAME 生成 .pdata/.xdata 与 PE32+ Exception Directory（DataDirectory[3]）及运行时 RtlLookupFunctionEntry，含大栈帧 UWOP_ALLOC_LARGE 与两个 PROC FRAME 的多函数 SEH（Exception Directory 含两条以上条目、两个函数均可查表）；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001
 - **测试条件**：tests/link/pe64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Windows 宿主运行，非 Windows 或缺少产物时以 77 退出按跳过处理
 - **可能出现的测试结果**：通过：退出码 0，正例退出码 42 且导入表正确、五条负例的退出码与诊断码符合；失败：产物无法加载、退出码不符或导入表/诊断码与期望不符
 
 ### elf64_e2e
 
-- **测试目的**：tatum-link Linux ELF64 端到端（TC-309）：用 tatum -f elf64 汇编夹具，静态链接后直接运行断言退出码 42，并检查 ET_EXEC、无 PT_INTERP 与两次链接逐字节一致；再以 -l c 动态链接 glibc，检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc，运行断言退出码 42；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012 与找不到动态库 LK014
-- **测试条件**：tests/link/elf64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Linux 宿主运行，非 Linux 或缺少产物时以 77 退出按跳过处理
-- **可能出现的测试结果**：通过：退出码 0，静态与动态产物退出码均为 42、结构与动态表正确、六条负例的诊断码符合；失败：产物无法运行、结构与动态表不符或诊断码不符
+- **测试目的**：tatum-link ELF64 端到端（TC-309 / TC-382 / TC-393）：用 tatum -f elf64 汇编夹具并静态链接，所有宿主检查 ET_EXEC、无 PT_INTERP、两次链接逐字节一致；Linux 宿主追加运行并断言退出码 42、以 -l c 动态链接 glibc 检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc 以及 LK014。所有宿主还覆盖高半核 --image-base 与 --lma-base（默认 p_paddr == p_vaddr；显式 LMA 时 PT_LOAD p_paddr = lma_base + 段偏移而 p_vaddr 保持高半核；非 PT_LOAD 头不变）；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012、基址/LMA 越过位宽 LK008 与 --lma-base 非法数值/动态 ELF/非 ELF 输出的 LK009。另以 -g/--emit-symtab 验证静态 ELF64 产物含 .symtab/.strtab 与非 alloc .debug_* 节、_start 符号携带最终 VMA 且 DW_AT_low_pc/DW_LNE_set_address/aranges 已回填；负例 -g 配 -l/ELF32/PE/--oformat=binary 报 LK009
+- **测试条件**：tests/link/elf64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；全部宿主的 ELF/PE 夹具由 tatum 现场汇编，结构断言与 -g 结构断言/负例门禁所有宿主运行，运行产物与 glibc 动态链接仅 Linux
+- **可能出现的测试结果**：通过：退出码 0，静态与动态产物结构与动态表正确、裸机基址/LMA 与各负例的诊断码符合、-g 产物符号表与 .debug_* 重定位回填正确（Linux 追加运行退出码 42）；失败：产物结构、p_paddr、符号表/.debug_*、诊断码或运行退出码与期望不符
 
 ### macho64_e2e
 
@@ -1886,3 +1976,4 @@ source_of_truth: false
 - **测试目的**：校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）
 - **测试条件**：tests/check_docs.py --selftest，只读检查仓库文档并在临时目录构造最小仓库做负例自检；CTest 在找到 Python 解释器时注册，未找到则跳过
 - **可能出现的测试结果**：通过：退出码 0，输出 check_docs OK 与 selftest 4/4；失败：存在 frontmatter、编号、索引或链接问题，或自检未能检出注入的错误（说明校验逻辑失效）
+

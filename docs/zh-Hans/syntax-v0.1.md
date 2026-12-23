@@ -15,7 +15,7 @@ source_of_truth: true
 >
 > 状态：已接受（Accepted）；词法（`src/lang_lexer.c`）、语法分析（`src/lang_ast.c`、`src/lang_parser.c`）、执行器（`src/lang_exec.c`、`src/lang_ir.c`、`src/lang_run.c`）、汇编器（`src/lang_asm.c`、`src/lang_symbol.c`）、x86-64 常用整数子集指令编码与 CLI 接入已实现。
 >
-> 本文规范 `lang` 前端。仓库同时保留 `%` 前缀的宏预处理器前端（`--frontend=preproc`，见 [`docs/keywords.md`](keywords.md)）；preproc 与 lang 两个前端是互相独立的实现。lang 前端是默认前端（`--frontend=lang`，输入须已展开），默认把程序汇编为 flat binary；`--frontend=asm` 一条命令在内存中串联宏替换与汇编（ADR-0071），原默认（ADR-0072），不引入第三套语言；`--emit-asm` 输出语句 IR 的规范化文本（诊断转储）。
+> 本文规范原生 `tatum` 方言（`--syntax=tatum`，默认；ADR-0260）。`--syntax` 还可选择兼容方言 `nasm`（`%` 文本预处理器）、`masm` 与 `asm86`（MASM 文本预处理器），见 [`docs/design-frontends.md`](design-frontends.md) 与 [`docs/keywords.md`](keywords.md)。在 `tatum` 下，输入先完成词法与语法解析、卫生展开 `#` 元语句，默认汇编为 flat binary；`-E/--preprocess` 写出展开后的纯汇编文本，`--emit-asm` 输出规范化的语句 IR 文本（诊断转储）。`--syntax=nasm|masm|asm86` 在汇编前运行对应方言的文本预处理器（加 `-E` 则只展开），`--no-preprocess` 直接汇编已展开文本。
 >
 > 本文只记录已经确定的设计；尚未确定的部分集中列在第 11 节，并以 `TBD` 标注，不得在实现中自行选择。
 
@@ -278,6 +278,10 @@ source_of_truth: true
 
 ## 4. 定义
 
+### 4.0 文档注释
+
+文档注释绑定到下一个顶层可文档化声明（`#const`、`#var`、`#expr`、`#macro`、普通标签），或绑定到显式的 `@target <name>`。可识别的标签有 `@brief`、`@param <name>[: <class>] <desc>`、`@return <type> <desc>`、`@type <type> <desc>`、`@clobber`、`@writes`、`@emits`、`@note`、`@see`、`@deprecated`、`@target`、`@author`、`@version`、`@since`、`@license`、`@copyright`、`@commit`、`@tag`、`@branch`、`@ci`、`@todo`、`@bug`、`@warning`、`@example`、`@repo`、`@url`、`@issue`、`@pr`、`@workflow` 与 `@job`。`<class>` 是 §4.4 中的参数类别之一；`#expr` 的结果类型是 `int64`、`bool` 或 `address`，属于文档层面的细化，不是类型系统。`@param` 的名字/类别会与声明核对（`DC002`），在非 `#expr` 上写 `@return` 报 `DC003`，未绑定的注释报 `DC001`。这些都是 warning；`--emit-doc` 把收集到的模型渲染为 HTML、Markdown 或 JSON。
+
 ### 4.1 `#const`
 
 ```text
@@ -328,7 +332,342 @@ source_of_truth: true
 - 除一元运算符外均为左结合。
 - 没有三目运算符，也没有逗号运算符。
 - `defined(name)` 与 `is_macro(name)` 按普通调用解析：参数恰好是一个标识符。`defined(name)` 在 `name` 是 `#const`/`#var`/`#expr` 绑定时返回 `1`；`is_macro(name)` 在 `name` 是宏时返回 `1`；否则返回 `0`。
+- 保留操作数谓词 `is_reg(operand)`、`is_mem(operand)`、`is_imm(operand)` 捕获其原始操作数记号切片（到分隔符深度为零处的配对 `)`，平衡嵌套的 `()`/`[]`），代入当前作用域中的参数/`#const`/`#var` 绑定，再用共享操作数分类器分类。每个在操作数匹配其类别时返回 `1`，否则返回 `0`。空参数或含顶层逗号的参数报错（`EX067`）。
+- **Tier A 内省内建**（ADR-0250，`--syntax=tatum`）在展开期求值，无汇编器状态、不产生字节。`is_label(operand)` 对单个非寄存器标识符返回 `1`（不检查其存在性）。`op_size(operand)`、`reg_class(operand)`、`reg_id(operand)` 读取生成的寄存器表：宽度**以位计**（`rax`→64、`al`→8、`xmm0`→128；非寄存器、宽度为零的表项（mask 与 MMX）以及本地解析、不在生成表中的 x87 `st(i)` 均返回 `0`；按字节除以 8），类别（`1` GPR、`2` vector、`3` x87/MMX、`4` mask、`5` segment、`6` control/debug/test/tile、`0` 非寄存器），以及稳定 id（`code` 加上类别判别值，非寄存器为 `0`）。四个都像操作数谓词一样捕获原始操作数切片；空参数与顶层逗号报 `EX067`。
+- `is_mnemonic(operand)` 与 `is_segment_register(operand)` 是 Tier A 名称形状谓词（ADR-0255），像其他查询调用一样捕获一个操作数切片。`is_mnemonic` 在操作数是单个标识符、且命名共享表中的指令助记符时返回 `1`（大小写不敏感，不检查 CPU 能力，不产生诊断）；`is_segment_register` 对单个命名段寄存器的标识符返回 `1`。非标识符操作数返回 `0`；空参数与顶层逗号报 `EX067`。
+- `__FILE__` 与 `__LINE__` 是调用点内建，语义与预处理器宏一致：`__LINE__` 给出最内层展开的调用点行号，`__FILE__` 是字符串常量。`__ARCH__`（`"x86"`）、`__ENDIAN__`（`"little"`）、`__ABI__`（`"win64"`、`"sysv"` 或 `"baremetal"`，取自输出格式）与 `__FORMAT__`（当前输出格式的 `-f` 名：`"bin"`、`"elf64"`、`"win64"`、`"macho64"`、`"elf32"`、`"win32"`、`"macho32"` 或 `"omf"`）是不可变字符串常量。字符串常量只能用于 `==`/`!=` 比较；当整数值使用报 `EX020`。`has_isa("name")` 在 ISA 键存在于 `tools/cpus.dat` 且包含在输出格式基线中时返回 `1`；文件中途的 `cpu` 指令不影响它。
+- **Tier B 汇编期名字**（`__BITS__`、`__SECTION__`、`__CPU__`、`__SECTION_FLAGS__`、`__SECTION_TYPE__`、`__SECTION_BITS__`、`__ORG__`、`cpu_has("name")`）在存在汇编器状态处求值：`__BITS__` 是当前 `bits` 值（16/32/64），`cpu_has("name")` 在 ISA 键存在于 `tools/cpus.dat` 且被当前 `cpu` 指令允许时返回 `1`（未给 `cpu` 指令时不限制；未知键报 `EX028`），`__SECTION__` 是当前节名（在任何 `section` 指令前为 `".text"`），`__CPU__` 是当前 `cpu` 指令的名称字符串（不受限时为 `"all"`），`__SECTION_FLAGS__` 是当前节在前端规范 ELF64 `SHF_*` 词汇表下的标志位（`SHF_WRITE`=1、`SHF_ALLOC`=2、`SHF_EXECINSTR`=4），在所有输出格式下取值相同（写出器在输出时翻译这些位；如 `.text`=6 = ALLOC|EXECINSTR，`.data`/`.bss`=3 = WRITE|ALLOC，`.rodata`=2 = ALLOC）。`__SECTION_TYPE__` 是当前节在前端词汇表下的类型（`0` PROGBITS、`1` NOBITS），`__SECTION_BITS__` 是当前节的逐节位宽（`16` 或 `32`，在节创建时固定，区别于代码位宽 `__BITS__`），`__ORG__` 是当前 org 基址（最近由 `org` 指令设置的值，默认 `0`）。数值型 Tier B 名字可出现在数据与指令操作数以及 `#assert` 中；`__SECTION__` 与 `__CPU__` 是字符串值，只能出现在 `#assert` 的 `==`/`!=` 比较中（否则 `EX070`）。
+- **Tier C 布局相关名字**（`sym_kind(name)`、`sym_type(name)`、`sym_bind(name)`、`sym_vis(name)`、`sym_global(name)`、`section_of(name)`、`__SECTION_ALIGN__`、`__SECTION_SIZE__`、`sym_offset(name)`、`sym_common_size(name)`、`sym_common_align(name)`、`sym_private_extern(name)`）只在最终布局之后、`#assert` 内求值。`sym_kind` 返回 `0` Undefined、`1` Label、`2` Equ、`3` Extern；`section_of` 以字符串返回最终节名，未定义、Equ 与 Extern 符号返回 `""`。`sym_type` 返回符号的 `LangSymType`（`0` NOTYPE、`1` OBJECT、`2` FUNC、`10` IFUNC），`sym_bind` 返回*推导出的*绑定（`0` LOCAL、`1` GLOBAL、`2` WEAK），`sym_vis` 返回可见性（`0` DEFAULT、`1` INTERNAL、`2` HIDDEN、`3` PROTECTED），`sym_global` 在符号属于 global/导出组时返回 `1`。未定义名字或 `equ` 常量对四个元数据函数都返回 `0`（无符号记录）；`extern` 符号有记录且 `global` 置位，所以 `sym_global`/`sym_bind` 为 `1`、`sym_type`/`sym_vis` 为 `0`，除非 `type`/可见性声明覆盖它们。`__SECTION_ALIGN__` 是当前节的最终输出对齐（对象将携带的确切 `sh_addralign`：NASM `-f bin` 为 `attr_align`，否则为 `max(attr_align, max_align)`）。`__SECTION_SIZE__` 是当前节的最终字节大小（对象写出器输出的 `size`；NOBITS 节的大小含 `resb`/`align` 填充）。`sym_offset` 返回符号最终的节内偏移（未定义名字、`equ` 常量与 extern 符号为 `0`），`sym_common_size`/`sym_common_align` 返回 OMF `common` COMDEF 的大小/对齐（非 common 符号为 `0`），`sym_private_extern` 在符号携带 Mach-O private-extern 标志时返回 `1`（否则 `0`）。Tier C 名字出现在 `#assert` 之外报 `EX070`。字符串值只参与 `==`/`!=`，且必须与另一字符串比较（否则 `EX070`）。
+- Tier B/C 名字不可用于展开期表达式（`#if`、`#const`、`#var`、`#expr`、宏体）；在这些地方使用报 `EX069`（"builtin requires assembly context"）。
 - `#expr` 不支持变参：定义或调用时报错。
+
+#### 4.2.2 内省内建参考
+
+本小节给出 §4.2.1 中每个内省内建的典型应用，按分层（tier）分组。语义、取值范围与错误码已在 §4.2.1 规定，此处不再重复。每个内建只读取汇编器已持有的状态，因此一个不产生任何这些内建的程序会输出逐字节一致的结果（ADR-0250「零膨胀」）。
+
+**Tier A — 展开期。** 由宏展开器在无汇编器状态下求值；可用于 `#if`、`#const`、`#var`、`#expr` 与宏体。
+
+`is_reg(op)` / `is_mem(op)` / `is_imm(op)` — 分类操作数的形状，让单个宏能按形态特化。`is_reg` 与 `is_imm` 按语法分类（无上下文）；`is_mem` 需要当前位宽来消歧裸 `[disp32]`。
+
+```text
+; 场景：一个 load 宏按源操作数形态选择编码。
+#macro load(dst: value, src: value) {
+    #if is_reg(dst) && is_imm(src)
+        mov dst, src          ; reg, imm
+    #elif is_reg(dst) && is_mem(src)
+        mov dst, src          ; reg, mem
+    #elif is_mem(dst) && is_reg(src)
+        mov dst, src          ; mem, reg
+    #endif
+}
+```
+
+`is_label(op)` — 对单个非寄存器标识符返回 `1`（不检查存在性），因此宏甚至能在符号定义之前区分符号与寄存器。
+
+```text
+; 场景：lea 只能取内存/符号地址，寄存器需回退为 mov。
+#macro lea_of(dst: value, src: value) {
+    #if is_label(src)
+        lea dst, [src]        ; 符号地址
+    #elif is_mem(src)
+        lea dst, src          ; 已成形内存操作数
+    #else
+        mov dst, src          ; 寄存器：直接传送
+    #endif
+}
+```
+
+`op_size(op)` — 寄存器宽度（以位计），非寄存器（及宽度为零的表项）为 `0`。按字节除以 8。
+
+```text
+; 场景：按寄存器宽度选择数据伪指令宽度，为后续存储留出槽位。
+#macro emit_slot(reg: value) {
+    #const n = op_size(reg) / 8
+    #if n == 8
+        dq 0
+    #elif n == 4
+        dd 0
+    #elif n == 2
+        dw 0
+    #elif n == 1
+        db 0
+    #endif
+}
+```
+
+`reg_class(op)` — 寄存器类别（`1` GPR、`2` vector、`3` x87/MMX、`4` mask、`5` segment、`6` control/debug/test/tile、`0` 非寄存器）。把宏限制在某个寄存器族。
+
+```text
+; 场景：向量路径只在 src 是向量寄存器时展开。
+#macro xmm_only(reg: value) {
+    #if reg_class(reg) == 2
+        pxor reg, reg
+    #endif
+}
+```
+
+`reg_id(op)` — 稳定数字 id（`code` 加上类别判别值，非寄存器为 `0`），用于不经字符串比较地比较两个寄存器；仅在 `is_reg` 门控之后才有意义。
+
+```text
+; 场景：dst 与 src 是同一寄存器时跳过复制，避免自覆盖。
+#macro move_if_distinct(dst: value, src: value) {
+    #if is_reg(dst) && is_reg(src) && reg_id(dst) == reg_id(src)
+        ; 同一寄存器，无需移动
+    #else
+        mov dst, src
+    #endif
+}
+```
+
+`defined(name)` / `is_macro(name)` — 在 `#if` 中做功能探测，用于门控可选代码路径。
+
+```text
+; 场景：可选功能开关——只有定义了对应常量才展开调试代码。
+#const ENABLE_DEBUG = 1
+#if defined(ENABLE_DEBUG)
+    int3
+#endif
+```
+
+`__FILE__` / `__LINE__` — 调用点溯源。`__FILE__` 是字符串常量（只能用于 `==`/`!=` 比较），`__LINE__` 是最内层展开的调用点行号。
+
+```text
+; 场景：把宏调用点行号编码进数据，事后可定位来源。
+#macro stamp() {
+    db (__LINE__ & 0xFF)
+}
+
+; 场景：按源文件名启用特定行为。
+#if __FILE__ == "boot.asm"
+    ; 仅 boot.asm 启用
+#endif
+```
+
+`__ARCH__` / `__ENDIAN__` / `__ABI__` — 用于条件代码生成的不可变目标/格式常量。`__ARCH__` 为 `"x86"`，`__ENDIAN__` 为 `"little"`，`__ABI__` 为取自输出格式的 `"win64"`、`"sysv"` 或 `"baremetal"`。
+
+```text
+; 场景：按 ABI 选择调用序列。
+#if __ABI__ == "win64"
+    ; Windows x64：rcx/rdx/r8/r9
+#elif __ABI__ == "sysv"
+    ; SysV：rdi/rsi/rdx/rcx/r8/r9
+#endif
+```
+
+`__FORMAT__` — 当前输出格式的 `-f` 名，作为字符串常量（`"bin"`、`"elf64"`、`"win64"`、`"macho64"`、`"elf32"`、`"win32"`、`"macho32"` 或 `"omf"`），可用于 `#if` 与 `#assert` 的 `==`/`!=` 字符串比较。
+
+```text
+; 场景：按目标格式分派，bin 格式走裸机引导扇区路径，对象格式走标准段布局。
+#if __FORMAT__ == "bin"
+    ; 裸机平面输出
+#else
+    ; 对象文件输出
+#endif
+```
+
+`has_isa("name")` — 当 ISA 键存在于 `tools/cpus.dat` 且在输出格式基线中时返回 `1`；文件中途的 `cpu` 指令不影响它。
+
+```text
+; 场景：目标格式基线含 AVX2 时才启用优化路径。
+#if has_isa("avx2")
+    vpaddd ymm0, ymm0, ymm0
+#endif
+```
+
+`is_mnemonic(name)` — 当 `name` 是单个命名共享表中指令助记符的标识符时返回 `1`（大小写不敏感、不检查 CPU 能力、不产生诊断）；非标识符返回 `0`。
+
+```text
+; 场景：宏按 token 是否为助记符分派，寄存器名/数字都不是助记符。
+#macro emit_tok(tok: tokens) {
+    #if is_mnemonic(tok)
+        tok                ; 直接当作指令发出
+    #else
+        db 0               ; 非助记符，占位
+    #endif
+}
+```
+
+`is_segment_register(name)` — 当 `name` 是单个命名段寄存器的标识符时返回 `1`；否则（含非标识符）返回 `0`。
+
+```text
+; 场景：读取段寄存器前校验操作数确为段寄存器，避免把通用寄存器当段寄存器。
+#macro load_seg(seg: value) {
+    #if is_segment_register(seg)
+        mov ax, seg
+    #else
+        ; 不是段寄存器，回退
+    #endif
+}
+```
+
+**Tier B — 汇编期。** 在存在汇编器状态处求值（数据/指令操作数、`equ` 与 `#assert`）。
+
+`__BITS__` — 当前 `bits` 值（16/32/64）。
+
+```text
+; 场景：断言 64 位模式，并把当前位宽写入数据。
+#assert (__BITS__ == 64, "this file requires 64-bit mode")
+db __BITS__              ; 汇编期求值为 64
+```
+
+`__SECTION__` — 当前节名，作为字符串（默认 `".text"`），只能用于 `#assert` 的 `==`/`!=` 比较。
+
+```text
+#assert (__SECTION__ == ".text", "cold code must live in .text")
+```
+
+`cpu_has("name")` — 当 ISA 键存在于 `tools/cpus.dat` 且被当前 `cpu` 指令允许时返回 `1`（未给 `cpu` 指令时不限制）；未知键报 `EX028`。
+
+```text
+; 场景：断言当前 cpu 指令允许 SSE2（区别于目标基线的 has_isa）。
+#assert (cpu_has("sse2"), "sse2 required by the current cpu directive")
+```
+
+`__CPU__` — 当前 `cpu` 指令的名称，作为字符串（不受限时为 `"all"`），只能用于 `#assert` 的 `==`/`!=` 字符串比较。
+
+```text
+; 场景：断言当前 cpu 指令是特定型号，防止误用超出目标机型的指令。
+#assert (__CPU__ == "8086", "this file targets the 8086 CPU")
+
+; 场景：未给 cpu 指令时 __CPU__ 为 "all"（不受限）。
+#assert (__CPU__ == "all", "expected unrestricted cpu")
+```
+
+`__SECTION_FLAGS__` — 当前节在规范 ELF64 `SHF_*` 词汇表下的标志位（`SHF_WRITE`=1、`SHF_ALLOC`=2、`SHF_EXECINSTR`=4）。可用于汇编表达式与 `#assert`。
+
+```text
+; 场景：断言当前节可执行（SHF_EXECINSTR 位），防止把代码放进不可执行节。
+#assert ((__SECTION_FLAGS__ & 4) != 0, "code must be in an executable section")
+
+; 场景：把当前节的标志位编码进数据，供下游链接脚本区分节属性。
+section .data
+db (__SECTION_FLAGS__ & 0xFF)
+```
+
+`__SECTION_TYPE__` — 当前节在前端词汇表下的类型：`0` PROGBITS、`1` NOBITS。可用于汇编表达式与 `#assert`。
+
+```text
+; 场景：断言当前节是可容纳数据的 PROGBITS，防止把数据写进 NOBITS 节。
+section .data
+#assert (__SECTION_TYPE__ == 0, ".data must be PROGBITS")
+
+; 场景：断言 .bss 是 NOBITS（只保留空间、不占文件内容）。
+section .bss
+#assert (__SECTION_TYPE__ == 1, ".bss must be NOBITS")
+```
+
+`__SECTION_BITS__` — 当前节的逐节位宽（`16` 或 `32`），在节创建时固定，区别于代码位宽 `__BITS__`（后者可被后续 `bits` 指令改变）。可用于汇编表达式与 `#assert`。
+
+```text
+; 场景：断言当前节确以 16 位宽度建立，与后续代码宽度无关。
+bits 16
+section .text
+#assert (__SECTION_BITS__ == 16, ".text was created under bits 16")
+```
+
+`__ORG__` — 当前 org 基址（最近由 `org` 指令设置的值，默认 `0`），对扁平输出（`bin`/`omf`）有意义。可用于汇编表达式与 `#assert`。
+
+```text
+; 场景：断言引导扇区基址，保证标签地址落在预期段。
+bits 16
+org 0x7C00
+#assert (__ORG__ == 0x7C00, "boot sector must be org'd at 0x7C00")
+```
+
+**Tier C — 布局期。** 只在最终布局之后、`#assert` 内求值。
+
+`sym_kind(name)` — 最终符号种类：`0` Undefined、`1` Label、`2` Equ、`3` Extern。
+
+```text
+; 场景：断言入口被真正定义成了标签，而非未定义或 extern。
+#assert (sym_kind(_start) == 1, "_start must be a defined label")
+
+; 场景：断言某符号是本地定义而非 extern。
+#assert (sym_kind(foo) != 3, "foo must not be extern here")
+```
+
+`section_of(name)` — 最终节名，作为字符串（未定义/Equ/Extern 为 `""`），只能用于 `#assert` 的 `==`/`!=` 比较。
+
+```text
+; 场景：断言处理函数最终落在 .text 节。
+#assert (section_of(handler) == ".text", "handler must be in .text")
+```
+
+`sym_type(name)` / `sym_bind(name)` / `sym_vis(name)` / `sym_global(name)` — 最终符号元数据：`sym_type` 返回 `0` NOTYPE、`1` OBJECT、`2` FUNC、`10` IFUNC；`sym_bind` 返回推导出的绑定 `0` LOCAL、`1` GLOBAL、`2` WEAK；`sym_vis` 返回 `0` DEFAULT、`1` INTERNAL、`2` HIDDEN、`3` PROTECTED；`sym_global` 在符号属于 global/导出组时返回 `1`。未定义名字与 `equ` 常量对这四个都返回 `0`。
+
+```text
+; 场景：断言入口确实导出且类型为 FUNC，防止链接时缺符号或类型错配。
+global _start:function
+_start:
+    ret
+#assert (sym_global(_start) == 1, "_start must be exported")
+#assert (sym_type(_start) == 2, "_start must be a function")
+
+; 场景：断言内部辅助符号没有泄漏为全局符号。
+helper:
+    ret
+#assert (sym_bind(helper) == 0, "helper must stay local")
+```
+
+`__SECTION_ALIGN__` — 当前节的最终输出对齐（对象将携带的确切 `sh_addralign`）。
+
+```text
+; 场景：断言当前节的最终对齐不低于 16，供后续 128 位访问使用。
+section .text
+#assert (__SECTION_ALIGN__ >= 16, ".text must be at least 16-byte aligned")
+```
+
+`__SECTION_SIZE__` — 当前节的最终字节大小，与对象写出器输出的 `size` 一致（NOBITS 节的大小含其 `resb`/`align` 填充）。
+
+```text
+; 场景：断言引导加载器首段不超过 510 字节，为分区表留出空间。
+section .text
+; ...
+#assert (__SECTION_SIZE__ <= 510, "boot code must fit in 510 bytes")
+```
+
+`sym_offset(name)` — 符号最终的节内偏移（未定义名字、`equ` 常量与 extern 符号为 `0`）。
+
+```text
+; 场景：断言入口标签落在节内前 64KB，供 16 位近跳转寻址。
+section .text
+entry:
+    nop
+#assert (sym_offset(entry) < 0x10000, "entry must be within the first 64K")
+```
+
+`sym_common_size(name)` / `sym_common_align(name)` — 符号的 OMF `common` COMDEF 大小与对齐（非 common 符号为 `0`）。
+
+```text
+; 场景：断言 16 位 OMF common 块的大小与对齐按声明落账。
+bits 16
+common buf 16:4
+#assert (sym_common_size(buf) == 16, "buf must be 16 bytes")
+#assert (sym_common_align(buf) == 4, "buf must be 4-byte aligned")
+```
+
+`sym_private_extern(name)` — 当符号携带 Mach-O private-extern 标志时返回 `1`，否则 `0`。
+
+```text
+; 场景：断言导出符号确实标记为 private_extern，避免泄漏到动态符号表。
+global _helper:private_extern
+_helper:
+    ret
+#assert (sym_private_extern(_helper) == 1, "_helper must stay private_extern")
+```
+
+`#assert` 语句本身是 Tier C 名字与布局不变量的零字节门（§3）。由于它在布局之后运行且不产生字节，它不能改变指令大小或引起震荡。
+
+```text
+; 场景：断言一段代码块不超过 127 字节，以便别处使用短跳转。
+start:
+    ; ...
+#assert (end - start <= 127, "block exceeds short-jump range")
+end:
+
+; 场景：断言当前地址 16 字节对齐。
+#assert (($ & 0xF) == 0, "must be 16-byte aligned")
+```
 
 ### 4.3 `#macro`
 
@@ -430,6 +769,22 @@ done:
 - `#const` 不可赋值。
 - 每个宏展开帧拥有独立的 `#var` 实例；宏内修改不影响调用者。
 - 同一作用域内重复定义 `#const`/`#var` 报错；内层块可以遮蔽外层同名绑定，块结束后恢复外层绑定。
+
+### 4.7 `#import` 与静态命名空间
+
+```text
+#import "lib/os.ttm" as os
+#const mask = os::MASK
+os::emit_pair(1)
+```
+
+- `#import "<path>" [as <ident>]` 把另一个 `lang` 文件作为隔离的编译期模块加载。路径按与 `#include` 相同的顺序解析（绝对路径、导入文件所在目录、然后是 `-I` 目录）：空路径、缺失或不可读报 `EX056`；嵌套共用 `--max-include` 上限（`EX057`）；跟踪 note 读作 `imported from '<file>'`（`EX058`）。路径必须是双引号字符串（`PA024`）；其后只允许 `as <ident>`（`PA025`）。
+- 省略 `as` 时，从文件名主干推导默认别名；主干不是 ASCII 标识符时报 `EX059`。
+- 规范化身份把 `\` 归一为 `/`、折叠 `.` 与 `..` 段、Windows 上转小写；再次导入同一文件复用缓存模块而不重新执行（幂等），同一作用域内把同一别名重新绑定到同一模块是空操作。导入已处于活动导入栈中的文件报环（`EX060`）。
+- 被导入文件在自己的顶层作用域运行，且必须是纯声明：只允许元语句（`#const`、`#var`、`#expr`、`#macro`、控制流、`#assert`、嵌套 `#import`）与 `extern`、`type` 原始声明；任何指令、数据/空间指令、标签或状态指令报 `EX061`。被导入文件内的 `#include` 受同一护栏约束。允许的声明性语句进入语句 IR 一次，并归属到被导入文件。
+- 导出仅是被导入文件顶层作用域的 `#const`、`#expr` 与 `#macro`；`#var` 保持私有，嵌套导入不传递再导出。`alias::NAME` 读取导出的 `#const`（也可出现在普通语句中，替换为其十进制文本），`alias::macro(...)` 调用导出的宏，`alias::expr(...)` 在宏层表达式中求值导出的 `#expr`；未知别名、未知或未导出的成员、链式 `a::b::X` 与传递调用报 `EX063`。
+- 别名绑定在当前词法作用域：同一作用域内与别名、`#const`、`#var`、`#expr` 或 `#macro` 冲突报 `EX062`；内层 `{}` 块可遮蔽外层别名。
+- 词法闭包：被导入的 `#macro` 或 `#expr` 以定义文件的顶层作用域作为其调用帧的父作用域（`home_scope`）执行，因此其自由名解析到自身文件的常量、助手与嵌套导入；实参仍在调用者上下文中求值。
 
 ## 5. 控制流
 
@@ -634,6 +989,15 @@ dq 0x1234
   - `bits 16`：默认操作数 16 位，16 位操作数**不**补 `0x66`；内存操作数按 16 位组合寄存器编码（`[bx+si]`、`[bp+di+4]`、`[0x1234]` 绝对 disp16），没有 SIB、没有比例变址；近分支/调用为 rel16。32/64 位寄存器与 64 位专属编码（`cdqe`/`cqo`/`swapgs`、`movsq`）报错，`[rel ...]` 不可用。
   - `bits 32`（ADR-0024）：默认操作数 32 位、默认地址 32 位、无 REX（`mov eax, ebx` = `89 D8`）；16 位操作数补 `0x66`、16 位地址补 `0x67`（`mov ax, [bx]` = `67 66 8B 07`）；近分支/调用为 rel32；段超越与段前缀词可用；64 位操作数、REX 寄存器（`r8d`…、`xmm8`…、`spl`/`bpl`/`sil`/`dil`）与 `[rel ...]` 报错，文案带 `in 32-bit mode` 或 `in 16-bit mode`。寄存器可用性对所有形式、所有操作数位置一致——写在 ModRM 的 rm 字段或 reg 字段都拒绝（ADR-0041）。
   - 位宽与输出格式强制绑定（ADR-0048 D2 / ADR-0223 / ADR-0224）：`bits 16` 支持 flat binary 与 `-f omf`（`-f elf64` 下报 `bits 16 requires flat binary output`，其他对象格式报 `format '...' requires bits 64|32`）；`bits 32` 支持 flat binary、`-f elf32|win32|macho32` 与 `-f omf`（对 `-f elf64` 报 `bits 32 requires flat binary output`，对 `-f win64|macho64` 报 `format 'win64' requires bits 64` 一类）；`bits 64` 只支持 flat binary 与 `-f elf64|win64|macho64`（对三个 32 位格式报 `format 'elf32' requires bits 32` 一类，对 `-f omf` 报 `format 'omf' requires bits 16 or bits 32`）。三个 32 位格式的**缺省位宽就是 32**，`-f omf` 的缺省位宽就是 16，都不必显式写 `bits 32`/`bits 16`；同一 `-f omf` 模块允许 16/32 位节并存，OMF 用 SEGDEF 的 P 位逐节表达，同一节内多次 `bits` 以最后一次为准。
+
+### 9.3.1 `reflect start, end`
+
+- `reflect start, end`（仅默认 tatum 方言，ADR-0251）是裸指令：它向只读可分配节 `.tatum.symtab` 追加一条固定的 24 字节记录，并把标签名追加到配套的、以 NUL 结尾、按对象去重的 `.tatum.strtab` 节。它从不切换或写入当前节。
+- 操作数是按 §9.1 标签引用规则的标签名（`.name` 局部名解析到当前归属基）；恰好需要两个操作数。两个标签都必须在本对象中定义且位于同一节；`end` 是范围最后一个字节之后一格，允许 `start == end`（空范围）。记录名是 `start` 标签的名字。诊断：`AS289`（不是两个标签操作数）、`AS290`（标签未在本对象中定义）、`AS291`（操作数是 `extern`）、`AS292`（标签位于不同节）、`AS293`（`end` 在 `start` 之前）、`AS294`（不支持的输出格式，文案点出格式名）。
+- 记录布局（小端）：偏移 0 `u64` `start` VMA，偏移 8 `u64` `end` VMA，偏移 16 `u32` 名字在 `.tatum.strtab` 中的偏移，偏移 20 `u32` flags（0；保留）。`.tatum.symtab` 对齐 8、`.tatum.strtab` 对齐 1；两者都是 `PROGBITS`，带 alloc 与只读属性。
+- 趟：第一趟为每条记录保留 24 字节并驻留名字，使节大小稳定；第二趟校验标签并填写记录。在 `-f bin` 中地址是最终值（`org 基址 + 段输出偏移 + 标签偏移`）；在对象输出中两个地址字段是标准符号重定位（ELF64 `R_X86_64_64`、COFF AMD64 `ADDR64`），addend 为零。
+- 格式范围：仅 `-f bin`、`-f elf64` 与 `-f win64`；`macho64`、`elf32`、`win32`、`macho32` 与 `omf` 在指令分派时报 `AS294`。动态 ELF（`tatum-link -l`）在链接时以 `LK009` 拒绝元数据节。`times` 不能重复 `reflect`（`AS242`）。默认 tatum 方言之外的名字保持共享方言行为（`reflect` 报 `AS121`）。
+- 链接：`tatum-link` 按输入顺序合并 `.tatum.symtab` 与 `.tatum.strtab`，把每个源对象的字符串表基址在合并后的字符串表中的值加到该对象记录的 `name_off` 值上，且不在对象间去重字符串。畸形元数据（记录块不是 24 字节的倍数、缺配套字符串表、`name_off` 超出本对象字符串表）报 `LK008`。四个边界符号 `__tatum_symtab_start`、`__tatum_symtab_end`、`__tatum_strtab_start`、`__tatum_strtab_end` 按 ADR-0245 规则合成（仅在被引用且未定义时；缺失节产生地址 0 处的零长度范围；用户定义优先）。ELF64、PE32+ 与 flat binary 中的输出节顺序为 `.text → .rodata/.rdata → .tatum.symtab → .tatum.strtab → .data → .bss`；PE 节头把两个名字都截为 `.tatum.s`。没有 `reflect` 指令时两个节都不产出，所有输出保持字节一致。
 
 ### 9.4 符号解析
 

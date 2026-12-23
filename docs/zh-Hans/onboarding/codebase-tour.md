@@ -1,10 +1,10 @@
 ---
 title: 代码地图
 doc_id: ONBOARDING-TOUR
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 source_of_truth: false
 ---
 
@@ -32,11 +32,12 @@ include/        唯一公共头文件 tatum/tatum.h
 ```text
 源文件
   │
-  ├─ 前端分派（cli/main）：--frontend preproc | lang | asm（默认 lang）
+  ├─ 方言/模式分派（cli/main）：--syntax tatum | nasm | masm | asm86
+  │    × -E / --no-preprocess（ADR-0260；默认：tatum 汇编）
   │
   ├─ preproc（preproc.c / macro.c / expr.c / lexer.c）
-  │    宏展开、%include、条件、%rep、上下文栈
-  │    （独立前端，或 asm 前端的前半段）
+  │    nasm/masm/asm86 的文本预处理器（内存流水线的前半段，或 -E 输出）；
+  │    tatum 方言改走 lang_exec
   │
   ├─ lang_lexer（lang_lexer.c）
   │    新语言记号流（换行敏感）
@@ -85,7 +86,7 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 
 它经过：
 
-1. **front-end dispatch（前端分派）**：不带 `--frontend` 时用默认的 `lang` 前端，因此没有单独的 `%` 预处理趟；`bits`/`global`/`section` 是汇编指令，稍后由 `lang_asm` 处理。
+1. **方言/模式分派**：不带 `--syntax` 时用默认的 `tatum` 方言，不运行文本预处理趟；`bits`/`global`/`section` 是汇编指令，稍后由 `lang_asm` 处理。
 2. **lang_lexer**：把 `mov`、`eax`、`,`、`60` 变成带源位置的记号。
 3. **lang_parser / lang_ast**：识别为一条指令语句，操作数是寄存器与立即数。
 4. **lang_exec / lang_ir**：执行模块（本片段没有可展开的东西），渲染出 `lang_asm` 消费的语句 IR。

@@ -1,5 +1,5 @@
 ---
-title: 汇编语言语法和语义规范
+title: 宏预处理语言规范
 doc_id: LANGSPEC
 version: 0.11
 status: Accepted
@@ -9,19 +9,19 @@ category: design
 source_of_truth: true
 ---
 
-# 汇编语言语法和语义规范
+# 宏预处理语言规范
 
 ## 1. 文档定位与实现状态
 
-本仓库当前实现的是**宏预处理语言**（可执行程序 `tatum`），用于在汇编之前完成宏展开、条件汇编、文件包含与文本生成。
+本文档规定 `nasm` 方言（`--syntax=nasm`）的**宏预处理语言**：在汇编之前完成宏展开、条件汇编、文件包含与文本生成。在 `--syntax=nasm` 下，该阶段在一条命令内完成展开并汇编，`-E` 则在展开后停止（ADR-0260）。`--syntax=masm|asm86` 使用独立的 MASM 文本预处理器，而原生 `tatum` 方言（`--syntax=tatum`，默认）拥有自己的 `#` 宏系统，规范见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)；上述内容均**不在**本文档覆盖范围内。
 
-已实现的部分：
+本预处理器已实现的部分：
 
 - 预处理语言的词法、表达式、宏系统、条件指令、`%include`、`%depend`、上下文栈与字符串指令，语法与语义见 [`docs/keywords.md`](keywords.md)。
 - 宏系统的数据结构与展开算法，见 [`docs/macro-system.md`](macro-system.md)。
 - 命令行接口与输出文件安全行为，见 [`docs/keywords.md`](keywords.md) 第 7 节。
 
-尚未实现的部分（因此本文档不作规定，也不得视为已支持）：
+以下内容在 [`docs/syntax-v0.1.md`](syntax-v0.1.md)（原生 `tatum` 方言的规范性说明）而非本文档中规定：
 
 - 汇编指令与伪指令的语法和语义。
 - 段/节、符号、重定位、立即数与寻址方式的汇编语义。

@@ -24,12 +24,12 @@ source_of_truth: true
                          │           ┌─────────┐
                          │           │ config  │  JSONC 配置
                          │           └─────────┘
-             --frontend preproc|lang|asm（默认：lang）
+             --syntax + TatumOptions.mode（默认：tatum, assemble）
       ┌──────────────────┼────────────────────┐
       ▼                  ▼                    ▼
 ┌───────────────┐  ┌───────────────┐   ┌───────────────┐
-│    preproc    │  │      lang     │   │      asm      │
-│   % 展开器    │  │  （汇编器）    │   │ preproc → lang│
+│    preproc    │  │      lang     │   │   pipeline    │
+│ % / MASM 文本 │  │   # 展开 +    │   │ preproc → lang│
 └───────┬───────┘  └───────┬───────┘   └───────────────┘
         │                  │
         ▼                  ▼
@@ -47,7 +47,7 @@ source_of_truth: true
   tatum-ar    ar/ — ar_omf|ar_coff|ar_elf → ar_lib
 ```
 
-- `include/tatum/tatum.h`：公共 API（库化预留）。提供 `tatum_run_file`（按路径）与 `tatum_run_stream`（按已打开流，供标准输入使用）两个入口；`TatumOptions.frontend` 选择 `%` 预处理器（`TATUM_FRONTEND_PREPROC`）、新语言前端（`TATUM_FRONTEND_LANG`，CLI 的默认值）或两段串联的流水线（`TATUM_FRONTEND_ASM`）。
+- `include/tatum/tatum.h`：公共 API（库化预留）。提供 `tatum_run_file`（按路径）与 `tatum_run_stream`（按已打开流，供标准输入使用）两个入口；`TatumOptions.syntax` 选择方言及其宏/展开阶段（ADR-0260）；`TatumOptions.mode` 选择执行模式（`TATUM_MODE_ASSEMBLE` 0 默认、`TATUM_MODE_PREPROCESS` 1 对应 `-E`、`TATUM_MODE_ASSEMBLE_NO_PREPROC` 2 对应 `--no-preprocess`）。
 - `strutil`：动态字符串缓冲区与字符串工具，无依赖。
 - `alloc`：全仓唯一的内存分配原语（`tatum_xmalloc`/`tatum_xrealloc`），空尺寸按 1 字节处理、失败经 `diag_oom()` 终止（TC-267）；`lang_asm`/`lang_exec`/`lang_obj` 保留各自原名作单行转发，调用点不变。
 - `quote`：引号字面量的唯一解码实现（ADR-0069）。除 `quote_decode`/`quote_is_backtick` 外导出 `quote_utf8_encode`，供 `lineedit` 的码点回显共用同一份 UTF-8 编码（TC-268）；代理区与超范围判断仍由调用方在编码前完成。
@@ -76,7 +76,7 @@ source_of_truth: true
 - `opts`：独立的 GNU 风格命令行解析器。以 `OptSpec` 声明选项表，`opt_parser_init` 初始化后反复调用 `opt_next`，逐个产出 `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖系统 getopt，保持跨平台与零第三方依赖。
 - `config`：JSONC 配置文件解析（扁平对象，支持 `//`、块注释、尾逗号与 BOM；拒绝 `\u` 转义）。提供 `config_defaults`、`config_load_file`、`config_parse_text`、注释规则表解析（`comments` 数组与旧键 `comment`）、`comment-priority` 优先级键、`whitespace` 空白模式键、`empty-ws` 空宏空白处理键、`comment-nesting` 块注释嵌套开关、`max-depth`/`max-include`/`max-rep` 预处理器上限键（正整数），`config_comments_valid`（起始符重复、起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON 输出，格式可被 `config_parse_text` 重新读取），供 `cli` 与单元测试复用。底层扫描原语（跳过空白/行注释/块注释、`true`/`false` 关键字边界）抽到 `src/jsonc.c`，与 `theme.c` 的扁平主题解析共用（TC-266）；字符串解析因两者可接受语法不同（配置允许 `\"`/`\\`/`\/` 且超长截断，主题拒绝一切转义且超长报错）而各自保留。
 - `dbg`：交互式汇编前端（`tatum-dbg`，ADR-0052）。命令态解析单字母命令（`A`/`D`/`O`/`B`/`W`/`Q`/`?`，`U` 反汇编，`R`/`T`/`G`/`E`/`P`/`F`/`C`/`M` 执行），`A` 模式把会话当作「`bits`/`org` 前导行 + 语句文本」，每提交一行就整段重汇编并只回显新增语句的地址与字节；出错的行从会话里撤回。诊断经自定义 sink 回折成 `<dbg>:<会话语句序号>:<列>`；提示符只在 stdin/stdout 都是终端时输出。
-- `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与 `--comment`（改写首条行注释规则）、`--comment-priority`（冲突保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与 `--empty-ws`（空宏后继空白 keep/drop）与 `--comment-nesting`（块注释嵌套开关）与 `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；`--max-errors <n>`（lang 前端的错误条数上限，`0` = 不限制；无配置键，`%` 前端的逐行循环不查上限）；按命令行 > 配置文件 > 内置的优先级合并配置），不实现解析细节；`--show-config default|actual` 用 `config_print` 输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；`-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出文件名按用法错误处理。`--frontend preproc|lang|asm` 选择前端，**默认 `lang`**（2026-12-18 起由 `asm` 改为 `lang`，取代 ADR-0072 D1；下面的派生规则为 ADR-0072 D2）：直接汇编已展开的输入；`asm` 先宏替换再汇编，一条命令出产物；不给 `-o` 时按输入名派生产物名（`.bin` / `.o` / `.obj`，落在当前目录），标准输入无法派生报 `CL021`。`-E/--preprocess` 是 `preproc` 的显式写法，也是取展开文本的唯一入口。`lang` 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化语句 IR 文本（诊断转储），只适用于会汇编的前端；`-M` 只属于预处理阶段（未点名前端时回落 `preproc`），与会汇编的前端互斥。`-l/--list <file>` 三个前端都接受，内容按实际前端分两类（汇编清单 / 预处理清单，ADR-0070），与 `--emit-asm`/ `--dump-tokens`/`-M` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件判定用 `outfile_same_path`：目标尚未创建时按规范化名字比较，否则首次输出时清单会覆盖二进制）；违反这些约束按用法错误（退出码 2）拒绝。内部按阶段拆为 3 个编译单元（TC-265）：`cli.c` 只保留 `cli_main` 的编排（控制台编码、三阶段调用与资源释放）；`cli_args.c` 承载选项表、用法文本、参数解析与第一次用法校验；`cli_config.c` 承载主题/配色、配置文件加载与「命令行 > 文件 > 默认」合并及 `--show-config`；`cli_run.c` 承载反汇编执行、前端归一化、输出名派生、前端用法校验与运行分派。阶段间只通过 `cli_internal.h` 的 `CliArgs` 传状态，阶段函数返回 `-1` 表示继续。
+- `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与 `--comment`（改写首条行注释规则）、`--comment-priority`（冲突保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与 `--empty-ws`（空宏后继空白 keep/drop）与 `--comment-nesting`（块注释嵌套开关）与 `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；`--max-errors <n>`（汇编/展开路径的错误条数上限，`0` = 不限制；无配置键，纯文本预处理器 `-E` 的循环不查上限）；按命令行 > 配置文件 > 内置的优先级合并配置），不实现解析细节；`--show-config default|actual` 用 `config_print` 输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；`-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出文件名按用法错误处理。`--syntax tatum|nasm|asm86|masm` 是唯一的选择器，把汇编方言绑定到它的宏/展开阶段，**默认 `tatum`**（ADR-0260，取代 ADR-0006/0071/0072）：`tatum` 展开卫生的 `#` 指令后汇编，`nasm` 先跑 `%` 文本预处理器再在内存中汇编，`masm`/`asm86` 先跑 MASM 文本预处理器再汇编；`--frontend`、`-a` 与 `--assemble` 已移除（`CL011`，退出码 2）。不给 `-o` 时按输入名派生产物名（`.bin` / `.o` / `.obj`，落在当前目录），标准输入无法派生报 `CL021`。`-E/--preprocess` 在方言的宏/展开阶段后停下并写出展开文本；`--no-preprocess` 为三个文本预处理方言直接汇编已展开的文本（`tatum` 下报 `CL007`，与 `-E`/`-M` 组合报 `CL006`）。`--emit-asm` 在汇编模式下输出规范化语句 IR 文本（诊断转储），与 `-E`/`--no-preprocess`/`-M` 互斥。`-M`/`--dependencies` 对四种方言都可用，并与 `-E`、`--no-preprocess`、`--emit-asm`、`--dump-tokens`、`--emit-doc`、`-l`、`-g` 及非 `bin` 的 `-f` 互斥（`CL006`）。`-l/--list <file>` 在汇编模式下写汇编清单，对 `nasm`/`masm`/`asm86` 的 `-E` 写预处理清单（ADR-0070；`tatum` 下 `-l` 与 `-E` 组合报 `CL006`），与 `--emit-asm`/`--dump-tokens`/`-M` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件判定用 `outfile_same_path`：目标尚未创建时按规范化名字比较，否则首次输出时清单会覆盖二进制）；违反这些约束按用法错误（退出码 2）拒绝。内部按阶段拆为 3 个编译单元（TC-265）：`cli.c` 只保留 `cli_main` 的编排（控制台编码、三阶段调用与资源释放）；`cli_args.c` 承载选项表、用法文本、参数解析与第一次用法校验；`cli_config.c` 承载主题/配色、配置文件加载与「命令行 > 文件 > 默认」合并及 `--show-config`；`cli_run.c` 承载反汇编执行、前端归一化、输出名派生、前端用法校验与运行分派。阶段间只通过 `cli_internal.h` 的 `CliArgs` 传状态，阶段函数返回 `-1` 表示继续。
 
 依赖方向严格单向：cli → opts、config、preproc；preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}（内部再按 `preproc_*` 分工）；lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm, lang_obj, outfile, diag}；lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, lang_cpu_tables, lang_obj, diag, strutil}（内部再按 `lang_asm_*` 分工，依赖方向见 §1 的 `lang_asm_*` 条）；lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval, lexer（记号/表达式工具）, diag, strutil}。`ar` 只依赖 {opts, diag, strutil, alloc}，不引用 `lang_*` 或 `link_*` 模块（归档格式独立实现，ADR-0226）。
 
@@ -280,18 +280,18 @@ pp_expand(tv, depth):
 
 ## 9. 源输入模型：整文件流 vs. 分块流 vs. 面向行读取
 
-Tatum 的三个 `--frontend` 取值——加上独立的 `tatum-dbg` 交互前端——刻意使用不同的源读取模型，因为它们的语言模型有着根本差异：
+Tatum 按方言绑定的流水线——加上独立的 `tatum-dbg` 交互前端——刻意使用不同的源读取模型，因为它们的语言模型有着根本差异：
 
-- **`lang` 前端（整文件连续字符流）**：`lang_run_stream()`（`src/lang_run.c`）经 `read_all()`（4 KiB `fread` 循环）把整个输入读进一个 NUL 结尾的堆上 `SBuf`，再把连续的 `const char *` 缓冲区交给 `lang_lex()`（`src/lang_lexer.c`）。词法器用单个指针 `lx.p` 推进，配以括号深度计数器 `lx.depth`（`()`/`[]` 抑制 `NEWLINE` 边界），产出完整 `LangTokVec`（文本在 `LangPool` 中驻留，ADR-0037），释放 `src`，并把 `LangTokVec` 的所有权移交给 `lang_parse()` 做零拷贝切片别名（ADR-0038）。
-- **`preproc` 前端（面向行语义，可选环形缓冲 I/O）**：`preproc`（`src/preproc_source.c`）按逻辑行处理（对齐 NASM 面向行的 `pp_getline()` 模型），默认用 `fgets`，或可选环形缓冲（`--read-buffer`，ADR-0096）批量 `fread` 并在不移动缓冲字节的情况下切出逻辑行。
-- **`asm` 前端（串联、内存内）**：`run_pipeline()`（`src/preproc.c`）把 `preproc` 的面向行阶段运行进一个 `tmpfile()` 流，再把该流交给 `lang_run_stream()`，因此 `asm` 无中间文件地结合两种读取模型（ADR-0071 D3）。
+- **原生 `tatum` 与汇编路径（整文件连续字符流）**：`lang_run_stream()`（`src/lang_run.c`）经 `read_all()`（4 KiB `fread` 循环）把整个输入读进一个 NUL 结尾的堆上 `SBuf`，再把连续的 `const char *` 缓冲区交给 `lang_lex()`（`src/lang_lexer.c`）。词法器用单个指针 `lx.p` 推进，配以括号深度计数器 `lx.depth`（`()`/`[]` 抑制 `NEWLINE` 边界），产出完整 `LangTokVec`（文本在 `LangPool` 中驻留，ADR-0037），释放 `src`，并把 `LangTokVec` 的所有权移交给 `lang_parse()` 做零拷贝切片别名（ADR-0038）。
+- **文本预处理器路径（面向行语义，可选环形缓冲 I/O）**：`preproc`（`src/preproc_source.c`）按逻辑行处理（对齐 NASM 面向行的 `pp_getline()` 模型），默认用 `fgets`，或可选环形缓冲（`--read-buffer`，ADR-0096）批量 `fread` 并在不移动缓冲字节的情况下切出逻辑行。
+- **文本预处理器流水线（串联、内存内）**：`run_pipeline()`（`src/preproc.c`）把 `preproc` 的面向行阶段运行进一个 `tmpfile()` 流，再把该流交给 `lang_run_stream()`，因此 `asm` 无中间文件地结合两种读取模型（ADR-0071 D3）。
 - **`tatum-dbg` 交互前端**：通过在 REPL 外壳收集行并把组装好的会话缓冲区作为整缓冲区内存流交给 `lang_run_image()`，把交互与词法解耦（ADR-0052）。
 
 ### 9.1 三方权衡矩阵
 
 「流读取」涵盖两种不同的设计——**整文件缓冲**与**增量分块流**——它们相对**面向行读取**（NASM）各有不同的权衡：
 
-| 维度 | 整文件流（`lang`） | 增量分块流 | 面向行读取（NASM / `preproc`） |
+| 维度 | 整文件流（`tatum` / 汇编） | 增量分块流 | 面向行读取（NASM 文本预处理器） |
 | --- | --- | --- | --- |
 | 多行语法（`/* */`、`(\n)`、`{}` 块） | **原生**：换行是普通流记号；无需 `\` 续行 | **支持**，但需要跨块的词法状态与部分记号拼接 | **受限**：假设一行一条语句；多行结构需要 `\` 续行或带外状态（`LexState`） |
 | 词法吞吐与缓存局部性 | **最高**：线性批量 `fread`、以 `\0` 哨兵终结的裸 `*p++` 循环、无分块回绕检查 | **高**：批量系统调用，但每次推进都要检查缓冲边界/环形回绕 | **中等**：逐行缓冲拷贝；与 NASM 式多趟重展开结合时按趟数倍增 |

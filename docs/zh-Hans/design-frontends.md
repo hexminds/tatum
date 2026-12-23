@@ -103,16 +103,16 @@ symbol            refs
 
 ### 2.2 预处理清单格式
 
-`--frontend=preproc`（`-E` 也是它）的 `-l` 输出**预处理清单**（ADR-0070）。它只描述预处理阶段的事实：**没有段内地址、没有机器码字节、没有符号与交叉引用**——那些要等汇编阶段才有，编不出来就不假装给。
+文本预处理方言（`--syntax=nasm|masm|asm86 -E`）下的 `-l` 输出**预处理清单**（ADR-0070）。它只描述预处理阶段的事实：**没有段内地址、没有机器码字节、没有符号与交叉引用**——那些要等汇编阶段才有，编不出来就不假装给。
 
 ```text
 ; tatum preprocessed listing for <输入文件名>
-; frontend preproc
+; text preprocessor
 ; file <当前文件>
 <行号>  <展开后语句>  ; <展开链>
 ```
 
-- **表头两行**：`; tatum preprocessed listing for <输入文件名>` 与 `; frontend preproc`。第二行是区分两类清单的唯一标识（§2.1 是汇编清单，`; format ...`），下游脚本按它分流，不要按文件名猜。
+- **表头两行**：`; tatum preprocessed listing for <输入文件名>` 与 `; text preprocessor`。第二行是区分两类清单的唯一标识（§2.1 是汇编清单，`; format ...`），下游脚本按它分流，不要按文件名猜。
 - **文件标记** `; file <路径>` 在来源文件变化时输出：`%include` 之后行号从 1 重新开始，只有行号列会分不清是哪份文件。进 `%include` 与退回主文件各打一次，与 `--line-markers` 的 `%line ... "<文件>"` 同源。
 - **行号列**为该语句在**来源文件**中的行号，右对齐占 5 列；与前导空白之间隔两个空格。
 - **语句列**是**已经按 `--whitespace` / `--empty-ws` 渲染完**的展开后文本，原样保留其前导空白，清单不再二次规范化。
@@ -120,11 +120,11 @@ symbol            refs
 - **空行不进清单**：清单列的是语句。因此行号可以跳跃，也会因展开而重复出现；重复是正确行为。
 - 清单**没有** `; symbols` / `; xref` / `; stats` 节，也不留空节。
 
-要看带地址与字节的清单，用 `--frontend=lang`（§2.1）；若源码本身是预处理产物，直接 `tatum --frontend lang -l x.lst x.pp`。
+要看带地址与字节的清单，省略 `-E` 即可（§2.1）；若源码本身是预处理产物，运行 `tatum --syntax=nasm --no-preprocess -l x.lst x.pp`。
 
 ### 2.3 方言开关 `--syntax=nasm`
 
-nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据是产物与 `nasm -f bin|elf32|elf64` **逐字节相同**，不是「能编过」（ADR-0074 D4）。默认方言 `tatum` 的**语言层**行为一字不改。**预处理器是两个方言共用的**，不按方言分叉：TC-111 把单行宏机制与字符串指令整体对齐 NASM（`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%defalias` 家族、`%clear`、`%idefstr`/ `%ideftok`、`%strcat`/`%substr` 的实参切分与长度口径、`=`/`<>` 比较），两方言同时生效，破坏性部分记在 ADR-0075 §4。TC-113 又补齐了手册 5.5 的 26 个预处理器函数与 `%is*()` 谓词族（口径见 [`macro-system.md`](macro-system.md) §3.10），以及 `%define` 的形参声明修饰符 `&`/`&&`/`!` 与贪婪 `a+`（ADR-0077）。
+nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据是产物与 `nasm -f bin|elf32|elf64` **逐字节相同**，不是「能编过」（ADR-0074 D4）。默认方言 `tatum` 的**语言层**行为一字不改。**`%` 预处理器归属 `--syntax=nasm`**（ADR-0260 D2）：它在 `--syntax=tatum` 下不运行（默认方言没有 `%` 指令，报 `AS165`），在 `masm`/`asm86` 下也不运行（二者使用 MASM 文本预处理器），因此 TC-111 把单行宏机制与字符串指令整体对齐 NASM（`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%defalias` 家族、`%clear`、`%idefstr`/`%ideftok`、`%strcat`/`%substr` 的实参切分与长度口径、`=`/`<>` 比较）均在 `--syntax=nasm` 下可观察（破坏性部分记在 ADR-0075 §4）。TC-113 又补齐了手册 5.5 的 26 个预处理器函数与 `%is*()` 谓词族（口径见 [`macro-system.md`](macro-system.md) §3.10），以及 `%define` 的形参声明修饰符 `&`/`&&`/`!` 与贪婪 `a+`（ADR-0077）。
 
 | 项 | Tatum（默认） | nasm |
 | --- | --- | --- |
@@ -210,7 +210,7 @@ NASM 方言的 16 位 OMF 输出下，`group <name> <sec>...` 声明段组（TC-
 
 ### 2.4 方言开关 `--syntax=asm86|masm`
 
-`asm86` 是 ADR-0162 为 IBM 5150 BIOS 引入的**冻结子集**：只接受 `SEGMENT AT` 绝对段、`PROC`/`LABEL`/数值 `EQU`/`ORG`/`ASSUME`/`DB`–`DQ`/`END`，强制 16 位并只允许 `-f bin`；白名单外构造按其既有诊断报错（`AS121`/`AS165`/`PA006` 等），不随 masm 扩展。
+`asm86` 是 ADR-0162 为 IBM 5150 BIOS 引入的**冻结子集**：只接受 `SEGMENT AT` 绝对段、`PROC`/`LABEL`/数值 `EQU`/`ORG`/`ASSUME`/`DB`–`DQ`/`END`，强制 16 位并只允许 `-f bin`；白名单外汇编构造按其既有诊断报错（`AS121`/`AS165`/`PA006` 等），不随 masm 扩展。自 ADR-0260 D2 起，`asm86` 与 `masm` 运行**同一套 MASM 文本预处理器**（`MACRO`、`REPT`、`IF`、`INCLUDE`、条件汇编），因此 `-E` 与 `-M` 在两个方言下对称可用；IBM PC 5150 BIOS ROM 回归产物保持逐字节一致。
 
 `masm` 是 ADR-0217 的独立方言，沿用 asm86 的词法、表达式与绝对段语义，首批增加：
 

@@ -52,7 +52,7 @@ source_of_truth: true
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.6。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
-- **语言前端**：一个二进制上的三个前端取值——`lang`（默认；词法 / 语法 / 执行 / 汇编 / 反汇编）、`preproc`（NASM 与 MASM 方言、`%` 宏）与 `asm`（`--assemble` / `--frontend=asm`，在内存中先 preproc 再 lang）；诊断 **568 个码、1506/1506 调用点 100% 带码**，是硬门禁。
+- **方言与模式**：一条绑定到 `--syntax` 的流水线（ADR-0260）：`tatum`（默认；`#` 卫生宏 + 汇编 / 反汇编）、`nasm`（`%` 文本预处理器）、`masm` 与 `asm86`（共用 MASM 文本预处理器）；`-E` 在展开后停止，`--no-preprocess` 汇编已展开文本；`--frontend`/`-a`/`--assemble` 已移除。原生 `tatum` 文档注释供 `--emit-doc` 使用（ADR-0253）。诊断 **597 个码、1646/1646 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）、`tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）、`tatum-link`（链接）与 `tatum-ar`（归档，`r` 创建/合并、`d` 删除、`t`/`x`）。
 
 ## 下一步（建议顺序）

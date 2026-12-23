@@ -13,11 +13,9 @@ source_of_truth: true
 
 ## 1. 范围
 
-本文档描述 `%` 前缀宏预处理器（`--frontend=preproc`）的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
+本文档描述 `%` 前缀宏预处理器（`--syntax=nasm`）的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
 
-`%` 指令宏系统（含 `%define`/`%idefine` 的 `MK_LAZY`）只在 `preproc`（`--frontend=preproc` / `-E`，只展开）与 `asm`（`--frontend=asm` / `--assemble`，按 ADR-0071 在内存中串联 preproc → lang）两个前端生效；`lang` 前端（`--frontend=lang`，CLI 默认）不运行预处理器，不认识 `%define`（报 AS165），改用其自身的 `#` 指令宏系统。
-
-本文档描述的行为与 `src/macro.c`、`src/preproc.c` 的实现一致。
+第 1–9 节只覆盖该预处理器宏系统；其行为与 `src/macro.c`、`src/preproc.c` 的实现一致。自 ADR-0260 起，每个 `--syntax` 方言各自拥有一个宏/展开阶段：`%` 指令系统——§2.1 中的所有 `MK_*` 类型，包括 `%define`/`%idefine` 的 `MK_LAZY`——运行在 `--syntax=nasm` 下（默认：`%` 预处理 → 在内存中汇编；`-E` 只展开；`--no-preprocess` 直接汇编已展开文本）。`--syntax=masm` 与 `--syntax=asm86` 运行 MASM 文本预处理器（`MACRO`/`REPT`/`IF`/`INCLUDE`）。`--syntax=tatum`（默认）不运行 `%` 预处理器：它拒绝 `%define` 之类的 `%` 指令（`AS165`，指向 `#` 指令或 `--syntax=nasm`），改用自身的卫生 `#` 指令宏系统（`#const`、`#var`、`#expr`、`#macro`、`#for`、`#while`、`#repeat`）；其规范性规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)，§10 是它背后的设计记录。
 
 ## 2. 数据结构
 
@@ -359,7 +357,7 @@ db al          ; NASM 与 tatum 都是 5
 
 #### 3.11.2 `%note`、`%pragma`、`%line`
 
-- `%note <消息>`：只往**清单**里写一行（控制台与错误输出都没有）。消息不加引号时其中的单行宏会被展开；没有 `-l` 时是纯 no-op。Tatum 只在**预处理清单**（`-E`/`preproc` 前端的 `-l`）里渲染它，汇编清单不渲染（ADR-0078 D4）。
+- `%note <消息>`：只往**清单**里写一行（控制台与错误输出都没有）。消息不加引号时其中的单行宏会被展开；没有 `-l` 时是纯 no-op。Tatum 只在**预处理清单**（`--syntax=nasm|masm|asm86` 下的 `-E` 加 `-l`）里渲染它，汇编清单不渲染（ADR-0078 D4）。
 - `%pragma <命名空间> <指令> [实参…]`：**未知的 pragma 不是错误**，一律静默忽略。已实现 `ignore`（无条件忽略）、`preproc sane_empty_expansion`（只记账）、`limit <键> <值>`（`rep`/`macro-levels`/`include`，值必须十进制，0 表示不限制）。
 - `%line n[+m] [文件]`：把报告用的行号/文件名改掉，**不影响字节**。`n` 是本行对应的行号，其后每行加 `m`（缺省 1，`+0` 表示都同号），`n` 可以是 0；作用域是当前文件（`%include` 进新文件时还原）。汇编清单与行标记会跟着走，但 `asm` 前端的**诊断**行号仍按中间流行号报（BUG-025，未修）。
 
@@ -600,7 +598,9 @@ db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)   ; 1,0,1,0
 
 ## 10. 新语言设计记录（exp/modern-macro 草案）
 
-> 本节是设计记录。第 1–9 节描述当前 `%` 前缀宏预处理器的实现；本节记录 `exp/modern-macro` 分支上的目标语言设计。词法、语法分析、执行器、汇编器（含 x86-64 常用整数子集指令编码）与 CLI 接入已实现。定稿规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)。
+> 本节是设计记录。第 1–9 节描述 `%` 前缀宏预处理器（`--syntax=nasm`）；本节记录原生 `tatum` 方言宏语言背后的决策，这些决策在它合并并成为默认方言（`--syntax=tatum`）之前于原 `exp/modern-macro` 分支上做出。词法、语法分析、执行器、汇编器（含 x86-64 常用整数子集指令编码）与 CLI 接入已实现。定稿规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)。
+>
+> 下文留待决定的条目已由后续 ADR 定稿：ADR-0241（`#include` / `#import`）、ADR-0242（宏展开链）、ADR-0243（操作数形参类别 `reg` / `mem` / `imm`）、ADR-0244（标识符合成——明确不纳入）、ADR-0250 / ADR-0255 / ADR-0256（三级汇编期内省）与 ADR-0253（文档注释）。这些 ADR 在 `syntax-v0.1.md` 中具规范性；本节只是设计过程的历史快照。
 
 ### 10.1 设计方法
 

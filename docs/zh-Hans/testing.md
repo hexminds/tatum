@@ -187,13 +187,13 @@ BUG-015），所以字节差先解码判责，再决定改谁。
 - 输入：`tests/golden/cases/<name>.tasm`。
 - 期望：`tests/golden/expected/<name>.asm`。
 - 驱动：`run_case.cmake`。
-  ARGS 没点名前端或执行模式时**先补
-  `-E`**（默认前端是 `lang`，
-  会真的汇编出产物，而这套用例比较的是预处理展开文本），
-  再以 `-o <构建目录>/<name>.out` 运行 `tatum <case>`，
-  随后比较输出与期望文件。`-E` 与 `--frontend=preproc` 同义，
-  用短形式是为了让测试报告里显示的命令与手
-  工输入一致（报告生成器复现的是同一条判据）。
+  ARGS 没点名方言或执行模式时**先补
+  `--syntax=nasm -E`**（这些用例比较 nasm 方言的
+  `%` 预处理展开文本；原生 tatum 用例必须显式传
+  `--syntax=tatum`），再以 `-o <构建目录>/<name>.out`
+  运行 `tatum <case>` 并比较输出与期望文件。
+  测试报告生成器复现的是同一条判据，因此报告中显示的命令
+  与手工输入一致。
 
 驱动脚本支持的参数：
 
@@ -294,11 +294,11 @@ BUG-015），所以字节差先解码判责，再决定改谁。
   `lang_elf64_org`（elf64 下 `org` 报错）、
   `lang_elf64_imm_sym`（非 mov 指令立即数引用符号报错）、
   `lang_elf64_cross_diff`（跨节标签差报错）；
-  新语言前端的用法错误：默认模式遇指令语句报
-  `unsupported instruction`（替代原缺
-  `--emit-asm` 用例——`--frontend=lang` 现在默认汇编为 flat binary）、
-  `--emit-asm` 非 lang、非法 `--frontend`、
-  lang 与 `-M` 互斥；执行期错误：同作用域重定义、
+  原生方言用法错误：默认模式遇指令语句报
+  `unsupported instruction`（原生 `tatum`
+  方言默认汇编为 flat binary）、`--emit-asm` 配非 tatum、
+  非法 `--syntax`、tatum 与 `-M` 互斥、已移除的 `--frontend`/
+  `-a`/`--assemble`（`CL011`）；执行期错误：同作用域重定义、
   循环外 `#break`、宏展开链回溯；汇编期错误：未定义符号、重复定义、
   值超出 `db` 取值范围；其余含表达式错误、指令错误、宏参数/递归错误、
   宏重载范围重叠、无匹配重载、重载大小写敏感性冲突、
@@ -368,7 +368,7 @@ DFA 数据源的一致性：在临时目录用 `tools/lexer-dfa.json` 重新生�
 `lexer_dfa_diff`
 （[diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py)）
 是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误路径），
-真 `tatum --frontend=lang --dump-tokens`
+真 `tatum --syntax=tatum --dump-tokens`
 的输出必须与 `lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），
 保证规范文档、网站演示器与 C 实现三方同步。
 依赖 Node 运行 JS 侧；未找到 Node 时以 77 退出按跳过处理。

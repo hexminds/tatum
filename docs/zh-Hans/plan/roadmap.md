@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.200
+version: 0.201
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 source_of_truth: true
 ---
 
@@ -390,7 +390,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 
 ## 17. 阶段 P27：现代 `lang` 前端补全（M1a–M5）
 
-> 目标：把 `--frontend=lang` 升级为完整的现代手写汇编前端，与 `matum` 生态对齐（`#import` + `::`静态命名空间、完整宏回溯、操作数语义契约），同时保持 `--syntax=nasm`/`masm` 对 `matum` 后端可互换的即插即用兼容，且不引入 Package 清单或汇编符号改写。每批次在通过 Debug/Release `ctest` 与全部仓库门禁后以独立提交结束。
+> 目标：把原生 `--syntax=tatum` 方言升级为完整的现代手写汇编前端，与 `matum` 生态对齐（`#import` + `::` 静态命名空间、完整宏回溯、操作数语义契约），同时保持 `--syntax=nasm`/`masm` 对 `matum` 后端可互换的即插即用兼容，且不引入 Package 清单或汇编符号改写。每批次在通过 Debug/Release `ctest` 与全部仓库门禁后以独立提交结束。
 
 | 批次 | 范围 | 级别 | 状态 / 验收标准 |
 | --- | --- | --- | --- |
