@@ -53,10 +53,13 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处�
 tools/build.sh                  # Debug 全量
 tools/build.sh -c release       # Release 全量
 
-# 等价的 CMake 命令
+# 等价的 CMake 命令（首次配置会自动启用本地 git core.hooksPath=.githooks）
 cmake -S . -B build -G "Visual Studio 18 2026"    # Windows
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug      # Linux / macOS
 cmake --build build --config Debug -j
+
+# 若仅修改文档、不运行 CMake，可直接启用提交钩子：
+#   git clone -c core.hooksPath=.githooks <repo-url>   # 或运行 python tools/setup_hooks.py
 ```
 
 产物：`build/bin/Debug/` 下的 `tatum`、`tatum-dbg`、`tatum-link` 与

@@ -1,10 +1,10 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.55
+version: 0.56
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-23
 category: quality
 source_of_truth: true
 ---
@@ -133,6 +133,8 @@ cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Release on Linux / macOS (see below)
 ```
+
+**Git commit hooks (Windows / Linux / macOS)**: the first `cmake` configure automatically sets local `core.hooksPath = .githooks` when `.git` is present (including `git worktree` checkouts), `CI` is unset, and `core.hooksPath` is not already configured; existing custom settings are left untouched, and `-DTATUM_INSTALL_GIT_HOOKS=OFF` disables this behavior. For fresh clones before running CMake (or doc-only workflows), either clone with `git clone -c core.hooksPath=.githooks <url>` or run `python tools/setup_hooks.py` (`--check` verifies, `--force` overrides an existing setting).
 
 **Release tree on Linux/macOS**: the default generator is Unix Makefiles (single-config), for which `--config Release` has no effect — a separate `build-release/` must be configured, unlike Windows' single multi-config VS tree; it is registered in `.gitignore`. The corresponding commands after building are `cmake --build build-release --config Release` and `ctest --test-dir build-release -C Release`. Both configurations have been measured all-green on Ubuntu 26.04.1 / GCC 15.2.0 (TC-292, 2026-12-05).
 

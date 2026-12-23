@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.484
+version: 0.485
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -8472,3 +8472,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `python tests/unit_tests.py -q` -> Ran 500 tests, OK; Debug and Release `cmake --build` rc 0 (0 Warning(s)); Debug and Release `ctest -j 8` 324/324 each (Windows platform skips `macho64_e2e`, `elf32_e2e`); `gen_diag_codes.py --check` OK (597 codes / 1646/1646); `gen_test_docs.py --check` OK (325); `check_docs.py` OK (350 docs, 349 unique ids, 1658 links, 7235 id refs, 114 requirements traced, 261 ADRs); `doc_version.py --check` OK; `gen_context_map.py`; `gen_ai_index.py`; `tools/format.py --check` OK (140 files); `check_context_budget.py` OK.
 - **Docs**: `development-status.md` 2.298 -> 2.299, `development-log.md` 0.483 -> 0.484, `design-frontends.md` 0.2 -> 0.3, `keywords.md` 0.39 -> 0.40, `macro-system.md` 0.28 -> 0.29, `high-level-design.md` 0.47 -> 0.48, `guide-user-manual.md` 0.53 -> 0.54, `requirements.md` 0.13 -> 0.14 (FR-106 added; FR-42/66/88/93/100/101 updated), `traceability.md` 0.84 -> 0.85 (FR-106 row), `syntax-v0.1.md` 1.126 -> 1.127, `testing.md` 0.54 -> 0.55, `charter.md` 1.7 -> 1.8, `index.md` 0.67 -> 0.68, `context-map.md` 0.8 -> 0.9, plus `design-disassembler`, `design-object-files`, `language-specification`, `onboarding/codebase-tour`, `plan/roadmap`, `reference/tatum-dbg`, `learn/*`; `diagnostics.md` and `test-cases.md` regenerated; zh-Hans mirror versions aligned.
 - **Open**: commit (type prefix + `TC-411` anchor) left for the user; no §9 submission authorization in this session.
+
+## 2026-12-23 TC-412 auto-configure cross-platform git hooks via CMake, bootstrap script, and CI parity
+
+- **Scope**: L1 build/dev-tooling configuration (`CMakeLists.txt`, `tools/setup_hooks.py`, `.github/workflows/docs-ci.yml`, `docs/operations.md`, `README.md`, and `zh-Hans` mirrors). No C source, public API, CLI contract, or generated binary change; preserves `INV-05` (zero external dependencies) and `INV-08` (Windows/Linux/macOS parity).
+- **Change**: added `TATUM_INSTALL_GIT_HOOKS` (default `ON`) to `CMakeLists.txt` so first configure automatically sets `git config --local core.hooksPath .githooks` when `.git` exists (handling both regular clones and `git worktree` checkouts), `CI` is unset, `Git` is available, and `core.hooksPath` is unset (existing custom paths are left untouched with a status notice). Added Python 3 stdlib `tools/setup_hooks.py` (`--check`, `--force`, `--repo`) for doc-only / non-CMake workflows. Added `python3 tools/check_context_budget.py --boot` to `.github/workflows/docs-ci.yml` for parity with `.githooks/pre-commit`. Documented automatic hook setup, `git clone -c core.hooksPath=.githooks`, and `tools/setup_hooks.py` in `docs/operations.md`, `docs/zh-Hans/operations.md`, `README.md`, and `README.zh-Hans.md`.
+- **Deviations**: none.
+- **Verification**: isolated temp git repo + worktree suite passed all 6 cases (unset → `.githooks`, custom preserved, `-DTATUM_INSTALL_GIT_HOOKS=OFF`, `CI=true`, worktree `.git` file, `setup_hooks.py` all modes); main repo Debug and Release `cmake --build` + `ctest -j 8` passed 324/324 each (2 Windows platform skips `macho64_e2e`, `elf32_e2e`), 0 warnings; `python tools/setup_hooks.py --check` OK; all pre-commit doc/index/budget/format gates green.
+- **Docs**: `operations.md` 0.55 -> 0.56 (`zh-Hans` synced), `development-status.md` 2.299 -> 2.300 (`zh-Hans` header synced), `development-log.md` 0.484 -> 0.485 (`zh-Hans` header synced), `README.md` & `README.zh-Hans.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).

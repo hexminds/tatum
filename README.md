@@ -53,10 +53,13 @@ Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.23, Py
 tools/build.sh                  # Debug, full build
 tools/build.sh -c release       # Release, full build
 
-# Equivalent CMake commands
+# Equivalent CMake commands (also auto-configures local git core.hooksPath=.githooks)
 cmake -S . -B build -G "Visual Studio 18 2026"    # Windows
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug      # Linux / macOS
 cmake --build build --config Debug -j
+
+# Doc-only contributors (without running CMake) can enable hooks directly:
+#   git clone -c core.hooksPath=.githooks <repo-url>   # or: python tools/setup_hooks.py
 ```
 
 Binaries: `tatum`, `tatum-dbg`, `tatum-link` and `tatum-ar` under

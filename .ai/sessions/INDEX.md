@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 399 份：当前 228 份，归档 171 份。
+> 收录 400 份：当前 229 份，归档 171 份。
 
-### 2026-12（228 份）
+### 2026-12（229 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-23 | `SESSION-20261223-02` | Session 2026-12-23-02 — TC-412 cross-platform git hooks auto-configuration | [SESSION-20261223-02.md](SESSION-20261223-02.md) |
 | 2026-12-23 | `SESSION-20261223-01` | Session 2026-12-23-01 — TC-411 unify CLI on `--syntax` (ADR-0260) | [SESSION-20261223-01.md](SESSION-20261223-01.md) |
 | 2026-12-20 | `SESSION-20261220-02` | Session 2026-12-20-02 — TC-406 align test_console with ADR-0252 | [SESSION-20261220-02.md](SESSION-20261220-02.md) |
 | 2026-12-20 | `SESSION-20261220-01` | Session 2026-12-20-01 — TC-405 lang documentation comments and --emit-doc | [SESSION-20261220-01.md](SESSION-20261220-01.md) |

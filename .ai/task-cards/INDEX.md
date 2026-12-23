@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 410 张：Confirmed 220、Done 132、Completed 57、Complete 1。
+> 收录 411 张：Confirmed 220、Done 133、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（132）
+### Done（133）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -367,6 +367,7 @@
 | TC-409 | Split the output/CLI and three-frontend contract out of syntax-v0.1 into design-frontends.md | L2 | 2026-12-21 | [TC-409-frontends-doc-split.md](TC-409-frontends-doc-split.md) |
 | TC-410 | Standardize source extensions on .asm/.ttm and warn on .ttm with a NASM/MASM dialect | L2 | 2026-12-22 | [TC-410-file-extension-asm-ttm.md](TC-410-file-extension-asm-ttm.md) |
 | TC-411 | Unify CLI around --syntax dialects, remove --frontend/-a/--assemble, add native -D/-E/--no-preprocess | L2 | 2026-12-23 | [TC-411-unify-cli-dialects.md](TC-411-unify-cli-dialects.md) |
+| TC-412 | Auto-configure cross-platform git hooks via CMake, bootstrap script, and CI parity | L1 | 2026-12-23 | [TC-412-auto-configure-git-hooks.md](TC-412-auto-configure-git-hooks.md) |
 
 ### Completed（57）
 

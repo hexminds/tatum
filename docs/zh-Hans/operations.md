@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.55
+version: 0.56
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-23
 category: quality
 source_of_truth: true
 ---
@@ -133,6 +133,8 @@ cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Linux / macOS 的 Release（见下）
 ```
+
+**Git 提交钩子（Windows / Linux / macOS）**：首次执行 `cmake` 配置时，在存在 `.git`（兼容普通克隆与 `git worktree`）、未设置 `CI` 环境变量且本地 `core.hooksPath` 尚未配置的情况下，会自动设置 `core.hooksPath = .githooks`；已有自定义配置会被保留，可用 `-DTATUM_INSTALL_GIT_HOOKS=OFF` 关闭。若仅修改文档而不运行 CMake，可在克隆时执行 `git clone -c core.hooksPath=.githooks <url>`，或在仓库根目录运行 `python tools/setup_hooks.py`（支持 `--check` 校验与 `--force` 覆盖）。
 
 **Linux/macOS 的 Release 树**：默认生成器是 Unix Makefiles（单配置），`--config Release` 对它无效——必须另配一棵 `build-release/`，这与 Windows VS 多配置单树不同，已在 `.gitignore` 登记。构建后相应命令是 `cmake --build build-release --config Release` 与 `ctest --test-dir build-release -C Release`。两配置都已在 Ubuntu 26.04.1 / GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
 

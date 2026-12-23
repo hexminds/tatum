@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.299
+version: 2.300
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -24,6 +24,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-23 | TC-412 | Cross-platform git hooks auto-configuration (L1): `CMakeLists.txt` `TATUM_INSTALL_GIT_HOOKS` (default `ON`, skips CI / non-git / custom `core.hooksPath`, supports worktrees); `tools/setup_hooks.py` (stdlib-only); `docs-ci.yml` adds `check_context_budget.py --boot`; `operations.md` & READMEs synced; Debug/Release ctest 324/324 |
 | 2026-12-23 | TC-411 / ADR-0260 | Unify CLI on `--syntax` (L2): remove `--frontend`/`-a`/`--assemble` (`CL011`, exit 2); `--syntax` binds dialect to macro/expansion stage; native `-D` (`#const`), `-E` (pure assembly text), `--no-preprocess` (`CL007`/`CL006`), strict macro isolation (`AS165`/`LX004`), MASM preprocessor shared by `masm`/`asm86`; API `TatumOptions.mode`/`syntax`; 597 codes / 1646/1646; unit_python 500; ctest 324/324 |
 | 2026-12-22 | TC-410 / ADR-0259 | Standardize source extensions on `.asm`/`.ttm`; remove `.tasm` (renamed by content); `.ttm` + `--syntax=nasm`/`masm` warns `CL025` but compiles; 597 codes / 1639/1639; ctest 324/324 |
 | 2026-12-20 | TC-405 / ADR-0253 | Lang-only doc comments via lexer side channel; `--emit-doc` renders API model; `DC001`–`DC003`; 596 codes / 1627/1627; ctest 317/318 (pre-existing `test_console` env failure) |

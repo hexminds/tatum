@@ -51,6 +51,9 @@ jobs:
       - name: Check context budget
         run: python3 tools/check_context_budget.py
 
+      - name: Check boot context budget
+        run: python3 tools/check_context_budget.py --boot
+
   site-build:
     runs-on: ubuntu-latest
     steps:
