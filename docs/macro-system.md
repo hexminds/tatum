@@ -1,7 +1,7 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -600,7 +600,7 @@ All three are built-in defaults and can be overridden with config keys `max-dept
 
 > This section is a design record. Sections 1–9 describe the `%`-prefixed macro preprocessor (`--syntax=nasm`); this section records the decisions behind the native `tatum` dialect's macro language, made on the former `exp/modern-macro` branch before it was merged and became the default dialect (`--syntax=tatum`). The lexer, parser, executor, assembler (including instruction encoding for a common x86-64 integer subset), and CLI integration have been implemented. Finalized rules are documented in [`docs/syntax-v0.1.md`](syntax-v0.1.md).
 >
-> Decisions left open below were later finalized by follow-up ADRs: ADR-0241 (`#include` / `#import`), ADR-0242 (macro expansion chain), ADR-0243 (operand parameter categories `reg` / `mem` / `imm`), ADR-0244 (identifier synthesis — explicitly not included), ADR-0250 / ADR-0255 / ADR-0256 (three-tier assembly-time introspection), and ADR-0253 (documentation comments). Those ADRs are normative in `syntax-v0.1.md`; this section is a historical snapshot of the design process.
+> Decisions left open below were later finalized by follow-up ADRs: ADR-0241 (`#include` / `#import`), ADR-0242 (macro expansion chain), ADR-0243 (operand parameter categories `reg` / `mem` / `imm`), ADR-0244 (identifier synthesis — explicitly not included), ADR-0250 / ADR-0255 / ADR-0256 (three-tier assembly-time introspection), and ADR-0253 (documentation comments). Those ADRs are normative in `syntax-v0.1.md`; this section is a historical snapshot of the design process. ADR-0261 (Proposed) would supersede ADR-0244, reopening identifier synthesis as hygienic `#ident(...)` / public `#sym(...)` and adding compile-time string values (`LVAL_STR`); it is not yet accepted or implemented.
 
 ### 10.1 Design Method
 

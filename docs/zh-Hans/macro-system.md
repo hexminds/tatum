@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -600,7 +600,7 @@ db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)   ; 1,0,1,0
 
 > 本节是设计记录。第 1–9 节描述 `%` 前缀宏预处理器（`--syntax=nasm`）；本节记录原生 `tatum` 方言宏语言背后的决策，这些决策在它合并并成为默认方言（`--syntax=tatum`）之前于原 `exp/modern-macro` 分支上做出。词法、语法分析、执行器、汇编器（含 x86-64 常用整数子集指令编码）与 CLI 接入已实现。定稿规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)。
 >
-> 下文留待决定的条目已由后续 ADR 定稿：ADR-0241（`#include` / `#import`）、ADR-0242（宏展开链）、ADR-0243（操作数形参类别 `reg` / `mem` / `imm`）、ADR-0244（标识符合成——明确不纳入）、ADR-0250 / ADR-0255 / ADR-0256（三级汇编期内省）与 ADR-0253（文档注释）。这些 ADR 在 `syntax-v0.1.md` 中具规范性；本节只是设计过程的历史快照。
+> 下文留待决定的条目已由后续 ADR 定稿：ADR-0241（`#include` / `#import`）、ADR-0242（宏展开链）、ADR-0243（操作数形参类别 `reg` / `mem` / `imm`）、ADR-0244（标识符合成——明确不纳入）、ADR-0250 / ADR-0255 / ADR-0256（三级汇编期内省）与 ADR-0253（文档注释）。这些 ADR 在 `syntax-v0.1.md` 中具规范性；本节只是设计过程的历史快照。ADR-0261（提议中）将取代 ADR-0244，以卫生 `#ident(...)` / 公开 `#sym(...)` 重开标识符合成，并加入编译期字符串值（`LVAL_STR`）；尚未接受或实现。
 
 ### 10.1 设计方法
 
