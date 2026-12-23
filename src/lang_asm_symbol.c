@@ -528,17 +528,23 @@ bool asm86_expr_forward_offset(const Asm *a, const LangExpr *e) {
     return false;
 }
 
-/* ASM86：`jmp`/`call` 的单操作数里只有 16 位通用寄存器是间接跳转，
- * 其余同名记号（如 K1，在 tatum 里是 AVX-512 掩码寄存器）应被当作
- * 标签符号。 */
-bool asm86_indirect_jump_reg(const char *name) {
-    static const char *const R[] = {"ax", "bx", "cx", "dx", "sp", "bp", "si", "di", NULL};
-    for (size_t i = 0; R[i]; i++) {
-        if (strcasecmp(name, R[i]) == 0) {
-            return true;
-        }
+/* ASM86/MASM: indirect call/jmp register operand recognition (BUG-061 / TC-413).
+ * Query RegDef (REGS[]) filtered by current mode width so 32/64-bit MASM
+ * recognizes GPRs (eax..edi, rax..r15, APX r16..r31) while non-GPR names like
+ * AVX-512 k0..k7 (width 0) or vector registers (width >= 16) still resolve as
+ * branch labels (preserving 16-bit IBM PC 5150 BIOS labels such as K1..K7). */
+bool asm86_indirect_jump_reg(int bits, const char *name) {
+    const RegDef *r = reg_lookup(name);
+    if (!r || r->sreg) {
+        return false;
     }
-    return false;
+    if (bits == 16) {
+        return r->width == 2 && r->code < 8;
+    }
+    if (bits == 32) {
+        return (r->width == 2 || r->width == 4) && r->code < 8;
+    }
+    return r->width == 2 || r->width == 4 || r->width == 8;
 }
 
 /* 记录节内第一处真实字节的位置（`?` 与 `ORG` 填充不算）。 */

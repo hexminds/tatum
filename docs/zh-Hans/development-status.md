@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.300
+version: 2.301
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23

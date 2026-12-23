@@ -887,3 +887,15 @@
 - **修复**：**已修（TC-406，2026-12-20）**：把 `<windows.h>` 移到 `<shellapi.h>` 之前，保留 `WIN32_LEAN_AND_MEAN` / `NOMINMAX`，不改其他逻辑。
 - **验证**：Debug/Release 全树构建零错误，全量 CTest 318/318。
 - **教训**：Windows SDK 头文件顺序本身就是构建契约；`shellapi.h` 必须晚于 `windows.h`。遇到 MSVC 大量 `STDAPICALLTYPE` / `DECLSPEC_IMPORT` 语法错误，先查包含顺序而不是怀疑 SDK 损坏。
+
+## BUG-061 `--syntax=masm` 32/64-bit `call <reg>` / `jmp <reg>` misreported as `AS012 undefined symbol`
+
+- **Date**: 2026-12-23
+- **Category**: Product bug (parser operand classification; high severity — blocks `matum` function-pointer tests on `--syntax=masm -f win64`).
+- **Symptom**: Under `tatum --syntax=masm -f win64` (and `-f win32`), `call rax` / `jmp rax` (and all 32/64-bit GPRs including `r8`–`r15` and `eax`–`edi`) fail with `AS012: undefined symbol 'rax'`, while `call qword ptr [rax]` succeeds.
+- **Trigger**: Any indirect register `call` or `jmp` using a 32-bit or 64-bit GPR under `--syntax=masm`.
+- **Root Cause**: `masm` inherits the `asm86` operand-parsing path via `a->asm86 = asm86 || masm` (`src/lang_asm.c:892, 1136`). In `src/lang_asm_parse.c:791`, `parse_operand()` short-circuits before `reg_lookup()` when `a->asm86 && a->asm86_branch && !asm86_indirect_jump_reg(v[i].text)` (originally added for 16-bit IBM PC 5150 BIOS so labels like `K1` would not collide with AVX-512 `k0`–`k7`). `asm86_indirect_jump_reg()` (`src/lang_asm_symbol.c:534`) hardcoded only the eight 16-bit GPRs (`ax..di`), forcing all 32/64-bit GPRs into `asm_parse_expr()` → `OP_IMM` → `AS012`.
+- **Impact**: Blocks all 6 function-pointer tests in `matum` (`mov rax, qword ptr [rbp - N]` + `call rax`) and any 32/64-bit MASM indirect register call/jump.
+- **Fix**: **Fixed (TC-413, 2026-12-23)** — changed `asm86_indirect_jump_reg(int bits, const char *name)` (`src/lang_asm_symbol.c`, `src/lang_asm_internal.h`, `src/lang_asm_parse.c`) to query `reg_lookup()` (`RegDef`) filtered by `!r->sreg` and `bits` (16-bit: `width==2 && code<8`; 32-bit: `(width==2||4) && code<8`; 64-bit: `width==2||4||8`), and required single-token operand (`i + 1 == n`), preserving 16-bit BIOS label behavior (`K1`–`K7` stay labels).
+- **Verification**: TDD Red (`test_masm_indirect_branch_reg_win64_and_win32` failed 1/1 with `AS012`) → Green (1/1 OK, verified `FF D0`, `41 FF D3`, `FF 10`, `FF E0`, `41 FF E7`, 32-bit `FF D0`/`FF E7`, `jmp K1`, negative `call eax` in 64-bit not `AS012`); full Debug & Release `ctest` 324/324 each; `format.py --check` OK.
+- **Lesson**: Never duplicate register sets as hardcoded string lists outside `REGS[]` / `reg_lookup()`, and when a 32/64-bit dialect (`masm`) inherits a 16-bit flag (`a->asm86`), audit every `a->asm86` branch for implicit 16-bit assumptions.

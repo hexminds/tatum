@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.485
+version: 0.486
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -8480,4 +8480,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: none.
 - **Verification**: isolated temp git repo + worktree suite passed all 6 cases (unset → `.githooks`, custom preserved, `-DTATUM_INSTALL_GIT_HOOKS=OFF`, `CI=true`, worktree `.git` file, `setup_hooks.py` all modes); main repo Debug and Release `cmake --build` + `ctest -j 8` passed 324/324 each (2 Windows platform skips `macho64_e2e`, `elf32_e2e`), 0 warnings; `python tools/setup_hooks.py --check` OK; all pre-commit doc/index/budget/format gates green.
 - **Docs**: `operations.md` 0.55 -> 0.56 (`zh-Hans` synced), `development-status.md` 2.299 -> 2.300 (`zh-Hans` header synced), `development-log.md` 0.484 -> 0.485 (`zh-Hans` header synced), `README.md` & `README.zh-Hans.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-23 TC-413 fix MASM 32/64-bit indirect register call/jmp misparsed as `AS012` (`BUG-061`)
+
+- **Scope**: L0 parser bug fix (`src/lang_asm_internal.h`, `src/lang_asm_symbol.c`, `src/lang_asm_parse.c`, `tests/unit_tests.py`). No CLI, public API, instruction table, or 16-bit `asm86` behavior change.
+- **Change**: replaced the hardcoded 8-register 16-bit string list in `asm86_indirect_jump_reg()` with `asm86_indirect_jump_reg(int bits, const char *name)` querying `reg_lookup()` (`RegDef`) filtered by `!r->sreg` and `bits` (16-bit: `width == 2 && code < 8`; 32-bit: `(width == 2 || width == 4) && code < 8`; 64-bit: `width == 2 || width == 4 || width == 8`), and required `i + 1 == n` at the `parse_operand()` call site. Preserves 16-bit IBM PC 5150 BIOS `K1`–`K7` label semantics while unblocking 32/64-bit `call <gpr>` (`FF /2`) and `jmp <gpr>` (`FF /4`) under `--syntax=masm` (unblocking `matum` function-pointer tests).
+- **Deviations**: none. Sibling `a->asm86` / 16-bit-ternary audit findings were reported separately to the user rather than mixed into this L0 card.
+- **Verification**: TDD Red (`python tests/unit_tests.py -k test_masm_indirect_branch_reg -q`: 1 failed with `AS012`) → Green (1 OK, verified `FF D0`, `41 FF D3`, `FF 10`, `FF E0`, `41 FF E7`, 32-bit `FF D0`/`FF E7`, `jmp K1`, and negative `call eax` in 64-bit not reporting `AS012`); Debug and Release `cmake --build` + `ctest -j 8` 324/324 each (2 expected Windows skips), 0 warnings; `tools/format.py --check` (140 files) and all doc/index/budget gates green.
+- **Docs**: `.ai/bug-log.md` (`BUG-061`), `development-status.md` 2.300 -> 2.301 (`zh-Hans` header synced), `development-log.md` 0.485 -> 0.486 (`zh-Hans` header synced), `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

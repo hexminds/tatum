@@ -1072,7 +1072,7 @@ int asm86_far_find(const Asm *a, const char *name);
 int asm86_width_of_expr(const Asm *a, const LangExpr *e);
 bool asm86_expr_refs_data_label(const Asm *a, const LangExpr *e);
 bool asm86_expr_forward_offset(const Asm *a, const LangExpr *e);
-bool asm86_indirect_jump_reg(const char *name);
+bool asm86_indirect_jump_reg(int bits, const char *name);
 void asm86_mark_init(Section *s, uint64_t off);
 bool define_label(Asm *a, const char *name, int line, int col);
 bool nasm_directive_or_prefix_word(const char *w);

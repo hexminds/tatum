@@ -3558,6 +3558,73 @@ class TestMasmSyntax(TatumTestCase):
         # ML64 14.52: mov ax,(Point PTR [rbx]).y -> 66 8B 43 02 (word ptr [rbx+2]).
         self.assertIn(bytes.fromhex("668b4302"), raw)
 
+    def test_masm_indirect_branch_reg_win64_and_win32(self):
+        """TC-413 / BUG-061: --syntax=masm 32/64-bit call/jmp <gpr> encodes FF /2 and FF /4."""
+        assert BINARY is not None, "BINARY 未初始化"
+        # 64-bit: call rax (FF D0), call r11 (41 FF D3), call qword ptr [rax] (FF 10),
+        # jmp rax (FF E0), jmp r15 (41 FF E7), and label K1 (must NOT collide with AVX-512 k1).
+        src64 = (
+            ".code\n"
+            "foo PROC\n"
+            "  call rax\n"
+            "  call r11\n"
+            "  call qword ptr [rax]\n"
+            "  jmp rax\n"
+            "  jmp r15\n"
+            "  jmp K1\n"
+            "K1:\n"
+            "  ret\n"
+            "foo ENDP\n"
+            "END\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            p64 = Path(d) / "p64.asm"
+            o64 = Path(d) / "p64.obj"
+            p64.write_text(src64, encoding="utf-8", newline="\n")
+            proc64 = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(o64), str(p64)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(proc64.returncode, 0, proc64.stderr)
+            raw64 = o64.read_bytes()
+            # FF D0 | 41 FF D3 | FF 10 | FF E0 | 41 FF E7
+            self.assertIn(bytes.fromhex("ffd041ffd3ff10ffe041ffe7"), raw64)
+
+            # 32-bit: call eax (FF D0), jmp edi (FF E7)
+            src32 = (
+                ".386\n"
+                ".model flat\n"
+                ".code\n"
+                "bar PROC\n"
+                "  call eax\n"
+                "  jmp edi\n"
+                "  ret\n"
+                "bar ENDP\n"
+                "END\n"
+            )
+            p32 = Path(d) / "p32.asm"
+            o32 = Path(d) / "p32.obj"
+            p32.write_text(src32, encoding="utf-8", newline="\n")
+            proc32 = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win32",
+                 "-o", str(o32), str(p32)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(proc32.returncode, 0, proc32.stderr)
+            raw32 = o32.read_bytes()
+            self.assertIn(bytes.fromhex("ffd0ffe7c3"), raw32)
+
+            # 64-bit negative: `call eax` is illegal in 64-bit mode, must NOT report AS012
+            pbad = Path(d) / "pbad.asm"
+            obad = Path(d) / "pbad.obj"
+            pbad.write_text(".code\nfoo PROC\n  call eax\nfoo ENDP\nEND\n",
+                            encoding="utf-8", newline="\n")
+            proc_bad = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(obad), str(pbad)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertNotEqual(proc_bad.returncode, 0)
+            self.assertNotIn("AS012", proc_bad.stderr)
+
     def test_simplified_small_segments(self):
         # TC-307 / ADR-0218 D3：固定段序与 16 字节对齐基址。
         # 代码 21 字节 → _DATA 0x20 → CONST 0x30；.STACK/.DATA? 不占文件。

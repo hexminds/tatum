@@ -786,10 +786,12 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                         "'strict' requires an immediate operand");
         return false;
     }
-    /* ASM86 直接分支：除 16 位通用寄存器（间接跳转）外，裸名字一律
-     * 当标签符号，哪怕它与 tatum 的扩展寄存器同名（K1 等）。 */
+    /* ASM86/MASM direct branch: treat bare identifiers as branch labels rather
+     * than non-GPR registers (e.g. PCBIOS label K1 vs AVX-512 k1), except when
+     * the single operand is a valid indirect-branch GPR for the current bits
+     * mode (BUG-061 / TC-413). */
     if (a->asm86 && a->asm86_branch && v[i].kind == LANG_TOK_IDENT &&
-        !asm86_indirect_jump_reg(v[i].text)) {
+        !(i + 1 == n && asm86_indirect_jump_reg(a->bits, v[i].text))) {
         LangExpr *e = NULL;
         if (!asm_parse_expr(a, v + i, n - i, &e)) {
             return false;
