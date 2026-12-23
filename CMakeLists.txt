@@ -171,6 +171,29 @@ if(Python3_Interpreter_FOUND)
         VERBATIM)
 endif()
 
+# 安装器：四个命令行工具都是单文件可执行，install() 规则让
+#   cmake --install build-release --prefix <dir>
+# 把它们装进 <dir>/bin/；CPack 再用同一套 install() 规则产出跨平台归档
+# （TGZ / ZIP），供「下载后解压即可用」的分发。两者都是 CMake 自带，
+# 不引入第三方运行时或额外工具链（technology-selection.md §5 的
+# 「打包/安装器」由「暂不引入」转为已引入）。
+#
+# if(TARGET tatum) 守卫：TATUM_FUZZ=ON 时 src/CMakeLists.txt 提前 return()，
+# 这些可执行目标不存在，install(TARGETS ...) 会在配置期报错。
+include(GNUInstallDirs)
+if(TARGET tatum)
+    install(TARGETS tatum tatum-dbg tatum-link tatum-ar
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+set(CPACK_PACKAGE_NAME "tatum")
+set(CPACK_PACKAGE_VENDOR "hexminds")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+    "x86 assembler toolchain (tatum, tatum-dbg, tatum-link, tatum-ar)")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_GENERATOR "TGZ;ZIP")
+include(CPack)
+
 # Auto-configure local git hooks (TC-412) so every clone on Windows, Linux, or
 # macOS gets .githooks/pre-commit activated on first CMake configure without
 # adding external dependencies (INV-05, INV-08). Uses EXISTS on .git so both

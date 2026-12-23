@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.56
+version: 0.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -364,12 +364,22 @@ build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 
 ## 5. 发布
 
-当前**无打包、无安装器、无 CI 发布流水线**（见 `technology-selection.md` §5）。发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
+当前**无 CI 发布流水线**。发布即「在目标平台构建并通过完整 ctest 后分发」。打包与安装走 CMake 安装器（`install()` + CPack），命令见下：
 
 1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
 2. 确认 `git status` 干净，生成物与 `--check` 一致。
 3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
-4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、`build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`。
+4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、`build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`——或用 `cpack` 产出的归档。
+
+安装器命令（CMake `install()` + CPack，无第三方工具）：
+
+```sh
+cmake --install build-release --prefix <prefix>          # Linux/macOS Release 树
+cmake --install build --config Release --prefix <prefix> # Windows 多配置树
+cd build-release && cpack                                # tatum-<版本>-<平台>.tar.gz / .zip
+```
+
+`cmake --install` 把四个工具装进 `<prefix>/bin/`；`cpack` 用同一套 install 规则产出自包含的 `TGZ`/`ZIP` 归档。
 
 版本号变更按 `technology-selection.md` §6，属 L2 变更。
 

@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.56
+version: 0.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -364,12 +364,22 @@ Option semantics, stdout/stderr split and exit codes are a public contract (INV-
 
 ## 5. Release
 
-There is currently **no packaging, no installer and no CI release pipeline** (see `technology-selection.md` §5). Release means "build on the target platform, pass the full ctest, then distribute the executable":
+There is currently **no CI release pipeline**. Release means "build on the target platform, pass the full ctest, then distribute". Packaging and installation go through CMake's installer (`install()` + CPack), described below:
 
 1. Confirm `master` all-green (Debug + Release, full ctest).
 2. Confirm `git status` clean and generated artifacts consistent with `--check`.
 3. Record the release commit hash, build platform and compiler version in `development-log.md`.
-4. Distribute `build/bin/Release/tatum`, `build/bin/Release/tatum-dbg`, `build/bin/Release/tatum-link` and `build/bin/Release/tatum-ar`.
+4. Distribute `build/bin/Release/tatum`, `build/bin/Release/tatum-dbg`, `build/bin/Release/tatum-link` and `build/bin/Release/tatum-ar` — or the CPack archive produced by `cpack`.
+
+Installer commands (CMake `install()` + CPack, no third-party tooling):
+
+```sh
+cmake --install build-release --prefix <prefix>          # Linux/macOS Release tree
+cmake --install build --config Release --prefix <prefix> # Windows multi-config tree
+cd build-release && cpack                                # tatum-<version>-<platform>.tar.gz / .zip
+```
+
+`cmake --install` puts the four tools into `<prefix>/bin/`; `cpack` builds a self-contained `TGZ`/`ZIP` archive from the same install rules.
 
 Version-number changes follow `technology-selection.md` §6 and are L2 changes.
 

@@ -1,10 +1,10 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---
@@ -56,10 +56,9 @@ Introducing any new dependency requires a pass over this table with justificatio
 | Unit-test framework (Unity / CMocka) | The existing assert macros + CTest are sufficient and must satisfy INV-05 | When assertion needs exceed what macros can express |
 | CI service | Currently single-developer; local hooks + ctest already cover it; no remote push yet | When a second developer appears or a release pipeline is needed |
 | ASan/UBSan build configs | Not done; a known security gap ([`security-privacy.md`](security-privacy.md) §2) | When handling untrusted input becomes the main risk — raise priority |
-| Packaging / installer | The tools are single-file executables; manual distribution suffices | When releasing to external users |
 
 ## 6. Version policy
 
 - The software version is maintained in `CMakeLists.txt` at `project(tatum VERSION x.y.z)`, currently `0.1.0`.
 - The version is not bumped without user confirmation; a bump is an L2 change and must sync the key figures in [`docs/index.md`](index.md) and [`development-status.md`](development-status.md).
-- The external release form is not yet defined (see §5 "Packaging/installer").
+- The external release form is the CPack archive plus `cmake --install` (see `operations.md` §5).

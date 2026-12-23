@@ -1,10 +1,10 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.6
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---
@@ -56,10 +56,9 @@ source_of_truth: true
 | 单元测试框架（Unity / CMocka） | 现有断言宏 + CTest 已够用，且要满足 INV-05 | 断言类型需求超出宏能表达的范围时 |
 | CI 服务 | 当前单人开发，本地钩子 + ctest 已覆盖；远端尚未推送 | 出现第二个开发者或需要发布流水线时 |
 | ASan/UBSan 构建配置 | 未做，属已知安全缺口（[`security-privacy.md`](security-privacy.md) §2） | 处理不可信输入成为主要风险时，优先级提升 |
-| 打包/安装器 | 工具为单文件可执行，手工分发即可 | 需要面向外部用户发布时 |
 
 ## 6. 版本策略
 
 - 软件版本在 `CMakeLists.txt` 的`project(tatum VERSION x.y.z)` 维护，当前 `0.1.0`。
 - 未经用户确认不升版本号；升版本属 L2 变更，需同步 [`docs/index.md`](index.md)与 [`development-status.md`](development-status.md) 的关键数字。
-- 对外发布形态尚未定义（见 §5「打包/安装器」）。
+- 对外发布形态为 CPack 归档加 `cmake --install`（见 `operations.md` §5）。
