@@ -1,7 +1,7 @@
 ---
 title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -11,7 +11,7 @@ source_of_truth: true
 
 # Tatum Macro Language Reference (M6)
 
-Tatum is a macro preprocessor for assembly languages. It borrows macro semantics from m4 and NASM and emits plain text for consumption by a downstream assembler. The tool itself includes an assembly stage: by default a single command assembles already-expanded input (`--frontend=lang`) and produces artifacts; `--frontend=asm` runs macro expansion plus assembly in one pass (the former default, ADR-0072). The macro language described here is visible on its own under `-E`.
+Tatum is a macro assembler for x86 assembly languages. It borrows `%` macro semantics from m4 and NASM and emits plain text for consumption by its own assembly stage. Since ADR-0260 the single `--syntax` selector binds a dialect to its macro/expansion stage: `tatum` (default) expands hygienic `#` directives and assembles in one command, `nasm` runs the `%` preprocessor then assembles in memory, and `masm`/`asm86` run the MASM text preprocessor then assemble. Any dialect's expansion is visible on its own under `-E`.
 
 ## 1. Lexical Rules
 
@@ -689,7 +689,7 @@ tatum [options] <input>
 
   -o, --output <file>      Output file (derived from input name by default, see below; "-" means stdout)
   -I, --include <dir>      %include search directory (repeatable)
-  -D, --define <name[=v]>  Predefine a macro (default value 1; treated as a parameterless %define)
+  -D, --define <name[=v]>  Predefine a macro/constant (default value 1: %define under nasm/masm/asm86; top-level #const under tatum)
   -p, --prefix <char>      Directive prefix character (default '%'; must be a single punctuation character)
       --config <file>      Read the specified JSONC config file
       --no-config          Do not read the default ./tatum.jsonc
@@ -709,17 +709,17 @@ tatum [options] <input>
       --max-depth <n>      Macro expansion recursion limit (default 256)
       --max-include <n>    %include nesting limit (default 64)
       --max-rep <n>        %rep per-invocation iteration limit (default 1000000)
-      --max-errors <n>     lang frontend: maximum errors per run (default 20, 0 = unlimited)
+      --max-errors <n>     maximum errors per run (default 20, 0 = unlimited)
       --branch-relax <auto|none>
-                           lang frontend direct-branch displacement strategy (default auto)
+                           direct-branch displacement strategy (default auto)
       --number-overflow <error|warn>
-                           lang frontend narrowing-point overflow policy (default error:
+                           narrowing-point overflow policy (default error:
                            reject; warn: warn and truncate to field width)
       --syntax <tatum|nasm|asm86|masm>
-                           Assembly language dialect (default tatum; nasm is NASM-compatible,
-                           asm86 is the frozen ASM86/PCBIOS subset, masm is a basic MASM
-                           compatibility dialect; orthogonal to --frontend, see
-                           design-frontends.md §2.3 and §2.4)
+                           Assembly dialect and macro/expansion stage selector (default
+                           tatum; nasm is NASM-compatible, asm86 is the frozen
+                           ASM86/PCBIOS subset, masm is a basic MASM compatibility
+                           dialect; see design-frontends.md §2.3 and §2.4)
       --show-config <default|actual>
                            Print built-in defaults or effective config as JSON
       --color <auto|always|never>
@@ -730,25 +730,26 @@ tatum [options] <input>
       --no-theme            Do not read the default theme file; use built-in colors
       --show-colors         Print effective colors (JSONC, usable as a template) and exit
       --line-markers        Emit %line source-position markers before output lines
-  -M, --dependencies        Emit Make dependency rules instead of artifacts (implies preproc)
-      --frontend <preproc|lang|asm>
-                           Select frontend (default lang: assemble already-expanded input)
-  -a, --assemble            Explicitly select the asm pipeline (equivalent to --frontend=asm)
-  -E, --preprocess          Only expand macros and emit expanded text (the sole entry point for expanded text)
-      --emit-asm            For assembling frontends: dump statement IR as normalized assembly text
+  -M, --dependencies        Emit Make dependency rules instead of artifacts
+  -E, --preprocess          Stop after the dialect's macro/expansion stage and write
+                           expanded text
+      --no-preprocess       Assemble already-expanded input directly (nasm/masm/asm86 only)
+      --emit-asm            Assembling modes: dump statement IR as normalized assembly text
                            instead of assembling
-      --dump-tokens         For assembling frontends: dump the token stream after lexing (debug)
+      --dump-tokens         Assembling modes: dump the token stream after lexing (debug)
+      --emit-doc <html|markdown|json>
+                           --syntax=tatum: write an API reference from doc comments
   -l, --list <file>         Write the listing to <file>, '-' means stdout
   -h, --help                Help
   -V, --version             Version
   --                        End option parsing
 ```
 
-- The default frontend is `lang` (only assembles already-expanded input; changed from `asm` on 2026-12-18, superseding ADR-0072): without `--frontend`, `tatum a.asm` assembles already-expanded input and produces artifacts. To get macro-expanded text you must pass `-E` (preproc) or `--frontend=asm` explicitly.
+- The default is `--syntax=tatum` in assembling mode (ADR-0260): `tatum a.ttm` expands native `#` directives and produces an artifact. `--frontend`, `-a`, and `--assemble` are removed; passing any of them is an unrecognized-option error (`CL011`, exit code 2). To get expanded text, pass `-E` with the dialect whose expansion you want (`tatum` emits hygienic `#` expansion; `nasm`/`masm`/`asm86` emit text-preprocessor output).
 - Without `-o`, the artifact name is derived from the input name and written to the **current directory**: strip the last extension of the input name and append the format suffix — `-f bin` → `.bin`, `elf32`/`elf64`/`macho32`/`macho64` → `.o`, `win32`/`win64`/`omf` → `.obj`. `tatum sub/a.asm` writes `a.bin` in the cwd, not `sub/`. If the derived name equals the input name, "input and output are the same file" is rejected. Standard input (`-`) has no name to derive from and requires an explicit `-o` (`CL021`); `-o -` is an explicit stdout and bypasses derivation. `-E`, `--emit-asm`, `--dump-tokens`, `--disasm`, and `--show-config` do not derive names (they are meant to write to stdout or not write a file).
-- `-M` belongs to the preprocessing stage only: with no explicit frontend it falls back to `preproc` and dependency rules still go to stdout or `-o`; combining it with `-a`/`--frontend=asm|lang` is a usage error.
+- `-M` works for all four dialects: dependency rules go to stdout or `-o`. It is mutually exclusive with `-E`, `--no-preprocess`, `--emit-asm`, `--dump-tokens`, `--emit-doc`, `-l`, `-g`, and a non-`bin` `-f` (`CL006`).
 - `--color` affects only **human-readable output**: diagnostics (stderr) and `--disasm` lines (stdout). Data outputs — `-o` artifacts, `-l` listings, `-E` expanded text, `--emit-asm`, `--dump-tokens`, `-M` dependencies, and `--show-config` JSON — are always plain text and never contain SGR sequences. When color is off (pipe, redirection, `NO_COLOR`, `TERM=dumb`, console without VT), output is byte-identical to the pre-color behavior. The role table, theme file format, and precedence are documented in `adr/0103-terminal-color-theme.md` and `reference/tatum-dbg.md` §8.
-- `--syntax` selects the **assembly language dialect**, orthogonal to `--frontend`: `--syntax=nasm -E` still yields expanded text, while `--syntax=nasm` means "macro expansion + NASM-syntax assembly". The default `tatum` preserves existing semantics; lexical differences and unsupported items of the nasm dialect are documented in `design-frontends.md` §2.3 and ADR-0074.
+- `--syntax` is the **single selector** for the assembly dialect and its macro/expansion stage (ADR-0260): `nasm` runs the `%` text preprocessor, `masm` and `asm86` run the MASM text preprocessor, and `tatum` runs hygienic `#` expansion; each preprocesses then assembles in one command. `--syntax=nasm -E` yields `%`-expanded text, and `--syntax=nasm --no-preprocess` assembles pre-expanded text directly. The default `tatum` preserves existing semantics; lexical differences and unsupported items of the nasm dialect are documented in `design-frontends.md` §2.3 and ADR-0074.
 - Argument parsing follows GNU conventions:
   - Short options may be clustered: `-hV`; an option with an argument may be attached: `-Ifoo`, `-DFOO=1`, or separated: `-I foo`.
   - Long option arguments may be given as `--name=value` or `--name value`.
@@ -764,17 +765,19 @@ tatum [options] <input>
 - `--whitespace` accepts only `normalize` or `preserve`: `preserve` (default) means in-place replacement that keeps the original whitespace bytes (spaces and tabs) between all other tokens when macro text is deleted/replaced; `normalize` means modified lines are re-rendered from tokens with whitespace between adjacent tokens normalized to one space. Invalid values are usage errors (exit code 2). Multiple `--whitespace` options use the last one.
 - `--comment-nesting` accepts only `on` or `off`: `on` enables nested block comments; `off` stops at the first end marker (default). Invalid values are usage errors (exit code 2). Multiple `--comment-nesting` options use the last one.
 - `--max-depth`/`--max-include`/`--max-rep` accept only positive decimal integers (1–1000000000): macro expansion recursion limit (default 256), `%include` nesting limit (default 64), and `%rep` per-invocation iteration limit (default 1000000), respectively. Invalid values are usage errors (exit code 2). Multiple options of the same name use the last one. The limit is checked as "actual value ≥ limit": with `--max-rep=5`, 5 iterations are allowed and 6 report an error.
-- `--max-errors` accepts a decimal number (0–1000000000), default 20, with `0` meaning unlimited: the maximum number of `error` diagnostics emitted by the `lang` frontend in one run; once reached, `too many errors (limit N), stopping` is appended and further collection stops (warnings and notes are unlimited). It applies only to the `lang` frontend — the `%` frontend reports line by line without checking this limit (ADR-0039 §5 lists "`%` frontend limit integration" as a review trigger). There is no config key; it can only be passed on the command line. Invalid values are usage errors (exit code 2).
+- `--max-errors` accepts a decimal number (0–1000000000), default 20, with `0` meaning unlimited: the maximum number of `error` diagnostics emitted in one run; once reached, `too many errors (limit N), stopping` is appended and further collection stops (warnings and notes are unlimited). It applies to native tatum and all assembling modes; the pure text-preprocessor `-E` path reports line by line without checking this limit (ADR-0039 §5 lists "`%` frontend limit integration" as a review trigger). There is no config key; it can only be passed on the command line. Invalid values are usage errors (exit code 2).
 - `--show-config default` prints the version's built-in default configuration; `--show-config actual` prints the effective configuration after merging "command line > config file > built-in defaults". Both are JSON on stdout and exit immediately without an input file; the format is identical to the config file syntax and can be fed back as a config. Invalid values are usage errors (exit code 2).
-- `--branch-relax` accepts only `auto` or `none` (default `auto`) and applies only to `--frontend=lang`: `auto` relaxes direct `jmp`/`jcc` displacements to the shortest feasible form (rel8, upgrading to rel32 if needed); `none` performs no relaxation and always uses rel32. Invalid values are usage errors (exit code 2).
-- `--number-overflow` accepts only `error` or `warn` (default `error`) and applies only to `--frontend=lang` (ADR-0068). Under `error`, an out-of-range value at a **narrowing point** reports `AS023` and is rejected; under `warn`, family A (fixed field width where truncation is the semantics: data items, immediate fields, 8-bit immediates, 8-bit port numbers) instead reports `AS241`, keeps the low bits of the field width, still emits the artifact, and exits 0, with bytes identical to `trunc(...)`/`&` masking. Family B (value range participates in form selection: feasible range of sign-extended imm8, `AS200`, `AS201`, `AS205`, `EX011`) is unaffected and always an error. Invalid values are usage errors (exit code 2).
-- `--frontend` accepts `preproc`, `lang`, or `asm` (default `lang`); invalid values are usage errors (exit code 2). The three values correspond to three **stages** with no implicit switching (ADR-0071 / ADR-0072):
-  - `preproc`: macro expansion only, emitting expanded text. `-E/--preprocess` is the explicit spelling of the same thing and the **sole** entry point for expanded text — defaults will not select it for you.
-  - `lang`: assembly only; input **must already be preprocessed** (feeding unexpanded `%define` reports `AS165`). It is the **default**; without `--frontend` a command assembles already-expanded input.
-  - `asm`: one command runs both stages (preproc → lang); `-a/--assemble` is the explicit spelling. Giving both with the same value is not a conflict; combining them with `preproc`/`lang` is a usage error.
+- `--branch-relax` accepts only `auto` or `none` (default `auto`) and applies to assembly (native tatum and the assembly stage of the text-preprocessed dialects): `auto` relaxes direct `jmp`/`jcc` displacements to the shortest feasible form (rel8, upgrading to rel32 if needed); `none` performs no relaxation and always uses rel32. Invalid values are usage errors (exit code 2).
+- `--number-overflow` accepts only `error` or `warn` (default `error`) and applies to assembly (ADR-0068). Under `error`, an out-of-range value at a **narrowing point** reports `AS023` and is rejected; under `warn`, family A (fixed field width where truncation is the semantics: data items, immediate fields, 8-bit immediates, 8-bit port numbers) instead reports `AS241`, keeps the low bits of the field width, still emits the artifact, and exits 0, with bytes identical to `trunc(...)`/`&` masking. Family B (value range participates in form selection: feasible range of sign-extended imm8, `AS200`, `AS201`, `AS205`, `EX011`) is unaffected and always an error. Invalid values are usage errors (exit code 2).
+- Execution modes and stage flags (ADR-0260 D4):
+  - Default (no stage flag): assemble to an artifact. Native tatum (`--syntax=tatum`) expands `#` directives then assembles; `nasm`/`masm`/`asm86` run their text preprocessor then assemble in memory. `-D NAME[=VAL]` binds a top-level `#const` under native tatum (`-D NAME` alone binds 1; invalid names/values report `CL002`).
+  - `-E`, `--preprocess`: stop after the dialect's macro/expansion stage and write expanded text (stdout unless `-o`). Valid for all four dialects; for native tatum it emits the hygienic expansion result as pure-assembly text with no `#` directives left. Mutually exclusive (`CL006`) with `--no-preprocess`, `--emit-asm`, `--dump-tokens`, `--emit-doc`, `-g`, a non-`bin` `-f`, and `-M`.
+  - `--no-preprocess`: skip the text-preprocessing stage and assemble already-expanded input under `nasm`/`masm`/`asm86`. Rejected with `CL007` under `--syntax=tatum`; `CL006` together with `-E` or `-M`.
+  - `-M`, `--dependencies`: emit deduplicated Make dependency rules instead of assembling, for all four dialects (`tatum`: `#include`/`#import`; `nasm`: `%include`; `masm`/`asm86`: `INCLUDE`). Mutually exclusive (`CL006`) with `-E`, `--no-preprocess`, `--emit-asm`, `--dump-tokens`, `--emit-doc`, `-l`, `-g`, and a non-`bin` `-f`. Standard input requires `-o` (`CL008`).
+  - `--emit-doc <html|markdown|json>`: valid only under `--syntax=tatum` (`CL007` otherwise); mutually exclusive (`CL006`) with `--emit-asm`/`--dump-tokens`/`-E`/`--no-preprocess`/`-l`/`-M`/a non-`bin` `-f`.
 
-  `lang` and `asm` assemble programs as flat binaries by default (data pseudo-ops `db`/`dw`/`dd`/`dq`/`float`/`double` (`db` accepts double-quoted strings, single quotes and backquotes are character constants), `resb`/`resw`/`resd`/`resq` reserving space, `align` alignment, `times` repeating a statement, `$` current position, `$$` current section start, `org`/`section`/`cpu`/`bits` pseudo-ops (`bits 16` emits 16-bit code), labels and symbol resolution, a common x86-64 integer subset, common SSE/SSE2 scalar packed floating point, packed integers, SSE3/SSSE3/SSE4 extensions, AVX/AVX2 VEX floating-point, conversion, comparison, shuffle, permute, masked move and packed integer subsets, string instructions with rep/repe/repne prefixes, lock and atomic instructions, system information instructions, bit count/CRC/byte order, random numbers, port I/O, system registers and descriptor instructions, and x87 floating-point encoding; see `docs/syntax-v0.1.md` section 9), are mutually exclusive with `-M/--dependencies`; with `--emit-asm`, they instead emit normalized statement IR text (one statement per line, single spaces between tokens) without generating a binary; `--emit-asm` is a usage error under the `preproc` frontend (exit code 2) and applies to the assembly stage under `asm`.
-- `-l, --list <file>` writes the listing to `<file>`, with **two content classes by frontend**: assembling frontends (`lang` and `asm`) produce an **assembly listing** — per-statement line number, address within section, machine-code bytes, and normalized source, plus sections for symbols, cross-references, and statistics, formatted as in `docs/design-frontends.md` §2.1; under `asm`, line numbers point back to the **source file** and carry macro expansion chains (line markers are always enabled internally in the pipeline), while under `lang` they are line numbers of the input text itself. The `preproc` frontend (`-E` or `--frontend=preproc`) produces a **preprocessor listing** — line numbers, expanded statements, macro expansion chains, and file-switch markers, **without addresses or bytes**, formatted as in §2.2. Preprocessing has no section layout or encoding, so it does not pretend to provide them (ADR-0070). It is mutually exclusive with `--emit-asm`, `--dump-tokens`, and `-M/--dependencies`, and may not point at the same file as `-o`; `-l -` requires exclusive use of stdout, so no artifact may also write stdout (no conflict with default derivation to a file, but a conflict with `-E` or `-o -`).
+  Native tatum and the text-preprocessed dialects assemble programs as flat binaries by default (data pseudo-ops `db`/`dw`/`dd`/`dq`/`float`/`double` (`db` accepts double-quoted strings, single quotes and backquotes are character constants), `resb`/`resw`/`resd`/`resq` reserving space, `align` alignment, `times` repeating a statement, `$` current position, `$$` current section start, `org`/`section`/`cpu`/`bits` pseudo-ops (`bits 16` emits 16-bit code), labels and symbol resolution, a common x86-64 integer subset, common SSE/SSE2 scalar packed floating point, packed integers, SSE3/SSSE3/SSE4 extensions, AVX/AVX2 VEX floating-point, conversion, comparison, shuffle, permute, masked move and packed integer subsets, string instructions with rep/repe/repne prefixes, lock and atomic instructions, system information instructions, bit count/CRC/byte order, random numbers, port I/O, system registers and descriptor instructions, and x87 floating-point encoding; see `docs/syntax-v0.1.md` section 9). With `--emit-asm`, they instead emit normalized statement IR text (one statement per line, single spaces between tokens) without generating a binary.
+- `-l, --list <file>` writes the listing to `<file>`, with **two content classes**: assembling modes produce an **assembly listing** — per-statement line number, address within section, machine-code bytes, and normalized source, plus sections for symbols, cross-references, and statistics, formatted as in `docs/design-frontends.md` §2.1; in the text-preprocesed pipeline (`nasm`/`masm`/`asm86` assembling mode) line numbers point back to the **source file** and carry macro expansion chains (line markers are always enabled internally in the pipeline), while under native tatum they are line numbers of the input text itself. `-E` on `nasm`/`masm`/`asm86` produces a **preprocessor listing** — line numbers, expanded statements, macro expansion chains, and file-switch markers, **without addresses or bytes**, formatted as in §2.2; under `--syntax=tatum`, `-l` with `-E` is mutually exclusive (`CL006`). Preprocessing has no section layout or encoding, so it does not pretend to provide them (ADR-0070). It is mutually exclusive with `--emit-asm`, `--dump-tokens`, and `-M/--dependencies`, and may not point at the same file as `-o`; `-l -` requires exclusive use of stdout, so no artifact may also write stdout (no conflict with default derivation to a file, but a conflict with `-E` or `-o -`).
 - Diagnostics go to stderr in the format `file:line:column: error|warning|note: message` (`:column` is omitted when unknown); command-line errors print `tatum: <message>` with a usage summary.
 - Errors/warnings occurring in macro expansion/execution bodies and `%rep` iterations carry a backtrace chain: immediately after the diagnostic, notes are emitted frame by frame from inner to outer; notes do not count toward error/warning totals:
   - Multi-line macro: `file:line: note: in macro 'name' invoked from here`
@@ -810,8 +813,8 @@ tatum [options] <input>
   - `"max-depth"`: positive integer, default `256`; macro expansion recursion limit, equivalent to `--max-depth`;
   - `"max-include"`: positive integer, default `64`; `%include` nesting limit, equivalent to `--max-include`;
   - `"max-rep"`: positive integer, default `1000000`; `%rep` per-invocation iteration limit, equivalent to `--max-rep`. All three accept 1–1000000000.
-  - `"branch-relax"`: string `"auto"` or `"none"`, default `"auto"`; direct-branch displacement strategy for the lang frontend, equivalent to `--branch-relax`.
-  - `"number-overflow"`: string `"error"` or `"warn"`, default `"error"`; narrowing-point overflow policy for the lang frontend, equivalent to `--number-overflow` (ADR-0068).
+  - `"branch-relax"`: string `"auto"` or `"none"`, default `"auto"`;     direct-branch displacement strategy for assembly, equivalent to `--branch-relax`.
+  - `"number-overflow"`: string `"error"` or `"warn"`, default `"error"`;     narrowing-point overflow policy for assembly, equivalent to `--number-overflow` (ADR-0068).
 - The `comments` array holds at most 8 rules (empty arrays and trailing commas are allowed). Each rule is an object supporting these keys:
   - `"line"`: line-comment start marker; must not be used by a block-comment rule;
   - `"start"`: block-comment start marker; `"end"` must also be given;

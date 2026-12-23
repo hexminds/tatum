@@ -65,7 +65,7 @@ def main():
     subprocess.run([NASM, '-f', fmt] + ['-I' + i for i in incs] +
                    ['-D' + dfn, '-l', nlst, '-o', os.path.join(WORK, 'n.o'),
                     src], check=True, capture_output=True)
-    subprocess.run([TATUM, '--no-config', '--frontend=asm', '--syntax', SYNTAX,
+    subprocess.run([TATUM, '--no-config', '--syntax', SYNTAX,
                     '-f', fmt] + sum([['-I', i] for i in incs], []) +
                    ['-D' + dfn, '-l', tlst, '-o', os.path.join(WORK, 't.o'),
                     src], check=True, capture_output=True)

@@ -1,10 +1,10 @@
 ---
 title: Learning Center
 doc_id: LEARN-INDEX
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: guide
 source_of_truth: false
 ---
@@ -30,7 +30,7 @@ The course builds from "assemble one instruction" up to "write, assemble, link, 
 
 | # | Module | What you learn | Capabilities covered |
 | --- | --- | --- | --- |
-| 1 | [`01-foundations.md`](01-foundations.md) | The four tools, the three frontends, the eight output formats, and your first assembled bytes | CLI surface, frontends, `-f`, `bits`/`org`/`section`, listing |
+| 1 | [`01-foundations.md`](01-foundations.md) | The four tools, the four dialects, the eight output formats, and your first assembled bytes | CLI surface, dialects, `-f`, `bits`/`org`/`section`, listing |
 | 2 | [`02-lang-macros.md`](02-lang-macros.md) | The `#`-directive (native `lang`) macro system: constants, expressions, variables, macros, imports, conditionals and loops | `#const` `#expr` `#var` `#macro` `#local` `#import` `#if` `#while` `#repeat` `#for` `#break` `#continue` `#return` |
 | 3 | [`03-preproc-macros.md`](03-preproc-macros.md) | The `%`-directive (NASM-compatible) macro system: single/multi-line macros, repetition, conditionals, the context stack, and the full preprocessor-function family | `%define` `%macro` `%rep` `%if…` `%push`/`%pop` `%+` `%defstr` `%deftok` `%substr` `%strcat` … plus all `%name(...)` functions |
 | 4 | [`04-assembly.md`](04-assembly.md) | Statements, data pseudo-ops, labels, operands and addressing, prefixes, EVEX/VSIB, instruction families and the four dialects | `db`/`resb`/`times`/`incbin`, addressing forms, `strict`, `LOCK`/`REP`, `--syntax`, diagnostics |
@@ -41,7 +41,7 @@ The course builds from "assemble one instruction" up to "write, assemble, link, 
 After finishing all five modules you should be able to:
 
 - Explain the difference between `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` and when to use each.
-- Choose the right frontend (`preproc`, `lang`, `asm`) and output format for a task.
+- Choose the right dialect (`tatum`, `nasm`, `masm`, `asm86`) and output format for a task.
 - Write compile-time logic with `#`-directives **and** with `%`-directives, and know why both exist.
 - Describe operands and addressing in all four syntax dialects.
 - Assemble object files for ELF/COFF/Mach-O, link a working executable, archive objects, and inspect or single-step code with `tatum-dbg`.

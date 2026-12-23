@@ -1,17 +1,18 @@
 ---
 title: 预处理器与汇编器共用一个可执行程序、两个前端
 adr_id: ADR-0006
-version: 0.4
-status: Accepted
+version: 0.5
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-23
 source_of_truth: true
 ---
 
 # ADR-0006 预处理器与汇编器共用一个可执行程序、两个前端
 
-- **状态**：Accepted
+- **状态**：**Superseded**（2026-12-23，由 ADR-0260 取代：`--frontend`/`-a`/`--assemble` 被移除，`--syntax` 成为唯一选择器，将各方言绑定到各自的宏/展开流水线）
 - **日期**：2026-11-15（回溯记录）
+- **取代者**：ADR-0260
 - **影响范围**：`src/main.c`、`src/opts.c`、`include/tatum/tatum.h`、CLI 契约
 - **相关**：`docs/high-level-design.md` §1、`docs/syntax-v0.1.md` §1
 

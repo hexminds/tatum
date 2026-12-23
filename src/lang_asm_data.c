@@ -476,7 +476,7 @@ bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir, int wid
 /* `incbin "file"[, skip[, count]]`（TC-121 / ADR-0085，仅 NASM 方言）。
  *
  * 与 NASM 的 I_INCBIN 不同，这里在汇编层直接读文件：预处理器已经把源文件
- * 展开完了，`--frontend=lang` 的输入可能根本没走过 %pathsearch。skip/count
+ * 展开完了，`--no-preprocess` 的输入可能根本没走过 %pathsearch。skip/count
  * 必须在布局期求值（NASM 也把它们标成 critical），第一趟只算长度、第二趟
  * 才读字节。文件先按字面路径找，再依次试 -I 目录；-M 依赖表不含被嵌文件
  * （ADR-0085 D8 的登记偏离）。 */

@@ -165,6 +165,8 @@ static void run_tests(void) {
         Capture run_cap = {0};
         TatumOptions opt = {0};
         opt.prefix = '%';
+        opt.syntax = TATUM_SYNTAX_NASM;
+        opt.mode = TATUM_MODE_PREPROCESS;
         opt.diag_sink = capture_sink;
         opt.diag_user = &run_cap;
 
@@ -204,6 +206,8 @@ static void run_tests(void) {
             Capture wc = {0};
             TatumOptions wo = {0};
             wo.prefix = '%';
+            wo.syntax = TATUM_SYNTAX_NASM;
+            wo.mode = TATUM_MODE_PREPROCESS;
             wo.warn_error = 1;
             wo.diag_sink = capture_sink;
             wo.diag_user = &wc;
@@ -226,6 +230,8 @@ static void run_tests(void) {
             Capture dc = {0};
             TatumOptions dop = {0};
             dop.prefix = '%';
+            dop.syntax = TATUM_SYNTAX_NASM;
+            dop.mode = TATUM_MODE_PREPROCESS;
             dop.warn_error = 1;
             dop.warn_error_specs = demote;
             dop.n_warn_error_specs = 1;

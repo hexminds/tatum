@@ -1,7 +1,7 @@
 ---
 title: Test Strategy and Test Specification
 doc_id: TESTING
-version: 0.54
+version: 0.55
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -15,9 +15,9 @@ source_of_truth: true
 
 ## 1. Goals and scope
 
-Tests verify the behavior of the Tatum toolchain — the `%` macro preprocessor (`--frontend=preproc`), the `lang` assembler front end (`--frontend=lang`, the CLI default), the linker, the archiver, the disassembler and the interactive front end — in the following areas:
+Tests verify the behavior of the Tatum toolchain — the native `tatum` dialect (`--syntax=tatum`, the CLI default), the `nasm` `%` text preprocessor dialect (`--syntax=nasm`), the `masm`/`asm86` dialects, the linker, the archiver, the disassembler and the interactive front end — in the following areas:
 
-- Lexical analysis and token classification (both the `%` preprocessor and the `lang` front end).
+- Lexical analysis and token classification (both the `%` preprocessor and the `tatum` lexer).
 - Expression evaluation and error detection.
 - Macro storage, single-line macro expansion and multi-line macro execution, including the `lang` front end's `#const` / `#expr` / `#macro` constructs.
 - Conditional directives, `%include`, `%depend`, the context stack and string macro directives.
@@ -131,8 +131,8 @@ and adjudicated before deciding which side to change.
 
 **Real-program verification (`tools/bios-port/`, not in CTest)** uses the IBM
 5150 BIOS (ROM date `04/24/81`) for end-to-end validation:
-`masm2tatum.py` translates MASM source into `.asm` compilable by the `lang`
-frontend and `cmp_rom.py` compares Tatum output with the original 8 KB ROM
+`masm2tatum.py` translates MASM source into `.asm` compilable by the native `tatum`
+dialect and `cmp_rom.py` compares Tatum output with the original 8 KB ROM
 instruction by instruction using iced-x86. The input material is external and
 not committed (default `temp/bios/`, overridable with `TATUM_BIOS_DIR`), so it
 is not registered as a case; the criteria are "8192 bytes, reset vector and
@@ -187,14 +187,13 @@ through its PUBLIC include directories.
 
 - Input: `tests/golden/cases/<name>.asm`.
 - Expected: `tests/golden/expected/<name>.asm`.
-- Driver: `run_case.cmake`. When ARGS does not name a frontend or execution
-  mode, **add `-E` first** (the default frontend is `lang` and
-  would actually assemble an artifact, while these cases compare preprocessed
-  expansion text), then run `tatum <case>` with
+- Driver: `run_case.cmake`. When ARGS does not name a dialect or execution
+  mode, **add `--syntax=nasm -E` first** (these cases compare `nasm`-dialect
+  `%` preprocessor expansion text; native tatum cases must pass
+  `--syntax=tatum` explicitly), then run `tatum <case>` with
   `-o <build dir>/<name>.out` and compare output with the expected file.
-  `-E` is synonymous with `--frontend=preproc`; the short form keeps the
-  command shown in the test report identical to manual input (the report
-  generator reproduces the same criterion).
+  The test report generator reproduces the same criterion, so the command
+  shown in the report matches manual input.
 
 Driver arguments:
 
@@ -226,10 +225,11 @@ Supported arguments:
 ### 4.2 Error cases
 
 - Input: `tests/golden/fail_cases/<name>.asm`.
-- Driver: `run_fail.cmake`. Like normal cases it adds `-E` first (when ARGS
-  does not name a frontend or execution mode; negative cases mostly pin
-  preprocessing-stage diagnostics), requires a nonzero exit code and writes
-  captured stderr to stdout for CTest's `PASS_REGULAR_EXPRESSION` to match.
+- Driver: `run_fail.cmake`. Like normal cases it adds `--syntax=nasm -E`
+  first (when ARGS does not name a dialect or execution mode; negative cases
+  mostly pin preprocessing-stage diagnostics), requires a nonzero exit code
+  and writes captured stderr to stdout for CTest's `PASS_REGULAR_EXPRESSION`
+  to match.
 
 Driver arguments:
 
@@ -251,7 +251,7 @@ Driver arguments:
 - 95 normal cases (new `lang_facilities`: `$` current position, `align`
   alignment and fill, `res*` reserved space, `db` strings and character
   constants compared as hex via `HEX`; `lang_bin`: flat-binary output of the
-  native frontend — data directives, labels, local labels, forward references,
+  native `tatum` dialect — data directives, labels, local labels, forward references,
   `org`/`section`; `lang_elf64_basic`: `-f elf64` end to end — section
   attributes, global/extern, data/immediate/memory/branch relocations, with
   ELF64 bytes compared as hex via `HEX`; `lang_basic`: normalized output of
@@ -294,11 +294,11 @@ Driver arguments:
   elf64 negatives: `lang_elf64_org` (`org` under elf64 reports an error),
   `lang_elf64_imm_sym` (symbol reference in a non-mov immediate reports an
   error), `lang_elf64_cross_diff` (cross-section label difference reports an
-  error); native frontend usage errors: default mode reports
-  `unsupported instruction` for instruction statements (replacing the old
-  missing-`--emit-asm` case — `--frontend=lang` now assembles flat binary by
-  default), `--emit-asm` with non-lang, illegal `--frontend`, lang and `-M`
-  mutual exclusion; execution-time errors: same-scope redefinition, `#break`
+  error); native dialect usage errors: default mode reports
+  `unsupported instruction` for instruction statements (the native `tatum`
+  dialect assembles flat binary by default), `--emit-asm` with non-tatum,
+  illegal `--syntax`, tatum and `-M` mutual exclusion, removed `--frontend`/
+  `-a`/`--assemble` (`CL011`); execution-time errors: same-scope redefinition, `#break`
   outside a loop, macro expansion chain traceback; assembly-time errors:
   undefined symbol, duplicate definition, value out of `db` range; the rest
   cover expression errors, instruction errors, macro argument/recursion
@@ -369,7 +369,7 @@ states must be cleanly rejected.
 `lexer_dfa_diff` ([diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py))
 is a **corpus differential test**: for every witness input in the corpus
 (covering all DFA transition edges and error paths), the output of the real
-`tatum --frontend=lang --dump-tokens` must be byte-identical to the δ
+`tatum --syntax=tatum --dump-tokens` must be byte-identical to the δ
 interpreter of `lexer-dfa.js` (including token line/column and diagnostic
 text), keeping the specification, website demo and C implementation in sync.
 It depends on Node to run the JS side; without Node it exits 77 as a skip.
@@ -398,7 +398,7 @@ fuzz smoke** (ADR-0055 / TC-072, TC-085). Each round first chooses an
   deterministic random mutations — single-byte replacement (including
   non-UTF-8 and NUL), lexical-fragment insertion, range deletion, block copy,
   whole-line add/delete — then feed them to `tatum`, rotating the frontend
-  between `lang`/`preproc` and the output format between `bin`/`elf64`.
+  between `tatum`/`nasm` (`--syntax`) and the output format between `bin`/`elf64`.
 - **Disassembly (about 1/3, since TC-085)**: disassembly input need not be
   text, so generate **arbitrary bytes** — pure random, prefix-heavy
   (`66/67/F2/F3/REX/C4/C5/62`, where out-of-range and truncation bugs hide
@@ -432,8 +432,8 @@ fuzzing** (ADR-0105 / TC-145), complementary to the black-box mutation above:
 - **Registered only in a `-DTATUM_FUZZ=ON` clang-cl tree**. The default MSVC
   tree and CI lack `clang_rt.fuzzer`, so registering there would only SKIP
   forever; it is therefore **not counted in the default CTest total**.
-- In-process calls dispatch by `input[0] % 3` to the full `asm` frontend, the
-  `lang` frontend and `lang_disasm_one()` one-instruction decoding (ratio
+- In-process calls dispatch by `input[0] % 3` to the `nasm` pipeline, the
+  native `tatum` dialect and `lang_disasm_one()` one-instruction decoding (ratio
   2/3 + 1/3, same as `fuzz_smoke`). Assembly goes through the public
   `tatum_run_stream()` and validates that "return 0 forbids ERROR diagnostics".
 - **Without ASan**: local LLVM 23 has only dynamic ASan, and mixing it with

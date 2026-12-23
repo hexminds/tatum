@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -58,41 +58,41 @@ To look up by change type see §1; to locate by section see §2.
 
 ## 2. Document Section Index
 
-### `docs/index.md` — 30 KB / 274 lines
+### `docs/index.md` — 31 KB / 280 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document map` | 21 | 21.5 |
-| `## 2. Reading order` | 210 | 2.7 |
-| `## 3. Document status` | 226 | 1.1 |
-| `## 4. Frontmatter conventions` | 239 | 1.2 |
-| `## 5. Maintenance rules` | 264 | 1.3 |
+| `## 1. Document map` | 21 | 22.7 |
+| `## 2. Reading order` | 216 | 2.7 |
+| `## 3. Document status` | 232 | 1.1 |
+| `## 4. Frontmatter conventions` | 245 | 1.2 |
+| `## 5. Maintenance rules` | 270 | 1.3 |
 
-### `docs/development-status.md` — 24 KB / 149 lines
-
-| Section | Start line | Approx. KB |
-| --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete` | 18 | 6.5 |
-| `## Status Highlights (basis for planning)` | 42 | 2.3 |
-| `## Next Steps (recommended order)` | 51 | 2.7 |
-| `## Open Items and Known Issues (unclosed items only)` | 61 | 5.5 |
-| `## Key Numbers (2026-12-19, all values measured by command)` | 78 | 2.7 |
-| `## Build and Test Commands` | 98 | 1.9 |
-| `## Document Map and Maintenance Rules` | 140 | 0.6 |
-
-### `docs/high-level-design.md` — 66 KB / 317 lines
+### `docs/development-status.md` — 22 KB / 147 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 32.3 |
-| `## 2. Token model (lexer)` | 67 | 3.7 |
-| `## 3. Expansion engine (preproc)` | 99 | 17.2 |
-| `## 4. Expression evaluation (expr)` | 205 | 0.8 |
-| `## 5. Storage (macro)` | 216 | 1.1 |
-| `## 6. Testing` | 226 | 2.0 |
-| `## 7. Cross-platform conventions` | 231 | 2.1 |
-| `## 8. Public API and diagnostics` | 250 | 1.8 |
-| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 269 | 4.7 |
+| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete` | 18 | 5.3 |
+| `## Status Highlights (basis for planning)` | 40 | 2.4 |
+| `## Next Steps (recommended order)` | 49 | 2.7 |
+| `## Open Items and Known Issues (unclosed items only)` | 59 | 5.5 |
+| `## Key Numbers (2026-12-23, all values measured by command)` | 76 | 2.7 |
+| `## Build and Test Commands` | 96 | 1.9 |
+| `## Document Map and Maintenance Rules` | 138 | 0.6 |
+
+### `docs/high-level-design.md` — 68 KB / 334 lines
+
+| Section | Start line | Approx. KB |
+| --- | --- | --- |
+| `## 1. Module layout` | 14 | 34.3 |
+| `## 2. Token model (lexer)` | 84 | 3.7 |
+| `## 3. Expansion engine (preproc)` | 116 | 17.2 |
+| `## 4. Expression evaluation (expr)` | 222 | 0.8 |
+| `## 5. Storage (macro)` | 233 | 1.1 |
+| `## 6. Testing` | 243 | 2.0 |
+| `## 7. Cross-platform conventions` | 248 | 2.1 |
+| `## 8. Public API and diagnostics` | 267 | 1.8 |
+| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 286 | 4.7 |
 
 ### `docs/design-insn-tables.md` — 319 KB / 2409 lines
 
@@ -269,12 +269,12 @@ To look up by change type see §1; to locate by section see §2.
 | `## 11. Open items` | 398 | 0.1 |
 | `## 12. Reflect metadata sections (`.tatum.symtab` / `.tatum.strtab`, ADR-0251 / TC-402)` | 402 | 3.0 |
 
-### `docs/design-frontends.md` — 43 KB / 286 lines
+### `docs/design-frontends.md` — 47 KB / 290 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Frontend Architecture` | 18 | 2.2 |
-| `## 2. Output and CLI` | 49 | 40.3 |
+| `## 1. Dialect Architecture` | 18 | 3.9 |
+| `## 2. Output and CLI` | 52 | 42.3 |
 
 ### `docs/syntax-v0.1.md` — 227 KB / 1272 lines
 
@@ -292,11 +292,11 @@ To look up by change type see §1; to locate by section see §2.
 | `## 10. Differences from the Current Implementation` | 1253 | 1.0 |
 | `## 11. Open Questions` | 1269 | 0.8 |
 
-### `docs/macro-system.md` — 70 KB / 1065 lines
+### `docs/macro-system.md` — 71 KB / 1065 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Scope` | 14 | 1.2 |
+| `## 1. Scope` | 14 | 1.3 |
 | `## 2. Data Structures` | 20 | 4.4 |
 | `## 3. Single-Line Macros` | 61 | 34.4 |
 | `## 4. Multi-Line Macros` | 482 | 7.1 |
@@ -307,7 +307,7 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Known Limitations` | 592 | 0.6 |
 | `## 10. New-Language (`lang`) Design Record` | 599 | 19.9 |
 
-### `docs/keywords.md` — 70 KB / 884 lines
+### `docs/keywords.md` — 71 KB / 887 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -317,20 +317,20 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Multi-Line Macros and Loops` | 420 | 10.4 |
 | `## 5. File Inclusion` | 584 | 2.0 |
 | `## 6. Conditional Directives` | 626 | 5.3 |
-| `## 7. Command Line` | 685 | 23.0 |
-| `## 8. Output Rules` | 857 | 2.4 |
-| `## 9. Recursion Protection` | 867 | 0.6 |
-| `## 10. Current Limitations (M6)` | 873 | 1.2 |
+| `## 7. Command Line` | 685 | 24.0 |
+| `## 8. Output Rules` | 860 | 2.4 |
+| `## 9. Recursion Protection` | 870 | 0.6 |
+| `## 10. Current Limitations (M6)` | 876 | 1.2 |
 
 ### `docs/testing.md` — 51 KB / 620 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Goals and scope` | 16 | 1.0 |
+| `## 1. Goals and scope` | 16 | 1.1 |
 | `## 1.1 Change classification and verification matrix` | 30 | 4.3 |
 | `## 2. Test directory organization` | 50 | 5.3 |
 | `## 3. Unit tests` | 143 | 16.1 |
-| `## 4. Golden tests` | 184 | 18.4 |
+| `## 4. Golden tests` | 184 | 18.3 |
 | `## 5. Reports` | 490 | 1.6 |
 | `## 6. Execution` | 525 | 2.3 |
 | `## 7. Requirements for new tests` | 583 | 1.1 |
@@ -355,7 +355,7 @@ To look up by change type see §1; to locate by section see §2.
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document positioning and implementation status` | 14 | 1.3 |
+| `## 1. Document positioning and implementation status` | 14 | 1.4 |
 | `## 2. Translation unit` | 30 | 0.6 |
 | `## 3. Output contract` | 37 | 3.8 |
 | `## 4. Diagnostics and exit codes` | 52 | 1.3 |
@@ -394,25 +394,25 @@ To look up by change type see §1; to locate by section see §2.
 | `## 3. Review Rules` | 41 | 0.6 |
 | `## 4. Closed` | 48 | 0.4 |
 
-### `docs/requirements.md` — 54 KB / 204 lines
+### `docs/requirements.md` — 56 KB / 205 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Numbering and granularity` | 16 | 1.0 |
 | `## 2. Status definitions` | 26 | 0.5 |
 | `## 3. Roles and scenarios` | 37 | 0.4 |
-| `## 4. Functional requirements` | 45 | 49.0 |
-| `## 5. Non-functional requirements` | 184 | 1.8 |
-| `## 6. Maintenance rules` | 197 | 0.6 |
+| `## 4. Functional requirements` | 45 | 50.7 |
+| `## 5. Non-functional requirements` | 185 | 1.8 |
+| `## 6. Maintenance rules` | 198 | 0.6 |
 
-### `docs/traceability.md` — 53 KB / 163 lines
+### `docs/traceability.md` — 54 KB / 164 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Functional requirements matrix` | 35 | 36.6 |
-| `## 2. Non-functional requirements matrix` | 134 | 1.4 |
-| `## 3. Coverage gaps` | 147 | 0.4 |
-| `## 4. Maintenance rules` | 155 | 0.7 |
+| `## 1. Functional requirements matrix` | 36 | 36.8 |
+| `## 2. Non-functional requirements matrix` | 135 | 1.4 |
+| `## 3. Coverage gaps` | 148 | 0.4 |
+| `## 4. Maintenance rules` | 156 | 0.7 |
 
 ### `docs/security-privacy.md` — 20 KB / 173 lines
 

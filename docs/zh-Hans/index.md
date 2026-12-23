@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.66
+version: 0.68
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---

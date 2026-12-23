@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.483
+version: 0.484
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: history
 source_of_truth: true
 ---
@@ -8463,3 +8463,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviation**: none (the Accepted ADR history, the `docs/zh-Hans/` translation mirror, and historical examples keep their legacy `.tasm` wording per the collaboration contract).
 - **Verification**: `gen_diag_codes.py` regenerated 597 codes / 1639/1639 call sites; `gen_test_docs.py --check` green; full Debug and Release ctest 324/324.
 - **Docs**: `development-status.md` 2.297 -> 2.298, `development-log.md` 0.482 -> 0.483, `adr/README.md` 1.229 -> 1.230, `diagnostics.md` regenerated, `ADR-0259` 0.1 (Accepted), `test-cases.md` regenerated.
+## 2026-12-23 TC-411 unify CLI on `--syntax` and remove `--frontend`/`-a`/`--assemble` (ADR-0260)
+
+- **Scope**: L2 CLI contract (INV-07), public C API (`TatumOptions.mode`/`syntax`), dialect/macro isolation, and test-suite migration. No instruction encoding data or emitted-byte change for existing sources.
+- **Change**: removed `--frontend`, `-a`, and `--assemble` (`CL011`, exit 2). `--syntax=tatum|nasm|masm|asm86` is the single selector binding an assembly dialect to its macro/expansion stage; `tatum` (default) expands hygienic `#` directives then assembles, `nasm` runs the `%` text preprocessor then assembles in memory, `masm` and `asm86` share the MASM text preprocessor. `-E/--preprocess` stops after the dialect's macro/expanding stage (native `tatum` writes pure assembly text with no `#` directives); new `--no-preprocess` assembles pre-expanded input for the three text-preprocessed dialects (`CL007` under `tatum`, `CL006` together with `-E`/`-M`). Native `-D NAME[=VAL]` binds a top-level `#const`; invalid names/values report `CL002`. Macro isolation: `%` directives under `tatum` report `AS165` with guidance to `#` directives or `--syntax=nasm`; `#` meta-directives under `nasm`/`masm`/`asm86` are disabled in the lexer (`meta_enabled = 0`, `LX004` at `#`). `TatumOptions.mode` (`TATUM_MODE_ASSEMBLE` 0 / `TATUM_MODE_PREPROCESS` 1 / `TATUM_MODE_ASSEMBLE_NO_PREPROC` 2) replaces `frontend`/`TATUM_FRONTEND_*`; zero-initialized options mean assemble native tatum source; default CLI dialect stays `tatum` and derived output names stay unchanged. Golden harness defaults to `--syntax=nasm -E` (`run_deps.cmake` to `--syntax=nasm`); native cases carry explicit `--syntax=tatum`.
+- **Deviations**: removed flags report `CL011` (not `CL002` quoted in ADR-0260 D1 wording); invalid `-D` reports `CL002` (not `CL001` in D3 wording). ADR-0260 text aligned with the implemented `meta_enabled = 0` gate name (version 0.4); ADR-0006/0071/0072 marked Superseded (already at HEAD ADR-0260 commit). Extra live-reference docs beyond the card whitelist synced (`testing`, `onboarding`, `reference/tatum-dbg`, `design-disassembler`, `design-object-files`, `language-specification`, `plan/roadmap`, `learn/*`, `index`, `charter`, regenerated `context-map`); zh-Hans mirrors had frontmatter versions aligned and `design-frontends` §1 plus `guide-user-manual` core sections translated (other mirror bodies remain from earlier translation batches).
+- **Tests**: fixed two `TestLangImportNamespaces` cases to tatum-native syntax; added `TestDialectCli` (8 cases) registered in `INLINE_TEST_CLASSES`; migrated `tests/test-cases.cmake` and regenerated `docs/test-cases.md` (325 cases); added fixture `tests/golden/cases/syntax_ttm_warn_plain.ttm`.
+- **Verification**: `python tests/unit_tests.py -q` -> Ran 500 tests, OK; Debug and Release `cmake --build` rc 0 (0 Warning(s)); Debug and Release `ctest -j 8` 324/324 each (Windows platform skips `macho64_e2e`, `elf32_e2e`); `gen_diag_codes.py --check` OK (597 codes / 1646/1646); `gen_test_docs.py --check` OK (325); `check_docs.py` OK (350 docs, 349 unique ids, 1658 links, 7235 id refs, 114 requirements traced, 261 ADRs); `doc_version.py --check` OK; `gen_context_map.py`; `gen_ai_index.py`; `tools/format.py --check` OK (140 files); `check_context_budget.py` OK.
+- **Docs**: `development-status.md` 2.298 -> 2.299, `development-log.md` 0.483 -> 0.484, `design-frontends.md` 0.2 -> 0.3, `keywords.md` 0.39 -> 0.40, `macro-system.md` 0.28 -> 0.29, `high-level-design.md` 0.47 -> 0.48, `guide-user-manual.md` 0.53 -> 0.54, `requirements.md` 0.13 -> 0.14 (FR-106 added; FR-42/66/88/93/100/101 updated), `traceability.md` 0.84 -> 0.85 (FR-106 row), `syntax-v0.1.md` 1.126 -> 1.127, `testing.md` 0.54 -> 0.55, `charter.md` 1.7 -> 1.8, `index.md` 0.67 -> 0.68, `context-map.md` 0.8 -> 0.9, plus `design-disassembler`, `design-object-files`, `language-specification`, `onboarding/codebase-tour`, `plan/roadmap`, `reference/tatum-dbg`, `learn/*`; `diagnostics.md` and `test-cases.md` regenerated; zh-Hans mirror versions aligned.
+- **Open**: commit (type prefix + `TC-411` anchor) left for the user; no §9 submission authorization in this session.

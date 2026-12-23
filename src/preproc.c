@@ -971,7 +971,8 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
     pp_set_pass(&pp, pass);
     /* MASM 方言：预处理层按 MASM 的宏/条件/重复块语法处理
      * （ADR-0231 D3）。其它方言保持 NASM 语义。 */
-    pp_set_masm(&pp, opt && opt->syntax == TATUM_SYNTAX_MASM);
+    pp_set_masm(&pp,
+                opt && (opt->syntax == TATUM_SYNTAX_MASM || opt->syntax == TATUM_SYNTAX_ASM86));
     /* 会改产物的 `%pragma` 状态（ADR-0094 D6）：两段流水线里由第一段写、
      * 第二段读；只预处理时调用方传 NULL。 */
     pp_set_pragmas(&pp, pragmas);
@@ -984,7 +985,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
         pp.listing = &listing;
         sbuf_printf(&listing, "; tatum preprocessed listing for %s\n",
                     input_name && input_name[0] ? input_name : "<stdin>");
-        sbuf_puts(&listing, "; frontend preproc\n");
+        sbuf_puts(&listing, "; text preprocessor\n");
     }
     if (opt) {
         if (opt->prefix) {
@@ -1168,7 +1169,7 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
     /* 第一段：只做预处理。行标记恒开（ADR-0071 D4）——汇编清单与符号表的
      * 行号要回指源文件；清单属于汇编阶段，这里必须清空。 */
     TatumOptions pp_opt = *opt;
-    pp_opt.frontend = TATUM_FRONTEND_PREPROC;
+    pp_opt.mode = TATUM_MODE_PREPROCESS;
     pp_opt.emit_line_markers = 1;
     pp_opt.list_file = NULL;
     pp_opt.emit_dependencies = 0;
@@ -1189,7 +1190,7 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
 
     /* 第二段：输入名仍是源文件——诊断与清单表头都按用户的视角写。 */
     TatumOptions ln_opt = *opt;
-    ln_opt.frontend = TATUM_FRONTEND_LANG;
+    ln_opt.mode = TATUM_MODE_ASSEMBLE;
     rc = lang_run_text(input_name, mid.data ? mid.data : "", output, &ln_opt, &pragmas);
     sbuf_free(&mid);
     return rc;
@@ -1241,7 +1242,12 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     }
 
     Diag *prev;
-    if (!opt || opt->frontend == TATUM_FRONTEND_PREPROC) {
+    /* 纯文本预处理路径（syntax != tatum 且 mode == PREPROCESS）逐行
+     * 扫描、不设错误上限；其余路径（tatum 或 pipeline/--no-preprocess 的
+     * lang 段）都要设上限（ADR-0039 D6 / ADR-0260 D5）。 */
+    bool lang_path =
+        !opt || opt->syntax == TATUM_SYNTAX_TATUM || opt->mode != TATUM_MODE_PREPROCESS;
+    if (!lang_path) {
         prev = diag_bind(d);
     } else {
         if (max_errors == 0) {
@@ -1281,6 +1287,35 @@ static void finish_diag(Diag *prev, const TatumOptions *opt) {
     diag_unbind(prev);
 }
 
+/* ADR-0260 D5：按 mode + syntax 选择执行路径。四套方言对称支持 -E/-M/
+ * --no-preprocess，宏系统与流水线完全绑定到 --syntax 单轴。 */
+static int dispatch_run(FILE *in, const char *input_name, const char *output,
+                        const TatumOptions *opt) {
+    int mode = opt ? opt->mode : TATUM_MODE_ASSEMBLE;
+    int syntax = opt ? opt->syntax : TATUM_SYNTAX_TATUM;
+    if (syntax == TATUM_SYNTAX_TATUM) {
+        /* 原生 tatum：宏在 lang 前端内部完成；-E 走卫生展开后把 IR 渲染
+         * 成纯汇编文本（复用 --emit-asm 的渲染路径，ADR-0260 D3）。 */
+        if (mode == TATUM_MODE_PREPROCESS) {
+            TatumOptions eopt = *opt;
+            eopt.emit_asm = 1;
+            return lang_run_stream(in, input_name, output, &eopt, NULL);
+        }
+        return lang_run_stream(in, input_name, output, opt, NULL);
+    }
+    /* NASM / MASM / ASM86：文本预处理 + lang 汇编的两段流水线。 */
+    if (mode == TATUM_MODE_PREPROCESS) {
+        return run_stream(in, input_name, output, opt);
+    }
+    if (mode == TATUM_MODE_ASSEMBLE_NO_PREPROC) {
+        return lang_run_stream(in, input_name, output, opt, NULL);
+    }
+    if (opt && opt->emit_dependencies) {
+        return run_stream(in, input_name, output, opt);
+    }
+    return run_pipeline(in, input_name, output, opt);
+}
+
 int tatum_run_file(const char *input, const char *output, const TatumOptions *opt) {
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
@@ -1295,18 +1330,7 @@ int tatum_run_file(const char *input, const char *output, const TatumOptions *op
         finish_diag(prev, opt);
         return 1;
     }
-    int rc;
-    switch (opt ? opt->frontend : TATUM_FRONTEND_PREPROC) {
-    case TATUM_FRONTEND_LANG:
-        rc = lang_run_stream(in, input, output, opt, NULL);
-        break;
-    case TATUM_FRONTEND_ASM:
-        rc = run_pipeline(in, input, output, opt);
-        break;
-    default:
-        rc = run_stream(in, input, output, opt);
-        break;
-    }
+    int rc = dispatch_run(in, input, output, opt);
     fclose(in);
     finish_diag(prev, opt);
     return rc;
@@ -1317,18 +1341,7 @@ int tatum_run_stream(FILE *input, const char *input_name, const char *output,
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
     const char *name = input_name ? input_name : "<stdin>";
-    int rc;
-    switch (opt ? opt->frontend : TATUM_FRONTEND_PREPROC) {
-    case TATUM_FRONTEND_LANG:
-        rc = lang_run_stream(input, name, output, opt, NULL);
-        break;
-    case TATUM_FRONTEND_ASM:
-        rc = run_pipeline(input, name, output, opt);
-        break;
-    default:
-        rc = run_stream(input, name, output, opt);
-        break;
-    }
+    int rc = dispatch_run(input, name, output, opt);
     finish_diag(prev, opt);
     return rc;
 }

@@ -25,7 +25,7 @@ get_filename_component(case_abs "${CASE}" ABSOLUTE)
 # 1) 生成 flat binary。--no-config 让这一步不受运行目录里 tatum.jsonc 的影响
 #    （用例要验证的正是「配置文件如何影响反汇编」，不能连生成都被它带跑）。
 execute_process(
-    COMMAND "${EXE}" --no-config --frontend lang -f bin -o "${bin_name}" "${case_abs}"
+    COMMAND "${EXE}" --no-config -f bin -o "${bin_name}" "${case_abs}"
     WORKING_DIRECTORY "${WORKING_DIR}"
     RESULT_VARIABLE rc_build
     OUTPUT_VARIABLE out_build

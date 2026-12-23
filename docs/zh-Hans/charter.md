@@ -1,10 +1,10 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 1.6
+version: 1.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---

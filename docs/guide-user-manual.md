@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.53
+version: 0.54
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -11,7 +11,7 @@ source_of_truth: false
 
 # Tatum User Manual
 
-> **Nature**: a user-facing collection of features and examples, not a specification. The authority for syntax details is [`syntax-v0.1.md`](./syntax-v0.1.md), for macro semantics [`macro-system.md`](./macro-system.md), and for preproc frontend keywords [`keywords.md`](./keywords.md). If this manual conflicts with them, the specification wins and the conflict should be reported rather than quietly reconciled.
+> **Nature**: a user-facing collection of features and examples, not a specification. The authority for syntax details is [`syntax-v0.1.md`](./syntax-v0.1.md), for macro semantics [`macro-system.md`](./macro-system.md), and for `%` text-preprocessor keywords [`keywords.md`](./keywords.md). If this manual conflicts with them, the specification wins and the conflict should be reported rather than quietly reconciled.
 >
 > **Example convention**: every example in this manual can be reproduced as-is with this repository's toolchain. "Output" in a code block always means the bytes under `-f bin` (hexadecimal, uppercase, space-separated), unless `-f elf64` / `-f win64` / `-f macho64` / `-f elf32` / `-f win32` / `-f macho32` / `-f omf` or `--emit-asm` is explicitly written. All examples were run in bulk by `tools/um/um_check.py` (a development-time script, not in CTest), and the output bytes and diagnostics match the text.
 >
@@ -34,21 +34,35 @@ source_of_truth: false
 
 ## 1.1 What Tatum is
 
-Tatum is a single-binary assembly tool with **three frontend choices and two pipelines**:
+Tatum is a single-binary assembly tool with **four dialects bound to their macro stage** (ADR-0260):
 
-| Frontend | Option | Input language | Purpose |
+| `--syntax` | Default? | Macro / expansion stage | Input language | Typical use |
+| --- | --- | --- | --- | --- |
+| `tatum` | yes | `#` native meta-statements, expanded in the executor | The native language described in this manual | Native tatum source |
+| `nasm` | no | `%` text preprocessor, then in-memory assembly | NASM-compatible ([`design-frontends.md`](design-frontends.md) §2.3, ADR-0074) | NASM-style `%macro` source |
+| `masm` | no | MASM text preprocessor, then in-memory assembly | Basic MASM-compatible dialect ([`design-frontends.md`](design-frontends.md) §2.4, ADR-0217) | MASM-style `MACRO`/`REPT`/`IF` source |
+| `asm86` | no | MASM text preprocessor, then in-memory assembly (same macro stage as `masm`) | Frozen ASM86/PCBIOS subset (ADR-0162) | PC BIOS sources |
+
+Each dialect has exactly one expansion stage, selected by `--syntax`; there is no separate frontend selector (`--frontend`, `-a`, and `--assemble` are removed). `-E/--preprocess` stops after the dialect's macro stage and writes expanded text; `--no-preprocess` assembles pre-expanded text directly (text-preprocessed dialects only). Dialects do not mix: a `#macro` under `--syntax=nasm` is a lexical error (`LX004`), and `%define` under `--syntax=tatum` is rejected (`AS165`, pointing at `#` directives or `--syntax=nasm`).
+
+| Feature | Native `tatum` | `nasm` | `masm` / `asm86` |
 | --- | --- | --- | --- |
-| lang (default) | no option, or `--frontend=lang` | The native language described in this manual; input **must already be expanded** | Assembly only, the default entry point |
-| asm | `-a`/`--frontend=asm` | Either: expand `%` macros first, then assemble | One command to run both stages, everyday use |
-| preproc | `-E` / `--frontend=preproc` | NASM-style preprocessor based on `%` | Expansion text only, or general-purpose preprocessing |
-
-`asm` is just "preproc then lang" chained together and introduces no third syntax. The default frontend is `lang` (assemble already-expanded input); `-E` yields expansion text only, and `-a`/`--frontend=asm` names the preproc-then-lang pipeline explicitly. The two syntaxes are **semantically independent**: preproc does not understand `#const`, and lang does not understand `%define`. Choosing the wrong frontend typically copies the source verbatim into the output file.
+| Macro definition | `#macro NAME(p) { ... }` | `%macro NAME 1` … `%endmacro` | `NAME MACRO p` … `ENDM` |
+| Call | `NAME(expr)` | `NAME arg` | `NAME arg` |
+| Parameters | Named, with defaults and variadics | Positional `%1`, `%2`, … | Named, `:REQ`, `:=default`, `:VARARG` |
+| Conditionals | `#if (...) { }` / `#elseif` / `#else` | `%if` / `%elif` / `%else` / `%endif` | `IF` / `ELSE` / `ENDIF` |
+| Repetition | `#repeat (n) { }`, `#while`, `#for` | `%rep` / `%endrep`, `%if` loops | `REPT n` / `ENDM`, `WHILE` |
+| Local labels | `#local a, b` | `%%label` / `%local` | `LOCAL a, b` |
+| Text substitution | `#const` / `#var` / `#expr` | `%define`, `%assign`, `%xdefine` | `EQU`, `TEXTEQU`, `CATSTR` |
 
 ```bash
 tatum boot.asm                     # default: assemble, output boot.bin (derived from input name without -o)
 tatum -f elf64 boot.asm            # same, output boot.o
+tatum --syntax=nasm boot.asm       # NASM-style %macro source, expand then assemble
 tatum -E pre.txt -o out.txt        # macro expansion only, write out.txt
 tatum -E pre.txt                   # macro expansion only, write to stdout
+tatum --syntax=nasm -E pre.txt     # % preprocessor expansion only
+tatum --syntax=nasm --no-preprocess pre.pp -o out.bin   # assemble pre-expanded text
 ```
 
 ## 1.2 The first program
@@ -159,34 +173,35 @@ for the code table.
 | Option | Description | Default |
 | --- | --- | --- |
 | `-o, --output <file>` | Output file; `-` is standard output | Standard output |
-| `-f, --format <bin\|elf64\|win64\|macho64\|elf32\|win32\|macho32\|omf>` | Output format for the lang frontend | `bin` |
+| `-f, --format <bin\|elf64\|win64\|macho64\|elf32\|win32\|macho32\|omf>` | Output format for assembling modes | `bin` |
 | `-g, --debug-info` | Write debug info into object formats: DWARF 3 for ELF, DWARF 2 for Mach-O, CodeView 8 for win (ADR-0099/0101); `bin` reports `CL006` | Off |
 | `-O<n>` | Encoding optimization level (ADR-0213): `-O0`/`-O1`/`-O2`+; the latter two and above are the same as no `-O`; illegal values report `CL022`; short-option spelling only | Full optimization (`-O2`+ level) |
 | `-l, --list <file>` | Write a listing; `-` is standard output | Not written |
+| `-E, --preprocess` | Stop after the dialect's macro/expansion stage and write expanded text (for `tatum`, pure assembly with no `#` directives) | Off |
+| `--no-preprocess` | Assemble pre-expanded text directly (`nasm`/`masm`/`asm86`; `CL007` under `tatum`, `CL006` with `-E`/`-M`) | Off |
 | `--emit-asm` | Dump normalized statement IR text only, no binary | Off |
 | `--dump-tokens` | Dump the lexical token stream only | Off |
-| `--emit-doc <html\|markdown\|json>` | Lang frontend: scan doc comments and write an API reference instead of assembling (ADR-0253) | Off |
+| `--emit-doc <html\|markdown\|json>` | `--syntax=tatum`: scan doc comments and write an API reference instead of assembling (ADR-0253) | Off |
 | `-M, --dependencies` | Output Make dependency rules instead of the artifact | Off |
-| `--line-markers` | Prefix output lines with `%line` markers (preproc) | Off |
+| `--line-markers` | Prefix `-E` output lines with `%line` markers (text-preprocessed dialects) | Off |
 | `--color <auto\|always\|never>` | Coloring mode for diagnostics and `--disasm` lines; data output is never colored (ADR-0103) | `auto` (by stream; pipes are always plain text) |
 | `--theme <file>` | Read a color theme; independent of `tatum.jsonc`, same format as `tatum-dbg` | `./tatum-theme.jsonc` if present |
 | `--no-theme` | Do not read the default theme file | — |
 | `--show-colors` | Print the effective colors (JSONC, usable as a config template) and exit | — |
 
-**Frontend and input**
+**Dialect and input**
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `--frontend <preproc\|lang\|asm>` | Select the frontend | `lang` |
-| `-I, --include <dir>` | Append a `%include` search directory (repeatable) | None |
-| `-D, --define <name[=v]>` | Predefine a macro (repeatable, default value `1`) | None |
-| `-p, --prefix <char>` | Directive prefix char for the preproc frontend (that frontend only) | `%` |
+| `--syntax <tatum\|nasm\|asm86\|masm>` | Assembly language dialect and its macro/expansion stage (ADR-0260): `nasm` is NASM-compatible ([`design-frontends.md`](design-frontends.md) §2.3, ADR-0074), `asm86` is the frozen ASM86/PCBIOS subset with the MASM text preprocessor (ADR-0162), `masm` is a basic MASM-compatible dialect with the MASM text preprocessor ([`design-frontends.md`](design-frontends.md) §2.4, ADR-0217; includes ADR-0218's simplified `.MODEL tiny\|small` segments; full work in ADR-0231) | `tatum` |
+| `-I, --include <dir>` | Append an include search directory (`%include` under `nasm`, `INCLUDE` under `masm`/`asm86`, `#include`/`#import` under `tatum`; repeatable) | None |
+| `-D, --define <name[=v]>` | `nasm` text preprocessor: predefine a macro; native `tatum`: bind a top-level `#const` (repeatable; value defaults to `1`) | None |
+| `-p, --prefix <char>` | Directive prefix char for the `%` text preprocessor (it has no effect under `tatum`) | `%` |
 | `--config <file>` | Load a configuration file | `./tatum.jsonc` |
 | `--no-config` | Do not load the default configuration file | — |
 | `--show-config <default\|actual>` | Print built-in defaults or effective configuration (JSON) | — |
-| `--syntax <tatum\|nasm\|asm86\|masm>` | Assembly language dialect: nasm is NASM-compatible ([`design-frontends.md`](design-frontends.md) §2.3, ADR-0074), asm86 is the frozen ASM86/PCBIOS subset (ADR-0162), masm is a basic MASM-compatible dialect ([`design-frontends.md`](design-frontends.md) §2.4, ADR-0217; includes ADR-0218's simplified `.MODEL tiny\|small` segments; full work in ADR-0231) | `tatum` |
 
-**Lexing and expansion (mainly affects the preproc frontend)**
+**Lexing and expansion (mainly affects text-preprocessed dialects)**
 
 | Option | Description | Default |
 | --- | --- | --- |
@@ -198,7 +213,7 @@ for the code table.
 | `--max-depth <n>` | Macro expansion recursion limit | `256` |
 | `--max-include <n>` | `%include` nesting limit | `64` |
 | `--max-rep <n>` | Iteration limit for a single loop | `1000000` |
-| `--max-errors <n>` | Maximum errors per lang frontend run (`0` = unlimited) | `20` |
+| `--max-errors <n>` | Maximum errors per assembly/expansion run (`0` = unlimited; the pure text-preprocessor `-E` loop is not capped) | `20` |
 | `--read-buffer <n>` | preproc read buffer bytes: `0` uses the original `fgets` line path, `n > 0` uses ring-buffer streaming (doubling when full); upper bound 16777216 (ADR-0096) | `0` |
 | `--suppress <code\|prefix>` | Suppress warnings and notes (e.g. `AS014`, `PP`; repeatable and comma-separable; errors cannot be suppressed) | None |
 | `--show-suppressed` | Add a `note[CL020]` at the end stating how many diagnostics were dropped and their codes | Off |
@@ -219,7 +234,7 @@ for the code table.
 **Assemble to a file with a listing**
 
 ```bash
-tatum --no-config --frontend lang -f bin -l boot.lst -o boot.bin boot.asm
+tatum --no-config -f bin -l boot.lst -o boot.bin boot.asm
 ```
 
 The listing and `-o` cannot name the same file (reports `--list and --output must be different
@@ -228,26 +243,25 @@ files`) nor both go to stdout (reports `listing and output cannot both go to std
 **Assemble from standard input**
 
 ```bash
-echo 'db 1, 2, 3' | tatum --no-config --frontend lang -f bin - -o out.bin
+echo 'db 1, 2, 3' | tatum --no-config -f bin - -o out.bin
 ```
 
 **Produce an ELF64 object file**
 
 ```bash
-tatum --no-config --frontend lang -f elf64 -o m.o m.asm
+tatum --no-config -f elf64 -o m.o m.asm
 ```
 
-`-f elf64` requires an assembling frontend (the default `lang` or explicit
-`--frontend=asm`), otherwise it reports
-`tatum: error[CL007]: --format=elf64 requires --frontend=lang
-or --assemble`; it is mutually exclusive with `--emit-asm` (reports `CL006`).
-The same rule applies to all six object formats, with `elf64` replaced by the
+`-f elf64` requires an assembling mode, otherwise it reports
+`tatum: error[CL006]: --format=elf64 and --preprocess (-E) are mutually exclusive`;
+it is mutually exclusive with `--emit-asm`, `-M`, and `--dump-tokens` (reports `CL006`).
+The same rule applies to all seven object formats, with `elf64` replaced by the
 corresponding format name in the message.
 
 **Produce a COFF (win64) object file**
 
 ```bash
-tatum --no-config --frontend lang -f win64 -o m.obj m.asm
+tatum --no-config -f win64 -o m.obj m.asm
 ```
 
 The output is COFF AMD64, consumable directly by `link.exe` / `lld-link`. Three
@@ -261,7 +275,7 @@ twice gives identical bytes (reproducible).
 **Produce a Mach-O (macho64) object file**
 
 ```bash
-tatum --no-config --frontend lang -f macho64 -o m.o m.asm
+tatum --no-config -f macho64 -o m.o m.asm
 ```
 
 The output is Mach-O x86-64 `MH_OBJECT`, consumable directly by `ld64` /
@@ -280,9 +294,9 @@ this format (`nlist_64` has no type bits).
 **Object file with debug information**
 
 ```bash
-tatum --no-config --frontend lang -f elf64  -g -o m.o   m.asm
-tatum --no-config --frontend lang -f macho64 -g -o m.o   m.asm
-tatum --no-config --frontend lang -f win64  -g -o m.obj m.asm
+tatum --no-config -f elf64  -g -o m.o   m.asm
+tatum --no-config -f macho64 -g -o m.o   m.asm
+tatum --no-config -f win64  -g -o m.obj m.asm
 ```
 
 `-g` / `--debug-info` works for all six object formats: ELF writes DWARF 3,
@@ -291,9 +305,9 @@ Mach-O DWARF 2, win CodeView 8; `-f bin` reports `CL006`. See §8.3.
 **Produce 32-bit object files (elf32 / win32 / macho32)**
 
 ```bash
-tatum --no-config --frontend lang -f elf32  -o m32.o   m.asm   # ELF32 i386
-tatum --no-config --frontend lang -f win32  -o m32.obj m.asm   # COFF i386
-tatum --no-config --frontend lang -f macho32 -o m32.mo  m.asm   # Mach-O i386
+tatum --no-config -f elf32  -o m32.o   m.asm   # ELF32 i386
+tatum --no-config -f win32  -o m32.obj m.asm   # COFF i386
+tatum --no-config -f macho32 -o m32.mo  m.asm   # Mach-O i386
 ```
 
 The three values correspond to i386 ELF32 `ET_REL`, COFF (`Machine 0x14c`)
@@ -344,8 +358,8 @@ accept `--subsystem`/`--dynamic-linker`/`--image-base`/`-l` (`LK009`).
 **See what the assembler actually consumed**
 
 ```bash
-tatum --no-config --frontend lang --emit-asm m.asm      # statement IR text
-tatum --no-config --frontend lang --dump-tokens m.asm   # token stream
+tatum --no-config --emit-asm m.asm      # statement IR text
+tatum --no-config --dump-tokens m.asm   # token stream
 ```
 
 `--emit-asm` is most useful after macro expansion — it shows the statements
@@ -415,11 +429,11 @@ db 1   /* block comment */ , 2
 
 Output: `01 02 03`. Newlines inside block comments **do not** end a statement.
 
-The lang frontend also recognises documentation comments `/** ... */` and `///` (ADR-0253). They
+The native `tatum` dialect also recognises documentation comments `/** ... */` and `///` (ADR-0253). They
 still produce no tokens or bytes, but `tatum --emit-doc html file.asm` collects them into an API
 page with parameter names/classes and `#expr` result types. Run
 `tatum --emit-doc json file.asm` for the machine-readable model; `-o` writes to a file instead of
-standard output. The preproc frontend keeps its own configurable comment rules and is unaffected.
+standard output. Text-preprocessed dialects (`nasm`/`masm`/`asm86`) keep their own configurable comment rules and are unaffected.
 
 ## 3.3 Line continuation
 
@@ -483,8 +497,9 @@ Output: `1F 0A 0F 64 41 0A 34 12`.
 ## 3.6 Meta-statement prefix
 
 Meta-statements begin with `#`; macro calls are bare identifiers **without** a
-prefix. `#` is fixed for the lang frontend: `-p` only changes the preproc
-frontend's prefix (which defaults to `%`) and has no effect on lang:
+prefix. `#` is fixed for the native `tatum` dialect: `-p` only changes the `%`
+text preprocessor's prefix (used with `--syntax=nasm`, defaults to `%`) and has no
+effect on `tatum`:
 
 ```asm
 #const N = 3        // meta-statement
@@ -498,8 +513,8 @@ emit(1)             // macro call
 
 ## 4.1 Overview
 
-The lang frontend has only 14 meta-statements (beginning with `#`; `-p` can
-change the prefix):
+The native `tatum` dialect has 14 meta-statements (beginning with `#`; `-p` has no
+effect on them):
 
 | Meta-statement | Class | In one sentence |
 | --- | --- | --- |
@@ -521,7 +536,7 @@ change the prefix):
 Two built-in query functions (used with ordinary call syntax): `defined(name)`
 and `is_macro(name)`, returning `1` or `0`.
 
-**Absent**: `#include` (the lang frontend has no file inclusion),
+**Absent**: `#include` (the native `tatum` dialect has no file inclusion),
 `#ifdef`/`#ifndef` (use `defined()`), `#define` (use `#const`/`#expr`),
 `#rotate` (use `#for` over the arguments), token-pasting markers such as
 `%00`/`%?` (`#local` already supplies fresh names and lang has no token-pasting
@@ -1597,7 +1612,7 @@ near_label:
 Output: `EB 02 90 90` (rel8, jumping 2 bytes).
 
 ```bash
-tatum --no-config --frontend lang --branch-relax none -o out.bin in.asm
+tatum --no-config --branch-relax none -o out.bin in.asm
 ```
 
 The same source then produces `E9 02 00 00 00 90 90` (fixed rel32).
@@ -1840,7 +1855,7 @@ supported, see Chapter 8.
 ## 8.1 Flat binary (default)
 
 ```bash
-tatum --no-config --frontend lang -f bin -o out.bin in.asm
+tatum --no-config -f bin -o out.bin in.asm
 ```
 
 - Sections are concatenated in first-appearance order, statements within a
@@ -1852,7 +1867,7 @@ tatum --no-config --frontend lang -f bin -o out.bin in.asm
 ## 8.2 ELF64 object files
 
 ```bash
-tatum --no-config --frontend lang -f elf64 -o m.o m.asm
+tatum --no-config -f elf64 -o m.o m.asm
 ```
 
 - Produces ELF64 ET_REL; symbol values are section-relative offsets and
@@ -1880,7 +1895,7 @@ Write form → relocation type:
 
 ## 8.3 Debug information (`-g`)
 
-`-g` / `--debug-info` makes assembling frontends attach debug information to
+`-g` / `--debug-info` makes assembling modes attach debug information to
 object files. The configuration key has the same name (boolean) and the
 command line overrides it; **without `-g` object bytes are unchanged**
 (ADR-0099 / ADR-0101).
@@ -1905,12 +1920,12 @@ NASM is not promised).
 Limits: local variables and type DIEs and `.debug_frame` are out of scope;
 `-f bin` reports `CL006`, as do `-E` / `--emit-asm` / `--dump-tokens`
 (`--debug-info requires
-an assembling frontend`).
+an assembling mode`).
 
 ## 8.4 Listing
 
 ```bash
-tatum --no-config --frontend lang -f bin -l out.lst -o out.bin in.asm
+tatum --no-config -f bin -l out.lst -o out.bin in.asm
 ```
 
 ```text
@@ -1950,7 +1965,7 @@ name              size  stmts  insns   data
   names, add `--line-markers` to the preprocessing step**:
 
   ```bash
-  tatum --line-markers -o x.pp a.asm && tatum --frontend lang -f bin -l x.lst -o x.bin x.pp
+  tatum --syntax=nasm --line-markers -o x.pp a.asm && tatum --no-preprocess -f bin -l x.lst -o x.bin x.pp
   ```
 
   With markers the header gains ` (source a.asm)` and line numbers refer to
@@ -2011,13 +2026,13 @@ in.asm:4:9: error: undefined symbol 'msg'
 chain (as a note) pointing at the original source location rather than the
 virtual expanded location.
 
-A `lang` frontend run reports **multiple** errors: the lexical, execution and
+An assembling run reports **multiple** errors: the lexical, execution and
 assembly layers each continue within themselves without cascading across
 layers, and the assembler continues collecting errors in both passes; one
 failing statement produces one diagnostic. The default limit is 20;
 `--max-errors <n>` changes it and `--max-errors 0` means unlimited; on reaching
 the limit the tool adds `too many errors (limit N), stopping` and stops
-collecting. The `%` frontend is not subject to this limit (it scans and reports
+collecting. The pure text-preprocessor `-E` path is not subject to this limit (it scans and reports
 line by line).
 
 **Suppression by code**: `warning` and `note` can be disabled by code or
@@ -2106,7 +2121,7 @@ Common diagnostics (original text, for searching):
 | `SEG requires an absolute segment or 16-bit OMF output` | `SEG` on a relocatable symbol under `--syntax nasm` but not `-f omf` (`AS282`) |
 | `group is only supported with --syntax nasm and -f omf` | `group` in another dialect or output format (`AS284`) |
 | `group member 'x' is not a defined segment` | A `group` member that is not a previously seen section (`AS284`) |
-| `--debug-info requires an object format (not bin)` | `-g` with `-f bin` or a non-assembling frontend (`CL006`) |
+| `--debug-info requires an object format (not bin)` | `-g` with `-f bin` or a non-assembling mode (`CL006`) |
 | `invalid optimization level '...'` | Illegal `-O` value: non-numeric, negative, empty or `-Oz` (`CL022`) |
 | `warning '...' is enabled by default; use -Wno-... to disable it` | `-W/-w` pure enable (`CL023`); illegal specs and specs pointing only at errors/notes use the same code |
 
@@ -2159,24 +2174,27 @@ Common diagnostics (original text, for searching):
 
 ---
 
-# Chapter 10 The other frontend: preproc
+# Chapter 10 Text-preprocessed dialects: nasm, masm, asm86
 
-## 10.1 When to use it
+## 10.1 When to use them
 
-preproc is one of three frontends and does only text substitution and
-generation; it does not understand assembly statements: its output is text,
-and no machine code is produced unless the output is fed to an assembling
-frontend. **The default frontend is `lang`** (assemble only); running only
-preproc requires `-E` or `--frontend=preproc` explicitly, and `--frontend=asm`
-runs preproc then lang in one pass. It is suited to:
+Under `--syntax=nasm` the `%` text preprocessor runs in one command before
+assembly (or alone with `-E`); `--syntax=masm` and `--syntax=asm86` run the
+MASM text preprocessor (`MACRO`/`REPT`/`IF`/`INCLUDE`) the same way. The
+default `--syntax=tatum` has no text preprocessor. The `%` preprocessor does
+only text substitution and generation; it does not understand assembly
+statements: its output is text, and no machine code is produced unless it is
+assembled by the same command or fed back with `--no-preprocess`.
 
-- Generating configuration/table/code text for other tools;
-- Processing legacy `%` macro scripts.
+- Generating configuration/table/code text for other tools (`--syntax=nasm -E`);
+- Processing legacy `%` or MASM macro scripts.
 
-For everyday assembly use the default `lang` frontend (on already-expanded
-input); use `--frontend=asm` for `%`-macro source. Feeding `%`-macro source
-directly to `lang`
-copies it verbatim into the output — the classic wrong-frontend symptom.
+Use `--syntax=nasm` for `%`-macro source (or `--syntax=masm`/`asm86` for those
+dialects); use `-E` for expanded text only and `--no-preprocess` to assemble
+already-expanded text. Saving a `%`-macro source under the default `tatum`
+dialect reports `AS165` at the first `%define` (the message points at `#`
+directives or `--syntax=nasm`), while a `#macro` under `--syntax=nasm` reports
+`LX004` — the wrong-dialect symptoms.
 
 ## 10.2 Minimal example
 
@@ -2284,7 +2302,7 @@ per-directive syntax and boundaries see [`keywords.md`](./keywords.md).
 ## 11.1 BIOS porter
 
 `tools/bios-port/masm2tatum.py` translates the IBM 5150 MASM source
-`temp/PCBIOS.ASM` into lang frontend source to validate 8086 capability
+`temp/PCBIOS.ASM` into native tatum source to validate 8086 capability
 coverage.
 
 ```bash
@@ -2454,7 +2472,7 @@ Built-in queries: `defined(name)` and `is_macro(name)`. `#for` header keywords:
 | `segment` / `ends` / `assume` / `group` | Absent (`segment .text` is parsed as a local label) |
 | `.code` / `.data` / `.model` (MASM simplified segments) | Absent (leading `.` triggers a "dot-start" syntax error) |
 | `end` / `equ` / `dup` / `offset` / `ptr` / `short` / `near` | Absent |
-| `include` (lang frontend) | Absent |
+| `include` (native tatum) | Absent |
 
 ## A.6 preproc directives
 
@@ -2485,4 +2503,4 @@ See the four tables in §10.3; the full keyword set is also in
 | Far pointers, near-indirect | 6.7 |
 | Decorators, VSIB | 6.8, 6.9 |
 | Output formats, debug information and listings | 8.1–8.5 |
-| preproc frontend | 10.2 |
+| Text-preprocessed dialects (`--syntax=nasm\|masm\|asm86`) | 10.2 |

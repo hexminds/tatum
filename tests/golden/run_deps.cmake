@@ -6,6 +6,11 @@
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
+# 这套依赖用例钉的是 %depend/%include 追踪（NASM 方言，ADR-0260）；ARGS 没点名
+# 方言时补 --syntax=nasm。tatum 原生 #include 的 -M 由单元测试覆盖。
+if(NOT ARGS MATCHES "--syntax")
+    set(ARGS "--syntax=nasm;${ARGS}")
+endif()
 if(NOT DEFINED DEPS_OUT)
     set(DEPS_OUT "")
 endif()

@@ -78,8 +78,7 @@ def one(job, cfg):
         # NASM 自己也编不过的文件（片段文件、缺上下文宏）不进分母。
         return {'file': rel.replace(os.sep, '/'), 'result': 'baseline_fail'}
 
-    rc, out = run([cfg['tatum'], '--no-config', '--frontend=asm',
-                   '--syntax', cfg['syntax'], '-f', fmt] +
+    rc, out = run([cfg['tatum'], '--no-config', '--syntax', cfg['syntax'], '-f', fmt] +
                   sum([['-I', i] for i in incs], []) +
                   ['-D' + x for x in defs] + ['-o', tat, src])
     if rc != 0:

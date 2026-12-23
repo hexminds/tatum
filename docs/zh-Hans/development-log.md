@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.455
+version: 0.484
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 category: history
 source_of_truth: true
 ---

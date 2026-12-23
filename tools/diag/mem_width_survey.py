@@ -50,7 +50,7 @@ def run(src):
         asm = os.path.join(d, 't.asm')
         with open(asm, 'w', encoding='utf-8', newline='\n') as f:
             f.write(src)
-        p = subprocess.run([TATUM, '--frontend', 'lang', '-f', 'bin',
+        p = subprocess.run([TATUM, '--syntax', 'tatum', '-f', 'bin',
                             asm, '-o', os.path.join(d, 't.bin')],
                            capture_output=True, text=True, timeout=30)
         return p.returncode, (p.stdout + p.stderr)

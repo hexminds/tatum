@@ -387,10 +387,24 @@ static void run_tests(void) {
     /* meta_prefix 为 0 时使用默认 '#' */
     {
         LangLexOptions opt;
-        memset(&opt, 0, sizeof opt);
+        lang_lex_options_init(&opt);
+        opt.meta_prefix = 0;
         lang_tokvec_init(&tv);
         CHECK(lang_lex("<test>", "#x", &opt, g_pool, &tv));
         check_tok(&tv.v[0], LANG_TOK_META, "#");
+        lang_tokvec_free(&tv);
+    }
+
+    /* meta_enabled 为 0 时 '#' 不触发元语句（ADR-0260 D2） */
+    {
+        LangLexOptions opt;
+        lang_lex_options_init(&opt);
+        opt.meta_enabled = false;
+        lang_tokvec_init(&tv);
+        diag_reset();
+        CHECK(!lang_lex("<test>", "#x", &opt, g_pool, &tv));
+        CHECK(diag_error_count() == 1);
+        diag_reset();
         lang_tokvec_free(&tv);
     }
 

@@ -1,7 +1,7 @@
 ---
-title: The lang frontend — the # macro language
+title: The native tatum dialect — the # macro language
 doc_id: LEARN-LANG-MACROS
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -9,16 +9,16 @@ category: guide
 source_of_truth: false
 ---
 
-# 2. The `lang` frontend: `#` macros
+# 2. The native `tatum` dialect: `#` macros
 
-> Goal: drive the structured `#`-directive macro language that ships inside the assembler (`--frontend=lang`, the default). This is a *compile-time* language — it runs before bytes are emitted, builds a statement list, and the assembler then turns that list into machine code.
+> Goal: drive the structured `#`-directive macro language that ships inside the assembler (`--syntax=tatum`, the default). This is a *compile-time* language — it runs before bytes are emitted, builds a statement list, and the assembler then turns that list into machine code.
 
 ## 2.0 Watching the macro layer
 
-For `lang`, the equivalent of a preprocessor listing is `--emit-asm`: it dumps the **statement IR** (normalized assembly) instead of assembling. Use it for every example in this module:
+For `tatum`, the equivalent of a preprocessor listing is `--emit-asm`: it dumps the **statement IR** (normalized assembly) instead of assembling. Use it for every example in this module:
 
 ```bash
-printf 'bits 64\n#const N = 5\ndb N\n' | tatum --no-config --frontend lang --emit-asm -
+printf 'bits 64\n#const N = 5\ndb N\n' | tatum --no-config --emit-asm -
 ```
 
 ```text

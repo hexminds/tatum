@@ -1,17 +1,17 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.52
+version: 0.54
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: guide
 source_of_truth: false
 ---
 
 # Tatum 用户手册
 
-> **性质**：面向使用者的功能说明与示例集，不是规范。语法细节的权威出处是 [`syntax-v0.1.md`](./syntax-v0.1.md)，宏语义是 [`macro-system.md`](./macro-system.md)，preproc 前端的关键字是[`keywords.md`](./keywords.md)。本手册与它们冲突时以规范为准，并应报告冲突而不是自行统一。
+> **性质**：面向使用者的功能说明与示例集，不是规范。语法细节的权威出处是 [`syntax-v0.1.md`](./syntax-v0.1.md)，宏语义是 [`macro-system.md`](./macro-system.md)，`%` 文本预处理器的关键字是[`keywords.md`](./keywords.md)。本手册与它们冲突时以规范为准，并应报告冲突而不是自行统一。
 >
 > **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），除非显式写了 `-f elf64` / `-f win64` /`-f macho64` / `-f elf32` / `-f win32` / `-f macho32` / `-f omf` 或 `--emit-asm`。所有示例由 `tools/um/um_check.py`（开发期脚本，不进 CTest）批量跑过，输出的字节与诊断与文中一致。
 >
@@ -34,21 +34,35 @@ source_of_truth: false
 
 ## 1.1 Tatum 是什么
 
-Tatum 是一个单二进制的汇编工具，内含**三个前端取值、两条流水线**：
+Tatum 是一个单二进制汇编工具，有**四个方言，各自绑定一个宏阶段**（ADR-0260）：
 
-| 前端 | 选项 | 输入语言 | 用途 |
+| `--syntax` | 默认？ | 宏/展开阶段 | 输入语言 | 典型用途 |
+| --- | --- | --- | --- | --- |
+| `tatum` | 是 | 执行器内展开 `#` 原生元语句 | 本手册描述的自有语言 | 原生 tatum 源 |
+| `nasm` | 否 | `%` 文本预处理器，随后内存中汇编 | NASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.3、ADR-0074） | NASM 风格 `%macro` 源 |
+| `masm` | 否 | MASM 文本预处理器，随后内存中汇编 | 基础 MASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.4、ADR-0217） | MASM 风格 `MACRO`/`REPT`/`IF` 源 |
+| `asm86` | 否 | MASM 文本预处理器，随后内存中汇编（与 `masm` 同一宏阶段） | ASM86/PCBIOS 冻结子集（ADR-0162） | PC BIOS 源 |
+
+每个方言只有一个展开阶段，由 `--syntax` 选择；没有单独的前端选项（`--frontend`、`-a`、`--assemble` 已移除）。`-E/--preprocess` 停在方言的宏阶段并输出展开文本；`--no-preprocess` 直接汇编已展开输入（仅限文本预处理方言）。方言不能混用：`--syntax=nasm` 下写 `#macro` 报词法错误（`LX004`），`--syntax=tatum` 下写 `%define` 报 `AS165`（消息指向 `#` 指令或 `--syntax=nasm`）。
+
+| 特性 | 原生 `tatum` | `nasm` | `masm` / `asm86` |
 | --- | --- | --- | --- |
-| lang（默认） | 不给选项，或 `--frontend=lang` | 本手册描述的自有语言，输入**须已展开** | 只汇编，默认入口 |
-| asm | `-a` / `--frontend=asm` | 两种都行：先展开 `%` 宏，再汇编 | 一条命令跑完两段，日常用法 |
-| preproc | `-E` / `--frontend=preproc` | 以 `%` 开头的 NASM 风格预处理器 | 只出展开文本，或作通用预处理器 |
-
-`asm` 只是「先 preproc 再 lang」的串联，不引入第三套语法。默认前端是 `lang`（只汇编已展开的输入）；`-E` 只出展开文本，`-a`/`--frontend=asm` 显式点名「preproc 再 lang」流水线。两种语法**语义完全独立**：preproc 不认 `#const`，lang 不认 `%define`。选错前端的典型症状是把源码原样抄进输出文件。
+| 宏定义 | `#macro NAME(p) { ... }` | `%macro NAME 1` … `%endmacro` | `NAME MACRO p` … `ENDM` |
+| 调用 | `NAME(expr)` | `NAME arg` | `NAME arg` |
+| 参数 | 具名，支持默认值与可变参数 | 位置参数 `%1`、`%2`、… | 具名，`:REQ`、`:=default`、`:VARARG` |
+| 条件 | `#if (...) { }` / `#elseif` / `#else` | `%if` / `%elif` / `%else` / `%endif` | `IF` / `ELSE` / `ENDIF` |
+| 重复 | `#repeat (n) { }`、`#while`、`#for` | `%rep` / `%endrep` | `REPT n` / `ENDM`、`WHILE` |
+| 局部标签 | `#local a, b` | `%%label` / `%local` | `LOCAL a, b` |
+| 文本替换 | `#const` / `#var` / `#expr` | `%define`、`%assign`、`%xdefine` | `EQU`、`TEXTEQU`、`CATSTR` |
 
 ```bash
 tatum boot.asm                     # 默认：汇编，产物 boot.bin（无 -o 时按输入名派生）
 tatum -f elf64 boot.asm            # 同上，产物 boot.o
-tatum -E pre.txt -o out.txt        # 只做宏替换，展开文本写 out.txt
-tatum -E pre.txt                   # 只做宏替换，展开文本进 stdout
+tatum --syntax=nasm boot.asm       # NASM 风格 %macro 源：展开后汇编
+tatum -E pre.txt -o out.txt        # 只做宏展开，展开文本写 out.txt
+tatum -E pre.txt                   # 只做宏展开，展开文本进 stdout
+tatum --syntax=nasm -E pre.txt     # 只做 % 预处理展开
+tatum --syntax=nasm --no-preprocess pre.pp -o out.bin   # 汇编已展开文本
 ```
 
 ## 1.2 第一个程序
@@ -159,33 +173,34 @@ I/O 错误等）；`2` 致命（命令行用法错误或内存分配失败）；
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
 | `-o, --output <file>` | 输出文件；`-` 为标准输出 | 标准输出 |
-| `-f, --format <bin\|elf64\|win64\|macho64\|elf32\|win32\|macho32\|omf>` | lang 前端的输出格式 | `bin` |
+| `-f, --format <bin\|elf64\|win64\|macho64\|elf32\|win32\|macho32\|omf>` | 汇编模式的输出格式 | `bin` |
 | `-g, --debug-info` | 对象格式写调试信息：ELF 用 DWARF 3、Mach-O 用 DWARF 2、win 用 CodeView 8（ADR-0099/0101）；`bin` 报 `CL006` | 关 |
 | `-O<n>` | 编码择优档位（ADR-0213）：`-O0`/`-O1`/`-O2`+ 三档，后两档以上与不带 `-O` 相同；非法取值报 `CL022`；只有短选项写法 | 全择优（`-O2`+ 档） |
 | `-l, --list <file>` | 写清单（listing）；`-` 为标准输出 | 不写 |
+| `-E, --preprocess` | 停在方言的宏/展开阶段并输出展开文本（`tatum` 下为无 `#` 指令的纯汇编文本） | 关 |
+| `--no-preprocess` | 直接汇编已展开文本（`nasm`/`masm`/`asm86`；`tatum` 下报 `CL007`，与 `-E`/`-M` 组合报 `CL006`） | 关 |
 | `--emit-asm` | 只转储规范化语句 IR 文本，不产二进制 | 关 |
 | `--dump-tokens` | 只转储词法记号流 | 关 |
 | `-M, --dependencies` | 输出 Make 依赖规则而非产物 | 关 |
-| `--line-markers` | 输出行前加 `%line` 标记（preproc） | 关 |
+| `--line-markers` | 文本预处理方言的 `-E` 输出行前加 `%line` 标记 | 关 |
 | `--color <auto\|always\|never>` | 诊断与 `--disasm` 行的配色模式；数据类输出永不着色（ADR-0103） | `auto`（按流判定，管道恒为纯文本） |
 | `--theme <file>` | 读配色主题；独立于 `tatum.jsonc`，与 `tatum-dbg` 共用格式 | `./tatum-theme.jsonc`（存在时） |
 | `--no-theme` | 不读默认主题文件 | — |
 | `--show-colors` | 打印生效配色（JSONC，可当配置模板）并退出 | — |
 
-**前端与输入**
+**方言与输入**
 
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
-| `--frontend <preproc\|lang\|asm>` | 选择前端 | `lang` |
-| `-I, --include <dir>` | 追加 `%include` 搜索目录（可重复） | 无 |
-| `-D, --define <name[=v]>` | 预定义宏（可重复，默认值 `1`） | 无 |
-| `-p, --prefix <char>` | preproc 前端的指令前缀字符（只对该前端生效） | `%` |
+| `-I, --include <dir>` | 追加包含搜索目录（`nasm` 的 `%include`、`masm`/`asm86` 的 `INCLUDE`、`tatum` 的 `#include`/`#import`；可重复） | 无 |
+| `-D, --define <name[=v]>` | `nasm` 文本预处理器预定义宏；原生 `tatum` 绑定顶层 `#const`（可重复，默认值 `1`） | 无 |
+| `-p, --prefix <char>` | `%` 文本预处理器（`--syntax=nasm`）的指令前缀字符；对 `tatum` 无效 | `%` |
 | `--config <file>` | 载入配置文件 | `./tatum.jsonc` |
 | `--no-config` | 不载入默认配置文件 | — |
 | `--show-config <default\|actual>` | 打印内置默认或生效配置（JSON） | — |
-| `--syntax <tatum\|nasm\|asm86\|masm>` | 汇编语言方言：nasm 为 NASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.3、ADR-0074），asm86 为 ASM86/PCBIOS 冻结子集（ADR-0162），masm 为基础 MASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.4、ADR-0217；含 ADR-0218 的 `.MODEL tiny\|small` 简化段，完整化批次见 ADR-0231） | `tatum` |
+| `--syntax <tatum\|nasm\|asm86\|masm>` | 汇编语言方言及其宏/展开阶段（ADR-0260）：`nasm` 为 NASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.3、ADR-0074），`asm86` 为带 MASM 文本预处理器的 ASM86/PCBIOS 冻结子集（ADR-0162），`masm` 为带 MASM 文本预处理器的基础 MASM 兼容方言（[`design-frontends.md`](design-frontends.md) §2.4、ADR-0217） | `tatum` |
 
-**词法与展开（主要影响 preproc 前端）**
+**词法与展开（主要影响文本预处理方言）**
 
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
@@ -197,7 +212,7 @@ I/O 错误等）；`2` 致命（命令行用法错误或内存分配失败）；
 | `--max-depth <n>` | 宏展开递归上限 | `256` |
 | `--max-include <n>` | `%include` 嵌套上限 | `64` |
 | `--max-rep <n>` | 单次循环迭代上限 | `1000000` |
-| `--max-errors <n>` | lang 前端一次运行最多报多少条错误（`0` = 不限制） | `20` |
+| `--max-errors <n>` | 汇编/展开路径一次运行最多报多少条错误（`0` = 不限制；纯文本预处理 `-E` 循环不受此限） | `20` |
 | `--read-buffer <n>` | preproc 读入缓冲区字节数：`0` 走原 `fgets` 按行路径，`n > 0` 用环形流读入（满时翻倍扩容）；上限 16777216（ADR-0096） | `0` |
 | `--suppress <码\|前缀>` | 抑制 warning 与 note（如 `AS014`、`PP`；可重复、可逗号分隔；error 不可抑制） | 无 |
 | `--show-suppressed` | 运行末尾补一条 `note[CL020]`，说明抑制掉多少条、分别是什么码 | 关闭 |
@@ -218,7 +233,7 @@ I/O 错误等）；`2` 致命（命令行用法错误或内存分配失败）；
 **汇编到文件并生成清单**
 
 ```bash
-tatum --no-config --frontend lang -f bin -l boot.lst -o boot.bin boot.asm
+tatum --no-config -f bin -l boot.lst -o boot.bin boot.asm
 ```
 
 清单不能与 `-o` 指向同一文件（报 `--list and --output must be differentfiles`），
@@ -227,26 +242,25 @@ tatum --no-config --frontend lang -f bin -l boot.lst -o boot.bin boot.asm
 **从标准输入汇编**
 
 ```bash
-echo 'db 1, 2, 3' | tatum --no-config --frontend lang -f bin - -o out.bin
+echo 'db 1, 2, 3' | tatum --no-config -f bin - -o out.bin
 ```
 
 **产 ELF64 目标文件**
 
 ```bash
-tatum --no-config --frontend lang -f elf64 -o m.o m.asm
+tatum --no-config -f elf64 -o m.o m.asm
 ```
 
-`-f elf64` 要求会汇编的前端（默认 `lang` 或显式 `--frontend=asm`），
-否则报
-`tatum: error[CL007]: --format=elf64 requires --frontend=langor --assemble`；
-与 `--emit-asm` 互斥（报 `CL006`）。
-六种对象格式同一规则，
+`-f elf64` 要求汇编模式，否则报
+`tatum: error[CL006]: --format=elf64 and --preprocess (-E) are mutually exclusive`；
+与 `--emit-asm`、`-M`、`--dump-tokens` 互斥（报 `CL006`）。
+七种对象格式同一规则，
 报错文案把 `elf64` 换成对应格式名。
 
 **产 COFF（win64）目标文件**
 
 ```bash
-tatum --no-config --frontend lang -f win64 -o m.obj m.asm
+tatum --no-config -f win64 -o m.obj m.asm
 ```
 
 产物是 COFF AMD64，`link.exe` / `lld-link` 可直接消费。
@@ -260,7 +274,7 @@ tatum --no-config --frontend lang -f win64 -o m.obj m.asm
 **产 Mach-O（macho64）目标文件**
 
 ```bash
-tatum --no-config --frontend lang -f macho64 -o m.o m.asm
+tatum --no-config -f macho64 -o m.o m.asm
 ```
 
 产物是 Mach-O x86-64 `MH_OBJECT`，
@@ -279,9 +293,9 @@ tatum --no-config --frontend lang -f macho64 -o m.o m.asm
 **带调试信息的目标文件**
 
 ```bash
-tatum --no-config --frontend lang -f elf64  -g -o m.o   m.asm
-tatum --no-config --frontend lang -f macho64 -g -o m.o   m.asm
-tatum --no-config --frontend lang -f win64  -g -o m.obj m.asm
+tatum --no-config -f elf64  -g -o m.o   m.asm
+tatum --no-config -f macho64 -g -o m.o   m.asm
+tatum --no-config -f win64  -g -o m.obj m.asm
 ```
 
 `-g` / `--debug-info` 对六种对象格式都有效：ELF 写 DWARF 3、
@@ -290,9 +304,9 @@ Mach-O 写 DWARF 2、win 写 CodeView 8；`-f bin` 报 `CL006`。详见第 8.3 �
 **产 32 位目标文件（elf32 / win32 / macho32）**
 
 ```bash
-tatum --no-config --frontend lang -f elf32  -o m32.o   m.asm   # ELF32 i386
-tatum --no-config --frontend lang -f win32  -o m32.obj m.asm   # COFF i386
-tatum --no-config --frontend lang -f macho32 -o m32.mo  m.asm   # Mach-O i386
+tatum --no-config -f elf32  -o m32.o   m.asm   # ELF32 i386
+tatum --no-config -f win32  -o m32.obj m.asm   # COFF i386
+tatum --no-config -f macho32 -o m32.mo  m.asm   # Mach-O i386
 ```
 
 三个值分别对应 i386 的 ELF32 `ET_REL`、COFF（`Machine 0x14c`）
@@ -343,8 +357,8 @@ OMF 不能与 32/64 位目标混链（`LK013`），
 **看汇编器实际吃到了什么**
 
 ```bash
-tatum --no-config --frontend lang --emit-asm m.asm      # 语句 IR 文本
-tatum --no-config --frontend lang --dump-tokens m.asm   # 记号流
+tatum --no-config --emit-asm m.asm      # 语句 IR 文本
+tatum --no-config --dump-tokens m.asm   # 记号流
 ```
 
 `--emit-asm`
@@ -476,8 +490,8 @@ dw 0x1234
 ## 3.6 元语句前缀
 
 元语句以 `#` 开头，宏调用是裸标识符、**不带**前缀。
-`#` 是 lang 前端固定值：
-`-p` 只改 preproc 前端的前缀（它默认是 `%`），对 lang 不生效：
+`#` 是原生 `tatum` 方言的固定前缀：
+`-p` 只改 `%` 文本预处理器的前缀（用于 `--syntax=nasm`，默认 `%`），对 `tatum` 不生效：
 
 ```asm
 #const N = 3        // 元语句
@@ -514,7 +528,7 @@ lang 前端只有 14 条元语句（`#` 开头，
 两条内建查询函数（按普通调用写法使用）：`defined(name)`、
 `is_macro(name)`，返回 `1` 或 `0`。
 
-**没有的**：`#include`（lang 前端不支持文件包含）、
+**没有的**：`#include`（原生 `tatum` 方言不支持文件包含）、
 `#ifdef`/`#ifndef`（用 `defined()` 代替）、
 `#define`（用 `#const`/`#expr`）、
 `#rotate`（用 `#for` 遍历实参）、
@@ -1590,7 +1604,7 @@ near_label:
 产物：`EB 02 90 90`（rel8，跳 2 字节）。
 
 ```bash
-tatum --no-config --frontend lang --branch-relax none -o out.bin in.asm
+tatum --no-config --branch-relax none -o out.bin in.asm
 ```
 
 同样的源码产物变成 `E9 02 00 00 00 90 90`（固定 rel32）。
@@ -1833,7 +1847,7 @@ AVX-512 覆盖 EVEX 首批与 BW/DQ/CD/ER/PF/VL 的主要族；
 ## 8.1 flat binary（默认）
 
 ```bash
-tatum --no-config --frontend lang -f bin -o out.bin in.asm
+tatum --no-config -f bin -o out.bin in.asm
 ```
 
 - 各段按首次出现顺序拼接，
@@ -1845,7 +1859,7 @@ tatum --no-config --frontend lang -f bin -o out.bin in.asm
 ## 8.2 ELF64 目标文件
 
 ```bash
-tatum --no-config --frontend lang -f elf64 -o m.o m.asm
+tatum --no-config -f elf64 -o m.o m.asm
 ```
 
 - 产出 ELF64 ET_REL；
@@ -1873,7 +1887,7 @@ tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 
 ## 8.3 调试信息（`-g`）
 
-`-g` / `--debug-info` 让会汇编的前端在对象文件里附调试信息。
+`-g` / `--debug-info` 让汇编模式在对象文件里附调试信息。
 配置文件键同名（布尔），命令行覆盖配置；
 **无 `-g` 时对象字节零变化**（ADR-0099
 / ADR-0101）。
@@ -1898,12 +1912,12 @@ win 的符号记录是 `S_OBJNAME` / `S_COMPILE2` / `S_LABEL32`。
 限制：局部变量与类型 DIE、`.debug_frame` 不在范围内；
 `-f bin` 报 `CL006`，
 `-E` / `--emit-asm` / `--dump-tokens` 也报
-`CL006`（`--debug-info requiresan assembling frontend`）。
+`CL006`（`--debug-info requires an assembling mode`）。
 
 ## 8.4 清单（listing）
 
 ```bash
-tatum --no-config --frontend lang -f bin -l out.lst -o out.bin in.asm
+tatum --no-config -f bin -l out.lst -o out.bin in.asm
 ```
 
 ```text
@@ -1943,7 +1957,7 @@ name              size  stmts  insns   data
   预处理那一步要加 `--line-markers`**：
 
   ```bash
-  tatum --line-markers -o x.pp a.asm && tatum --frontend lang -f bin -l x.lst -o x.bin x.pp
+  tatum --syntax=nasm --line-markers -o x.pp a.asm && tatum --no-preprocess -f bin -l x.lst -o x.bin x.pp
   ```
 
   带标记时表头多出 ` (source a.asm)`，
@@ -2099,7 +2113,7 @@ warn.s:1:1: error[PP072]: hello
 | `SEG requires an absolute segment or 16-bit OMF output` | `--syntax nasm` 下对可重定位符号用 `SEG`，但不是 `-f omf`（`AS282`） |
 | `group is only supported with --syntax nasm and -f omf` | `group` 用在其他方言或输出格式（`AS284`） |
 | `group member 'x' is not a defined segment` | `group` 成员不是此前出现的节（`AS284`） |
-| `--debug-info requires an object format (not bin)` | `-g` 配 `-f bin` 或非汇编前端（`CL006`） |
+| `--debug-info requires an object format (not bin)` | `-g` 配 `-f bin` 或非汇编模式（`CL006`） |
 | `invalid optimization level '...'` | `-O` 取值非法：非数字、负数、空值或 `-Oz`（`CL022`） |
 | `warning '...' is enabled by default; use -Wno-... to disable it` | `-W/-w` 纯 enable（`CL023`）；非法规格或只指向 error/note 的规格同码 |
 
@@ -2152,22 +2166,16 @@ warn.s:1:1: error[PP072]: hello
 
 ---
 
-# 第 10 章 另一条前端：preproc
+# 第 10 章 文本预处理方言：nasm、masm、asm86
 
-## 10.1 何时用它
+## 10.1 何时使用它们
 
-preproc 是三个前端之一，只做文本替换与生成，不认识汇编语句：
-它的输出就是一段文本，除非你把输出再接给会汇编的前端，
-否则不会产生机器码。**默认前端是 `lang`**（只汇编）；
-只跑 preproc 必须点名 `-E` 或 `--frontend=preproc`，
-`--frontend=asm` 一条命令先 preproc 再 lang。它适合：
+`--syntax=nasm` 在一条命令中先运行 `%` 文本预处理器再汇编（`-E` 单独运行预处理器）；`--syntax=masm` 与 `--syntax=asm86` 同样先运行 MASM 文本预处理器（`MACRO`/`REPT`/`IF`/`INCLUDE`）。默认 `--syntax=tatum` 没有文本预处理器。`%` 预处理器只做文本替换与生成，不认识汇编语句：它的输出就是文本，除非同一命令继续汇编或用 `--no-preprocess` 重新输入，否则不会产生机器码。
 
-- 给别的工具生成配置/表格/代码文本；
-- 处理历史遗留的 `%` 宏脚本。
+- 给别的工具生成配置/表格/代码文本（`--syntax=nasm -E`）；
+- 处理历史遗留的 `%` 或 MASM 宏脚本。
 
-日常写汇编直接用默认 `lang` 前端（输入须已展开）；
-含 `%` 宏的源码用 `--frontend=asm`。
-把含 `%` 宏的源码直接喂给 `lang` 会原样抄进输出文件——这是选错前端的典型症状。
+含 `%` 宏的源码用 `--syntax=nasm`（MASM 方言用 `--syntax=masm`/`asm86`）；`-E` 只出展开文本，`--no-preprocess` 汇编已展开文本。把 `%` 宏源码直接喂给默认 `tatum` 方言会在第一个 `%define` 报 `AS165`（消息指向 `#` 指令或 `--syntax=nasm`），而 `--syntax=nasm` 下写 `#macro` 报 `LX004`——这是选错方言的典型症状。
 
 ## 10.2 最小示例
 
@@ -2275,7 +2283,7 @@ db 1
 ## 11.1 BIOS 移植器
 
 `tools/bios-port/masm2tatum.py`
-把 IBM 5150 的 MASM 源码 `temp/PCBIOS.ASM` 直译成 lang 前端源码，
+把 IBM 5150 的 MASM 源码 `temp/PCBIOS.ASM` 直译成原生 tatum 源码，
 用于验证 8086 能力覆盖。
 
 ```bash
@@ -2445,7 +2453,7 @@ ASLR、PIE、copy relocation、符号版本、
 | `segment` / `ends` / `assume` / `group` | 不存在（`segment .text` 会被当成本地标签） |
 | `.code` / `.data` / `.model`（MASM 简化段） | 不存在（首字符 `.` 触发「点开头」语法错误） |
 | `end` / `equ` / `dup` / `offset` / `ptr` / `short` / `near` | 不存在 |
-| `include`（lang 前端） | 不存在 |
+| `include`（原生 tatum） | 不存在 |
 
 ## A.6 preproc 指令
 
@@ -2476,4 +2484,4 @@ ASLR、PIE、copy relocation、符号版本、
 | 远指针、近间接 | 6.7 |
 | 装饰符、VSIB | 6.8、6.9 |
 | 输出格式、调试信息与清单 | 8.1–8.5 |
-| preproc 前端 | 10.2 |
+| 文本预处理方言（`--syntax=nasm\|masm\|asm86`） | 10.2 |

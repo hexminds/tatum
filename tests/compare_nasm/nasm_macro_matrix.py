@@ -404,8 +404,7 @@ def main():
                 with open(os.path.join(d, fn), 'wb') as f:
                     f.write(data)
             rc_n, out_n = run([nasm, '-f', 'bin', '-o', 'a.bin', 'a.asm'], d, env)
-            rc_t, out_t = run([a.tatum, '--no-config', '--frontend=asm',
-                               '--syntax', a.syntax,
+            rc_t, out_t = run([a.tatum, '--no-config', '--syntax', a.syntax,
                                '-f', 'bin', '-o', 't.bin', 'a.asm'], d, env)
             same = False
             nb = tb = b''

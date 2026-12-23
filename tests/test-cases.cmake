@@ -84,7 +84,7 @@ tatum_case_descr(
     NAME golden_assign_charconst_bytes
     GROUP "正常用例"
     PURPOSE "端到端钉住字符常量在数据伪指令里的四条路线：%assign 只存数值（'ab' 折成 25185 = 0x6261），按元素宽度写回即还原字符字节——dw/dd/dq 三档都断言，文本层面是同一个数值、字节层面是零扩展到元素宽度；64 位满宽用 8 个字符顶到上限，'abcdefgh' 折成 7523094288207667809 = 0x6867666564636261，只有 dq 装得下，这是「上限 8 字节」的正向一侧；db 'ab' 走字符串路径（ADR-0031 D7，宽度 1 无需填充）；%define 'ab' 字符串宏是 PP027 告警指引的写法，证明那条提示照着能用。前段用例 golden_assign 只比较中间文本、钉不住字节，故单立一条真汇编的用例"
-    CONDITIONS "输入 <golden>/cases/assign_charconst_bytes.asm；run_pipeline.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0，%assign 折叠的 PP027 警告不视为失败），再以 --frontend=lang -f bin 汇编中间文件；期望 <golden>/expected/assign_charconst_bytes.hex，按字节比较"
+    CONDITIONS "输入 <golden>/cases/assign_charconst_bytes.asm；run_pipeline.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0，%assign 折叠的 PP027 警告不视为失败），再以 --syntax=nasm --no-preprocess -f bin 汇编中间文件；期望 <golden>/expected/assign_charconst_bytes.hex，按字节比较"
     RESULTS "通过：两段退出码均为 0，产物为 61 62 61 62 00 00 61 62 00 00 00 00 00 00 61 62 63 64 65 66 67 68 61 62 61 62（26 字节：dw/dd/dq 三档折叠值 + dq 满宽 8 字符 + db 'ab' + %define 后的 db 'ab'）；失败：前段中断、后段拒绝（折叠值宽度写错、或字符串被当数值检查）、或字节不符（%assign 折叠值、64 位拼接顺序、字符串逐字节写出、零填充口径回归）；有意修改用例时须同步更新期望文件"
 )
 
@@ -92,7 +92,7 @@ tatum_case_descr(
     NAME golden_assign_charconst_too_long
     GROUP "错误用例"
     PURPOSE "钉住字符常量的 64 位上限（EX006）：'abcdefghi' 是 9 个字符 = 72 位，%assign 折叠时就必须拒收，不能静默取前 8 个字节、也不能退回 NASM 的「告警加截断」——上限是硬边界。与 golden_assign_charconst_bytes 的 8 字符满宽互为正负两侧：同一条上限，一边折成 0x6867666564636261 能装进 dq，一边多一个字符就出界"
-    CONDITIONS "输入 <golden>/fail_cases/assign_charconst_too_long.asm；由 run_fail.cmake 驱动（ARGS 缺省补 -E），EXPECT_RC=1、EXPECT_ERRORS=1，stderr 匹配 EX006 与 character constant too long"
+    CONDITIONS "输入 <golden>/fail_cases/assign_charconst_too_long.asm；由 run_fail.cmake 驱动（ARGS 缺省补 --syntax=nasm -E），EXPECT_RC=1、EXPECT_ERRORS=1，stderr 匹配 EX006 与 character constant too long"
     RESULTS "通过：退出码 1、恰好 1 条 error、文案含 character constant too long (max 8 bytes)；失败：退出码 0（上限被放宽或静默截断前 8 字节）、错误条数不是 1（次生错误泄漏，例如后续 %else 或 %endif 失去配对）、或诊断码不再是 EX006；有意修改用例时须同步更新期望文案"
 )
 
@@ -100,7 +100,7 @@ tatum_case_descr(
     NAME golden_assign_charconst_db
     GROUP "错误用例"
     PURPOSE "端到端钉住「数据伪指令不做静默截断」这条契约（ADR-0031 D2 / FR-72）：%assign 把字符常量 'ab' 折成数值 25185 之后，db 必须报 AS023 值域错误并拒收，不能像 NASM 那样告警后截断成 0x61。够不着的两段只有串起来才测得到——折叠在 preproc、值域检查在 lang"
-    CONDITIONS "输入 <golden>/fail_cases/assign_charconst_db.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0），再以 --frontend=lang -f bin 汇其中间文件（要求退出码 1）"
+    CONDITIONS "输入 <golden>/fail_cases/assign_charconst_db.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp 中间文件（要求退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇其中间文件（要求退出码 1）"
     RESULTS "通过：前段退出码 0；后段退出码 1、stderr 匹配 value 25185 out of range for db、且不留下目标文件；失败：前段就报错（用例本身坏了）、后段退出码为 0（越界值被静默接受或截断）、诊断文案变化，或失败运行仍写出了产物"
 )
 
@@ -108,7 +108,7 @@ tatum_case_descr(
     NAME golden_number_overflow_warn
     GROUP "正常用例"
     PURPOSE "端到端钉住收窄点的 warn 档（ADR-0068 / FR-96）：--number-overflow warn 下 A 族越界（字段宽度固定、截断即语义）报 AS241 警告并按字段宽度取低位、照常出产物——db 300 出 2C、dw 0x12345 出 45 23、dd 0x1FFFFFFFF 出 FF FF FF FF、mov al 300 出 B0 2C、mov byte [rax] 300 出 C6 00 2C。这串字节必须与 trunc(...) / & 掩码写法完全相同：warn 档只改严厉度，不改「截断」的定义"
-    CONDITIONS "输入 <golden>/cases/number_overflow_warn.asm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/number_overflow_warn.hex，按字节比较"
+    CONDITIONS "输入 <golden>/cases/number_overflow_warn.asm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/number_overflow_warn.hex，按字节比较"
     RESULTS "通过：两段退出码均为 0，产物 12 字节 2C 45 23 FF FF FF FF B0 2C C6 00 2C，stderr 匹配 AS241 且文案含 truncated to 8 bits；失败：后段退出码非 0（warn 档没生效、仍按 error 拒收）、字节不符（截断宽度算错，例如 db 取 16 位）、或 AS241 没发出（诊断降级丢失）；有意修改用例时须同步更新期望文件"
 )
 
@@ -116,7 +116,7 @@ tatum_case_descr(
     NAME golden_number_overflow_error
     GROUP "错误用例"
     PURPOSE "同一份源的默认档（--number-overflow 缺省为 error）：A 族越界仍报 AS023 并拒收、不留产物（ADR-0031 D2 / FR-72 不变）。与 golden_number_overflow_warn 互为正负两路——档位只改严厉度与是否出产物，不改「越界」这件事本身的判定"
-    CONDITIONS "输入 <golden>/cases/number_overflow_warn.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）"
+    CONDITIONS "输入 <golden>/cases/number_overflow_warn.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇编（要求退出码 1、无产物）"
     RESULTS "通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 300 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被意外放宽成 warn，等于默认行为变更）、诊断码变成 AS241、或失败运行仍写出了产物"
 )
 
@@ -124,7 +124,7 @@ tatum_case_descr(
     NAME golden_charconst_truncate
     GROUP "正常用例"
     PURPOSE "钉住「折叠值与字面量走同一条 A 族通道」（ADR-0068 D2/D3）：warn 档下 %assign 折出的 64 位常量装进 db/dw/dd/dq 时按字段宽度截断并各报 AS241——db 出 61、dw 出 61 62、dd 出 61 62 63 64、dq 满宽不告警（出 61 62 63 64 65 66 67 68）。它证明 warn 档不区分值来自字面量还是宏折叠，也把「字符常量折叠 → 越界截断」串成闭环"
-    CONDITIONS "输入 <golden>/cases/charconst_truncate.asm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0，PP027 折叠告警不视为失败），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/charconst_truncate.hex，按字节比较"
+    CONDITIONS "输入 <golden>/cases/charconst_truncate.asm；run_pipeline.cmake 先以 -E 产出 .pp（退出码 0，PP027 折叠告警不视为失败），再以 --syntax=nasm --no-preprocess -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/charconst_truncate.hex，按字节比较"
     RESULTS "通过：两段退出码均为 0，产物 15 字节 61 61 62 61 62 63 64 61 62 63 64 65 66 67 68，stderr 匹配 AS241 且文案含 7523094288207667809；失败：后段退出码非 0（warn 档对折叠值没生效）、字节不符（截断宽度算错或 64 位拼接顺序反了）、或 AS241 没发出；有意修改用例时须同步更新期望文件"
 )
 
@@ -132,7 +132,7 @@ tatum_case_descr(
     NAME golden_charconst_truncate_error
     GROUP "错误用例"
     PURPOSE "同一份折叠常量源的默认档（--number-overflow 缺省 error）：db/dw/dd 仍按 AS023 拒收、不留产物。与 golden_charconst_truncate 配对，钉住「截断只由档位打开、不由值的来源打开」——ADR-0031 D2 的不静默截断没有被字符常量的折叠路径绕开"
-    CONDITIONS "输入 <golden>/cases/charconst_truncate.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）"
+    CONDITIONS "输入 <golden>/cases/charconst_truncate.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇编（要求退出码 1、无产物）"
     RESULTS "通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 7523094288207667809 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被放宽）、诊断码变成 AS241（档位判定反了）、或失败运行仍写出了产物"
 )
 
@@ -140,7 +140,7 @@ tatum_case_descr(
     NAME golden_times_mbr
     GROUP "正常用例"
     PURPOSE "端到端钉住 times 与段首偏移 $$（ADR-0073）：IBM PC 引导扇区要求产物恰好 512 字节、末两字节 55 AA，填充量由 times 510-($-$$) db 0 按当前位置反算。产物与 nasm -f bin 逐字节一致，证明 layout 期计数、$$ 的节基址口径与 NASM 同义"
-    CONDITIONS "输入 <golden>/cases/times_mbr.asm（bits 16 + org 0x7C00 + 25 字节代码 + times 填充 + dw 0xAA55）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --frontend=lang -f bin 汇编；期望 <golden>/expected/times_mbr.hex（512 字节），按字节比较"
+    CONDITIONS "输入 <golden>/cases/times_mbr.asm（bits 16 + org 0x7C00 + 25 字节代码 + times 填充 + dw 0xAA55）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --syntax=nasm --no-preprocess -f bin 汇编；期望 <golden>/expected/times_mbr.hex（512 字节），按字节比较"
     RESULTS "通过：两段退出码均为 0，产物 512 字节且末两字节 55 AA，其余为 0 填充；失败：产物不是 512 字节（times 计数算错、$-$$ 不是节内偏移、或 org 未参与）、尾部签名不在 510、或编码字节与 NASM 不同；有意修改用例时须同步更新期望文件"
 )
 
@@ -148,7 +148,7 @@ tatum_case_descr(
     NAME golden_times_mbr_grow
     GROUP "正常用例"
     PURPOSE "钉住 times 的核心收益——布局自我约束：同一份引导扇区只把 mov ah, 0x0E（2 字节）换成 mov ax, 0x0E01（3 字节），产物仍是 512 字节、签名仍在偏移 510。手算常量（#const USED + resb 510 - USED）在这里会变成 513 字节、签名落到 511-512 且编译器不报错"
-    CONDITIONS "输入 <golden>/cases/times_mbr_grow.asm（与 times_mbr 仅差一行）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --frontend=lang -f bin 汇编；期望 <golden>/expected/times_mbr_grow.hex，按字节比较"
+    CONDITIONS "输入 <golden>/cases/times_mbr_grow.asm（与 times_mbr 仅差一行）；run_pipeline.cmake 先以 -E 产出 .pp，再以 --syntax=nasm --no-preprocess -f bin 汇编；期望 <golden>/expected/times_mbr_grow.hex，按字节比较"
     RESULTS "通过：产物 512 字节、末两字节 55 AA，且与 times_mbr 有 18 个字节不同（代码变长引起后续位移变化）；失败：产物 513 字节（times 未按当前位置反算）、签名不在 510、或与 nasm -f bin 不同；有意修改用例时须同步更新期望文件"
 )
 
@@ -156,7 +156,7 @@ tatum_case_descr(
     NAME golden_times_forward_ref
     GROUP "错误用例"
     PURPOSE "钉住 times 计数是 critical expression（ADR-0073 D3）：times later-$$ db 0 里 later 在下面才定义，放置这条语句时它在符号表里不存在，必须在布局期就拒绝。诊断是 AS242 并点名符号，不是 AS012 的 undefined symbol——问题不是符号不存在，是布局期还不能要它的值"
-    CONDITIONS "输入 <golden>/fail_cases/times_forward_ref.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）"
+    CONDITIONS "输入 <golden>/fail_cases/times_forward_ref.asm；run_pipeline_fail.cmake 先以 -E 产出 .pp（退出码 0），再以 --syntax=nasm --no-preprocess -f bin 汇编（要求退出码 1、无产物）"
     RESULTS "通过：后段退出码 1、stderr 匹配 AS242 且文案含 later is not defined yet、不留下目标文件；失败：后段退出码 0（前向引用被接受，布局会拿到上一轮的值）、诊断码是 AS012（丢掉了布局期这层约束）、或失败运行仍写出了产物"
 )
 
@@ -806,16 +806,16 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_lang_basic
     GROUP "正常用例"
-    PURPOSE "验证新语言前端 --frontend=lang 配合 --emit-asm 输出规范化汇编；输入覆盖 #const、#expr 函数、#var、#while 循环、带语句参数的 #macro、#local 标签以及带 step 的 #for 范围循环"
-    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --frontend=lang 与 --emit-asm；期望 <golden>/expected/lang_basic.asm，由 run_case.cmake 按文本比较"
+    PURPOSE "验证原生 tatum 方言 --syntax=tatum 配合 --emit-asm 输出规范化汇编；输入覆盖 #const、#expr 函数、#var、#while 循环、带语句参数的 #macro、#local 标签以及带 step 的 #for 范围循环"
+    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --syntax=tatum 与 --emit-asm；期望 <golden>/expected/lang_basic.asm，由 run_case.cmake 按文本比较"
     RESULTS "通过：输出与期望汇编一致，包含 db 16 加 n、循环展开与 ..@2.done 局部标签；失败：输出差异，多为语言前端执行、宏展开或 IR 汇编输出回归"
 )
 
 tatum_case_descr(
     NAME golden_lang_bin
     GROUP "正常用例"
-    PURPOSE "验证 lang 前端默认 flat binary 输出；输入覆盖 org 0x10、.text 与 .data 节、全局标签 start 与局部标签 .helper、前向引用 fwd 以及 db/dw/dd/dq 数据伪指令"
-    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_bin.hex"
+    PURPOSE "验证原生 tatum 方言默认 flat binary 输出；输入覆盖 org 0x10、.text 与 .data 节、全局标签 start 与局部标签 .helper、前向引用 fwd 以及 db/dw/dd/dq 数据伪指令"
+    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_bin.hex"
     RESULTS "通过：生成的二进制字节与期望十六进制一致，含小端数据与标签地址；失败：字节差异，多为 flat binary 布局、org 基址、节拼接或前向引用解析回归"
 )
 
@@ -823,7 +823,7 @@ tatum_case_descr(
     NAME golden_lang_seg_override
     GROUP "正常用例"
     PURPOSE "验证 bits 16 的段超越前缀：段寄存器写在方括号外（es:/cs:/ss:/ds:），前缀字节 26/2E/36/3E 发在指令最前，且不影响 ModRM 的 16 位寻址形态"
-    CONDITIONS "输入 <golden>/cases/lang_seg_override.asm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_seg_override.hex（21 字节，与 NASM 3.02 逐字节一致）"
+    CONDITIONS "输入 <golden>/cases/lang_seg_override.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_seg_override.hex（21 字节，与 NASM 3.02 逐字节一致）"
     RESULTS "通过：字节含 268b07/2e8b04/368b4600/3e8b05/268b4004/26c60701；失败：字节差异，多为段前缀缺失、发错位置或宽度前缀顺序（26 必须在 66 之前）回归"
 )
 
@@ -831,7 +831,7 @@ tatum_case_descr(
     NAME golden_lang_far_ptr
     GROUP "正常用例"
     PURPOSE "验证 bits 16 的远指针写法：<seg>:<off> 远跳转编 EA/9A（off16 在前、seg16 在后）、jmp/call far [mem] 编 FF /5 与 FF /3、les/lds 编 C4/C5，并可与段超越前缀组合"
-    CONDITIONS "输入 <golden>/cases/lang_far_ptr.asm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_far_ptr.hex（27 字节，与 NASM 3.02 逐字节一致）"
+    CONDITIONS "输入 <golden>/cases/lang_far_ptr.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_far_ptr.hex（27 字节，与 NASM 3.02 逐字节一致）"
     RESULTS "通过：字节含 ea78563412/9a78563412/ff2f/ff1f/26ff6808/c407/c57604/26c45510；失败：字节差异，多为远指针两段顺序、操作码选错（近 FF /4 与远 FF /5 混淆）或 far 修饰符丢失回归"
 )
 
@@ -839,7 +839,7 @@ tatum_case_descr(
     NAME golden_lang_indirect_near
     GROUP "正常用例"
     PURPOSE "验证 bits 16 的近间接 jmp/call：寄存器形式编 FF /4、FF /2（jmp ax=FF E0、call ax=FF D0），内存形式编 FF /4、FF /2（jmp [bx]=FF 27、call [bx]=FF 17，裸写法与 word 前缀等价），并覆盖 16 位寻址形态、段超越与 disp16 绝对地址"
-    CONDITIONS "输入 <golden>/cases/lang_indirect_near.asm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_indirect_near.hex（28 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）"
+    CONDITIONS "输入 <golden>/cases/lang_indirect_near.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_indirect_near.hex（28 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）"
     RESULTS "通过：字节含 ffe0/ffd0/ff27/ff17/ff6004/26ff27/36ff5600/ff263412/ff2f；失败：字节差异，多为近 FF /4 与远 FF /5 混淆（far 被丢弃）、D64 行的裸内存误判成 64 位、或 16 位寻址 mod/rm 编错"
 )
 
@@ -847,7 +847,7 @@ tatum_case_descr(
     NAME golden_lang_desc_rm_prefix
     GROUP "正常用例"
     PURPOSE "验证描述符类指令的操作数宽度前缀：sldt/str/smsw 的寄存器目的在非默认宽度时发 0x66（bits 64 的 sldt ax=66 0F 00 C0、bits 16 的 sldt eax=66 0F 00 C0），内存形式不发 66（sldt word [rax]=0F 00 00），lmsw/lldt 等只有 16 位形式不受影响"
-    CONDITIONS "输入 <golden>/cases/lang_desc_rm_prefix.asm（先 bits 16 段后 bits 64 段），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_desc_rm_prefix.hex（62 字节，前 30 字节 bits 16、后 32 字节 bits 64；smsw 两行按 SDM 修正 NASM 的漏 66/丢 REX.W，已用 iced-x86 按对应位宽反汇编核对 18 条指令逐条还原）"
+    CONDITIONS "输入 <golden>/cases/lang_desc_rm_prefix.asm（先 bits 16 段后 bits 64 段），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_desc_rm_prefix.hex（62 字节，前 30 字节 bits 16、后 32 字节 bits 64；smsw 两行按 SDM 修正 NASM 的漏 66/丢 REX.W，已用 iced-x86 按对应位宽反汇编核对 18 条指令逐条还原）"
     RESULTS "通过：字节含 0f00c0（bits 16 sldt ax）/660f00c0（bits 64 sldt ax）/660f01e0/480f01e0/0f0000；失败：字节差异，多为 16 位形式漏发 0x66（写成 32 位目的）、bits 16 下的 32 位形式未发 0x66、或内存形式被误加 0x66"
 )
 
@@ -855,7 +855,7 @@ tatum_case_descr(
     NAME golden_lang_push_pop_16
     GROUP "正常用例"
     PURPOSE "验证 bits 16 下 push/pop 的裸内存操作数：宽度由模式给（push [bx]=FF 37、pop [bx]=8F 07，不发射 0x66），显式 word 与裸写法同字节，并覆盖 disp16 绝对地址、16 位寻址形态与段超越（push es:[bx]=26 FF 37、pop ss:[bp]=36 8F 46 00）"
-    CONDITIONS "输入 <golden>/cases/lang_push_pop_16.asm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_push_pop_16.hex（30 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）"
+    CONDITIONS "输入 <golden>/cases/lang_push_pop_16.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_push_pop_16.hex（30 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）"
     RESULTS "通过：字节含 ff37/8f07/ff363412/8f063412/ff7004/26ff37/368f4600/ff33/8f05；失败：字节差异，多为裸内存被 m64 的 D64 行接走（报 64 位操作数不可用）或误加 0x66 前缀"
 )
 
@@ -863,14 +863,14 @@ tatum_case_descr(
     NAME golden_lang_listing
     GROUP "正常用例"
     PURPOSE "验证 --list/-l 清单输出：表头两行、段切换标记、每条语句的行号与段内地址、机器码字节列与源码列；16 位模式下地址列宽 4，超过 8 字节的 db 数据续行只保留字节列"
-    CONDITIONS "输入 <golden>/cases/lang_listing.asm（bits 16 + org 0x100 + cpu 8086 的 .COM 小程序），附加参数 --frontend=lang 与 -l 指定清单文件；run_case.cmake 以 COMPARE 比较清单文本而非二进制；期望 <golden>/expected/lang_listing.lst，路径前缀由 NORMALIZE 归一为 <root>"
+    CONDITIONS "输入 <golden>/cases/lang_listing.asm（bits 16 + org 0x100 + cpu 8086 的 .COM 小程序），附加参数 --syntax=tatum 与 -l 指定清单文件；run_case.cmake 以 COMPARE 比较清单文本而非二进制；期望 <golden>/expected/lang_listing.lst，路径前缀由 NORMALIZE 归一为 <root>"
     RESULTS "通过：清单文本与期望逐行一致，二进制同时照常生成；失败：文本差异，多为地址列宽、字节切分、续行缩进、段标记或源码列渲染回归"
 )
 
 tatum_case_descr(
     NAME golden_pp_list
     GROUP "正常用例"
-    PURPOSE "验证传统前端（preproc）的预处理清单：行号 + 展开后语句 + 文件标记，不含地址与机器码（ADR-0070 D1/D2）"
+    PURPOSE "验证文本预处理（--syntax=nasm -E）的预处理清单：行号 + 展开后语句 + 文件标记，不含地址与机器码（ADR-0070 D1/D2）"
     CONDITIONS "输入 <golden>/cases/pp_list.asm，参数 -l 指向临时清单文件；由 run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>"
     RESULTS "通过：清单逐行等于 expected/pp_list.lst（头部两行、; file 一行、四条语句行）；失败：行号错位、混入地址列、或头部标识缺失"
 )
@@ -886,23 +886,23 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_asm_pipeline
     GROUP "正常用例"
-    PURPOSE "验证一条命令走完宏替换 + 汇编（--assemble）时 -l 给的是汇编清单：源行号、宏展开链、段内地址与机器码字节俱全（ADR-0071 D1/D4）"
-    CONDITIONS "输入 <golden>/cases/asm_pipeline.asm（%define + %macro + %rep 3 + %include pp_list_inc.asm + 分支），参数 --assemble 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>"
+    PURPOSE "验证一条命令走完宏替换 + 汇编（--syntax=nasm）时 -l 给的是汇编清单：源行号、宏展开链、段内地址与机器码字节俱全（ADR-0071 D1/D4）"
+    CONDITIONS "输入 <golden>/cases/asm_pipeline.asm（%define + %macro + %rep 3 + %include pp_list_inc.asm + 分支），参数 --syntax=nasm 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>"
     RESULTS "通过：清单逐行等于 expected/asm_pipeline.lst（表头不带 (source ...)、三条 db 带 <- @1 <- %fill、include 切换打 ; source、末尾 symbols/xref/stats 与 000A 字节一致）；失败：行号是 .pp 的、宏链缺失，或地址/字节列为空"
 )
 
 tatum_case_descr(
     NAME golden_asm_pipeline_bin
     GROUP "正常用例"
-    PURPOSE "验证流水线产物与两步式等价：--assemble 的 flat binary 逐字节等于「先预处理再汇编」（ADR-0071 D3）"
-    CONDITIONS "同一份 cases/asm_pipeline.asm，参数 --assemble；run_case.cmake 以 HEX 比二进制"
+    PURPOSE "验证流水线产物与两步式等价：--syntax=nasm 的 flat binary 逐字节等于「先预处理再汇编」（ADR-0071 D3）"
+    CONDITIONS "同一份 cases/asm_pipeline.asm，参数 --syntax=nasm；run_case.cmake 以 HEX 比二进制"
     RESULTS "通过：十六进制等于 expected/asm_pipeline.hex（030303aabbb83412ebf6）；失败：字节不同，多为流水线里配置未透传或行标记误入产物"
 )
 
 tatum_case_descr(
     NAME golden_cli_default_derives_bin
     GROUP "正常用例"
-    PURPOSE "验证默认调用（不给 -o、不给 --frontend）就出产物：默认前端是 lang，直接汇编，产物名由输入名派生（ADR-0072 D1/D2）"
+    PURPOSE "验证默认调用（不给 -o、不给 --syntax）就出产物：默认方言是 tatum，直接汇编，产物名由输入名派生（ADR-0072 D1/D2）"
     CONDITIONS "输入 <golden>/cases/default_derive.asm（bits 16 + 标签 + 分支，自包含无宏），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节"
     RESULTS "通过：cwd 下生成 default_derive.bin 且十六进制等于 03ebfd（证明派生产物落在 cwd 而不是输入所在目录）；失败：没有产物、命名不是 .bin，或字节不同"
 )
@@ -919,7 +919,7 @@ tatum_case_descr(
     NAME golden_lang_list_emit_asm
     GROUP "错误用例"
     PURPOSE "验证 --list 与 --emit-asm 互斥：--emit-asm 只转储语句 IR，没有二进制可供列出"
-    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --frontend=lang、--emit-asm 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum、--emit-asm 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 含 --list and --emit-asm are mutually exclusive；失败：退出码不符或缺少该诊断，多为选项冲突校验回归"
 )
 
@@ -927,7 +927,7 @@ tatum_case_descr(
     NAME golden_lang_list_stdout
     GROUP "错误用例"
     PURPOSE "验证清单与二进制输出不能同时写到标准输出：-o - 与 -l - 同占 stdout 时拒绝，避免清单覆盖二进制字节"
-    CONDITIONS "输入 <golden>/cases/lang_listing.asm，附加参数 --frontend=lang、-o - 与 -l -（显式要 stdout，不触发派生）；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/lang_listing.asm，附加参数 --syntax=tatum、-o - 与 -l -（显式要 stdout，不触发派生）；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 含 listing and output cannot both go to stdout；失败：退出码不符或缺少该诊断，多为输出目标冲突校验回归"
 )
 
@@ -935,7 +935,7 @@ tatum_case_descr(
     NAME golden_lang_list_same_output
     GROUP "错误用例"
     PURPOSE "验证清单与二进制不能写同一个文件：目标文件尚不存在时也必须拒绝，否则清单会覆盖刚写好的二进制（早期实现按 inode 判定，新文件判不出来）"
-    CONDITIONS "输入 <golden>/cases/lang_listing.asm，附加参数 --frontend=lang、-o 与 -l 指向构建目录下的同一个 .bin；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/lang_listing.asm，附加参数 --syntax=tatum、-o 与 -l 指向构建目录下的同一个 .bin；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 含 --list and --output must be different files；失败：退出码为 0（清单覆盖了二进制）或缺少该诊断，多为同文件判定回归"
 )
 
@@ -943,7 +943,7 @@ tatum_case_descr(
     NAME golden_lang_list_dump_tokens
     GROUP "错误用例"
     PURPOSE "验证清单与 --dump-tokens 互斥：转储记号流时不汇编，没有可列的内容"
-    CONDITIONS "输入 <golden>/cases/lang_dump_tokens.ttm，附加参数 --frontend=lang、--dump-tokens 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/lang_dump_tokens.ttm，附加参数 --syntax=tatum、--dump-tokens 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 含 --list and --dump-tokens are mutually exclusive；失败：退出码不符或缺少该诊断，多为选项冲突校验回归"
 )
 
@@ -951,7 +951,7 @@ tatum_case_descr(
     NAME golden_lang_list_duplicate
     GROUP "错误用例"
     PURPOSE "验证 -l 只能给出一次：重复给出时明确报错，而不是静默采用后一个（避免误以为前一个清单也会生成）"
-    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --frontend=lang 与两个 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum 与两个 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 含 duplicate list option；失败：退出码不符或缺少该诊断，多为选项重复校验回归"
 )
 
@@ -959,7 +959,7 @@ tatum_case_descr(
     NAME golden_lang_list_empty_name
     GROUP "错误用例"
     PURPOSE "验证 --list= 的空值被拒绝：空文件名会被当成「不写清单」或落到意外位置"
-    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --frontend=lang 与 --list=（等号后为空）；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/lang_bin.asm，附加参数 --syntax=tatum 与 --list=（等号后为空）；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 含 empty list file name；失败：退出码不符或缺少该诊断，多为选项值校验回归"
 )
 
@@ -967,7 +967,7 @@ tatum_case_descr(
     NAME golden_lang_cli_branch_auto
     GROUP "正常用例"
     PURPOSE "验证直接分支默认采用 auto 松弛策略并选择 rel8 编码；输入 lang_branch.asm 的 jmp done 生成 eb 01，前后 ret 生成 c3"
-    CONDITIONS "输入 <golden>/cases/lang_branch.asm（jmp done、ret、done: ret），附加参数 --frontend=lang 且不指定 --branch-relax；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_auto.hex"
+    CONDITIONS "输入 <golden>/cases/lang_branch.asm（jmp done、ret、done: ret），附加参数 --syntax=tatum 且不指定 --branch-relax；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_auto.hex"
     RESULTS "通过：二进制为 eb 01 c3 c3，与期望一致；失败：字节差异，多为分支松弛策略、rel8 选择或目标地址计算回归"
 )
 
@@ -975,7 +975,7 @@ tatum_case_descr(
     NAME golden_lang_cli_branch_none
     GROUP "正常用例"
     PURPOSE "验证 --branch-relax=none 关闭分支松弛后直接分支固定使用 rel32 编码；同一输入中的 jmp done 生成 e9 01 00 00 00"
-    CONDITIONS "输入 <golden>/cases/lang_branch.asm，附加参数 --frontend=lang 与 --branch-relax=none；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_none.hex"
+    CONDITIONS "输入 <golden>/cases/lang_branch.asm，附加参数 --syntax=tatum 与 --branch-relax=none；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_branch_none.hex"
     RESULTS "通过：二进制为 e9 01 00 00 00 c3 c3，与期望一致；失败：字节差异，多为 --branch-relax 选项处理或 rel32 编码回归"
 )
 
@@ -983,7 +983,7 @@ tatum_case_descr(
     NAME golden_apx_ccmp
     GROUP "正常用例"
     PURPOSE "验证 APX 条件族 ccmp/ctest 的 map4 SCC 编码：DFV 写进 P1 的 VEXDEST3/210（位序 OF/SF/ZF/CF），SCC 写进 byte3 低 4 位；覆盖 rm,reg、reg,rm、rm,imm 三种方向与 8/16/32 位立即数"
-    CONDITIONS "输入 <golden>/cases/apx_ccmp.asm（bits 64 + cpu apx，8 条 ccmp/ctest），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/apx_ccmp.hex（54 字节，与 NASM 3.02 逐字节一致）"
+    CONDITIONS "输入 <golden>/cases/apx_ccmp.asm（bits 64 + cpu apx，8 条 ccmp/ctest），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/apx_ccmp.hex（54 字节，与 NASM 3.02 逐字节一致）"
     RESULTS "通过：字节等于期望（含 62 F4 84 05 39 D8、62 F4 94 04 39 03、62 6C 84 0F 39 F8）；失败：字节差异，多为 DFV 位序、SCC 映射、EVEX P0 扩展位或立即数宽度回归"
 )
 
@@ -991,15 +991,15 @@ tatum_case_descr(
     NAME golden_apx_ccmp_listing
     GROUP "正常用例"
     PURPOSE "验证 ccmp/ctest 的清单输出：新表面语法 dfv 装饰符按记号规范化渲染（dfv = cf），机器码字节列与源码列对齐，符号/xref 为空时仍打三节表头"
-    CONDITIONS "输入 <golden>/cases/apx_ccmp.asm，附加参数 --frontend=lang 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比较清单文本，NORMALIZE 把路径前缀归一为 <root>；期望 <golden>/expected/apx_ccmp.lst"
+    CONDITIONS "输入 <golden>/cases/apx_ccmp.asm，附加参数 --syntax=tatum 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比较清单文本，NORMALIZE 把路径前缀归一为 <root>；期望 <golden>/expected/apx_ccmp.lst"
     RESULTS "通过：清单逐行等于期望（8 条语句、36 字节、符号与 xref 各 0）；失败：文本差异，多为 dfv 记号渲染、地址列宽、续行缩进或统计数字回归"
 )
 
 tatum_case_descr(
     NAME golden_lang_cli_default_asm
     GROUP "正常用例"
-    PURPOSE "验证 lang 前端未指定 --emit-asm 时默认输出 flat binary 并包含真实指令编码；输入覆盖循环、宏与 #local，期望输出含 mov rax, 1 等指令字节"
-    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数仅 --frontend=lang（不含 --emit-asm）；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_basic.hex"
+    PURPOSE "验证原生 tatum 方言未指定 --emit-asm 时默认输出 flat binary 并包含真实指令编码；输入覆盖循环、宏与 #local，期望输出含 mov rax, 1 等指令字节"
+    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数仅 --syntax=tatum（不含 --emit-asm）；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_basic.hex"
     RESULTS "通过：二进制字节与期望十六进制一致，起始为 db 结果与 mov rax 等编码；失败：字节差异，多为默认输出格式选择或指令编码回归"
 )
 
@@ -1007,7 +1007,7 @@ tatum_case_descr(
     NAME golden_lang_elf64_basic
     GROUP "正常用例"
     PURPOSE "验证 ELF64 ET_REL 端到端输出；输入覆盖带属性的 .text(exec)、.data(write)、.bss(nobits) 节、global 符号 _start、extern 符号 puts，以及数据、立即数、内存与分支重定位"
-    CONDITIONS "输入 <golden>/cases/lang_elf64_basic.asm，附加参数 --frontend=lang 与 --format=elf64；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_elf64_basic.hex（完整目标文件字节）"
+    CONDITIONS "输入 <golden>/cases/lang_elf64_basic.asm，附加参数 --syntax=tatum 与 --format=elf64；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_elf64_basic.hex（完整目标文件字节）"
     RESULTS "通过：目标文件字节与期望十六进制一致（以 ELF 魔数 7f454c46 开头）；失败：字节差异，多为 ELF 头、节头表、符号表或重定位项生成回归"
 )
 
@@ -1015,7 +1015,7 @@ tatum_case_descr(
     NAME golden_str_defstr_pipeline
     GROUP "正常用例"
     PURPOSE "验证 preproc 到 lang 的字符串链路（ADR-0069）：%defstr 回写的中间文本是反引号形态，改前 lang 词法器不认（LX004）；本条把 hello world、含引号与反斜杠的实参、数值宏展开四种形态端到端汇编成字节"
-    CONDITIONS "输入 <golden>/cases/str_defstr.asm；run_pipeline.cmake 先跑 preproc 得到中间文本，再以 --frontend=lang -f bin 汇编，按十六进制字节比较 <golden>/expected/str_defstr.hex"
+    CONDITIONS "输入 <golden>/cases/str_defstr.asm；run_pipeline.cmake 先跑 preproc 得到中间文本，再以 --syntax=nasm --no-preprocess -f bin 汇编，按十六进制字节比较 <golden>/expected/str_defstr.hex"
     RESULTS "通过：18 字节与期望一致（含 %defstr 保留的引号原文）；失败：中间文本或反引号串解码回归"
 )
 
@@ -1023,7 +1023,7 @@ tatum_case_descr(
     NAME golden_quote_semantics
     GROUP "正常用例"
     PURPOSE "验证引号与转义语义（ADR-0069）：单/双引号串原样保留反斜杠、反引号串解码 NASM 全集转义（控制字符、八进制、\\xH、\\u/\\U 的 UTF-8 编码、五个单字符转义），以及反引号与单引号字符常量进立即数的字节"
-    CONDITIONS "输入 <golden>/cases/quote_semantics.asm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/quote_semantics.hex"
+    CONDITIONS "输入 <golden>/cases/quote_semantics.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/quote_semantics.hex"
     RESULTS "通过：字节与期望一致（单/双引号串 61 5c 6e 62、反引号串 61 0a 62 起）；失败：字节差异，多为引号转义语义或字符常量打包回归"
 )
 
@@ -1031,7 +1031,7 @@ tatum_case_descr(
     NAME golden_lang_facilities
     GROUP "正常用例"
     PURPOSE "验证汇编期设施：$ 表示当前位置、align 对齐、resw 与 resb 保留空间，以及双引号串 Hi\\n（不处理转义，四个字节）和字符常量 A 加 1 的编码"
-    CONDITIONS "输入 <golden>/cases/lang_facilities.asm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_facilities.hex"
+    CONDITIONS "输入 <golden>/cases/lang_facilities.asm，附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_facilities.hex"
     RESULTS "通过：二进制字节与期望一致，包含字符串字节 48 69 5c 6e 与末尾 42；失败：字节差异，多为位置计数、对齐填充、保留空间或字符串字符常量编码回归"
 )
 
@@ -1039,7 +1039,7 @@ tatum_case_descr(
     NAME golden_lang_8086_short
     GROUP "正常用例"
     PURPOSE "验证 bits 16 的 8086 原生短编码与三个别名：A0–A3（mov al/ax 与绝对地址互传，含段超越 26 A1 34 12）、90+r（xchg ax,bx=93 与 xchg ax,ax=90）、40+r/48+r（inc ax=40、dec si=4E）、累加器立即数 04/05…3C/3D 与 A8/A9，以及 retn/retn 4、loopz/loopnz"
-    CONDITIONS "输入 <golden>/cases/lang_8086_short.asm（先 bits 16 段 83 字节、后 bits 64 段 23 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_short.hex（106 字节；bits 16 段与 NASM 3.02 逐字节一致，bits 64 段按 ADR-0012 D1 锁「不变」——NASM 在 64 位也选 93/04/A8，Tatum 只在 16 位选短编码，故两侧不同是刻意的；42 条指令已用 iced-x86 1.22.0 按对应位宽逐条反汇编核对）"
+    CONDITIONS "输入 <golden>/cases/lang_8086_short.asm（先 bits 16 段 83 字节、后 bits 64 段 23 字节），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_short.hex（106 字节；bits 16 段与 NASM 3.02 逐字节一致，bits 64 段按 ADR-0012 D1 锁「不变」——NASM 在 64 位也选 93/04/A8，Tatum 只在 16 位选短编码，故两侧不同是刻意的；42 条指令已用 iced-x86 1.22.0 按对应位宽逐条反汇编核对）"
     RESULTS "通过：字节含 a03412/a13412/a23412/a33412/26a13412/93/90/40/4e/0412/053412/83c012/a812/a93412/c3/c20400/e1fe/e0fe；失败：字节差异，多为 moffs 未生效（仍出 8A 06）、inc/dec 退回 FF /N、累加器立即数退回 80/81、或短行被长行的行序抢先"
 )
 
@@ -1047,7 +1047,7 @@ tatum_case_descr(
     NAME golden_lang_8086_branch
     GROUP "正常用例"
     PURPOSE "验证 cpu 8086 下的长条件分支展开：目标超出 rel8 时不用 386 的 0F 8x，而是「取反的短跳 + jmp rel16」5 字节（je→75 03 E9、jne→74 03 E9），jmp 的 rel16 仍用 8086 原生的 E9，rel8 内的 jcc 仍用短分支"
-    CONDITIONS "输入 <golden>/cases/lang_8086_branch.asm（bits 16 + cpu 8086 + org 0x7C00，跨 200 字节的前向与后向分支，共 220 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_branch.hex（与 NASM 3.02 的 bits 16/cpu 8086 逐字节一致；展开形态另用 iced-x86 1.22.0 按 16 位核对「取反条件 + jmp 目标」）"
+    CONDITIONS "输入 <golden>/cases/lang_8086_branch.asm（bits 16 + cpu 8086 + org 0x7C00，跨 200 字节的前向与后向分支，共 220 字节），附加参数 --syntax=tatum；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_branch.hex（与 NASM 3.02 的 bits 16/cpu 8086 逐字节一致；展开形态另用 iced-x86 1.22.0 按 16 位核对「取反条件 + jmp 目标」）"
     RESULTS "通过：字节以 7503e9d000 7403e9cb00 e9c800 开头、以 e928ff 7401 90 90 收尾；失败：字节差异，多为长条件分支仍发 0F 8x（缺展开）、展开时条件未取反、jmp 也未展开（错发 EB/E9 混用）、或 jmp 的 rel16 被误当条件分支展开"
 )
 
@@ -1706,80 +1706,80 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_lang_align_invalid
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端下 align 参数必须是 2 的幂：align 3 在汇编期报错并失败，而不是按 3 字节对齐"
-    CONDITIONS "输入 <golden>/fail_cases/lang_align_invalid.asm（第 2 行为 align 3），附加参数 --frontend=lang；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
+    PURPOSE "验证原生 tatum 方言下 align 参数必须是 2 的幂：align 3 在汇编期报错并失败，而不是按 3 字节对齐"
+    CONDITIONS "输入 <golden>/fail_cases/lang_align_invalid.asm（第 2 行为 align 3），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
     RESULTS "通过：退出码非零且 stderr 匹配 align argument must be a positive power of two；失败：退出码为 0 表示非法对齐未被检测，消息不匹配表示对齐校验或诊断文案变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_asm_duplicate
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端汇编期对重复标签定义的检测：同一文件两次定义 x 时报 duplicate symbol 'x' 并失败"
-    CONDITIONS "输入 <golden>/fail_cases/lang_asm_duplicate.asm（两行分别为 x: db 1 与 x: db 2），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1"
+    PURPOSE "验证原生 tatum 方言汇编期对重复标签定义的检测：同一文件两次定义 x 时报 duplicate symbol 'x' 并失败"
+    CONDITIONS "输入 <golden>/fail_cases/lang_asm_duplicate.asm（两行分别为 x: db 1 与 x: db 2），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1"
     RESULTS "通过：退出码 1 且 stderr 匹配 duplicate symbol 'x'；失败：退出码为 0 表示重复定义未被检测，消息不匹配表示符号表诊断或重复定义规则变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_asm_insn
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端汇编期遇到不支持的指令助记符 xtest 时报告 unsupported instruction 'xtest' 并失败，而不是编码为无效机器码"
-    CONDITIONS "输入 <golden>/fail_cases/lang_asm_insn.asm（xtest），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1"
+    PURPOSE "验证原生 tatum 方言汇编期遇到不支持的指令助记符 xtest 时报告 unsupported instruction 'xtest' 并失败，而不是编码为无效机器码"
+    CONDITIONS "输入 <golden>/fail_cases/lang_asm_insn.asm（xtest），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1"
     RESULTS "通过：退出码 1 且 stderr 匹配 unsupported instruction 'xtest'；失败：退出码为 0 表示未知助记符未被拒绝，消息不匹配表示指令表覆盖或诊断文案变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_asm_range
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端汇编期对数据伪指令做取值检查：db 300 超出 8 位可表示范围并报错失败"
-    CONDITIONS "输入 <golden>/fail_cases/lang_asm_range.asm（db 300），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1"
+    PURPOSE "验证原生 tatum 方言汇编期对数据伪指令做取值检查：db 300 超出 8 位可表示范围并报错失败"
+    CONDITIONS "输入 <golden>/fail_cases/lang_asm_range.asm（db 300），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1"
     RESULTS "通过：退出码 1 且 stderr 匹配 out of range for db；失败：退出码为 0 表示越界值未被检测，消息不匹配表示值域检查或诊断文案变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_asm_undefined
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端汇编期对未定义符号的检测：数据表达式 db nowhere 中 nowhere 未定义，报 undefined symbol 'nowhere' 并失败"
-    CONDITIONS "输入 <golden>/fail_cases/lang_asm_undefined.asm（db nowhere），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1"
+    PURPOSE "验证原生 tatum 方言汇编期对未定义符号的检测：数据表达式 db nowhere 中 nowhere 未定义，报 undefined symbol 'nowhere' 并失败"
+    CONDITIONS "输入 <golden>/fail_cases/lang_asm_undefined.asm（db nowhere），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1"
     RESULTS "通过：退出码 1 且 stderr 匹配 undefined symbol 'nowhere'；失败：退出码为 0 表示未定义符号未被检测，消息不匹配表示符号解析或诊断文案变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_break_outside
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端执行期检查：#break 不在任何循环内时报告 #break outside loop 并失败"
-    CONDITIONS "输入 <golden>/fail_cases/lang_break_outside.ttm（首行为 #break），附加参数 --frontend=lang 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1"
+    PURPOSE "验证原生 tatum 方言执行期检查：#break 不在任何循环内时报告 #break outside loop 并失败"
+    CONDITIONS "输入 <golden>/fail_cases/lang_break_outside.ttm（首行为 #break），附加参数 --syntax=tatum 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1"
     RESULTS "通过：退出码 1 且 stderr 匹配 #break outside loop；失败：退出码为 0 表示循环上下文检查未生效，消息不匹配表示执行期诊断或循环深度维护变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_cli_dependencies
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端下 -M 与 --emit-asm 互斥（ADR-0241 D2）：同时给出时按用法错误拒绝（退出码 2）"
-    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --frontend=lang、--emit-asm 与 -M；由 run_fail.cmake 驱动，EXPECT_RC=2"
-    RESULTS "通过：退出码 2 且 stderr 匹配 --dependencies and --emit-asm are mutually exclusive；失败：退出码为 0 或 1 表示互斥未被拒绝，消息不匹配表示前端选项校验或诊断文案变化"
+    PURPOSE "验证原生 tatum 方言下 -M 与 --emit-asm 互斥（ADR-0241 D2）：同时给出时按用法错误拒绝（退出码 2）"
+    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --syntax=tatum、--emit-asm 与 -M；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 匹配 --dependencies and --emit-asm are mutually exclusive；失败：退出码为 0 或 1 表示互斥未被拒绝，消息不匹配表示选项组合校验或诊断文案变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_cli_emit_without_lang
     GROUP "错误用例"
-    PURPOSE "验证 --emit-asm 只适用于会汇编的前端：显式给 --frontend=preproc 时按用法错误拒绝（退出码 2）"
-    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --frontend=preproc 与 --emit-asm（默认是 lang，必须显式选 preproc 才构成该错误）；由 run_fail.cmake 驱动，EXPECT_RC=2"
-    RESULTS "通过：退出码 2 且 stderr 匹配 --emit-asm requires --frontend=lang or --assemble；失败：退出码为 0 或 1 表示前端选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化"
+    PURPOSE "验证 --emit-asm 与 -E（停在宏/展开阶段）互斥（CL006，退出码 2）"
+    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --syntax=nasm -E 与 --emit-asm（-E 停在展开、--emit-asm 是汇编期输出）；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 匹配 --preprocess (-E) and --emit-asm are mutually exclusive；失败：退出码为 0 或 1 表示选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_cli_invalid_frontend
     GROUP "错误用例"
-    PURPOSE "验证 --frontend 只接受 preproc/lang：取值 bogus 按用法错误拒绝（退出码 2）"
-    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --frontend=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2"
-    RESULTS "通过：退出码 2 且 stderr 匹配 invalid frontend；失败：退出码为 0 或 1 表示非法前端取值未被拒绝，消息不匹配表示诊断文案或前端取值集合变化"
+    PURPOSE "验证 --frontend 已移除（ADR-0260 D1）：--frontend=lang 按未知选项拒绝（CL011，退出码 2）"
+    CONDITIONS "输入 <golden>/cases/lang_basic.ttm，附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 匹配 unrecognized option；失败：退出码为 0 或 1 表示已移除的选项仍被接受，消息不匹配表示诊断文案变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_elf64_cross_diff
     GROUP "错误用例"
     PURPOSE "验证 ELF64 输出下跨节符号差无法表示为单一重定位：a 定义在 .text、here 定义在 .data 时 a - here 报错失败"
-    CONDITIONS "输入 <golden>/fail_cases/lang_elf64_cross_diff.asm（.text 中定义 a，.data 中 dq a - here），附加参数 --frontend=lang 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
+    CONDITIONS "输入 <golden>/fail_cases/lang_elf64_cross_diff.asm（.text 中定义 a，.data 中 dq a - here），附加参数 --syntax=tatum 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
     RESULTS "通过：退出码非零且 stderr 匹配 symbol difference requires both symbols to be defined in the same section；失败：退出码为 0 表示跨节差值未被拒绝，消息不匹配表示重定位校验或诊断文案变化"
 )
 
@@ -1787,7 +1787,7 @@ tatum_case_descr(
     NAME golden_lang_elf64_imm_sym
     GROUP "错误用例"
     PURPOSE "验证 ELF64 输出下外部符号不能作为普通指令的立即数操作数：extern ext 后 add rax, ext 被拒绝并失败"
-    CONDITIONS "输入 <golden>/fail_cases/lang_elf64_imm_sym.asm（extern ext 后 add rax, ext），附加参数 --frontend=lang 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
+    CONDITIONS "输入 <golden>/fail_cases/lang_elf64_imm_sym.asm（extern ext 后 add rax, ext），附加参数 --syntax=tatum 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
     RESULTS "通过：退出码非零且 stderr 匹配 symbol reference is not allowed in the immediate operand；失败：退出码为 0 表示非法符号立即数未被拒绝，消息不匹配表示立即数重定位规则或诊断文案变化"
 )
 
@@ -1795,15 +1795,15 @@ tatum_case_descr(
     NAME golden_lang_elf64_org
     GROUP "错误用例"
     PURPOSE "验证 org 仅适用于 flat binary：ELF64 输出下执行 org 0x100 被拒绝并失败，而不是静默忽略加载地址"
-    CONDITIONS "输入 <golden>/fail_cases/lang_elf64_org.asm（org 0x100 后 nop），附加参数 --frontend=lang 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
+    CONDITIONS "输入 <golden>/fail_cases/lang_elf64_org.asm（org 0x100 后 nop），附加参数 --syntax=tatum 与 --format=elf64；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零"
     RESULTS "通过：退出码非零且 stderr 匹配 org requires flat binary output；失败：退出码为 0 表示 ELF64 下的 org 未被拒绝，消息不匹配表示输出格式校验或诊断文案变化"
 )
 
 tatum_case_descr(
     NAME golden_lang_redefinition
     GROUP "错误用例"
-    PURPOSE "验证 lang 前端执行期对同一作用域重复定义的检测：两次 #const a 在定义第二个同名常量时报 redefinition of 'a' 并失败"
-    CONDITIONS "输入 <golden>/fail_cases/lang_redefinition.ttm（两行 #const a，值分别为 1 与 2），附加参数 --frontend=lang 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1"
+    PURPOSE "验证原生 tatum 方言执行期对同一作用域重复定义的检测：两次 #const a 在定义第二个同名常量时报 redefinition of 'a' 并失败"
+    CONDITIONS "输入 <golden>/fail_cases/lang_redefinition.ttm（两行 #const a，值分别为 1 与 2），附加参数 --syntax=tatum 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1"
     RESULTS "通过：退出码 1 且 stderr 匹配 redefinition of 'a'；失败：退出码为 0 表示重复定义未被检测，消息不匹配表示作用域规则或执行期诊断变化"
 )
 
@@ -1811,7 +1811,7 @@ tatum_case_descr(
     NAME golden_lang_trace
     GROUP "错误用例"
     PURPOSE "验证宏展开链回溯：inner 宏内引用未定义符号时，错误的附注信息包含正在展开的 #macro 'inner'，便于定位展开来源"
-    CONDITIONS "输入 <golden>/fail_cases/lang_trace.ttm（outer 宏调用 inner，inner 中执行 #const x = missing + 1，随后调用 outer），附加参数 --frontend=lang 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1"
+    CONDITIONS "输入 <golden>/fail_cases/lang_trace.ttm（outer 宏调用 inner，inner 中执行 #const x = missing + 1，随后调用 outer），附加参数 --syntax=tatum 与 --emit-asm；由 run_fail.cmake 驱动，EXPECT_RC=1"
     RESULTS "通过：退出码 1 且 stderr 匹配 in expansion of #macro 'inner'；失败：退出码为 0 表示错误未被检测，消息不匹配表示宏展开回溯栈或附注文案变化"
 )
 
@@ -1857,14 +1857,14 @@ tatum_case_descr(
 tatum_case_descr(
     NAME test_lang_lexer
     GROUP "单元测试"
-    PURPOSE "验证新语言前端词法：标识符与数字字面量规则、字符串反斜杠转义、// 与 /* */ 注释、换行与分号语句边界、圆括号/方括号内换行抑制、花括号内不抑制、元语句前缀（默认与自定义）、CRLF、BOM、源位置、多字符运算符与变参后缀、词法错误"
+    PURPOSE "验证原生 tatum 方言词法：标识符与数字字面量规则、字符串反斜杠转义、// 与 /* */ 注释、换行与分号语句边界、圆括号/方括号内换行抑制、花括号内不抑制、元语句前缀（默认与自定义）、CRLF、BOM、源位置、多字符运算符与变参后缀、词法错误"
     CONDITIONS "tests/unit/test_lang_lexer.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行"
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示新语言词法规则回归")
 
 tatum_case_descr(
     NAME test_lang_parser
     GROUP "单元测试"
-    PURPOSE "验证新语言前端语法：普通语句边界与右花括号规则、#const/#var/赋值、#local、#expr/#macro 形参类别/默认值/变参、#if/#elseif/#else 嵌套、#while/#repeat/#for（列表/范围/step/表达式序列）、#break/#continue/#return、表达式优先级与结合性、调用与零参调用、语法错误诊断与源位置"
+    PURPOSE "验证原生 tatum 方言语法：普通语句边界与右花括号规则、#const/#var/赋值、#local、#expr/#macro 形参类别/默认值/变参、#if/#elseif/#else 嵌套、#while/#repeat/#for（列表/范围/step/表达式序列）、#break/#continue/#return、表达式优先级与结合性、调用与零参调用、语法错误诊断与源位置"
     CONDITIONS "tests/unit/test_lang_parser.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行"
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示语法解析或诊断位置回归")
 
@@ -2078,50 +2078,50 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_lang_dump_tokens
     GROUP "正常用例"
-    PURPOSE "验证 --dump-tokens 把 lang 前端词法记号流转储为每行一条的 行列 种类 原文 格式：覆盖元前缀、标识符、十进制与 0x/0b/0o 数字、浮点、1to16 广播数字、转义字符串、行注释与跨行块注释（吞换行）、分号、括号内换行不产生语句边界、双点与三点运算符、美元符、EOF 位置"
-    CONDITIONS "输入 tests/golden/cases/lang_dump_tokens.ttm；参数 --frontend=lang --dump-tokens；驱动 run_case；期望 tests/golden/expected/lang_dump_tokens.dump"
+    PURPOSE "验证 --dump-tokens 把原生 tatum 方言词法记号流转储为每行一条的 行列 种类 原文 格式：覆盖元前缀、标识符、十进制与 0x/0b/0o 数字、浮点、1to16 广播数字、转义字符串、行注释与跨行块注释（吞换行）、分号、括号内换行不产生语句边界、双点与三点运算符、美元符、EOF 位置"
+    CONDITIONS "输入 tests/golden/cases/lang_dump_tokens.ttm；参数 --syntax=tatum --dump-tokens；驱动 run_case；期望 tests/golden/expected/lang_dump_tokens.dump"
     RESULTS "通过：退出码 0 且转储输出与期望逐行一致；失败：记号种类、原文转义或行列位置与实现不符（多为词法行为回归或转储格式漂移）")
 
 tatum_case_descr(
     NAME golden_lang_doc_bad_format
     GROUP "错误用例"
     PURPOSE "验证 --emit-doc 的取值只接受 html markdown json 其他值按 CL001 用法错误拒绝"
-    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --frontend=lang --emit-doc bogus 驱动 run_fail EXPECT_RC=2"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc bogus 驱动 run_fail EXPECT_RC=2"
     RESULTS "通过 退出码 2 且 stderr 含 invalid doc format 失败 说明格式枚举未校验")
 
 tatum_case_descr(
     NAME golden_lang_doc_wrong_frontend
     GROUP "错误用例"
-    PURPOSE "验证 --emit-doc 仅允许 lang 前端 显式 --frontend=asm 时按 CL007 用法错误拒绝"
-    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --frontend=asm --emit-doc html 驱动 run_fail EXPECT_RC=2"
-    RESULTS "通过 退出码 2 且 stderr 含 requires --frontend=lang 失败 说明前端约束缺失")
+    PURPOSE "验证 --emit-doc 仅允许 --syntax=tatum 显式 --syntax=masm 时按 CL007 用法错误拒绝"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=masm --emit-doc html 驱动 run_fail EXPECT_RC=2"
+    RESULTS "通过 退出码 2 且 stderr 含 requires --syntax=tatum 失败 说明方言约束缺失")
 
 tatum_case_descr(
     NAME golden_lang_doc_conflict
     GROUP "错误用例"
     PURPOSE "验证 --emit-doc 与 --dump-tokens 互斥 按 CL006 用法错误拒绝"
-    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --frontend=lang --emit-doc html --dump-tokens 驱动 run_fail EXPECT_RC=2"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc html --dump-tokens 驱动 run_fail EXPECT_RC=2"
     RESULTS "通过 退出码 2 且 stderr 含 mutually exclusive 失败 说明互斥校验缺失")
 
 tatum_case_descr(
     NAME golden_lang_doc_json
     GROUP "正常用例"
     PURPOSE "验证 --emit-doc json 把 lang 文档注释渲染为稳定 JSON：常量、变量、#expr 形参类别与返回类型、#macro 副作用标签、标签的源位置均来自 AST"
-    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --frontend=lang --emit-doc json 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.json"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc json 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.json"
     RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明文档模型或 JSON 渲染漂移")
 
 tatum_case_descr(
     NAME golden_lang_doc_markdown
     GROUP "正常用例"
     PURPOSE "验证 --emit-doc markdown 把同一文档模型渲染为 API Markdown 包括参数列表 返回类型与标签段"
-    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --frontend=lang --emit-doc markdown 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.markdown"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc markdown 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.markdown"
     RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 Markdown 渲染格式漂移")
 
 tatum_case_descr(
     NAME golden_lang_doc_html
     GROUP "正常用例"
     PURPOSE "验证 --emit-doc html 输出自包含单页 HTML 每条目带锚点 参数列表与源位置"
-    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --frontend=lang --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.html"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.html"
     RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 HTML 转义或版式漂移")
 
 tatum_case_descr(
@@ -2135,7 +2135,7 @@ tatum_case_descr(
     NAME golden_lang_multi_lex
     GROUP "错误用例"
     PURPOSE "验证词法层多错误恢复（ADR-0039 D2）：两处未结束字符串与一处非法字符各报一条、共三条，而不是在第一条处终止；恢复过程中不产生次生诊断"
-    CONDITIONS "输入 <golden>/fail_cases/lang_multi_lex.asm（两行 db 后跟未结束的单双引号字符串，第三行 db @），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3"
+    CONDITIONS "输入 <golden>/fail_cases/lang_multi_lex.asm（两行 db 后跟未结束的单双引号字符串，第三行 db @），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3"
     RESULTS "通过：退出码 1、恰好三条 : error: 且含 unexpected character '@'；失败：条数不是三说明恢复未前进或多吐了次生诊断，文案不匹配说明词法诊断漂移"
 )
 
@@ -2143,7 +2143,7 @@ tatum_case_descr(
     NAME golden_lang_multi_parse
     GROUP "错误用例"
     PURPOSE "验证语法层多错误恢复（ADR-0039 D3）：三条失败的元语句各报一条、共三条，同步到下一条语句边界后继续，且失败语句整条丢弃不影响后续语句的解析"
-    CONDITIONS "输入 <golden>/fail_cases/lang_multi_parse.ttm（#bogus 1 / db 1 / #const = 5 / db 2 / #expr），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3"
+    CONDITIONS "输入 <golden>/fail_cases/lang_multi_parse.ttm（#bogus 1 / db 1 / #const = 5 / db 2 / #expr），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3"
     RESULTS "通过：退出码 1、恰好三条 : error: 且含 unknown directive 'bogus'；失败：条数偏多说明同步产生了次生诊断，偏少说明同步吞掉了后续语句"
 )
 
@@ -2151,7 +2151,7 @@ tatum_case_descr(
     NAME golden_lang_multi_exec
     GROUP "错误用例"
     PURPOSE "验证执行层多错误恢复（ADR-0039 D4）：三处宏元数错误各报一条、共三条，失败路径已解退宏帧故后续语句仍被执行"
-    CONDITIONS "输入 <golden>/fail_cases/lang_multi_exec.ttm（#macro m(a) 后连续三次 m(1, 2)），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3"
+    CONDITIONS "输入 <golden>/fail_cases/lang_multi_exec.ttm（#macro m(a) 后连续三次 m(1, 2)），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3"
     RESULTS "通过：退出码 1、恰好三条 : error: 且含 expects 1..1 argument；失败：条数小于三说明失败中断了列表遍历，大于三说明宏帧未解退导致连锁伪错误"
 )
 
@@ -2159,7 +2159,7 @@ tatum_case_descr(
     NAME golden_lang_multi_asm
     GROUP "错误用例"
     PURPOSE "验证汇编层多错误恢复（ADR-0039 D5）：第一趟收三个坏助记符、第二趟收未定义符号，共四条——即「出错后仍跑第二趟」这一口径的集成证据"
-    CONDITIONS "输入 <golden>/fail_cases/lang_multi_asm.asm（bogus1..bogus3 + db nowhere），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=4"
+    CONDITIONS "输入 <golden>/fail_cases/lang_multi_asm.asm（bogus1..bogus3 + db nowhere），附加参数 --syntax=tatum；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=4"
     RESULTS "通过：退出码 1、恰好四条 : error: 且含 undefined symbol 'nowhere'；失败：条数为三说明第二趟没跑（未定义符号被藏起来），偏多说明两趟重复报同一条错误"
 )
 
@@ -2167,7 +2167,7 @@ tatum_case_descr(
     NAME golden_lang_max_errors
     GROUP "错误用例"
     PURPOSE "验证错误条数上限（ADR-0039 D6）：五处汇编期错误在 --max-errors 2 下只输出两条，并补一条 too many errors (limit 2), stopping"
-    CONDITIONS "输入 <golden>/fail_cases/lang_max_errors.asm（bogus1..bogus5），参数 --frontend=lang --max-errors 2；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3（两条错误 + 一条终止说明）"
+    CONDITIONS "输入 <golden>/fail_cases/lang_max_errors.asm（bogus1..bogus5），参数 --syntax=tatum --max-errors 2；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3（两条错误 + 一条终止说明）"
     RESULTS "通过：退出码 1、恰好三条 : error: 且含 too many errors (limit 2), stopping；失败：条数不是三说明上限未生效或终止说明缺失"
 )
 
@@ -2175,7 +2175,7 @@ tatum_case_descr(
     NAME golden_lang_max_errors_off
     GROUP "错误用例"
     PURPOSE "验证 --max-errors 0 表示不限制：同一份五处错误的文件在关闭上限后把五条全部输出"
-    CONDITIONS "输入 <golden>/fail_cases/lang_max_errors.asm，参数 --frontend=lang --max-errors 0；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=5"
+    CONDITIONS "输入 <golden>/fail_cases/lang_max_errors.asm，参数 --syntax=tatum --max-errors 0；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=5"
     RESULTS "通过：退出码 1、恰好五条 : error: 且含 unsupported instruction 'bogus5'；失败：条数少于五说明 0 被当成了上限 0，末尾错误缺失说明循环提前结束"
 )
 
@@ -2183,15 +2183,15 @@ tatum_case_descr(
     NAME golden_lang_dump_tokens_err
     GROUP "错误用例"
     PURPOSE "验证词法错误时 --dump-tokens 仍把已扫描的部分记号写往标准输出，再以退出码 1 终止并报 invalid numeric literal（输入 db 0x1G 只转储 db 一个记号）"
-    CONDITIONS "输入 tests/golden/fail_cases/lang_dump_tokens_err.asm；参数 --frontend=lang --dump-tokens；驱动 run_fail（EXPECT_STDOUT 比对标准输出 + PASS_REGULAR_EXPRESSION 匹配错误文案）"
+    CONDITIONS "输入 tests/golden/fail_cases/lang_dump_tokens_err.asm；参数 --syntax=tatum --dump-tokens；驱动 run_fail（EXPECT_STDOUT 比对标准输出 + PASS_REGULAR_EXPRESSION 匹配错误文案）"
     RESULTS "通过：退出码 1、标准输出与期望部分转储一致、stderr 含 invalid numeric literal；失败：错误路径不再转储部分记号、诊断文案漂移或退出码变化")
 
 tatum_case_descr(
     NAME golden_lang_cli_dump_without_lang
     GROUP "错误用例"
-    PURPOSE "验证 --dump-tokens 只适用于会汇编的前端：显式 --frontend=preproc 下给出该选项按用法错误拒绝（退出码 2 且提示 requires --frontend=lang or --assemble）"
-    CONDITIONS "输入 tests/golden/cases/lang_basic.ttm；参数 --frontend=preproc 与 --dump-tokens；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配提示）"
-    RESULTS "通过：退出码 2 且 stderr 含 --dump-tokens requires --frontend=lang or --assemble；失败：选项校验缺失或提示文案变化")
+    PURPOSE "验证 --dump-tokens 与 -E（停在宏/展开阶段）互斥（CL006，退出码 2）"
+    CONDITIONS "输入 tests/golden/cases/lang_basic.ttm；参数 --syntax=nasm -E 与 --dump-tokens；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配提示）"
+    RESULTS "通过：退出码 2 且 stderr 含 --preprocess (-E) and --dump-tokens are mutually exclusive；失败：选项校验缺失或提示文案变化")
 
 tatum_case_descr(
     NAME golden_cli_suppress_warn
@@ -2225,7 +2225,7 @@ tatum_case_descr(
     NAME golden_disasm_unknown_bytes
     GROUP "正常用例"
     PURPOSE "验证反汇编的未识别字节会开口（ADR-0058 D2/D4）：四类原因各一个 DS 码，默认开、按类只报首条、运行末尾一行汇总，同时 stdout 与改动前逐字节相同"
-    CONDITIONS "用例源 cases/disasm_unknown_bytes.asm 只有 db 字节序列（90 66 8E C0 D6 66 67）；run_disasm.cmake 先 --frontend lang -f bin 生成 flat binary 再 --disasm --disasm-bits 32；分别比较 stdout、stderr 与退出码"
+    CONDITIONS "用例源 cases/disasm_unknown_bytes.asm 只有 db 字节序列（90 66 8E C0 D6 66 67）；run_disasm.cmake 先以默认 tatum 方言 -f bin 生成 flat binary 再 --disasm --disasm-bits 32；分别比较 stdout、stderr 与退出码"
     RESULTS "通过：stdout 四行不变、stderr 三行（+0x1 DS001、+0x6 DS003、DS005 汇总 3 of 7 bytes 42.9%）、退出码 0；失败：少报、多报、汇总百分比或计数错、或 stdout 被改动")
 
 tatum_case_descr(
@@ -2288,7 +2288,7 @@ tatum_case_descr(
     NAME golden_syntax_nasm_ttm_warn
     GROUP "正常用例"
     PURPOSE "钉住源文件后缀契约（ADR-0259 / TC-410）：.ttm 文件配合 --syntax=nasm 时发出 CL025 告警（提示 tatum 的 # 指令在 NASM 方言下可能无法汇编）但仍照常编译、退出码 0、产物字节与默认方言一致"
-    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.ttm，附加参数 --frontend=lang 与 --syntax=nasm；run_case.cmake 以 HEX=1 按小写十六进制比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 PASS_REGULAR_EXPRESSION 断言 stderr 匹配 warning[CL025]"
+    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn_plain.ttm（不含 '#' 指令），附加参数 --syntax=nasm；run_case.cmake 以 HEX=1 按小写十六进制比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 PASS_REGULAR_EXPRESSION 断言 stderr 匹配 warning[CL025]"
     RESULTS "通过：退出码 0、产物 10 11、stderr 出现 CL025；失败：告警缺失（CL025 未发出）、告警升级成错误（退出码非 0）、或字节不符（方言切换改动了产物）"
 )
 
@@ -2296,7 +2296,7 @@ tatum_case_descr(
     NAME golden_syntax_masm_ttm_warn
     GROUP "正常用例"
     PURPOSE "钉住源文件后缀契约（ADR-0259 / TC-410）：.ttm 文件配合 --syntax=masm 时同样发出 CL025 告警但仍照常编译、退出码 0、产物字节与默认方言一致——masm 与 nasm 是同一告警的两条方言分支"
-    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.ttm，附加参数 --frontend=lang 与 --syntax=masm；run_case.cmake 以 HEX=1 按小写十六进制比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 PASS_REGULAR_EXPRESSION 断言 stderr 匹配 warning[CL025]"
+    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn_plain.ttm（不含 '#' 指令），附加参数 --syntax=masm；run_case.cmake 以 HEX=1 按小写十六进制比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 PASS_REGULAR_EXPRESSION 断言 stderr 匹配 warning[CL025]"
     RESULTS "通过：退出码 0、产物 10 11、stderr 出现 CL025；失败：告警缺失、告警升级成错误、或字节不符"
 )
 
@@ -2304,7 +2304,7 @@ tatum_case_descr(
     NAME golden_syntax_asm86_ttm_silent
     GROUP "正常用例"
     PURPOSE "负向钉住 CL025 的方言边界（ADR-0259 / TC-410）：只有 nasm/masm 触发告警，.ttm 配合 --syntax=asm86 必须保持静默、正常编译"
-    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.ttm，附加参数 --frontend=lang 与 --syntax=asm86；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
+    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn_plain.ttm（不含 '#' 指令），附加参数 --syntax=asm86；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
     RESULTS "通过：退出码 0、产物 10 11、stderr 无 CL025；失败：asm86 方言也被误报 CL025（告警的方言集合被放宽）"
 )
 
@@ -2312,7 +2312,7 @@ tatum_case_descr(
     NAME golden_syntax_nasm_stdin_silent
     GROUP "正常用例"
     PURPOSE "负向钉住 CL025 的输入边界（ADR-0259 / TC-410）：标准输入（输入名为 -）配合 --syntax=nasm 不得触发告警，因为 - 没有 .ttm 后缀可判"
-    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.ttm 经标准输入传入（USE_STDIN=1，命令行为 --frontend=lang --syntax=nasm -o <out> -）；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
+    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn_plain.ttm 经标准输入传入（USE_STDIN=1，命令行为 --syntax=nasm -o <out> -）；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
     RESULTS "通过：退出码 0、产物 10 11、stderr 无 CL025；失败：标准输入被误判为 .ttm 而误报（后缀判定未排除 -）"
 )
 
@@ -2320,7 +2320,7 @@ tatum_case_descr(
     NAME golden_ttm_default_silent
     GROUP "正常用例"
     PURPOSE "负向钉住 CL025 的默认方言边界（ADR-0259 / TC-410）：.ttm 文件在默认方言（tatum）下不得告警，只有显式指定 nasm/masm 才触发"
-    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.ttm，附加参数 --frontend=lang（不指定 --syntax，走默认 tatum 方言）；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
+    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.ttm（含 #const），附加参数 --syntax=tatum（默认 tatum 方言）；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
     RESULTS "通过：退出码 0、产物 10 11、stderr 无 CL025；失败：默认方言也被误报（告警触发条件未限定在 nasm/masm）"
 )
 
@@ -2328,7 +2328,7 @@ tatum_case_descr(
     NAME golden_syntax_nasm_asm_silent
     GROUP "正常用例"
     PURPOSE "负向钉住 CL025 的后缀边界（ADR-0259 / TC-410）：同样含 # 指令的内容放在 .asm 文件里配合 --syntax=nasm 不得告警——告警由 .ttm 后缀触发，而非由内容里的 # 指令触发"
-    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.asm（与 .ttm 版本内容相同），附加参数 --frontend=lang 与 --syntax=nasm；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
+    CONDITIONS "输入 <golden>/cases/syntax_ttm_warn.asm（不含 '#' 指令，与 syntax_ttm_warn_plain.ttm 等价），附加参数 --syntax=nasm；run_case.cmake 以 HEX=1 比较，期望 <golden>/expected/syntax_ttm_warn.hex，并以 FAIL_REGULAR_EXPRESSION 断言 stderr 不含 CL025"
     RESULTS "通过：退出码 0、产物 10 11、stderr 无 CL025；失败：.asm 文件也被误报（后缀判定未区分 .ttm 与 .asm）"
 )
 
@@ -2342,7 +2342,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME lexer_dfa_diff
     GROUP "检查脚本"
-    PURPOSE "词法 DFA 语料差分测试：对 tests/lexer_diff/corpus.json 的每条见证（覆盖全部转移边与错误路径），真 tatum --frontend=lang --dump-tokens 的输出与 lexer-dfa.js 的 δ 解释器输出必须逐字节一致（含行列与诊断文案），保证文档 DFA、网站演示器与 C 实现三方同步"
+    PURPOSE "词法 DFA 语料差分测试：对 tests/lexer_diff/corpus.json 的每条见证（覆盖全部转移边与错误路径），真 tatum --syntax=tatum --dump-tokens 的输出与 lexer-dfa.js 的 δ 解释器输出必须逐字节一致（含行列与诊断文案），保证文档 DFA、网站演示器与 C 实现三方同步"
     CONDITIONS "tests/lexer_diff/diff_lexer_dfa.py --tatum <构建目录>/tatum；调用 Node 运行 docs/web/js/lexer-dfa-cli.js；未找到 Node 时以 77 退出按跳过处理"
     RESULTS "通过：退出码 0，全部见证两输出一致；失败：某见证的记号转储、退出码或诊断不一致（词法行为漂移或数据源未同步），stderr 指出具体见证与差异")
 

@@ -1,5 +1,5 @@
 ; tatum preprocessed listing for <root>/cases/pp_list_macro.asm
-; frontend preproc
+; text preprocessor
 ; file <root>/cases/pp_list_macro.asm
     5      db 3  ; "m"
     7      db 1  ; "@1/2"

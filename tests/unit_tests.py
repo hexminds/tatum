@@ -142,17 +142,20 @@ def _normalize_line_endings(text: str) -> str:
     """把 CRLF 统一转为 LF，行尾归一化。"""
     return text.replace("\r\n", "\n")
 
-# 这些参数一旦出现，说明调用方自己选定了前端或执行模式；断言「比预处理文本」
-# 的助手与 golden 生成器据此决定是否补 `-E` / `--frontend=preproc`
-# （默认前端是 lang，仍出产物，故需补 -E 取展开文本）。
+# 这些参数一旦出现，说明调用方自己选定了方言或执行模式；断言「比预处理文本」
+# 的助手与 golden 生成器据此决定是否补 `--syntax=nasm -E`（ADR-0260：宏系统
+# 绑定到 --syntax，默认方言 tatum 走卫生 '#' 展开，不再是 % 预处理）。
 MODE_ARGS = (
+    "--syntax",
     "-E",
     "--preprocess",
-    "-a",
-    "--assemble",
+    "--no-preprocess",
     "--emit-asm",
     "--dump-tokens",
     "--disasm",
+    "--emit-doc",
+    "-M",
+    "--dependencies",
 )
 
 
@@ -175,9 +178,9 @@ def _file_to_hex(path: Path) -> str:
 class TatumTestCase(unittest.TestCase):
     """黑盒测试基类：经 stdin 送入源码，捕获 stdout/stderr。
 
-    默认前端是 `lang`（出产物），而本助手的语义是「比预处理
-    文本」，因此默认补一个 `-E`；调用方自己点名了前端或模式（下列参数）时
-    不再补——那说明这条用例要测的就是那条路径。
+    默认方言是 `tatum`（出产物），而本助手的语义是「比 NASM 方言的 % 预处理
+    文本」，因此默认补 `--syntax=nasm -E`；调用方自己点名了方言或模式（下列
+    参数）时不再补——那说明这条用例要测的就是那条路径。
     """
 
     _MODE_ARGS = MODE_ARGS
@@ -185,9 +188,10 @@ class TatumTestCase(unittest.TestCase):
     def run_tatum(self, source: str, *args: str) -> subprocess.CompletedProcess:
         assert BINARY is not None, "BINARY 未初始化"
         explicit = any(
-            a in self._MODE_ARGS or a.startswith("--frontend") for a in args
+            a in self._MODE_ARGS or a.startswith("--syntax")
+            or a.startswith("--emit-doc") for a in args
         )
-        prefix = () if explicit else ("-E",)
+        prefix = () if explicit else ("--syntax=nasm", "-E")
         # 主题文件与用例无关：默认不读，避免工作目录里恰好有
         # tatum-theme.jsonc 时污染既有断言（TC-142）。
         theme = () if any(a.startswith("--theme") for a in args) else ("--no-theme",)
@@ -424,14 +428,14 @@ class TestListing(TatumTestCase):
         return proc, lst
 
     def test_preproc_listing_written(self):
-        """--frontend=preproc 给 -l 就出清单，头部是预处理清单标识。"""
+        """--syntax=nasm -E 给 -l 就出清单，头部是预处理清单标识。"""
         with tempfile.TemporaryDirectory() as d:
-            proc, lst = self._run_file(d, "    db 1\n", "--frontend=preproc")
+            proc, lst = self._run_file(d, "    db 1\n", "--syntax=nasm", "-E")
             self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
             self.assertTrue(lst.exists(), "清单文件没有生成")
             text = lst.read_text(encoding="utf-8")
             self.assertIn("; tatum preprocessed listing for", text)
-            self.assertIn("; frontend preproc", text)
+            self.assertIn("; text preprocessor", text)
 
     def test_list_and_stdout_conflict(self):
         """-l - 且没有 -o：清单与产物都要 stdout，必须拒绝（CL010）。"""
@@ -442,13 +446,13 @@ class TestListing(TatumTestCase):
     def test_list_not_written_on_failure(self):
         """预处理失败时不产出清单（ADR-0070 D5）。"""
         with tempfile.TemporaryDirectory() as d:
-            proc, lst = self._run_file(d, "%error boom\n", "--frontend=preproc")
+            proc, lst = self._run_file(d, "%error boom\n", "--syntax=nasm", "-E")
             self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
             self.assertFalse(lst.exists(), "失败的运行留下了清单文件")
 
 
 class TestAssemble(TatumTestCase):
-    """一条命令走完宏替换 + 汇编（ADR-0071 / TC-105）。"""
+    """一条命令走完宏替换 + 汇编（ADR-0071 / TC-105；ADR-0260 起由 --syntax=nasm 绑定）。"""
 
     SRC = (
         "%define N 3\n"
@@ -474,13 +478,13 @@ class TestAssemble(TatumTestCase):
         )
         return proc, src
 
-    def test_preprocess_flag_matches_preproc_frontend(self):
-        """-E 与 --frontend=preproc 逐字节相同（同一件事的两种写法）。"""
+    def test_preprocess_flag_matches_long_form(self):
+        """-E 与 --preprocess 逐字节相同（同一件事的两种写法）。"""
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "case.asm"
             src.write_text(self.SRC, encoding="utf-8")
             short = subprocess.run(
-                [BINARY, "--no-config", "-E", str(src)],
+                [BINARY, "--no-config", "--syntax=nasm", "-E", str(src)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -488,7 +492,7 @@ class TestAssemble(TatumTestCase):
             )
             self.assertEqual(short.returncode, 0, "stderr:\n%s" % short.stderr)
             long = subprocess.run(
-                [BINARY, "--no-config", "--frontend=preproc", str(src)],
+                [BINARY, "--no-config", "--syntax=nasm", "--preprocess", str(src)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -498,15 +502,15 @@ class TestAssemble(TatumTestCase):
             self.assertEqual(short.stdout, long.stdout)
 
     def test_assemble_matches_two_step(self):
-        """--assemble 的二进制与「先预处理再汇编」逐字节一致。"""
+        """--syntax=nasm 一条命令的二进制与「先展开再 --no-preprocess 汇编」逐字节一致。"""
         with tempfile.TemporaryDirectory() as d:
             one = Path(d) / "one.bin"
-            proc, src = self._run_src(d, "--assemble", "-o", str(one))
+            proc, src = self._run_src(d, "--syntax=nasm", "-o", str(one))
             self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
 
             pp = Path(d) / "case.pp"
             step1 = subprocess.run(
-                [BINARY, "--no-config", "--frontend=preproc", "--line-markers",
+                [BINARY, "--no-config", "--syntax=nasm", "-E", "--line-markers",
                  "-o", str(pp), str(src)],
                 capture_output=True,
                 text=True,
@@ -516,7 +520,8 @@ class TestAssemble(TatumTestCase):
             self.assertEqual(step1.returncode, 0, "stderr:\n%s" % step1.stderr)
             two = Path(d) / "two.bin"
             step2 = subprocess.run(
-                [BINARY, "--no-config", "--frontend=lang", "-o", str(two), str(pp)],
+                [BINARY, "--no-config", "--syntax=nasm", "--no-preprocess",
+                 "-o", str(two), str(pp)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -539,7 +544,7 @@ class TestAssemble(TatumTestCase):
             src.write_text(src64, encoding="utf-8")
             one = Path(d) / "one.o"
             proc = subprocess.run(
-                [BINARY, "--no-config", "--assemble", "-f", "elf64",
+                [BINARY, "--no-config", "--syntax=nasm", "-f", "elf64",
                  "-o", str(one), str(src)],
                 capture_output=True,
                 text=True,
@@ -550,14 +555,14 @@ class TestAssemble(TatumTestCase):
 
             pp = Path(d) / "case64.pp"
             subprocess.run(
-                [BINARY, "--no-config", "--frontend=preproc", "-o", str(pp),
+                [BINARY, "--no-config", "--syntax=nasm", "-E", "-o", str(pp),
                  str(src)],
                 capture_output=True,
                 check=True,
             )
             two = Path(d) / "two.o"
             step2 = subprocess.run(
-                [BINARY, "--no-config", "--frontend=lang", "-f", "elf64",
+                [BINARY, "--no-config", "--syntax=nasm", "--no-preprocess", "-f", "elf64",
                  "-o", str(two), str(pp)],
                 capture_output=True,
                 text=True,
@@ -567,25 +572,28 @@ class TestAssemble(TatumTestCase):
             self.assertEqual(step2.returncode, 0, "stderr:\n%s" % step2.stderr)
             self.assertEqual(one.read_bytes(), two.read_bytes())
 
-    def test_preprocess_conflicts_with_assemble(self):
-        """-E 是「只到宏替换」，不能同时要求汇编（CL006）。"""
-        proc = self.run_tatum("    db 1\n", "-E", "--assemble")
+    def test_preprocess_conflicts_with_no_preprocess(self):
+        """-E（停在展开）与 --no-preprocess（直接汇编）互斥（CL006）。"""
+        proc = self.run_tatum("    db 1\n", "--syntax=nasm", "-E", "--no-preprocess")
         self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
-        self.assertIn("--preprocess (-E) cannot be combined", proc.stderr)
+        self.assertIn("--preprocess (-E) and --no-preprocess are mutually exclusive",
+                      proc.stderr)
 
-    def test_assemble_conflicts_with_dependencies(self):
-        """-M 丢弃预处理结果，后面没有可汇编的东西（CL007）。"""
+    def test_no_preprocess_conflicts_with_dependencies(self):
+        """-M 需要预处理阶段的 include 追踪，不能跳过（CL006）。"""
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "case.bin"
-            proc, _src = self._run_src(d, "--assemble", "-M", "-o", str(out))
+            proc, _src = self._run_src(d, "--syntax=nasm", "--no-preprocess", "-M",
+                                       "-o", str(out))
             self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
-            self.assertIn("--dependencies is not supported", proc.stderr)
+            self.assertIn("--dependencies (-M) and --no-preprocess are mutually exclusive",
+                          proc.stderr)
 
-    def test_assemble_conflicts_with_lang_frontend(self):
-        """--assemble 与 --frontend=lang 互相矛盾（CL006）。"""
-        proc = self.run_tatum("    db 1\n", "--assemble", "--frontend=lang")
+    def test_no_preprocess_rejected_under_tatum(self):
+        """tatum 没有可跳过的独立文本预处理层：--no-preprocess 报 CL007。"""
+        proc = self.run_tatum("    db 1\n", "--no-preprocess")
         self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
-        self.assertIn("mutually exclusive", proc.stderr)
+        self.assertIn("--no-preprocess requires --syntax=nasm|masm|asm86", proc.stderr)
 
     def test_assemble_failure_writes_nothing(self):
         """预处理失败就停：不产出二进制，也不产出清单（ADR-0039 D2）。"""
@@ -595,7 +603,7 @@ class TestAssemble(TatumTestCase):
             src = Path(d) / "case.asm"
             src.write_text("%error boom\n    nop\n", encoding="utf-8")
             proc = subprocess.run(
-                [BINARY, "--no-config", "--assemble", "-o", str(out),
+                [BINARY, "--no-config", "--syntax=nasm", "-o", str(out),
                  "-l", str(lst), str(src)],
                 capture_output=True,
                 text=True,
@@ -605,6 +613,128 @@ class TestAssemble(TatumTestCase):
             self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
             self.assertFalse(out.exists(), "失败的运行留下了二进制")
             self.assertFalse(lst.exists(), "失败的运行留下了清单")
+
+
+class TestDialectCli(unittest.TestCase):
+    """ADR-0260 (TC-411): --syntax is the single selector; --frontend/-a/--assemble are gone."""
+
+    def _run(self, source, *args, name="t.ttm"):
+        assert BINARY is not None, "BINARY 未初始化"
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / name
+            src.write_text(source, encoding="utf-8", newline="\n")
+            out = Path(d) / "t.bin"
+            proc = subprocess.run(
+                [BINARY, "--no-config", *args, "-o", str(out), str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    def test_removed_frontend_flags(self):
+        """ADR-0260 D1: --frontend, -a and --assemble are unrecognized options (CL011, rc 2)."""
+        for flag in ("--frontend=lang", "-a", "--assemble"):
+            with self.subTest(flag=flag):
+                proc = subprocess.run(
+                    [BINARY, "--no-config", flag, "-"],
+                    input="nop\n",
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertIn("CL011", proc.stderr)
+                self.assertIn("option", proc.stderr)
+
+    def test_nasm_one_step_expands_and_assembles(self):
+        """--syntax=nasm expands %define/%macro and assembles in one command."""
+        proc, data = self._run(
+            "%define N 3\n%macro f 1\n    db %1\n%endmacro\nf N\n",
+            "--syntax=nasm", name="t.asm")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data, bytes([3]))
+
+    def test_masm_and_asm86_one_step_preprocess(self):
+        """--syntax=masm|asm86 run the MASM text preprocessor and assemble in one step."""
+        source = "REPT 2\n    NOP\nENDM\nIF 1\n    DB 7\nENDIF\n"
+        for syntax in ("masm", "asm86"):
+            with self.subTest(syntax=syntax):
+                proc, data = self._run(source, f"--syntax={syntax}", name="t.asm")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(data, bytes.fromhex("909007"))
+
+    def test_native_define_dash_d(self):
+        """Native tatum -D binds top-level #const values; bare -D NAME is 1."""
+        source = (
+            "#if (DEBUG == 3) {\n"
+            "    db DEBUG\n"
+            "}\n"
+            "#if (defined(FLAG)) {\n"
+            "    db 9\n"
+            "}\n"
+        )
+        proc, data = self._run(source, "-DDEBUG=3", "-DFLAG")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data, bytes([3, 9]))
+
+    def test_native_define_invalid_diagnostics(self):
+        """Invalid -D names or values are rejected with CL002, not silently ignored."""
+        proc, data = self._run("db 1\n", "-D1BAD")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("CL002", proc.stderr)
+        self.assertIsNone(data)
+        proc, data = self._run("db 1\n", "-DBAD=xyz")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("CL002", proc.stderr)
+        self.assertIsNone(data)
+
+    def test_native_dash_e_expands_to_pure_assembly(self):
+        """tatum -E emits the hygienic expansion result with no '#' directives left."""
+        assert BINARY is not None, "BINARY 未初始化"
+        source = (
+            "#macro pair(v) {\n"
+            "    db v\n"
+            "}\n"
+            "#for (i in 1..3) {\n"
+            "    pair(i)\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.ttm"
+            src.write_text(source, encoding="utf-8", newline="\n")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-E", str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("#", proc.stdout)
+        self.assertIn("db 1", proc.stdout)
+        self.assertIn("db 2", proc.stdout)
+
+    def test_native_meta_disabled_under_text_dialects(self):
+        """#macro does not execute under nasm/masm/asm86; clean diagnostic, no artifact."""
+        source = "#macro m() {\n    db 1\n}\nm()\n"
+        for syntax in ("nasm", "masm", "asm86"):
+            with self.subTest(syntax=syntax):
+                proc, data = self._run(source, f"--syntax={syntax}", name="t.asm")
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn("LX004", proc.stderr)
+                self.assertIsNone(data)
+
+    def test_percent_directive_under_tatum_reports_as165(self):
+        """% directives under --syntax=tatum point at '#' or --syntax=nasm (AS165)."""
+        proc, data = self._run("%define X 1\ndb X\n")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("AS165", proc.stderr)
+        self.assertIn("use '#' meta-directives or pass --syntax=nasm", proc.stderr)
+        self.assertIsNone(data)
 
 
 class TestTimes(TatumTestCase):
@@ -830,10 +960,10 @@ msg: db 'Hi', 0
 
 
 class TestDefaultFrontend(TatumTestCase):
-    """默认前端是 lang（仅汇编）：不给选项就出产物。
+    """默认方言是 tatum（原生汇编）：不给选项就出产物（ADR-0260）。
 
-    这几条绕开 `run_tatum()`（它默认补 `-E`），直接起进程——要测的正是
-    「什么都不给」时的行为。lang 要求输入已展开，故用例源码不含 `%` 宏。
+    这几条绕开 `run_tatum()`（它默认补 `--syntax=nasm -E`），直接起进程——
+    要测的正是「什么都不给」时的行为。
     """
 
     SRC16 = (
@@ -862,7 +992,7 @@ class TestDefaultFrontend(TatumTestCase):
         )
 
     def test_default_writes_derived_binary(self):
-        """不给 -o 就在 cwd 派生 <输入名>.bin，字节与 -a -o 相同。"""
+        """不给 -o 就在 cwd 派生 <输入名>.bin，字节与显式 -o 相同。"""
         with tempfile.TemporaryDirectory() as d:
             src = self._case(d)
             proc = self._run(d, str(src))
@@ -870,7 +1000,7 @@ class TestDefaultFrontend(TatumTestCase):
             derived = Path(d) / "case.bin"
             self.assertTrue(derived.exists(), "没有派生产物 case.bin")
             explicit = Path(d) / "explicit.bin"
-            proc = self._run(d, "-a", "-o", str(explicit), str(src))
+            proc = self._run(d, "-o", str(explicit), str(src))
             self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
             self.assertEqual(derived.read_bytes(), explicit.read_bytes())
 
@@ -901,16 +1031,16 @@ class TestDefaultFrontend(TatumTestCase):
             self.assertIn("0000", text)
 
     def test_preprocess_flag_prints_text_only(self):
-        """-E 仍出展开文本，且不落任何产物文件。"""
+        """-E 出卫生展开后的纯汇编文本（ADR-0260 D3），且不落任何产物文件。"""
         with tempfile.TemporaryDirectory() as d:
             src = self._case(d)
             proc = self._run(d, "-E", str(src))
             self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
-            self.assertIn("    db 3", proc.stdout)
+            self.assertIn("db 3", proc.stdout)
             self.assertFalse((Path(d) / "case.bin").exists(), "-E 也写了产物")
 
     def test_dependencies_imply_preprocess(self):
-        """-M 没点名前端时回落 preproc：依赖规则照出，不生成产物。"""
+        """-M 对默认方言照出依赖规则（#include/#import），不生成产物。"""
         with tempfile.TemporaryDirectory() as d:
             src = self._case(d)
             proc = self._run(d, "-M", str(src))
@@ -1104,8 +1234,8 @@ class TestReportCommand(unittest.TestCase):
 
     2026-11-22 用户照 `tests/report/cases/golden_define_basic.html` 复现时发现
     命令里没有 `-E`：报告只照抄 ctest 的 `-D` 参数，没复现 harness 内部补的
-    默认前端。默认前端是 `lang`，少了 `-E` 跑的是「汇编」而不是这套
-    golden 要比较的「文本展开」——显示的是一条从未执行过的命令。
+    默认方言。ADR-0260 起默认补的是 `--syntax=nasm -E`（NASM 方言的 % 展开
+    文本），漏了就会显示一条从未执行过的命令。
     """
 
     def setUp(self):
@@ -1117,40 +1247,40 @@ class TestReportCommand(unittest.TestCase):
         self.ctx["commands"][name] = list(argv)
         return self.mod.run_command(name, self.ctx)
 
-    def test_case_without_frontend_gets_dash_e(self):
-        """run_case 未点名前端 → 命令里带 `-E`（与 run_case.cmake 一致）。"""
+    def test_case_without_dialect_gets_nasm_dash_e(self):
+        """run_case 未点名方言 → 命令里带 `--syntax=nasm -E`（与 run_case.cmake 一致）。"""
         line = self._run(
             "golden_define_basic", "cmake",
             "-DEXE=C:/t/tatum.exe", "-DCASE=C:/g/define_basic.asm",
             "-DOUT=C:/b/define_basic.out", "-P", "C:/g/run_case.cmake")
-        self.assertIn("tatum.exe -E -o", line)
+        self.assertIn("tatum.exe --syntax=nasm -E -o", line)
         self.assertIn("define_basic.asm", line)
 
-    def test_case_with_frontend_not_doubled(self):
-        """ARGS 已点名前端 → 不重复补 `-E`。"""
+    def test_case_with_dialect_not_doubled(self):
+        """ARGS 已点名方言 → 不重复补默认参数。"""
         line = self._run(
             "golden_x", "cmake", "-DEXE=t.exe", "-DCASE=c.asm",
-            "-DOUT=o.out", "-DARGS=--frontend=preproc",
+            "-DOUT=o.out", "-DARGS=--syntax=tatum",
             "-P", "run_case.cmake")
-        self.assertIn("--frontend=preproc", line)
+        self.assertIn("--syntax=tatum", line)
         self.assertNotIn(" -E ", line)
 
     def test_fail_case_gets_dash_e_without_output(self):
-        """run_fail 未点名前端 → 带 `-E`，且不出现 `-o`（失败用例不产出）。"""
+        """run_fail 未点名方言 → 带 `--syntax=nasm -E`，且不出现 `-o`（失败用例不产出）。"""
         line = self._run(
             "golden_f", "cmake", "-DEXE=t.exe", "-DCASE=c.asm",
             "-P", "run_fail.cmake")
-        self.assertIn(" -E ", line)
+        self.assertIn(" --syntax=nasm -E ", line)
         self.assertNotIn(" -o ", line)
 
     def test_pipeline_shows_both_stages(self):
-        """两段式用例显示两条命令，前段是 `-E`、后段是 ARGS2。"""
+        """两段式用例显示两条命令，前段是 `--syntax=nasm -E`、后段是 ARGS2。"""
         line = self._run(
             "golden_p", "cmake", "-DEXE=t.exe", "-DCASE=C:/g/a.asm",
-            "-DARGS2=--frontend=lang;-f;bin", "-P", "run_pipeline.cmake")
+            "-DARGS2=--syntax=nasm;--no-preprocess;-f;bin", "-P", "run_pipeline.cmake")
         self.assertIn(" && ", line)
-        self.assertIn(" -E ", line)
-        self.assertIn("--frontend=lang", line)
+        self.assertIn(" --syntax=nasm -E ", line)
+        self.assertIn("--no-preprocess", line)
 
 
 class TestDiagSourceMap(TatumTestCase):
@@ -1187,18 +1317,18 @@ class TestDiagSourceMap(TatumTestCase):
         return proc, Path(d)
 
     def test_exec_position_is_source_line(self):
-        """exec 阶段（AS198）：3 行源里第 3 行报错就报 3，不是中间流 6。"""
-        src = "section .text\nmov ax, bx\nmov [eax], 1\n"
-        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+        """exec 阶段（AS023）：3 行源里第 3 行报错就报 3，不是中间流 6。"""
+        src = "section .text\nmov ax, bx\ndb 300\n"
+        proc, _ = self._run({"t.asm": src}, ["--syntax=nasm", "-f", "bin",
                                              "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
-        self.assertIn(":3:1: error[AS198]", proc.stderr)
+        self.assertIn(":3:1: error[AS023]", proc.stderr)
         self.assertNotIn(":6:1", proc.stderr)
 
     def test_parse_position_is_source_line(self):
         """parse 阶段（PA011）：同样要报源行——建表必须在 parse 之前。"""
         src = "section .text\nmov eax, [1\nret\n"
-        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+        proc, _ = self._run({"t.asm": src}, ["--syntax=nasm", "-f", "bin",
                                              "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
         self.assertIn(":2:1: error[PA011]", proc.stderr)
@@ -1208,10 +1338,10 @@ class TestDiagSourceMap(TatumTestCase):
         """`%include` 里的错误报被包含文件，不报主文件。"""
         proc, _ = self._run(
             {"t.asm": '%include "sub.asm"\nsection .text\nret\n',
-             "inc/sub.asm": "mov [eax], 1\n"},
-            ["--frontend=asm", "-f", "bin", "-o", "t.bin", "-I", "inc"])
+             "inc/sub.asm": "db 300\n"},
+            ["--syntax=nasm", "-f", "bin", "-o", "t.bin", "-I", "inc"])
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
-        self.assertIn("sub.asm:1:1: error[AS198]", proc.stderr)
+        self.assertIn("sub.asm:1:1: error[AS023]", proc.stderr)
         self.assertNotIn("t.asm:2", proc.stderr)
 
     def test_macro_body_reports_call_site_without_column(self):
@@ -1220,37 +1350,37 @@ class TestDiagSourceMap(TatumTestCase):
         主位置与 NASM 3.02 一致（ADR-0095 §2.2）。
         """
         src = ("%macro m 0\n"
-               "    mov [eax], 1\n"
+               "    db 300\n"
                "%endmacro\n"
                "section .text\n"
                "m\n"
                "ret\n")
-        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+        proc, _ = self._run({"t.asm": src}, ["--syntax=nasm", "-f", "bin",
                                              "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
-        self.assertIn(":5: error[AS198]", proc.stderr)
+        self.assertIn(":5: error[AS023]", proc.stderr)
         self.assertNotIn(":4:5", proc.stderr)
 
     def test_rep_body_keeps_column(self):
         """顶层 `%rep` 的链里只有 `@n`（`in_macro` 为假）：列号保留。"""
-        src = "section .text\n%rep 2\n    mov [eax], 1\n%endrep\n"
-        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+        src = "section .text\n%rep 2\n    db 300\n%endrep\n"
+        proc, _ = self._run({"t.asm": src}, ["--syntax=nasm", "-f", "bin",
                                              "-o", "t.bin"])
         self.assertNotEqual(proc.returncode, 0)
-        self.assertIn(":3:5: error[AS198]", proc.stderr)
+        self.assertIn(":3:5: error[AS023]", proc.stderr)
 
     def test_stdin_position_is_source_line(self):
         """从标准输入读时同样映射（中间流一样带标记）。"""
-        src = "section .text\nmov ax, bx\nmov [eax], 1\n"
-        proc, d = self._run({}, ["--frontend=asm", "-f", "bin", "-o",
+        src = "section .text\nmov ax, bx\ndb 300\n"
+        proc, d = self._run({}, ["--syntax=nasm", "-f", "bin", "-o",
                                  "t.bin"], stdin_text=src, name=None)
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
-        self.assertIn(":3:1: error[AS198]", proc.stderr)
+        self.assertIn(":3:1: error[AS023]", proc.stderr)
 
     def test_lang_frontend_position_unchanged(self):
-        """`--frontend=lang` 的输入没有标记：位置与改前逐字相同。"""
+        """默认 tatum 方言的输入没有标记：位置与改前逐字相同。"""
         src = "section .text\nmov ax, bx\nmov [eax], 1\n"
-        proc, _ = self._run({"t.asm": src}, ["--frontend=lang", "-f", "bin",
+        proc, _ = self._run({"t.asm": src}, ["-f", "bin",
                                              "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
         self.assertIn(":3:1: error[AS198]", proc.stderr)
@@ -1258,7 +1388,7 @@ class TestDiagSourceMap(TatumTestCase):
     def test_pp_position_unchanged(self):
         """预处理器自己的诊断本来就在源行上，映射不参与（不该被改成别的）。"""
         src = "section .text\nnop\n%endif\nret\n"
-        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+        proc, _ = self._run({"t.asm": src}, ["--syntax=nasm", "-f", "bin",
                                              "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
         self.assertIn(":3: error[PP001]", proc.stderr)
@@ -1267,7 +1397,7 @@ class TestDiagSourceMap(TatumTestCase):
         """清单的行号列仍是源行（它本来就查表；防建表判据漂移）。"""
         src = "section .text\nnop\nnop\nnop\nret\n"
         proc, d = self._run({"t.asm": src},
-                            ["--frontend=asm", "-f", "bin", "-o", "t.bin",
+                            ["--syntax=nasm", "-f", "bin", "-o", "t.bin",
                              "-l", "t.lst"])
         self.assertEqual(proc.returncode, 0, "stderr://n%s" % proc.stderr)
         text = (d / "t.lst").read_text(encoding="utf-8")
@@ -1279,7 +1409,7 @@ class TestDiagSourceMap(TatumTestCase):
     def test_malformed_marker_message_unchanged(self):
         """AS240 的八条文案逐字不变（解析器搬走后仍由执行器发）。"""
         proc, _ = self._run({"t.asm": '%line 3 foo\nret\n'},
-                            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+                            ["--syntax=nasm", "--no-preprocess", "-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
         self.assertIn(":1:9: error[AS240]: malformed source marker: file name "
                       "must be a quoted string, got 'foo'", proc.stderr)
@@ -1320,38 +1450,38 @@ class TestLexSourceMap(TatumTestCase):
                 '%line 2 "t.asm"\n' + statement + '\nret\n')
 
     def test_invalid_numeric_asm_reports_source_line(self):
-        """`LX003` 在 asm 前端报源行（现状报中间流行 4）。"""
+        """`LX003` 在文本预处理方言的流水线里报源行（现状报中间流行 4）。"""
         src = "section .text\nmov ax, 12ab\nret\n"
         proc, _ = self._run({"t.asm": src},
-                            ["--frontend=asm", "-f", "bin", "-o", "t.bin"])
+                            ["--syntax=masm", "-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertIn(":2:9: error[LX003]", proc.stderr)
         self.assertNotIn(":4:9", proc.stderr)
 
     def test_unexpected_char_asm_reports_source_line(self):
         """`LX004` 同样要报源行（现状报中间流行 6）。"""
-        src = "section .text\nnop\n@\nret\n"
+        src = "section .text\nnop\n#\nret\n"
         proc, _ = self._run({"t.asm": src},
-                            ["--frontend=asm", "-f", "bin", "-o", "t.bin"])
+                            ["--syntax=nasm", "-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertIn(":3:1: error[LX004]", proc.stderr)
         self.assertNotIn(":6:1", proc.stderr)
 
     def test_unterminated_string_lang_reports_source_line(self):
-        """`LX001` 在带标记的 lang 输入上报源行（现状报 4）。"""
+        """`LX001` 在带标记的输入上报源行（现状报 4）。"""
         proc, _ = self._run(
             {"t.asm": self._marked('"abc')},
-            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+            ["--syntax=tatum", "-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertIn(":2:1: error[LX001]: unterminated string literal",
                       proc.stderr)
         self.assertNotIn(":4:1", proc.stderr)
 
     def test_unterminated_block_comment_lang_reports_source_line(self):
-        """`LX002` 在带标记的 lang 输入上报源行（现状报 4）。"""
+        """`LX002` 在带标记的输入上报源行（现状报 4）。"""
         proc, _ = self._run(
             {"t.asm": self._marked("/* open")},
-            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+            ["--syntax=tatum", "-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertIn(":2:1: error[LX002]", proc.stderr)
         self.assertNotIn(":4:1", proc.stderr)
@@ -1360,8 +1490,8 @@ class TestLexSourceMap(TatumTestCase):
         """`%include` 内的词法错报被包含文件，不报主文件与中间流行。"""
         proc, _ = self._run(
             {"t.asm": '%include "sub.asm"\nsection .text\nret\n',
-             "inc/sub.asm": "section .text\nnop\nnop @\n"},
-            ["--frontend=asm", "-f", "bin", "-o", "t.bin", "-I", "inc"])
+             "inc/sub.asm": "section .text\nnop\nnop #\n"},
+            ["--syntax=nasm", "-f", "bin", "-o", "t.bin", "-I", "inc"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertIn("inc/sub.asm:3:5: error[LX004]", proc.stderr)
         self.assertNotIn(".asm:6:5", proc.stderr)
@@ -1370,7 +1500,7 @@ class TestLexSourceMap(TatumTestCase):
         """试扫不能污染 `--dump-tokens`：诊断只发一条，转储仍按中间流。"""
         proc, d = self._run(
             {"t.asm": self._marked("nop @")},
-            ["--frontend=lang", "--dump-tokens", "-o", "t.dump"])
+            ["--syntax=tatum", "--dump-tokens", "-o", "t.dump"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertEqual(proc.stderr.count("error[LX004]"), 1, proc.stderr)
         self.assertIn(":2:5: error[LX004]", proc.stderr)
@@ -1379,10 +1509,10 @@ class TestLexSourceMap(TatumTestCase):
         self.assertIn('6:1 EOF ""', text)
 
     def test_lang_without_markers_unchanged(self):
-        """裸 `--frontend=lang` 输入没有标记：位置与改前逐字相同。"""
+        """裸默认 tatum 方言输入没有标记：位置与改前逐字相同。"""
         src = "section .text\nnop\n@\nret\n"
         proc, _ = self._run({"t.asm": src},
-                            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+                            ["-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertIn(":3:1: error[LX004]", proc.stderr)
 
@@ -1391,10 +1521,10 @@ class TestLexSourceMap(TatumTestCase):
         prefix = '%line 1 "t.asm"\nsection .text\n%line 2 "t.asm"\n'
         lex_proc, _ = self._run(
             {"t.asm": prefix + "@\nret\n"},
-            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+            ["--syntax=tatum", "-f", "bin", "-o", "t.bin"])
         exec_proc, _ = self._run(
             {"t.asm": prefix + "mov [eax], 1\nret\n"},
-            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+            ["--syntax=tatum", "-f", "bin", "-o", "t.bin"])
         self.assertIn(":2:1: error[LX004]", lex_proc.stderr)
         self.assertIn(":2:1: error[AS198]", exec_proc.stderr)
 
@@ -1421,28 +1551,28 @@ class TestMacroDefinitionNote(TatumTestCase):
             encoding="utf-8", errors="replace")
         return proc, Path(d)
 
-    ASM_ARGS = ["--frontend=asm", "-f", "bin", "-o", "t.bin"]
+    ASM_ARGS = ["--syntax=nasm", "-f", "bin", "-o", "t.bin"]
 
     def test_basic_note_after_main(self):
         src = ("%macro m 0\n"
-               "    mov [eax], 1\n"
+               "    db 300\n"
                "%endmacro\n"
                "section .text\n"
                "m\n"
                "ret\n")
         proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
-        self.assertIn(":5: error[AS198]", proc.stderr)
+        self.assertIn(":5: error[AS023]", proc.stderr)
         self.assertIn(":2: note[PP105]: from macro 'm' defined here",
                       proc.stderr)
-        self.assertLess(proc.stderr.index("error[AS198]"),
+        self.assertLess(proc.stderr.index("error[AS023]"),
                         proc.stderr.index("note[PP105]"))
 
     def test_body_line_not_open(self):
         """附注指产生诊断的宏体行，不是 `%macro` 指令行。"""
         src = ("%macro m 0\n"
                "\n"
-               "    mov [eax], 1\n"
+               "    db 300\n"
                "%endmacro\n"
                "section .text\n"
                "m\n")
@@ -1454,7 +1584,7 @@ class TestMacroDefinitionNote(TatumTestCase):
 
     def test_nested_order(self):
         src = ("%macro inner 0\n"
-               "    mov [eax], 1\n"
+               "    db 300\n"
                "%endmacro\n"
                "%macro outer 0\n"
                "    inner\n"
@@ -1471,18 +1601,18 @@ class TestMacroDefinitionNote(TatumTestCase):
         proc, _ = self._run(
             {"t.asm": '%include "defs.inc"\nsection .text\nm\n',
              "inc/defs.inc": ("%macro m 0\n"
-                              "    mov [eax], 1\n"
+                              "    db 300\n"
                               "%endmacro\n")},
             self.ASM_ARGS + ["-I", "inc"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
-        self.assertIn("t.asm:3: error[AS198]", proc.stderr)
+        self.assertIn("t.asm:3: error[AS023]", proc.stderr)
         self.assertIn("defs.inc:2: note[PP105]: from macro 'm' defined here",
                       proc.stderr)
 
     def test_line_marker_before_definition(self):
         src = ('%line 100 "virtual.asm"\n'
                "%macro m 0\n"
-               "    mov [eax], 1\n"
+               "    db 300\n"
                "%endmacro\n"
                "section .text\n"
                "m\n")
@@ -1490,28 +1620,28 @@ class TestMacroDefinitionNote(TatumTestCase):
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
         self.assertIn("virtual.asm:102: note[PP105]: from macro 'm' defined here",
                       proc.stderr)
-        self.assertIn("virtual.asm:105: error[AS198]", proc.stderr)
+        self.assertIn("virtual.asm:105: error[AS023]", proc.stderr)
 
     def test_line_marker_only_at_call(self):
         src = ("%macro m 0\n"
-               "    mov [eax], 1\n"
+               "    db 300\n"
                "%endmacro\n"
                '%line 100 "virtual.asm"\n'
                "section .text\n"
                "m\n")
         proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
-        self.assertIn("virtual.asm:102: error[AS198]", proc.stderr)
+        self.assertIn("virtual.asm:102: error[AS023]", proc.stderr)
         self.assertIn("t.asm:2: note[PP105]: from macro 'm' defined here",
                       proc.stderr)
 
     def test_single_line_macro_has_no_note(self):
-        src = ("%define m mov [eax], 1\n"
+        src = ("%define m db 300\n"
                "section .text\n"
                "m\n")
         proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
-        self.assertIn(":3:1: error[AS198]", proc.stderr)
+        self.assertIn(":3:1: error[AS023]", proc.stderr)
         self.assertNotIn("PP105", proc.stderr)
 
     def test_pp_stage_error_has_note(self):
@@ -1528,24 +1658,24 @@ class TestMacroDefinitionNote(TatumTestCase):
 
     def test_manual_lang_marker(self):
         src = ('%line 2 "t.asm" "m" "#def" "m" "d.asm" "2"\n'
-               "mov [eax], 1\n")
+               "db 300\n")
         proc, _ = self._run(
             {"t.asm": src},
-            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+            ["--syntax=tatum", "-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
-        self.assertIn("t.asm:2: error[AS198]", proc.stderr)
+        self.assertIn("t.asm:2: error[AS023]", proc.stderr)
         self.assertIn("d.asm:2: note[PP105]: from macro 'm' defined here",
                       proc.stderr)
 
     def test_suppress_removes_only_note(self):
         src = ("%macro m 0\n"
-               "    mov [eax], 1\n"
+               "    db 300\n"
                "%endmacro\n"
                "section .text\n"
                "m\n")
         proc, _ = self._run({"t.asm": src}, self.ASM_ARGS + ["--suppress", "PP105"])
         self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
-        self.assertIn(":5: error[AS198]", proc.stderr)
+        self.assertIn(":5: error[AS023]", proc.stderr)
         self.assertNotIn("PP105", proc.stderr)
 
     def test_object_and_listing_unchanged(self):
@@ -1599,7 +1729,7 @@ class TestListingChain(TatumTestCase):
                "%rep 3\n"
                "    mid\n"
                "%endrep\n")
-        proc, _ = self._run({"t.asm": src}, ["-E", "--line-markers"])
+        proc, _ = self._run({"t.asm": src}, ["--syntax=nasm", "-E", "--line-markers"])
         self.assertEqual(proc.returncode, 0, proc.stderr)
         out = proc.stdout
         # 总数写进轮次字段，三轮各不相同
@@ -1612,17 +1742,17 @@ class TestListingChain(TatumTestCase):
         self.assertEqual(out.count('t.asm" "9"'), 6, out)
 
     def test_old_form_still_accepted(self):
-        # `%line` 是 preproc 的输入指令，手工标记要走 `--frontend=lang`
+        # `%line` 是 NASM 预处理阶段的标记，手工标记要走 `--syntax=nasm --no-preprocess`
         src = '%line 4 "t.asm" "m" "@2"\nbits 16\ndw 1\n'
         proc, _ = self._run({"t.asm": src},
-                            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+                            ["--syntax=nasm", "--no-preprocess", "-f", "bin", "-o", "t.bin"])
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_zeroes_rejected(self):
         for bad in ('"@0"', '"@2/0"', '"@2/"'):
             src = '%%line 4 "t.asm" %s\nbits 16\ndw 1\n' % bad
             proc, _ = self._run({"t.asm": src},
-                                ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+                                ["--syntax=nasm", "--no-preprocess", "-f", "bin", "-o", "t.bin"])
             self.assertEqual(proc.returncode, 1, "%s 应被拒绝" % bad)
             self.assertIn("AS240", proc.stderr)
 
@@ -1857,8 +1987,8 @@ class TestNasmSyntax(TatumTestCase):
         return text, out
 
     # 默认方言下的对照：同一份源码不带 --syntax，用来钉「方言隔离」。
-    TATUM = ("--syntax=tatum", "--frontend=asm")
-    NASM = ("--syntax=nasm", "--frontend=asm")
+    TATUM = ("--syntax=tatum",)
+    NASM = ("--syntax=nasm",)
 
     def assert_hex(self, lines, expect_hex, args=None, msg=""):
         args = self.NASM if args is None else args
@@ -3693,7 +3823,7 @@ class TestDwarfDebugInfo(TatumTestCase):
                "section .text\n"
                "emit(0x42)\n"
                "ret\n")
-        proc, data = self._compile("elf64", "--frontend=lang", source=src)
+        proc, data = self._compile("elf64", source=src)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         rows = self._line_rows(data, True)
         lines = [v for kind, v in rows if kind == "line"]
@@ -3812,7 +3942,7 @@ class TestReadBuffer(TatumTestCase):
         cfg = Path(d) / "tatum.jsonc"
         cfg.write_text('{\n  "read-buffer": 64\n}\n', encoding="utf-8",
                        newline="\n")
-        argv = [BINARY, "--config", str(cfg), "-E", "-o", "-", "-"]
+        argv = [BINARY, "--config", str(cfg), "--syntax=nasm", "-E", "-o", "-", "-"]
         proc = subprocess.run(argv, cwd=d, input=self.SIMPLE,
                               capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
@@ -3837,13 +3967,13 @@ class TestReadBuffer(TatumTestCase):
         (Path(d) / "t.asm").write_text('%include "inc.asm"\n',
                                        encoding="utf-8", newline="\n")
         base = subprocess.run(
-            [BINARY, "--no-config", "-E", "--line-markers", "-o", "-",
+            [BINARY, "--no-config", "--syntax=nasm", "-E", "--line-markers", "-o", "-",
              str(Path(d) / "t.asm")],
             cwd=d, capture_output=True, text=True, encoding="utf-8",
             errors="replace")
         self.assertEqual(base.returncode, 0, base.stderr)
         streamed = subprocess.run(
-            [BINARY, "--no-config", "-E", "--line-markers",
+            [BINARY, "--no-config", "--syntax=nasm", "-E", "--line-markers",
              "--read-buffer=16", "-o", "-", str(Path(d) / "t.asm")],
             cwd=d, capture_output=True, text=True, encoding="utf-8",
             errors="replace")
@@ -3952,7 +4082,7 @@ class TestColorTheme(unittest.TestCase):
             lst = d / "a.lst"
             obj = d / "a.o"
             proc = self.run_raw("--no-theme", "--color=always",
-                                "--frontend=asm", "-f", "elf64", "-l", str(lst),
+                                "--syntax=nasm", "-f", "elf64", "-l", str(lst),
                                 "-o", str(obj), str(src))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertNotIn(self.ANSI.encode(), proc.stdout)
@@ -4448,7 +4578,7 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
                "section .text\n"
                "emit(0x42)\n"
                "ret\n")
-        proc, data = self._compile("win64", "--frontend=lang", source=src)
+        proc, data = self._compile("win64", source=src)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         secs = self._coff_sections(data)
         blob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
@@ -4564,7 +4694,7 @@ class TestWarningErrorPolicy(TatumTestCase):
             src.write_text("%warning hello\n", encoding="utf-8", newline="\n")
             out = Path(d) / "t.pp"
             proc = subprocess.run(
-                [BINARY, "--no-config", "-E", "-Werror", "-o", str(out),
+                [BINARY, "--no-config", "--syntax=nasm", "-E", "-Werror", "-o", str(out),
                  str(src)], capture_output=True, text=True, encoding="utf-8",
                 errors="replace")
             self.assertEqual(proc.returncode, 1, proc.stderr)
@@ -4572,11 +4702,11 @@ class TestWarningErrorPolicy(TatumTestCase):
 
 
 class TestLangIncludeAndDeps(unittest.TestCase):
-    """P27-M1a (ADR-0241 D1/D2 / TC-384): --frontend=lang #include and -M."""
+    """P27-M1a (ADR-0241 D1/D2 / TC-384): native tatum #include and -M."""
 
     def _run_lang(self, cwd: str, *args: str, stdin_text: str | None = None):
         return subprocess.run(
-            [BINARY, "--no-config", "--frontend=lang", *args],
+            [BINARY, "--no-config", *args],
             cwd=cwd,
             input=stdin_text,
             capture_output=True,
@@ -4693,7 +4823,7 @@ class TestLangIncludeAndDeps(unittest.TestCase):
             self.assertIn("EX056", proc2.stderr)
 
     def test_lang_dependencies_makefile_rule(self):
-        """--frontend=lang -M emits deduplicated Makefile dependency rules."""
+        """-M under native tatum emits deduplicated Makefile dependency rules."""
         with tempfile.TemporaryDirectory() as d:
             inc = Path(d) / "inc"
             inc.mkdir()
@@ -4729,7 +4859,7 @@ class TestLangImportNamespaces(unittest.TestCase):
 
     def _run(self, cwd: str, *args: str):
         return subprocess.run(
-            [BINARY, "--no-config", "--frontend=lang", *args],
+            [BINARY, "--no-config", *args],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -4798,7 +4928,7 @@ class TestLangImportNamespaces(unittest.TestCase):
     def test_import_idempotent_and_dependencies(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
-            self._write(base, "decl.asm", "COUNT equ 3\n#const K = 5\n")
+            self._write(base, "decl.asm", "extern decl_ext\n#const K = 5\n")
             main_f = self._write(
                 base,
                 "app.asm",
@@ -4814,13 +4944,13 @@ class TestLangImportNamespaces(unittest.TestCase):
             self.assertEqual(proc.stdout.count("decl.asm"), 1, proc.stdout)
 
             # Re-import is a no-op: declarative statement emitted only once.
-            proc2 = self._run(d, "--syntax=nasm", "--emit-asm", str(main_f))
+            proc2 = self._run(d, "--emit-asm", str(main_f))
             self.assertEqual(proc2.returncode, 0, proc2.stderr)
-            self.assertEqual(proc2.stdout.count("COUNT equ 3"), 1, proc2.stdout)
+            self.assertEqual(proc2.stdout.count("extern decl_ext"), 1, proc2.stdout)
 
-            proc3, data = self._build(d, main_f, "--syntax=nasm")
+            proc3 = self._run(d, "-f", "elf64", "-o", str(base / "app.o"), str(main_f))
             self.assertEqual(proc3.returncode, 0, proc3.stderr)
-            self.assertEqual(data, bytes([5]))
+            self.assertTrue((base / "app.o").exists(), proc3.stderr)
 
     def test_import_declarative_guardrail(self):
         disallowed = {
@@ -4846,25 +4976,27 @@ class TestLangImportNamespaces(unittest.TestCase):
                     self.assertIn("EX061", proc.stderr, name)
 
             # Allowed declarative statements enter IR once and can be used later.
+            # ADR-0260: #import is a native tatum directive, so raw declarations
+            # are the tatum-valid extern/type forms (NASM's `name equ` no longer
+            # reaches the tatum dialect).
             self._write(
                 base, "ok.asm",
                 "extern ext_sym\n"
-                "type ext_sym function\n"
-                "COUNT equ 7\n")
+                "type ext_sym function\n")
             main_ok = self._write(
                 base, "main_ok.asm",
-                "bits 64\n#import \"ok.asm\" as ok\nnop\ndb COUNT\n")
-            proc = self._run(d, "--syntax=nasm", "--emit-asm", str(main_ok))
+                "bits 64\n#import \"ok.asm\" as ok\nnop\n")
+            proc = self._run(d, "--emit-asm", str(main_ok))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(proc.stdout.count("extern ext_sym"), 1, proc.stdout)
             self.assertEqual(proc.stdout.count("type ext_sym function"), 1, proc.stdout)
-            self.assertEqual(proc.stdout.count("COUNT equ 7"), 1, proc.stdout)
 
-            self._write(base, "equ_only.asm", "COUNT equ 7\n")
-            main_equ = self._write(
-                base, "main_equ.asm",
-                "bits 64\n#import \"equ_only.asm\" as eq\ndb COUNT\n")
-            proc, data = self._build(d, main_equ, "--syntax=nasm")
+            # A const-only imported module resolves through its namespace.
+            self._write(base, "const_only.asm", "#const COUNT = 7\n")
+            main_const = self._write(
+                base, "main_const.asm",
+                "bits 64\n#import \"const_only.asm\" as eq\ndb eq::COUNT\n")
+            proc, data = self._build(d, main_const)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(data, bytes([7]))
 
@@ -4977,7 +5109,7 @@ class TestLangMacroExpansionChain(unittest.TestCase):
 
     def _run(self, cwd: str, *args: str):
         return subprocess.run(
-            [BINARY, "--no-config", "--frontend=lang", *args],
+            [BINARY, "--no-config", *args],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -5098,7 +5230,7 @@ class TestLangOperandCategories(unittest.TestCase):
 
     def _run(self, cwd: str, *args: str):
         return subprocess.run(
-            [BINARY, "--no-config", "--frontend=lang", *args],
+            [BINARY, "--no-config", *args],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -5332,6 +5464,7 @@ INLINE_TEST_CLASSES = [
     TestErrors,
     TestListing,
     TestAssemble,
+    TestDialectCli,
     TestTimes,
     TestDefaultFrontend,
     TestDiagSourceMap,
@@ -5390,23 +5523,19 @@ def sweep_stale_temp_files() -> int:
 
 
 def _explicit_mode(args) -> bool:
-    """args 里是否已经点名了前端或执行模式（ADR-0072 D7）。"""
+    """args 里是否已经点名了方言或执行模式（ADR-0260 D4）。"""
     for a in args or ():
-        if a in MODE_ARGS or a.startswith("--frontend"):
+        if a in MODE_ARGS or a.startswith("--syntax") or a.startswith("--emit-doc"):
             return True
     return False
 
 
 def _with_preproc_default(args) -> list[str]:
-    """golden 用例比的是预处理文本：没点名前端就显式补 preproc。
-
-    默认前端是 `lang`，不补这一条就会把「期望展开文本」的用例
-    变成「期望二进制」——那属于换了一条用例，不是换默认值该付的代价。
-    """
+    """golden 用例比的是 NASM 方言的预处理文本：没点名方言就补 `--syntax=nasm -E`。"""
     args = list(args or [])
     if _explicit_mode(args):
         return args
-    return ["--frontend=preproc", *args]
+    return ["--syntax=nasm", "-E", *args]
 
 
 def _make_golden_pass_method(
@@ -5766,7 +5895,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         try:
             assert BINARY is not None, "BINARY 未初始化"
             proc = subprocess.run(
-                [BINARY, "--frontend=preproc", "-o", str(temp_out), str(temp_include_abs)],
+                [BINARY, "--syntax=nasm", "-E", "-o", str(temp_out), str(temp_include_abs)],
                 capture_output=True,
                 cwd=str(GOLDEN_DIR),
             )
@@ -5838,7 +5967,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         temp_out.write_text("stale\n", encoding="utf-8")
         try:
             proc = subprocess.run(
-                [BINARY, "--frontend=preproc", "-o", str(temp_out), str(case_path)],
+                [BINARY, "--syntax=nasm", "-E", "-o", str(temp_out), str(case_path)],
                 capture_output=True,
                 cwd=str(GOLDEN_DIR),
             )
@@ -5880,36 +6009,36 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     tests["test_pass_lang_basic"] = _make_golden_pass_method(
         "cases/lang_basic.ttm",
         "expected/lang_basic.asm",
-        args=["--frontend=lang", "--emit-asm"],
+        args=["--emit-asm"],
     )
     tests["test_pass_lang_bin"] = _make_golden_pass_method(
         "cases/lang_bin.asm",
         "expected/lang_bin.hex",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         hex_output=True,
     )
     tests["test_pass_lang_facilities"] = _make_golden_pass_method(
         "cases/lang_facilities.asm",
         "expected/lang_facilities.hex",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         hex_output=True,
     )
     tests["test_pass_lang_cli_default_asm"] = _make_golden_pass_method(
         "cases/lang_basic.ttm",
         "expected/lang_basic.hex",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         hex_output=True,
     )
     tests["test_pass_lang_cli_branch_auto"] = _make_golden_pass_method(
         "cases/lang_branch.asm",
         "expected/lang_branch_auto.hex",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         hex_output=True,
     )
     tests["test_pass_lang_cli_branch_none"] = _make_golden_pass_method(
         "cases/lang_branch.asm",
         "expected/lang_branch_none.hex",
-        args=["--frontend=lang", "--branch-relax=none"],
+        args=["--syntax=tatum", "--branch-relax=none"],
         hex_output=True,
     )
 
@@ -6138,7 +6267,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     tests["test_fail_depend_error"] = _make_golden_fail_method(
         "fail_cases/fail_include.asm",
         r"not found",
-        args=["-M"],
+        args=["--syntax=nasm", "-M"],
         expect_rc=1,
         expect_empty_stdout=True,
     )
@@ -6185,66 +6314,66 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     tests["test_fail_lang_align_invalid"] = _make_golden_fail_method(
         "fail_cases/lang_align_invalid.asm",
         r"align argument must be a positive power of two",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
     )
     tests["test_fail_lang_cli_emit_without_lang"] = _make_golden_fail_method(
         "cases/lang_basic.ttm",
-        r"--emit-asm requires --frontend=lang or --assemble",
-        args=["--frontend=preproc", "--emit-asm"],
+        r"and --emit-asm are mutually exclusive",
+        args=["--syntax=nasm", "-E", "--emit-asm"],
         expect_rc=2,
     )
     tests["test_fail_lang_cli_invalid_frontend"] = _make_golden_fail_method(
         "cases/lang_basic.ttm",
-        r"invalid frontend",
-        args=["--frontend=bogus"],
+        r"unrecognized option",
+        args=["--frontend=lang"],
         expect_rc=2,
     )
     tests["test_fail_lang_cli_dependencies"] = _make_golden_fail_method(
         "cases/lang_basic.ttm",
         r"--dependencies and --emit-asm are mutually exclusive",
-        args=["--frontend=lang", "--emit-asm", "-M"],
+        args=["--emit-asm", "-M"],
         expect_rc=2,
     )
     tests["test_fail_lang_redefinition"] = _make_golden_fail_method(
         "fail_cases/lang_redefinition.ttm",
         r"redefinition of .a.",
-        args=["--frontend=lang", "--emit-asm"],
+        args=["--emit-asm"],
         expect_rc=1,
     )
     tests["test_fail_lang_break_outside"] = _make_golden_fail_method(
         "fail_cases/lang_break_outside.ttm",
         r"#break outside loop",
-        args=["--frontend=lang", "--emit-asm"],
+        args=["--emit-asm"],
         expect_rc=1,
     )
     tests["test_fail_lang_trace"] = _make_golden_fail_method(
         "fail_cases/lang_trace.ttm",
         r"in expansion of #macro .inner.",
-        args=["--frontend=lang", "--emit-asm"],
+        args=["--emit-asm"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_undefined"] = _make_golden_fail_method(
         "fail_cases/lang_asm_undefined.asm",
         r"undefined symbol .nowhere.",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_duplicate"] = _make_golden_fail_method(
         "fail_cases/lang_asm_duplicate.asm",
         r"duplicate symbol .x.",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_range"] = _make_golden_fail_method(
         "fail_cases/lang_asm_range.asm",
         r"out of range for db",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         expect_rc=1,
     )
     tests["test_fail_lang_asm_insn"] = _make_golden_fail_method(
         "fail_cases/lang_asm_insn.asm",
         r"unsupported instruction .xtest.",
-        args=["--frontend=lang"],
+        args=["--syntax=tatum"],
         expect_rc=1,
     )
 

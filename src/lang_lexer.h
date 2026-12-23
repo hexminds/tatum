@@ -4,7 +4,7 @@
 /* tatum 新语言（docs/syntax-v0.1.md）的词法分析。
  *
  * 本模块与现有 % 前缀预处理器使用的 lexer 模块完全独立：它按新语言
- * 的语句边界规则产出记号，供解析器使用（经 --frontend=lang 接入 CLI）。
+ * 的语句边界规则产出记号，供解析器使用（--syntax=tatum 默认方言接入 CLI）。
  * 形式化 DFA（单计数器自动机）见 docs/syntax-v0.1.md §2.5。
  *
  * 词法约定：
@@ -80,10 +80,13 @@ void lang_docvec_init(LangDocVec *docs);
 void lang_docvec_free(LangDocVec *docs);
 
 typedef struct {
-    char meta_prefix; /* 元语句前缀，0 表示使用默认 '#' */
-    bool nasm;        /* 非 0：按 NASM 方言词法扫描（ADR-0074 D2） */
-    bool asm86;       /* 非 0：按 ASM86 方言词法扫描（ADR-0162） */
-    bool masm;        /* 非 0：按 MASM 方言词法扫描（ADR-0217）；asm86 同时为真 */
+    char meta_prefix;  /* 元语句前缀，0 表示使用默认 '#' */
+    bool meta_enabled; /* 非 0：识别并产出 META 记号；为 0 时 '#' 不触发元语句
+                        * （ADR-0260 D2：nasm/masm/asm86 禁用原生 '#' 宏，
+                        * '#' 按方言规则当普通字符扫） */
+    bool nasm;         /* 非 0：按 NASM 方言词法扫描（ADR-0074 D2） */
+    bool asm86;        /* 非 0：按 ASM86 方言词法扫描（ADR-0162） */
+    bool masm;         /* 非 0：按 MASM 方言词法扫描（ADR-0217）；asm86 同时为真 */
     /* ADR-0097 D1：仅供 lang_run 建早表时的静默试扫；库调用方必须保持
      * false，否则会丢掉 LX001–LX004 诊断。 */
     bool quiet;

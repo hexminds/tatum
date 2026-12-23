@@ -60,7 +60,7 @@ db a
 
 case("4.3-macro-stmt", """#macro emit(s: stmt) { s }
 emit(mov ax, 1)
-""", ["--frontend", "lang"])
+""", ["--syntax", "tatum"])
 
 case("4.4-default-param", """#macro pad(n: value = 2) {
     resb n
@@ -141,7 +141,7 @@ case("5.2-for-range", """#for (i in 0..8 step 2) {
 case("5.2-for-list", """#for (r in [ax, bx, cx]) {
     push r
 }
-""", ["--frontend", "lang"])
+""", ["--syntax", "tatum"])
 
 case("5.3-break", """#for (i in 0..8) {
     #if (i == 3) { #break }

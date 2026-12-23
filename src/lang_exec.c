@@ -1096,6 +1096,71 @@ static void free_defs(Exec *ex) {
     ex->exprs = NULL;
 }
 
+/* ================================================================
+ * 命令行 -D 定义注入（ADR-0260 D7）
+ * ================================================================
+ * 仅原生 tatum 方言消费 `-D NAME[=VALUE]`：在顶层语句执行前，把每个定义
+ * 以顶层 `#const NAME VALUE` 的形式注入全局作用域。值复用 tatum 原生整数
+ * 语法（十进制/0x/0b/0o，可带正负号），缺省为 1；同一名字重复给出时后者
+ * 覆盖前者（与 preproc 的 -D 保持一致）。名字必须符合 tatum 标识符规则
+ * （[A-Za-z_][A-Za-z0-9_]*），因为它将作为 `#const` 的名称被绑定。 */
+static bool inject_cmdline_defines(Exec *ex, const TatumOptions *opt) {
+    if (!opt || opt->syntax != TATUM_SYNTAX_TATUM || opt->n_defines == 0) {
+        return true;
+    }
+    for (int i = 0; i < opt->n_defines; i++) {
+        const char *def = opt->defines[i];
+        const char *eq = strchr(def, '=');
+        size_t name_len = eq ? (size_t)(eq - def) : strlen(def);
+        const char *value = eq ? eq + 1 : "1";
+        bool neg = false;
+        int64_t v;
+
+        if (name_len == 0 || !((def[0] >= 'A' && def[0] <= 'Z') ||
+                               (def[0] >= 'a' && def[0] <= 'z') || def[0] == '_')) {
+            diag_error_c("CL002", NULL, 0, "invalid name '%.*s' in -D option", (int)name_len, def);
+            return false;
+        }
+        for (size_t k = 1; k < name_len; k++) {
+            char c = def[k];
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                  c == '_')) {
+                diag_error_c("CL002", NULL, 0, "invalid name '%.*s' in -D option", (int)name_len,
+                             def);
+                return false;
+            }
+        }
+        if (*value == '-') {
+            neg = true;
+            value++;
+        } else if (*value == '+') {
+            value++;
+        }
+        if (!lang_parse_int(value, &v)) {
+            diag_error_c("CL002", NULL, 0, "invalid integer value '%s' in -D option",
+                         eq ? eq + 1 : "1");
+            return false;
+        }
+        if (neg) {
+            v = -v;
+        }
+
+        const char *name = lang_pool_intern(ex->pool, def, name_len);
+        LVal val;
+        memset(&val, 0, sizeof val);
+        val.kind = LVAL_INT;
+        val.i = v;
+        Binding *existing = scope_find_local(&ex->global, name);
+        if (existing) {
+            existing->is_const = true;
+            existing->val = val; /* 重复定义：后者覆盖前者 */
+        } else if (!scope_define(&ex->global, name, true, val)) {
+            return exec_fail(ex, 0, 0, "EX016", "redefinition of '%s'", name);
+        }
+    }
+    return true;
+}
+
 bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt, LangPool *pool,
                LangIr *out) {
     Exec ex;
@@ -1118,6 +1183,13 @@ bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt,
 
     top.v = mod->v;
     top.n = mod->n;
+
+    /* ADR-0260 D7：先把 -D 定义以顶层 #const 注入全局作用域，再执行主体。 */
+    if (!inject_cmdline_defines(&ex, opt)) {
+        scope_free(&ex.global);
+        free_defs(&ex);
+        return false;
+    }
 
     diag_set_trace(exec_trace, &ex);
     Ctrl ctrl = CTRL_NORMAL;

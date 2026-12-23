@@ -1,17 +1,17 @@
 ---
-title: Foundations — tools, frontends, formats, first bytes
+title: Foundations — tools, dialects, formats, first bytes
 doc_id: LEARN-FOUNDATIONS
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: guide
 source_of_truth: false
 ---
 
 # 1. Foundations
 
-> Goal: be able to answer "which tool do I use, which frontend, which format", and assemble a one-instruction program down to its bytes. All commands are run against the release binaries built in [`operations.md`](../operations.md) §2.
+> Goal: be able to answer "which tool do I use, which dialect, which format", and assemble a one-instruction program down to its bytes. All commands are run against the release binaries built in [`operations.md`](../operations.md) §2.
 
 ## 1.1 The four tools
 
@@ -26,20 +26,22 @@ tatum is not one program but four, each with one job:
 
 Everything else in this course is just these four tools used well.
 
-## 1.2 The three frontends
+## 1.2 The four dialects
 
-`tatum` alone has three *frontends* selected by `--frontend` (the default is `lang`):
+`tatum` has four *dialects* selected by `--syntax`; each dialect binds one macro/expansion stage (ADR-0260; the default is `tatum`):
 
-| Frontend | What it accepts | `tatum` flag |
+| `--syntax` | What it accepts | Macro / expansion stage |
 | --- | --- | --- |
-| `preproc` | `%`-directives only (NASM-compatible macro preprocessor); expands to text | `--frontend=preproc`, or `-E` |
-| `lang` | `#`-directives plus already-expanded assembly | `--frontend=lang` (the default) |
-| `asm` | Both: run `preproc` then `lang` in one pass | `--frontend=asm`, or `-a` |
+| `tatum` | `#` native meta-statements plus already-expanded assembly | Hygienic `#` directives in the executor |
+| `nasm` | NASM-compatible assembly with `%` directives | `%` text preprocessor, then in-memory assembly |
+| `masm` | MASM-compatible dialect with `MACRO`/`REPT`/`IF` | MASM text preprocessor, then in-memory assembly |
+| `asm86` | Frozen ASM86/PCBIOS subset (`SEGMENT AT`, `PROC`, ...) | MASM text preprocessor, then in-memory assembly |
 
-The important mental model: **`%` macros and `#` macros are two separate systems.** `preproc` is a text macro expander; `lang` is an assembler that also has its own structured macro language. `asm` chains them so a single file can use `%` macros *and* get assembled in one invocation.
+The important mental model: **`%` macros and `#` macros are two separate systems, and `--syntax` chooses which one you get.** `tatum` is an assembler with its own structured `#` macro language; `nasm` is the `%` text macro expander chained to the assembler in one command (or `-E` alone); `masm`/`asm86` use the MASM text preprocessor. The removed frontend flags (`--frontend`, `-a`, `--assemble`) report `CL011` (exit 2).
 
-- `-E` stops after expansion and prints the expanded source text (the only way to see it) — your best tool for learning either macro system, used heavily in modules 2 and 3.
-- `--emit-asm` (assembling frontends) dumps the statement IR as normalized assembly instead of assembling — useful to see what `lang` produced.
+- `-E` stops after the dialect's macro stage and prints the expanded text — your best tool for learning either macro system, used heavily in modules 2 and 3.
+- `--no-preprocess` assembles pre-expanded text directly (`nasm`/`masm`/`asm86`).
+- `--emit-asm` (assembling modes) dumps the statement IR as normalized assembly instead of assembling — useful to see what `tatum` produced.
 
 ## 1.3 Output formats
 

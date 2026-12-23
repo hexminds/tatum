@@ -1,7 +1,7 @@
 # 运行 tatum 处理 CASE，输出与 EXPECTED 比较（行尾归一化后按文本比较）。
-# 可选：ARGS（额外命令行参数，如 -I 目录或 -D 定义）。ARGS 未点名前端或
-#        执行模式时，本脚本补 --frontend=preproc（默认前端是 lang，出产物，
-#        而这套用例比较的是预处理文本）。
+# 可选：ARGS（额外命令行参数，如 -I 目录或 -D 定义）。ARGS 未点名方言或
+#        执行模式时，本脚本补 --syntax=nasm -E（这套用例比较的是 NASM 方言
+#        的 % 预处理文本；tatum 原生用例须显式给 --syntax=tatum）。
 # 可选：ARGS_POST（置于操作数之后的参数，用于验证 GNU 排列语义）。
 # 可选：USE_STDIN（非空时以 "-" 作为输入，CASE 内容经标准输入传入）。
 # 可选：NORMALIZE（路径前缀，实际/期望输出中的该前缀替换为 <root>）。
@@ -17,17 +17,16 @@
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
-# 默认前端是 lang（出产物），而本套 golden 比较的是**预处理文本**。
-# ARGS 里没点名前端或执行模式时显式补 -E（`--preprocess` 的短形式，取展开
-# 文本的唯一入口）；点名了就完全交给用例（--frontend / -a / -E / --emit-asm /
-# --dump-tokens / --disasm）。用短形式而不是 --frontend=preproc，是为了让
-# 报告里「实际执行的命令」与人手敲的一致——`tests/gen_test_report.py` 复现
-# 的也是这一条，两处判据必须同改。
-if(NOT ARGS MATCHES "--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm|(^| )-a( |$)|(^| )-E( |$)")
+# 本套 golden 比较的是**NASM 方言的 % 预处理文本**（ADR-0260：宏系统绑定到
+# --syntax）。ARGS 里没点名方言或执行模式时显式补 `--syntax=nasm -E`；点名了
+# 就完全交给用例（--syntax / -E / --no-preprocess / --emit-asm / --dump-tokens /
+# --disasm / --emit-doc）。`tests/gen_test_report.py` 复现的也是这一条，两处
+# 判据必须同改。
+if(NOT ARGS MATCHES "--syntax|--no-preprocess|--preprocess|--emit-asm|--dump-tokens|--disasm|--emit-doc|-M|--dependencies|(^| )-E( |$)")
     if(ARGS STREQUAL "")
-        set(ARGS "-E")
+        set(ARGS "--syntax=nasm;-E")
     else()
-        set(ARGS "-E;${ARGS}")
+        set(ARGS "--syntax=nasm;-E;${ARGS}")
     endif()
 endif()
 if(NOT DEFINED HEX)

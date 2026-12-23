@@ -1,17 +1,17 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.298
+version: 2.299
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-22**. This file is a **snapshot of current state** and keeps only facts that are still valid; it is rewritten in full after each batch completes. The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never read whole**; locate with `grep -n '^## '`); for document navigation see [`context-map.md`](./context-map.md); the document map is maintained only by [`index.md`](./index.md).
+> **Snapshot date: 2026-12-23**. This file is a **snapshot of current state** and keeps only facts that are still valid; it is rewritten in full after each batch completes. The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never read whole**; locate with `grep -n '^## '`); for document navigation see [`context-map.md`](./context-map.md); the document map is maintained only by [`index.md`](./index.md).
 >
 > **Session-start reading (P0)**: **first run** `python tools/check_context_budget.py --boot` (estimates loaded tokens; exit code 1 above 20,000 — if over the limit, report the number to the user first) → all of this file → the latest record under `.ai/sessions/` (check [`INDEX.md`](../.ai/sessions/INDEX.md) first) → use `context-map.md` to locate task-relevant sections → read only 1–3 sections. Never read whole: `development-log.md`, `adr/README.md`, `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, and any generated artifact (for `adr/README.md`, read only the §3 master table to locate entries; digests live in `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
@@ -24,6 +24,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-23 | TC-411 / ADR-0260 | Unify CLI on `--syntax` (L2): remove `--frontend`/`-a`/`--assemble` (`CL011`, exit 2); `--syntax` binds dialect to macro/expansion stage; native `-D` (`#const`), `-E` (pure assembly text), `--no-preprocess` (`CL007`/`CL006`), strict macro isolation (`AS165`/`LX004`), MASM preprocessor shared by `masm`/`asm86`; API `TatumOptions.mode`/`syntax`; 597 codes / 1646/1646; unit_python 500; ctest 324/324 |
 | 2026-12-22 | TC-410 / ADR-0259 | Standardize source extensions on `.asm`/`.ttm`; remove `.tasm` (renamed by content); `.ttm` + `--syntax=nasm`/`masm` warns `CL025` but compiles; 597 codes / 1639/1639; ctest 324/324 |
 | 2026-12-20 | TC-405 / ADR-0253 | Lang-only doc comments via lexer side channel; `--emit-doc` renders API model; `DC001`–`DC003`; 596 codes / 1627/1627; ctest 317/318 (pre-existing `test_console` env failure) |
 | 2026-12-20 | TC-406 / ADR-0252 | `test_console` now checks input CP only for console stdin and asserts output CP unchanged; 5 checks; ctest 318/318; fixed `shellapi.h` include order |
@@ -35,10 +36,6 @@ source_of_truth: true
 | 2026-12-18 | TC-396 | P29-M2 (L1): downstream-consumption regression guard — per-shape coverage verdicts in `p29-...md` §1.1.1 (high-half, flat-binary + `.multiboot`-first, boundary symbols, ELF64 `.symtab`/DWARF, ELF64 `.a` covered); one consolidated fixture added to `tests/link/bin_e2e.py` (multi-`.o` + high-half `--image-base` + `--section-first .multiboot` + `_end`/cross-module `_start`, `.bss` omitted, 56 B); `.a`-pull + flat-binary N/A (`LK009`/ADR-0246 D2, §10 deviation); test-only, no CLI change; Debug/Release ctest pass |
 | 2026-12-18 | TC-395 | P29-M1 (L0): cross-repo completion receipt to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` for `T-19e` high-half / ELF64 freestanding linking (`TC-382`/`TC-391`/`TC-392`/`TC-393`/`TC-394`); P29 §1.1 `T-19e` row now points at it; docs only |
 | 2026-12-18 | TC-394 / ADR-0248 | P28-M5 (L2): `tatum-ar` handles ELF64 `ET_REL` members and writes GNU/SVR4 archives (single `/` index, `//` name/\n long names, `name/` or `/offset` fields, mixed kinds `AR008`); `tatum-link -l` on static ELF64 falls back from `.so` to `lib<name>.a` and pulls referenced members to a fixed point (`LK014`/`LK030`); six diagnostic descriptions generalized, no new codes; `test_ar_lib` 159, `test_link_elf` 208; Debug/Release ctest pass |
-| 2026-12-17 | TC-393 / ADR-0247 | P28-M4 (L2): opt-in `-g`/`--emit-symtab` on `tatum-link` for static ELF64 — merged `.symtab`/`.strtab` (null first, local then global, real names, final VMAs, `sh_link`→`.strtab`, `sh_info`=first non-local) plus non-alloc `.debug_*` passthrough (concatenated, `sh_addr=0`, `R_X86_64_64/32` fields relocated to final VMAs); default output byte-identical (separate `link_elf_build_debug` path); `-g` with `-l`/ELF32/PE/Mach-O/OMF/`--oformat=binary` rejected (LK009 exit 2); `test_elf64_emit_debug`/`test_elf64_emit_debug_off` added, `test_link_elf` 178 checks; Debug/Release `test_link_elf` pass |
-| 2026-12-17 | TC-392 / ADR-0246 | P28-M3 (L2): `--oformat=binary` flat image for static ELF64/32 & COFF64/32 — sections laid out `.text`→`.rodata`/`.rdata`→`.data`→`.bss` from `--image-base` (default 0) with `file_off == rva`, `.bss` omitted from the file; repeatable `--section-first` forces a named section to offset 0 (Multiboot2 magic verified); ADR-0245 boundary symbols resolve unchanged; `-l`/`--dynamic-linker`/`--subsystem`/`--lma-base`/Mach-O/OMF rejected (LK009 exit 2), missing `--section-first` section (LK009 exit 1); unit 85 checks + `bin_e2e` structural all-host; Debug/Release ctest 310/310 |
-| 2026-12-17 | TC-391 / ADR-0245 | P28-M2 (L2): nine boundary symbols (`__image_start`, section ranges, `_end`/`__kernel_end`) resolved after layout in static ELF64/32 and PE32+/32 with `PROVIDE` semantics (`synth` flag; user definition wins; zero-length ranges for absent sections; no CLI, no new code); import resolver skips candidates; unit checks 139 (ELF) / 177 (PE); e2e ELF64+PE64; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-390 | P28-M1 (L1): `sysretq` registered as `FIXED.m64.480F07` (retired by TC-398); audited all eight 64-bit FPU/XSAVE rows and closed the `xrstor64` gap; Debug/Release ctest 308/308 |
 
 ## Status Highlights (basis for planning)
 
@@ -46,7 +43,7 @@ source_of_truth: true
 - **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch assessment concluded that none of the three categories should migrate for now (`design-insn-tables.md` §5).
 - **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with the `0x66` bit order), see `syntax-v0.1.md` §9.6.
 - **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding decorator permissions, are all verified against the SDM; 13 encoding specifications including VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
-- **Language front ends**: three frontend values on one binary — `lang` (default; lexer / parser / executor / assembler / disassembler), `preproc` (NASM and MASM dialects, `%` macros), and `asm` (`--assemble` / `--frontend=asm`, preproc chained into lang in memory); lang-only doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **597 codes with 1639/1639 call sites (100%) carrying a code**, a hard gate.
+- **Dialects and modes**: one pipeline bound to `--syntax` (ADR-0260): `tatum` (default; `#` hygiene + assembler/disassembler), `nasm` (`%` text preprocessor), `masm` and `asm86` (shared MASM text preprocessor); `-E` stops after expansion and `--no-preprocess` assembles pre-expanded text; `--frontend`/`-a`/`--assemble` are removed. Native `tatum` doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **597 codes with 1646/1646 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`, `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d` delete, `t`/`x`).
 
 ## Next Steps (recommended order)
@@ -76,7 +73,7 @@ source_of_truth: true
 | Test-environment dependencies | **Linux (Ubuntu 26.04.1 / GCC 15.2.0, measured 2026-12-05)**: Debug/Release full builds have zero errors and CTest is **288/288** in each; 9 NASM/iced cross-checks previously SKIPped for missing dependencies and all Passed once the NASM path/source and iced-x86 were supplied; `lexer_dfa_diff` SKIPs 77 because the user's PATH has no Node (Passed with Node), while `unit_python` / `insn_tables_gen` all Passed. **Windows**: Node v22.23.4 is installed and `lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` all recently **Passed** (SKIP 77 is only the no-Node fallback and did not trigger here); `lexer_diff/corpus.json` containing no `\r` is the intended contract of `diff_lexer_dfa.py` (LF enforced by `.gitattributes`, CRLF normalized before comparison), not a gap. The website demo's 10 interactive examples are now auto-regressed by the CTest `web_demo_smoke` (SKIP 77 when Node < 22 or no browser), so there are no genuine manual items left | Fully automated (SKIP 77 when dependencies are missing) |
 | File hygiene | On 2026-12-03, trailing newlines were added to 12 tracked text files (the 4 trailing spaces at the end of `script.js` were stripped as well); 3 are intentionally left alone: `tests/fuzz/corpus/disasm-evex.bin` (binary corpus governed by a byte contract), `docs/adr/0159-amx.md`, and `.ai/sessions/archive/2026-11/SESSION-20261121-02.md` (frozen history; adding a newline would trigger a meaningless version bump). Other clones still on CRLF just need one fresh checkout | Closed |
 
-## Key Numbers (2026-12-22, all values measured by command)
+## Key Numbers (2026-12-23, all values measured by command)
 
 | Metric | Value |
 | --- | --- |
@@ -85,16 +82,16 @@ source_of_truth: true
 | CTest | **324** registered; Debug/Release full `ctest` **324/324** (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`); `web_demo_smoke` passes under `-j 8`, TC-399; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
 | Unit tests | 32: `test_lang_asm` **15075**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 419, `test_directives` 1572, `test_lang_exec` **385**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 5, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 43, `test_link_pe` 177, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` **159**, and others (per-item definitions in `testing.md`) |
-| Python black box | `tatum` **492** cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **597**; coverage **1639/1639 (100%)**, a hard gate; `error` cannot be suppressed |
-| Controlled docs / ID references / ADRs | 335 / 6914 / 254 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
-| Requirements / risks | 105 FR + 8 NFR (all have rows in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
+| Python black box | `tatum` **500** cases, `tatum-dbg` 70 cases |
+| Diagnostic error codes | **597**; coverage **1646/1646 (100%)**, a hard gate; `error` cannot be suppressed |
+| Controlled docs / ID references / ADRs | 350 / 7235 / 261 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Requirements / risks | 106 FR + 8 NFR (all have rows in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
 | Lexer differential corpus | 107 cases (`tests/lexer_diff/corpus.json`) |
 | Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |
 | Memory stress | Floor 9.7 MB; source text ×19; 9.9 MB within the `%rep` ceiling; disassembly ×2 |
 | Disassembler throughput | `roundtrip` 11.3 MB/s, `known-repeat` 21.4, `random` 8.5, `prefix-dense` 123.1 (median of 5 Release runs; baselines only, no targets) |
 | `AGENTS.md` size | 184 lines / 15.9 KB (contract form in ADR-0008; `tools/check_context_budget.py` ceiling is 16 KB) |
-| Source formatting | `.clang-format` (LLVM + 4 spaces, `ColumnLimit: 100`, `Attach`) and `.clang-tidy` are tracked; `tools/format.py` manages **137** files, excluding 7 generated/verbatim headers; the first full sweep (2026-12-13) rewrote 122 files (7,281+/9,827−, net −2,546 lines) and CTest stayed 309/309; clang-format pinned at **23.1.4** |
+| Source formatting | `.clang-format` (LLVM + 4 spaces, `ColumnLimit: 100`, `Attach`) and `.clang-tidy` are tracked; `tools/format.py` manages **140** files, excluding 7 generated/verbatim headers; the first full sweep (2026-12-13) rewrote 122 files (7,281+/9,827−, net −2,546 lines) and CTest stayed 309/309; clang-format pinned at **23.1.4** |
 
 ## Build and Test Commands
 

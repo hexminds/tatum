@@ -286,6 +286,15 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         return asm_bracket_directive(a, s, body);
     }
     if (head->kind != LANG_TOK_IDENT) {
+        if (!a->nasm && !a->asm86 && !a->masm && head->kind == LANG_TOK_PUNCT &&
+            strcmp(head->text, "%") == 0) {
+            /* 仅 tatum 方言给迁移提示：nasm/masm/asm86 下 `%` 是普通字符，
+             * 出现在已展开输入里（--no-preprocess）只是普通语法错。 */
+            diag_error_c_at("AS165", a->file, head->line, head->col,
+                            "'%%' directives are not valid under --syntax=tatum; use '#' "
+                            "meta-directives or pass --syntax=nasm");
+            return false;
+        }
         diag_error_c_at("AS165", a->file, head->line, head->col,
                         "expected label, directive or instruction, got '%s'", head->text);
         return false;

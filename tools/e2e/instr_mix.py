@@ -121,7 +121,7 @@ def check(job):
         return dict(line=line, bits=bits, result='nasm_reject',
                     nasm=out_n.strip().splitlines()[:1])
     ref = open(name + '.nas', 'rb').read()
-    rc_t, out_t = run([TATUM, '--no-config', '--frontend', 'lang', '-f', 'bin',
+    rc_t, out_t = run([TATUM, '--no-config', '--syntax', 'tatum', '-f', 'bin',
                        '-o', name + '.tat', src])
     if rc_t != 0:
         msg = [l for l in out_t.splitlines() if 'error:' in l]

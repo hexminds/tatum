@@ -1,10 +1,10 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.28
+version: 0.29
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: false
 ---

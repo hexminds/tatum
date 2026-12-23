@@ -1,8 +1,8 @@
 /* 覆盖率引导 fuzz 的进程内入口（ADR-0105 / TC-145）。
  *
  * 三条路径按首字节分派，比例沿用 ADR-0055 D8 的「汇编 2/3、反汇编 1/3」：
- *   data[0] % 3 == 0   asm  全前端（宏展开 + 汇编），走公共 tatum_run_stream()
- *   data[0] % 3 == 1   lang 前端（只汇编），同样走公共入口，输出选 emit_asm
+ *   data[0] % 3 == 0   --syntax=nasm 文本预处理 + 内存汇编，走公共 tatum_run_stream()
+ *   data[0] % 3 == 1   --syntax=tatum 原生卫生展开 + 汇编，同样走公共入口
  *   data[0] % 3 == 2   反汇编：逐条 lang_disasm_one()，每行渲染进 tmpfile
  *
  * 输出不落用户可见路径：汇编侧写系统临时目录下的固定文件名（按 pid 区分），
@@ -86,7 +86,7 @@ static const char *out_path(void) {
 }
 
 /* 汇编/语言前端：喂 tmpfile，看返回值与诊断计数是否自洽。 */
-static void fuzz_front(const uint8_t *data, size_t size, int frontend) {
+static void fuzz_front(const uint8_t *data, size_t size, int syntax, int mode) {
     FILE *in = tmpfile();
     if (in == NULL) {
         return;
@@ -99,11 +99,10 @@ static void fuzz_front(const uint8_t *data, size_t size, int frontend) {
 
     TatumOptions opt;
     memset(&opt, 0, sizeof opt);
-    opt.frontend = frontend;
+    opt.syntax = syntax;
+    opt.mode = mode;
     opt.max_errors = FUZZ_MAX_ERRORS;
     opt.diag_sink = count_sink;
-    /* lang 前端默认汇编成 flat bin；asm 前端的输出由 frontend 决定，
-     * 不设 emit_asm（它是 lang 专用开关）。 */
     opt.format = TATUM_FORMAT_BIN;
 
     long before = g_errors;
@@ -156,10 +155,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
     switch (data[0] % 3) {
     case 0:
-        fuzz_front(data + 1, size - 1, TATUM_FRONTEND_ASM);
+        fuzz_front(data + 1, size - 1, TATUM_SYNTAX_NASM, TATUM_MODE_ASSEMBLE);
         break;
     case 1:
-        fuzz_front(data + 1, size - 1, TATUM_FRONTEND_LANG);
+        fuzz_front(data + 1, size - 1, TATUM_SYNTAX_TATUM, TATUM_MODE_ASSEMBLE);
         break;
     default:
         fuzz_disasm(data, size);

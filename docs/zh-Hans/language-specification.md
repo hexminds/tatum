@@ -1,10 +1,10 @@
 ---
 title: 汇编语言语法和语义规范
 doc_id: LANGSPEC
-version: 0.7
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---

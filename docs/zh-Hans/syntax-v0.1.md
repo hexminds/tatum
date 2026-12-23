@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.125
+version: 1.127
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---

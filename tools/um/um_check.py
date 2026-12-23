@@ -42,9 +42,9 @@ def run_one(src, args, show, work):
     if os.path.exists(out):
         os.remove(out)
     if show == "asm":
-        cmd = [TATUM, "--no-config", "--frontend", "lang"] + args + [path]
+        cmd = [TATUM, "--no-config", "--syntax", "tatum"] + args + [path]
     else:
-        cmd = [TATUM, "--no-config", "--frontend", "lang"] + args + ["-o", out, path]
+        cmd = [TATUM, "--no-config", "--syntax", "tatum"] + args + ["-o", out, path]
     r = subprocess.run(cmd, capture_output=True, text=True)
     text = (r.stdout + r.stderr).strip()
     if show == "asm":

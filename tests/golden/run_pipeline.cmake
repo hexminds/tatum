@@ -2,8 +2,8 @@
 # 为输入跑后段（ARGS2），要求两段退出码均为 0，然后把后段产物按字节内容
 # （小写十六进制）与 EXPECTED 比较。
 #
-# 存在理由：`tatum` 的两个前端是串联的（preproc 只展开文本、lang 才求值并
-# 发射字节）。只跑前段的 golden 比较的是**中间文本**，钉不住「折成 25185 之后
+# 存在理由：文本预处理方言的流水线是串联的（`-E` 只展开文本，`--no-preprocess`
+# 才求值并发射字节，ADR-0260）。只跑前段的 golden 比较的是**中间文本**，钉不住「折成 25185 之后
 # 写出来的到底是哪几个字节」——ADR-0051 的数值语义与 ADR-0031 D7 的字符串
 # 零填充都需要真汇编一次才验得到。与 run_pipeline_fail.cmake 互为正/负两路。
 #
@@ -11,7 +11,7 @@
 # 这是预期内的提示（ADR-0051 D2），不阻断构建。
 #
 # 必需：EXE、CASE、EXPECTED、ARGS2
-# 可选：ARGS1（前段参数，默认 `-E`，即 `--preprocess`）
+# 可选：ARGS1（前段参数，默认 `--syntax=nasm -E`，即 NASM 方言展开文本）
 if(NOT DEFINED CASE)
     message(FATAL_ERROR "CASE is required")
 endif()
@@ -19,7 +19,7 @@ if(NOT DEFINED EXPECTED)
     message(FATAL_ERROR "EXPECTED is required")
 endif()
 if(NOT DEFINED ARGS1)
-    set(ARGS1 "-E")
+    set(ARGS1 "--syntax=nasm;-E")
 endif()
 if(NOT DEFINED ARGS2)
     message(FATAL_ERROR "ARGS2 is required")

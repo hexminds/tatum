@@ -1,7 +1,7 @@
 ---
 title: "Unify CLI around --syntax dialects and remove --frontend and -a/--assemble (L2)"
 adr_id: ADR-0260
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -58,7 +58,7 @@ Each `--syntax` value uniquely determines both the assembly dialect and its macr
 **Strict macro isolation**:
 
 - Under `--syntax=tatum`, `%`-prefixed directives (`%define`, `%macro`, `%include`, etc., except `%line` position markers when applicable) are rejected with `AS165`, updated to guide the user toward native `#` directives or `--syntax=nasm`.
-- Under `--syntax=nasm`, `--syntax=masm`, and `--syntax=asm86`, tatum-native `#` meta-directives (`#macro`, `#const`, `#var`, `#if`, `#for`, `#while`, `#include`, `#import`, etc.) are disabled in the lexer (`meta_prefix = 0` or gated out before `LANG_TOK_META` emission; note `#` remains a valid identifier character in NASM per ADR-0074). Using a `#` directive under a non-`tatum` dialect must not silently execute native metaprogramming.
+- Under `--syntax=nasm`, `--syntax=masm`, and `--syntax=asm86`, tatum-native `#` meta-directives (`#macro`, `#const`, `#var`, `#if`, `#for`, `#while`, `#include`, `#import`, etc.) are disabled in the lexer (`meta_enabled = 0` gates the `LANG_TOK_META` emission; `meta_prefix` remains the meta-statement character selector and is untouched; note `#` remains a valid identifier character in NASM per ADR-0074). Using a `#` directive under a non-`tatum` dialect must not silently execute native metaprogramming.
 - Under `--syntax=asm86`, enabling the MASM text preprocessor (`src/preproc.c`: `syntax == TATUM_SYNTAX_MASM || syntax == TATUM_SYNTAX_ASM86`) **must preserve byte-for-byte identity** on the IBM PC 5150 BIOS ROM regression tests (`--compat=asm86`, `--compat=asm86-v2`, `--rom-*`). Existing `asm86` negative tests that asserted `MACRO`/`IF`/`INCLUDE` rejection are updated to reflect shared MASM preprocessing.
 - The `.ttm` + `--syntax=nasm|masm` warning (`CL025`, ADR-0259) remains in effect.
 

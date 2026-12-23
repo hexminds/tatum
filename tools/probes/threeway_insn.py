@@ -103,7 +103,7 @@ def nasm(stmt):
 def tatum(stmt):
     src, out = WD / "t.asm", WD / "t.bin"
     src.write_text("bits 64\n    %s\n" % stmt, encoding="ascii")
-    r = subprocess.run([str(TATUM), "--frontend", "lang", "-f", "bin", str(src), "-o", str(out)],
+    r = subprocess.run([str(TATUM), "--syntax", "tatum", "-f", "bin", str(src), "-o", str(out)],
                        capture_output=True, text=True, errors="replace")
     for ln in ((r.stdout or "") + (r.stderr or "")).splitlines():
         if "error" in ln.lower():

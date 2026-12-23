@@ -7,7 +7,7 @@
 输入：`temp/bios/PCBIOS.ASM`（IBM 5150 BIOS 04/24/81 的 MASM 源码，
       外部材料，不入库，需自备，见 tools/bios-port/README.md）
 产物：`temp/bios/tatum/pcbios.asm`
-编译：tatum --no-config --frontend lang -f bin -o pcbios.bin pcbios.asm
+编译：tatum --no-config --syntax tatum -f bin -o pcbios.bin pcbios.asm
 
 地址模型
 --------
@@ -109,7 +109,7 @@ def assemble(src, out_bin):
     地址上，把两段数据误判成代码差异（本轮就踩了一次）。
     """
     r = subprocess.run(
-        [TATUM_EXE, '--no-config', '--frontend', 'lang', '-f', 'bin',
+        [TATUM_EXE, '--no-config', '--syntax', 'tatum', '-f', 'bin',
          '-l', FINAL_LST, '-o', out_bin, src],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if r.returncode != 0:
@@ -797,7 +797,7 @@ def main():
     head = [
         '// 由 IBM PC BIOS 04/24/81 的 MASM 源码翻译而来（自动生成，勿手改）',
         '// 生成器：tatum/tools/bios-port/masm2tatum.py',
-        '// 目标：tatum --frontend lang -f bin；org 0 → 符号值 = F000:xxxx 的段内偏移',
+        '// 目标：tatum --syntax tatum -f bin；org 0 → 符号值 = F000:xxxx 的段内偏移',
         '// 映像：8KB ROM，物理 FE000-FFFFF，段内 0xFFF0 处是复位向量',
         'bits 16',
         'org 0x%X' % ROM_ORG,

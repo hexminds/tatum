@@ -35,8 +35,8 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 1639 |
-| 已打码调用点 | 1639 |
+| 诊断调用点总数 | 1646 |
+| 已打码调用点 | 1646 |
 | 覆盖率 | 100.0% |
 | 已登记码 | 597 |
 | 阶段前缀 | 14 / 14 |
@@ -49,13 +49,13 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 码 | 级别 | 含义 |
 | --- | --- | --- |
-| `CL001` | error | 枚举型选项的取值不在允许集合内（如 --format、--frontend、--comment、--whitespace、--show-config、--disasm-bits） |
-| `CL002` | error | 字符型选项的取值非法（-p 的前缀字符、--comment 的注释起始符、-D 的宏名） |
+| `CL001` | error | 枚举型选项的取值不在允许集合内（如 --format、--syntax、--comment、--whitespace、--show-config、--disasm-bits） |
+| `CL002` | error | 字符型选项的取值非法（-p 的前缀字符、--comment 的注释起始符、-D 的宏名或值） |
 | `CL003` | error | 数值型选项越界或非数字（--max-depth、--max-include、--max-rep、--max-errors） |
 | `CL004` | error | 地址类选项无法解析（--base） |
 | `CL005` | error | 同一选项被重复指定（如两个 -o、两个 --list） |
 | `CL006` | error | 选项组合互斥（如 --config 与 --no-config、--list 与 --emit-asm） |
-| `CL007` | error | 选项依赖的前置选项未满足或该前端不支持（--emit-asm 要求 --frontend=lang、--dependencies 不可与 --assemble 联用、从标准输入读入时 --dependencies 要求先给 -o） |
+| `CL007` | error | 选项依赖的前置选项未满足或该方言不支持（--emit-doc 要求 --syntax=tatum、--no-preprocess 要求 --syntax=nasm|masm|asm86、从标准输入读入时 --dependencies 要求先给 -o） |
 | `CL008` | error | 缺少必需的命令行参数（无输入文件、输出文件名或清单文件名称为空） |
 | `CL009` | error | 给出多个输入文件 |
 | `CL010` | error | 输出目标冲突（清单与产物指向同一路径、输入与输出是同一个文件） |
@@ -481,7 +481,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS162` | error | global 符号没有定义 |
 | `AS163` | error | extern 符号在本文件里也有定义 |
 | `AS164` | error | type 标记的符号没有定义 |
-| `AS165` | error | 这里的语句既不是标签、指示字，也不是指令 |
+| `AS165` | error | 这里的语句既不是标签、指示字，也不是指令（tatum 方言下的 '%' 指令请改用 '#' 元指令或 --syntax=nasm） |
 | `AS166` | error | 高字节寄存器不能与 REX 前缀共存（该形式需要 REX） |
 | `AS167` | error | RIP 相对位移越界 |
 | `AS168` | error | 64 位字符串指令在该位宽下不可用 |

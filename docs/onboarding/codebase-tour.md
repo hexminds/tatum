@@ -1,10 +1,10 @@
 ---
 title: Codebase Map
 doc_id: ONBOARDING-TOUR
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 source_of_truth: false
 ---
 
@@ -32,11 +32,12 @@ include/        the single public header tatum/tatum.h
 ```text
 source file
   │
-  ├─ front-end dispatch (cli/main): --frontend preproc | lang | asm (default lang)
+  ├─ dialect/mode dispatch (cli/main): --syntax tatum | nasm | masm | asm86
+  │    × -E / --no-preprocess (ADR-0260; default: tatum, assemble)
   │
   ├─ preproc (preproc.c / macro.c / expr.c / lexer.c)
-  │    macro expansion, %include, conditionals, %rep, context stack
-  │    (own front end, or first half of the asm front end)
+  │    text preprocessor for nasm/masm/asm86 (first pass of the
+  │    in-memory pipeline, or -E output); tatum uses lang_exec instead
   │
   ├─ lang_lexer (lang_lexer.c)
   │    token stream of the new language (newline sensitive)
@@ -85,7 +86,7 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 
 It goes through:
 
-1. **front-end dispatch**: with no `--frontend` the default `lang` front end is used, so there is no separate `%` preprocessing pass; `bits`/`global`/`section` are assembler directives handled later by `lang_asm`.
+1. **dialect/mode dispatch**: with no `--syntax` the default `tatum` dialect is used and no text-preprocessor pass runs; `bits`/`global`/`section` are assembler directives handled later by `lang_asm`.
 2. **lang_lexer**: turns `mov`, `eax`, `,` and `60` into tokens carrying source positions.
 3. **lang_parser / lang_ast**: recognises one instruction statement whose operands are a register and an immediate.
 4. **lang_exec / lang_ir**: executes the module (nothing to expand for this snippet) and renders the statement IR that `lang_asm` consumes.

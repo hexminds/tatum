@@ -120,7 +120,7 @@ def build_cases(exe: Path, workdir: Path, big_mib: int) -> list[Case]:
     src = workdir / "roundtrip.asm"
     build_source(src, 800_000, "int")
     blob = workdir / "roundtrip.bin"
-    done = subprocess.run([str(exe), "--no-config", "--frontend", "lang",
+    done = subprocess.run([str(exe), "--no-config", "--syntax", "tatum",
                            "-f", "bin", "-o", str(blob), str(src)],
                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     if done.returncode != 0:

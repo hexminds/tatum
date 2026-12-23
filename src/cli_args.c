@@ -48,14 +48,13 @@ static const OptSpec OPTIONS[] = {
     {"line-markers", 0, false},
     {"debug-info", 'g', false},
     {"dependencies", 'M', false},
-    {"frontend", 0, true},
     {"syntax", 0, true},
     {"compat", 0, true},
     {"rom-size", 0, true},
     {"rom-fill", 0, true},
     {"rom-checksum", 0, false},
-    {"assemble", 'a', false},
     {"preprocess", 'E', false},
+    {"no-preprocess", 0, false},
     {"emit-asm", 0, false},
     {"dump-tokens", 0, false},
     {"emit-doc", 0, true},
@@ -106,7 +105,7 @@ void usage(FILE *fp) {
                 " (default: 64)\n"
                 "      --max-rep <n>        set the %%rep iteration limit"
                 " (default: 1000000)\n"
-                "      --max-errors <n>     lang frontend: stop after n errors"
+                "      --max-errors <n>     stop after n errors"
                 " (default: 20, 0 = unlimited)\n"
                 "      --read-buffer <n>    preproc: stream input with a ring buffer"
                 " of <n>\n"
@@ -128,7 +127,7 @@ void usage(FILE *fp) {
                 "                           let lang branches relax to the shortest form,"
                 " or fix them near (default: auto)\n"
                 "      --number-overflow <error|warn>\n"
-                "                           lang frontend: reject out-of-range values,"
+                "                           reject out-of-range values,"
                 " or warn and\n"
                 "                           truncate them to the field width"
                 " (default: error)\n"
@@ -147,13 +146,6 @@ void usage(FILE *fp) {
                 "      --line-markers       emit %%line markers before output lines\n"
                 "  -M, --dependencies       emit a Make dependency rule instead of"
                 " output\n"
-                "                           (implies --frontend=preproc)\n"
-                "      --frontend <preproc|lang|asm>\n"
-                "                           select the processing frontend"
-                " (default: lang)\n"
-                "                           preproc = expand macros only, lang = only\n"
-                "                           assemble already-expanded input, asm =\n"
-                "                           preprocess then assemble in one run\n"
                 "      --syntax <tatum|nasm|asm86|masm>\n"
                 "                           assembly syntax dialect (default: tatum)\n"
                 "                           nasm = NASM 3.02 compatible lexing plus\n"
@@ -177,19 +169,21 @@ void usage(FILE *fp) {
                 "      --rom-checksum       asm86|masm + -f bin: make the last byte"
                 " the two's-complement\n"
                 "                           checksum of all preceding bytes\n"
-                "  -a, --assemble           same as --frontend=asm, stated explicitly\n"
-                "  -E, --preprocess         stop after macro expansion: write the\n"
-                "                           expanded text (the only way to get it)\n"
-                "      --emit-asm           assembling frontends: dump the statement IR"
+                "  -E, --preprocess         stop after the dialect's macro/expansion\n"
+                "                           stage and write expanded text\n"
+                "      --no-preprocess       assemble already-expanded input"
+                " directly\n"
+                "                           (nasm/masm/asm86 only)\n"
+                "      --emit-asm           assembling modes: dump the statement IR"
                 " as\n"
                 "                           normalized assembly text instead of"
                 " assembling\n"
                 "                           (writes to stdout unless -o is given)\n"
-                "      --dump-tokens        assembling frontends: dump the token stream"
+                "      --dump-tokens        assembling modes: dump the token stream"
                 " after\n"
                 "                           lexing\n"
                 "      --emit-doc <html|markdown|json>\n"
-                "                           lang frontend: scan documentation comments\n"
+                "                           --syntax=tatum: scan documentation comments\n"
                 "                           and write an API reference instead of assembling\n"
                 "      --disasm             disassemble a flat binary instead of "
                 "assembling\n"
@@ -198,15 +192,16 @@ void usage(FILE *fp) {
                 "      --base <addr>        image base address for disassembly "
                 "(default: 0)\n"
                 "  -l, --list <file>        write a source listing to <file>\n"
-                "                           (assembling frontends: addresses and"
+                "                           (assembling modes: addresses and"
                 " bytes;\n"
-                "                           preproc: line numbers and macro chains;\n"
+                "                           -E on nasm/masm/asm86: line numbers and\n"
+                "                           macro chains;\n"
                 "                           '-' = stdout, needs a different file"
                 " than -o)\n"
                 "  -g, --debug-info    emit debug info (DWARF for elf/macho,\n"
                 "                           CodeView for win; all object formats)\n"
                 "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32|omf>\n"
-                "                           assembling frontend output format"
+                "                           assembling mode output format"
                 " (default: bin)\n"
                 "                           elf64 produces a linkable ELF64 ET_REL"
                 " object file,\n"
@@ -458,7 +453,6 @@ void cli_args_init(CliArgs *a) {
     a->compat = TATUM_COMPAT_NONE;
     a->rom_fill = -1;
     a->color_mode = TATUM_COLOR_AUTO;
-    a->frontend = TATUM_FRONTEND_LANG;
     a->disasm_bits = 16;
     a->format = TATUM_FORMAT_BIN;
     a->emit_doc = -1;
@@ -561,9 +555,6 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
         case 'M':
             a->dependencies = true;
             break;
-        case 'a':
-            a->assemble = true;
-            break;
         case 'E':
             a->preprocess_only = true;
             break;
@@ -616,21 +607,8 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
                 }
                 break;
             }
-            if (r.name && strcmp(r.name, "frontend") == 0) {
-                if (strcmp(r.arg, "preproc") == 0) {
-                    a->frontend = TATUM_FRONTEND_PREPROC;
-                } else if (strcmp(r.arg, "lang") == 0) {
-                    a->frontend = TATUM_FRONTEND_LANG;
-                } else if (strcmp(r.arg, "asm") == 0) {
-                    a->frontend = TATUM_FRONTEND_ASM;
-                } else {
-                    diag_tool_error_c("CL001",
-                                      "invalid frontend '%s' (expected 'preproc', 'lang' or 'asm')",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                a->frontend_given = true;
+            if (r.name && strcmp(r.name, "no-preprocess") == 0) {
+                a->no_preprocess = true;
                 break;
             }
             if (r.name && strcmp(r.name, "config") == 0) {
@@ -976,11 +954,11 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
             return 2;
         }
         if (a->output || a->list_file || a->emit_asm || a->dump_tokens || a->emit_doc >= 0 ||
-            a->show_config || a->assemble || a->preprocess_only) {
+            a->show_config || a->no_preprocess || a->preprocess_only) {
             diag_tool_error_c(
                 "CL006",
                 "--disasm does not combine with "
-                "-o/--list/--emit-asm/--dump-tokens/--emit-doc/--show-config/--assemble/-E");
+                "-o/--list/--emit-asm/--dump-tokens/--emit-doc/--show-config/--no-preprocess/-E");
             usage(stderr);
             return 2;
         }

@@ -36,7 +36,7 @@ def main():
         if os.path.exists(out):
             os.remove(out)
         r = subprocess.run(
-            [TATUM, "--no-config", "--frontend", "lang", "-f", "bin", "-o", out, path],
+            [TATUM, "--no-config", "--syntax", "tatum", "-f", "bin", "-o", out, path],
             capture_output=True, text=True)
         first = src.strip().splitlines()[0][:48] if src.strip() else "(空)"
         if r.returncode != 0:

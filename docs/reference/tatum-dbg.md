@@ -1,10 +1,10 @@
 ---
 title: tatum-dbg Command Manual (Interactive Assembly Frontend)
 doc_id: REF-DBG
-version: 0.25
+version: 0.26
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-23
 source_of_truth: false
 ---
 
@@ -185,7 +185,7 @@ breakpoint at 0103 (ax=1234)
 | Scenario | What to use |
 | --- | --- |
 | Probe what bytes a given instruction assembles to | `tatum-dbg`'s `A` mode |
-| Compile a complete source file | `tatum` (`--frontend lang` or the default `%` front end) |
+| Compile a complete source file | `tatum` (default `--syntax=tatum`; `--syntax=nasm`: `%` preprocessor + assembly) |
 | Need a listing, symbol table or cross-reference | `tatum -l` |
 | Need an ELF/COFF/Mach-O object file | `tatum -f` |
 

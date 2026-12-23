@@ -311,20 +311,19 @@ def ctest_command(name, ctest, build_dir, config):
 
 
 # 与 tests/golden/run_case.cmake、run_fail.cmake 里的 ARGS 判据必须一字不差：
-# 那两个脚本在「没点名前端或执行模式」时补的是 `-E`（`--preprocess` 的短形式，
-# ADR-0072 起取展开文本的唯一入口）。这里若漏了这条补全，报告就会显示一条
-# **从未执行过**的命令——2026-11-22 用户照报告复现 golden_define_basic 时发现
-# 少了 `-E`（默认前端已是 lang，少了它跑的是汇编而不是文本展开）。
-FRONTEND_GIVEN_RE = re.compile(
-    r"--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm"
-    r"|(^| )-a( |$)|(^| )-E( |$)")
+# 那两个脚本在「没点名方言或执行模式」时补的是 `--syntax=nasm -E`（ADR-0260：
+# 宏系统绑定到 --syntax，这套 golden 比较的是 NASM 方言的 % 预处理文本）。
+# 这里若漏了这条补全，报告就会显示一条**从未执行过**的命令。
+DIALECT_GIVEN_RE = re.compile(
+    r"--syntax|--no-preprocess|--preprocess|--emit-asm|--dump-tokens|--disasm"
+    r"|--emit-doc|-M|--dependencies|(^| )-E( |$)")
 
 
-def with_default_frontend(args):
-    """复现 run_case.cmake / run_fail.cmake 的补全：未点名前端就补 `-E`。"""
-    if FRONTEND_GIVEN_RE.search(" ".join(args)):
+def with_default_dialect(args):
+    """复现 run_case.cmake / run_fail.cmake 的补全：未点名方言就补 `--syntax=nasm -E`。"""
+    if DIALECT_GIVEN_RE.search(" ".join(args)):
         return list(args)
-    return ["-E", *args]
+    return ["--syntax=nasm", "-E", *args]
 
 
 def run_command(name, ctx):
@@ -378,7 +377,7 @@ def run_command(name, ctx):
 
     if script in ("run_case.cmake", "run_fail.cmake"):
         case = drv.get("COPY_CASE") or drv.get("CASE", "")
-        args = with_default_frontend(cmake_list("ARGS"))
+        args = with_default_dialect(cmake_list("ARGS"))
         line = exe
         for item in args:
             line += " " + shell_quote(item)
@@ -409,7 +408,7 @@ def run_command(name, ctx):
         # 统一用正斜杠：与 CMake 传进来的 OUT/OUT_DIR 视觉一致（Windows 上
         # Path 拼接默认给反斜杠，同一屏里两种分隔符会让复制粘贴变难）。
         pp = (golden_bin / f"{stem}.pp").as_posix()
-        args1 = cmake_list("ARGS1") or ["-E"]
+        args1 = cmake_list("ARGS1") or ["--syntax=nasm", "-E"]
         if script == "run_pipeline.cmake":
             out = drv.get("OUT") or (golden_bin / f"{stem}.bin").as_posix()
         else:
@@ -424,7 +423,7 @@ def run_command(name, ctx):
         stage2 += " -o " + shell_quote(out) + " " + shell_quote(pp)
         line = stage1 + " && " + stage2
     elif script == "run_default.cmake":
-        # 不给 -o、不给 --frontend；cwd 是 OUT_DIR，产物由输入名派生
+        # 不给 -o、不给 --syntax；cwd 是 OUT_DIR，产物由输入名派生
         out_dir = drv.get("OUT_DIR", "")
         line = cd_prefix(out_dir) + exe + " " + shell_quote(drv.get("CASE", ""))
         return (prefix + line) if prefix else line
@@ -433,7 +432,7 @@ def run_command(name, ctx):
         wd = drv.get("WORKING_DIR", "")
         bin_name = Path(drv.get("OUT", "")).name
         case_abs = drv.get("CASE", "")
-        build_line = (exe + " --no-config --frontend lang -f bin -o "
+        build_line = (exe + " --no-config -f bin -o "
                       + shell_quote(bin_name) + " " + shell_quote(case_abs))
         dis_line = exe + " --disasm " + shell_quote(bin_name)
         for item in cmake_list("ARGS"):

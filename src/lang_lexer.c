@@ -101,6 +101,7 @@ static void push_tok(Lexer *lx, LangTokVec *out, LangTokKind kind, const char *s
 
 void lang_lex_options_init(LangLexOptions *opt) {
     opt->meta_prefix = '#';
+    opt->meta_enabled = true;
     opt->nasm = false;
     opt->asm86 = false;
     opt->masm = false;
@@ -999,7 +1000,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool, LangTokVec *o
             continue;
         }
 
-        if (c == opt->meta_prefix) {
+        if (opt->meta_enabled && c == opt->meta_prefix) {
             push_tok(&lx, out, LANG_TOK_META, lx.p, 1, line, col);
             lx.p++;
             continue;

@@ -179,7 +179,7 @@ def build_cases(workdir: Path) -> list[Case]:
         n = build_source(src, lines, "int")
         cases.append(Case("行数 %dk" % (lines // 1000),
                           "%d 行 / %.1f MB" % (n, src.stat().st_size / MIB),
-                          ["--frontend", "lang", "-f", "bin",
+                          ["--syntax", "tatum", "-f", "bin",
                            "-o", str(out), str(src)]))
 
     # 超长行：整个数据在一行里，词法器按行切、没有行长上限。
@@ -191,7 +191,7 @@ def build_cases(workdir: Path) -> list[Case]:
             encoding="utf-8", newline="\n")
         cases.append(Case("超长行 %d MiB" % mib,
                           "1 行 / %.1f MB" % (src.stat().st_size / MIB),
-                          ["--frontend", "lang", "-f", "bin",
+                          ["--syntax", "tatum", "-f", "bin",
                            "-o", str(out), str(src)]))
 
     # 巨量宏展开：等于上限允许（§3 的 1e6），超过必须带码拒绝。

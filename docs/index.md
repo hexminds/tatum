@@ -2,10 +2,10 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---
@@ -33,7 +33,7 @@ Reader/contributor role abbreviations: **OWNER** = project owner; **A** = AI Age
 | [`requirements.md`](./requirements.md) | 105 FR + 8 NFR, numbering and granularity rules, status definitions | Accepted | **Yes (requirement numbering)** |
 | [`technology-selection.md`](./technology-selection.md) | Build/language selection, tool scripts, external cross-check tools, dependency list, deferred items | Accepted | **Yes (selection conclusions)** |
 | [`high-level-design.md`](./high-level-design.md) | Module layout, token model, expansion engine, storage, public API and diagnostics | Accepted | **Yes (architecture)** |
-| Low-level design (12 parts, listed below) | Translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine, frontend dispatch and output/CLI surface (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
+| Low-level design (12 parts, listed below) | Translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine, dialect/mode dispatch and output/CLI surface (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
 | [`traceability.md`](./traceability.md) | Full-chain matrix FR/NFR → design → ADR → implementation → test; coverage gaps | Accepted | **Yes (requirement coverage)** |
 | [`security-privacy.md`](./security-privacy.md) | Trust boundaries, threat model T-01–T-10, resource limits, filesystem boundary, security gaps | Accepted | **Yes (security and privacy)** |
 | [`operations.md`](./operations.md) | Environment requirements, build commands, local limits, release and rollback, backup risks | Accepted | **Yes (build and operations)** |
@@ -74,9 +74,9 @@ Registered in three groups by responsibility. Grouping changes only presentation
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | Flow, checklists and pitfall library (1–50) for adding an instruction | Accepted | No (guide) |
 | [`guide-user-manual.md`](./guide-user-manual.md) | User manual: CLI, macros and meta-statements, pseudo-ops, operands and addressing, output and limits, each with reproducible examples | Draft | No (manual) |
 | [`learn/README.md`](./learn/README.md) | Learning center index: progressive hands-on course, module map, prerequisites and skills checklist | Draft | No (guide) |
-| [`learn/01-foundations.md`](./learn/01-foundations.md) | Module 1: the four tools, three frontends, eight output formats, first bytes, listing and layout directives | Draft | No (guide) |
-| [`learn/02-lang-macros.md`](./learn/02-lang-macros.md) | Module 2: the `#`-directive (`lang`) macro language — constants, expressions, variables, macros, imports, conditionals and loops | Draft | No (guide) |
-| [`learn/03-preproc-macros.md`](./learn/03-preproc-macros.md) | Module 3: the `%`-directive (NASM-compatible) preprocessor — macros, repetition, conditionals, context stack and preprocessor functions | Draft | No (guide) |
+| [`learn/01-foundations.md`](./learn/01-foundations.md) | Module 1: the four tools, four dialects, eight output formats, first bytes, listing and layout directives | Draft | No (guide) |
+| [`learn/02-lang-macros.md`](./learn/02-lang-macros.md) | Module 2: the `#`-directive (native `tatum`) macro language — constants, expressions, variables, macros, imports, conditionals and loops | Draft | No (guide) |
+| [`learn/03-preproc-macros.md`](./learn/03-preproc-macros.md) | Module 3: the `%`-directive (NASM-compatible, `--syntax=nasm`) preprocessor — macros, repetition, conditionals, context stack and preprocessor functions | Draft | No (guide) |
 | [`learn/04-assembly.md`](./learn/04-assembly.md) | Module 4: statements, data pseudo-ops, labels, operands and addressing, prefixes, instruction families and dialects | Draft | No (guide) |
 | [`learn/05-toolchain.md`](./learn/05-toolchain.md) | Module 5: `tatum-dbg`, `tatum-link`, `tatum-ar` — object files, linking, archiving and interactive debug/execution | Draft | No (guide) |
 

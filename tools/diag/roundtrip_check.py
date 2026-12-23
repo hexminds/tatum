@@ -99,7 +99,7 @@ for ncase, src in enumerate(CASES):
         continue
     pathlib.Path(str(W / "rte.asm")).write_text(
         src if src.endswith("\n") else src + "\n", encoding="utf-8", newline="\n")
-    p = run([T, "--frontend", "lang", "-f", "bin", "-o", str(W / "rte.bin"),
+    p = run([T, "--syntax", "tatum", "-f", "bin", "-o", str(W / "rte.bin"),
                         "-l", "-", str(W / "rte.asm")], capture_output=True, text=True,
                        errors="replace", stdin=subprocess.DEVNULL, timeout=120)
     if p.returncode != 0:
@@ -153,7 +153,7 @@ for ncase, src in enumerate(CASES):
                 continue
             asm = f"bits {mode}\n" + "\n".join(texts) + "\n"
             pathlib.Path(str(W / "rts2.asm")).write_text(asm, encoding="utf-8", newline="\n")
-            q = run([T, "--frontend", "lang", "-f", "bin", "-o", str(W / "rts2.bin"),
+            q = run([T, "--syntax", "tatum", "-f", "bin", "-o", str(W / "rts2.bin"),
                                 str(W / "rts2.asm")], capture_output=True, text=True,
                                errors="replace", stdin=subprocess.DEVNULL, timeout=120)
             if q.returncode != 0:

@@ -295,8 +295,7 @@ def main():
     def one(item):
         idx, (cat, line) = item
         src = HEADER + line + "\n"
-        trc, tb, tm = run(args.tatum, ["--no-config", "--frontend", "lang",
-                                       "-f", "bin"], src, args.tmp, f"t{idx}")
+        trc, tb, tm = run(args.tatum, ["--no-config", "-f", "bin"], src, args.tmp, f"t{idx}")
         nrc, nb, nm = run(nasm, ["-f", "bin"], src, args.tmp, f"n{idx}")
         got = classify(trc == 0 and tb is not None, nrc == 0 and nb is not None,
                        tb, nb)

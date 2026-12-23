@@ -37,7 +37,7 @@ def show(hexs, bits=64):
         if not text:
             return
         asm.write_text(f"bits {bits}\n{text}\n", encoding="utf-8", newline="\n")
-        q = subprocess.run([T, "--frontend", "lang", "-f", "bin", "-o", str(out),
+        q = subprocess.run([T, "--syntax", "tatum", "-f", "bin", "-o", str(out),
                             str(asm)], capture_output=True, text=True, errors="replace")
         if q.returncode != 0:
             err = (q.stderr.strip().splitlines() or [""])[-1]

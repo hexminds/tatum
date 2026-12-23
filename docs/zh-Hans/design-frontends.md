@@ -1,56 +1,59 @@
 ---
-title: 输出、CLI 与三个前端
+title: 输出、CLI 与方言
 doc_id: DESIGN-FRONTENDS
-version: 0.1
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---
 
-# 输出、CLI 与三个前端
+# 输出、CLI 与方言
 
 > **受众**：开发者、测试者与维护者；AI 智能体按需（`AGENTS.md` 中的强制性约束）。
 >
-> 本文档是 tatum 如何被驱动以及它输出什么内容的规范性契约：三个前端、输出/CLI 表面，以及两种清单格式。它只陈述既定事实与决策；逐选项参考见 `keywords.md` §7，方言细节引用其 ADR。
+> 本文档是 tatum 如何被驱动以及它输出什么内容的规范性契约：方言驱动的流水线、输出/CLI 表面，以及两种清单格式。它只陈述既定事实与决策；逐选项参考见 `keywords.md` §7，方言细节引用其 ADR。
 
-## 1. 前端架构
+## 1. 方言架构
 
-Tatum 是一门语言、三个前端，由 `--frontend`（库字段 `TatumOptions.frontend`）选择。`%` 指令预处理器为三者共享；前端之间的差异仅在于它在流水线中运行到哪一步，以及是否额外接受 `lang` 前端的 `#` 指令。
+Tatum 只有一条绑定到 `--syntax` 的执行流水线（ADR-0260）：`--syntax` 同时选择汇编方言与其宏/展开阶段。`--frontend`、`-a` 与 `--assemble` 已移除，传入任一项都报未识别选项（`CL011`，退出码 2）。流水线的形态由 `TatumOptions.mode` 控制：`TATUM_MODE_ASSEMBLE`（0，默认，汇编出产物）、`TATUM_MODE_PREPROCESS`（1，`-E`，停在宏/展开阶段并输出文本）、`TATUM_MODE_ASSEMBLE_NO_PREPROC`（2，`--no-preprocess`，对三个文本预处理方言直接汇编已展开输入）。
 
-| `--frontend` | `TatumOptions` 值 | 运行内容 | 宏语法 |
-| --- | --- | --- | --- |
-| `preproc` | `TATUM_FRONTEND_PREPROC`（0，库默认） | 仅预处理器：`%` 宏、`%include`、`%define`、条件；输出展开文本、预处理清单或依赖规则 | `%` |
-| `lang` | `TATUM_FRONTEND_LANG`（1，CLI 默认） | 语言前端：解析、编码、清单、对象输出 | `%` + `#`（`#include`、`#import`、`#macro`） |
-| `asm` | `TATUM_FRONTEND_ASM`（2；别名 `-a`/`--assemble`） | 单进程内 `preproc` 后接 `lang`（ADR-0071） | `%` + `#` |
+| `--syntax` | 目标源 | 宏/展开阶段 | 默认流水线 | `-E` 输出 | `-M` 依赖 |
+| --- | --- | --- | --- | --- | --- |
+| `tatum`（默认） | 原生 tatum（`.ttm`） | 卫生 `#` 展开（`#macro`、`#const`、`#var`、`#if`、`#for`、`#while`、`#include`、`#import`） | `#` 展开 → 汇编 | 展开后的纯汇编文本 | `#include` / `#import` |
+| `nasm` | NASM 3.02 兼容（`.asm`） | NASM `%` 文本预处理器（`%define`、`%macro`、`%rep`、`%include`、…） | `%` 预处理 → 内存中汇编 | `%` 展开文本 | `%include` |
+| `masm` | MASM 兼容（`.asm`） | MASM 文本预处理器（`MACRO`、`REPT`、`IF`、`INCLUDE`、…） | MASM 预处理 → 内存中汇编 | MASM 展开文本 | `INCLUDE` |
+| `asm86` | IBM PC 5150 BIOS / ASM86（`.asm`） | MASM 文本预处理器（`masm` 与 `asm86` 均启用 `pp_set_masm`） | MASM 预处理 → 内存中汇编 | MASM 展开文本 | `INCLUDE` |
+
+**严格宏隔离**：`--syntax=tatum` 下 `%` 前缀指令报 `AS165`（消息指向原生 `#` 指令或 `--syntax=nasm`）；`--syntax=nasm`、`--syntax=masm`、`--syntax=asm86` 下词法层关闭 tatum 原生 `#` 元指令（`meta_enabled = 0`，`#` 按该方言的普通词法规则处理，不执行卫生元编程）。`%line` 位置标记在文本预处理方言下仍可供汇编器使用。
 
 ### 1.1 入口与分派
 
-`tatum_run_file()` 与 `tatum_run_stream()` 是唯一的库入口。二者先锁存输入，再在 `src/preproc.c` 中按 `opt->frontend` 分派：
+`tatum_run_file()` 与 `tatum_run_stream()` 是唯一的库入口。二者先锁存输入，再在 `src/preproc.c`（`dispatch_run()`）中按 `opt->mode` 与 `opt->syntax` 分派：
 
-- `TATUM_FRONTEND_PREPROC` → `run_stream()` —— 预处理器文本/清单/依赖输出。
-- `TATUM_FRONTEND_LANG` → `lang_run_stream()` —— 解析并汇编。
-- `TATUM_FRONTEND_ASM` → `run_pipeline()` —— 下述两个阶段。
+- `syntax == TATUM_SYNTAX_TATUM`：`TATUM_MODE_PREPROCESS` → `lang_run_stream()` 加 IR 文本渲染（`-E`）；`TATUM_MODE_ASSEMBLE` → `lang_run_stream()`。
+- `syntax == NASM | MASM | ASM86`：`TATUM_MODE_PREPROCESS` → `run_stream()`（`MASM` 与 `ASM86` 启用 MASM 预处理器）；`TATUM_MODE_ASSEMBLE` → `run_pipeline()`（内存中 `run_stream_into()` → `lang_run_text()`）；`TATUM_MODE_ASSEMBLE_NO_PREPROC` → `lang_run_stream()`。
+- `-M`/`--dependencies` 对三个文本方言走文本预处理路径（依赖跟踪），对 `tatum` 走 `lang_run_stream()` 路径。
 
-### 1.2 `asm` 流水线
+### 1.2 文本预处理流水线
 
-`run_pipeline()` 通过内存中的 `SBuf` 串联两个阶段——没有中间文件（ADR-0071 D3）：
+`run_pipeline()` 为 `nasm`/`masm`/`asm86` 通过内存 `SBuf` 串联两个阶段——没有中间文件（ADR-0071 D3，由 ADR-0260 保留）：
 
-1. **预处理**：`frontend = PREPROC` 且强制开启行标记（`emit_line_markers = 1`，ADR-0071 D4），使后续的汇编清单与符号表保留源码行号。此阶段清空清单、依赖、`--emit-asm` 与 `--dump-tokens` 输出。
+1. **预处理**：在 `TATUM_MODE_PREPROCESS` 下强制开启行标记（`emit_line_markers = 1`，ADR-0071 D4），使后续的汇编清单与符号表保留源码行号。此阶段清空清单、依赖、`--emit-asm` 与 `--dump-tokens` 输出。
 2. **汇编**：用 `lang_run_text()` 汇编展开文本，传入原始输入名，使诊断与清单表头保持用户视角的命名。
 
 `%pragma` 状态（ADR-0094 D6）通过栈上的 `TatumPragmas` 跨越两个阶段——两阶段在同一进程内运行，因此无需全局量。
 
 ### 1.3 默认值
 
-库默认为 `preproc`（枚举的零值）；CLI 默认为 `lang`。ADR-0072 曾短暂将 `asm` 设为 CLI 默认后又改回 `lang`；当前默认是 `lang`。
+零值初始化的 `TatumOptions`（`mode = 0`，`syntax = 0`）表示“汇编原生 tatum 源”：库默认与 CLI 默认一致（`--syntax=tatum`，汇编模式）。`TATUM_MODE_*` 常量取代原先的 `TATUM_FRONTEND_*` 常量。
 
 ## 2. 输出与 CLI
 
-- `--frontend=lang` 默认把程序汇编为 flat binary（`-o` 指定输出文件，缺省写标准输出）。`--frontend=asm`（等价 `-a/--assemble`）先做宏替换再汇编，`-o` 同样是产物；`-E/--preprocess` 反之，只输出展开文本（ADR-0071）。
+- 原生 tatum（`--syntax=tatum`，默认）默认把程序汇编为 flat binary（`-o` 指定输出文件；无 `-o` 时产物名由输入名派生，见 `keywords.md` §7）。`-D NAME[=VAL]` 在原生 tatum 下绑定顶层 `#const`（仅 `-D NAME` 绑定 1，后写覆盖先写，非法名/值报 `CL002`）。`-E/--preprocess` 输出卫生展开后的纯汇编文本（与 `--emit-asm` 同一 IR 渲染器，无 `#` 指令残留）。文本预处理方言（`nasm`/`masm`/`asm86`）在一条命令中先预处理再汇编；`-E` 输出其展开文本，`--no-preprocess` 直接汇编已展开输入（`tatum` 下报 `CL007`，与 `-E` 或 `-M` 组合报 `CL006`）。
 - `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32|omf>`：会汇编的前端（`lang` 与 `asm`）的输出格式，默认 bin。`bin` 之外的七个都产出可重定位目标文件（ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，i386 的 ELF32 / COFF / Mach-O，
-  以及 16 位 OMF，分别见 ADR-0024、ADR-0045、ADR-0047、ADR-0048、ADR-0223），都要求会汇编的前端（否则报 `tatum: --format=<格式名> requires --frontend=lang or --assemble`），且与 `--emit-asm` 互斥（报
+  以及 16 位 OMF，分别见 ADR-0024、ADR-0045、ADR-0047、ADR-0048、ADR-0223），都要求会汇编的模式（与 `-E` 组合报 `tatum: --format=<格式名> and --preprocess (-E) are mutually exclusive`），且与 `--emit-asm` 互斥（报
   `tatum: --format=<格式名> and --emit-asmare mutually exclusive`）；非法值报 `tatum: invalid format '<值>' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32', 'macho32' or 'omf')`。目标文件同样经 `-o` 或标准输出写出（Windows 下为二进制模式）。
 - `-O<n>`：编码择优档位（ADR-0213 / ADR-0091），与 `--syntax` 正交。三档：`-O0` 不缩符号扩展 imm8（显式 `byte`/`strict` 除外）、`mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 仍按 rel8 是否放得下选短/近；`-O1` 缩 imm8、`mov r64` 仍只走 movabs、`jmp` 与 `jcc` 都恒近；`-O2`/`-O3`/`-O10`/`-Ox`（以及前导零、`+` 号与溢出的十进制值）与不带 `-O` 逐字节相同。显式 `byte`/`short`/`near` 优先于档位；`--branch-relax none` 对三档都强制全近。仅「取值非法」（非数字、负数、空值、大写 `X`、`-Oz`）报 `tatum: error[CL022]: ...` 并以退出码 2 结束。重复出现时最后生效；`-O` 只有短选项形式，没有长选项别名，也不进配置文件。
 - `-g, --debug-info`：输出调试信息，对所有对象格式生效（ADR-0099 / ADR-0101）：
@@ -59,10 +62,9 @@ Tatum 是一门语言、三个前端，由 `--frontend`（库字段 `TatumOption
   - `-f win32`/`-f win64`：**CodeView 8**（TC-139 / TC-141），`.debug$S`（sig=4，子节 f3 STRTAB / f4 FILECHKSMS / f2 LINES / f1 SYMBOLS，每个子节后补 0–3 字节对齐到 4 字节边界）与 `.debug$T`（sig=4，`LF_ARGLIST` + `LF_PROCEDURE`，后者 12 字节数据、arglist 索引 `0x1000`），节 flags `0x42100040`；f2 用 C13 line block（`NameIndex` + `BlockSize`
     + 首项绝对地址、其余项段内增量），地址字段用 `SECREL`、段号字段用 `SECTION`；COFF 符号表首条在 `-g` 时为 `.file`（class 103）+ aux，无 `-g` 也**不再有全零首符号**（ADR-0102）。CU/compiland 记录源文件与代码地址范围，行表把每条产生字节的语句映射到源行（坐标来自 `LangAsmSpans` + `LangSrcMap`，无 `%line` 时直接用输入行）；验证是语义对拍而非逐字节（producer/绝对路径不同）。真实消费者已验证（ADR-0102 §6）：`llvm-symbolizer` 对 ELF32/ELF64 与 win32/win64 链接产物都能给出源码行，win 的链接由 MSVC `link.exe /DEBUG` rc=0 完成。无 `-g` 时对象字节零变化（win 只有「去全零首符号」这一处必要变化）；配置文件键同名为 `debug-info`（布尔，命令行覆盖配置）。与 `-f bin` 及 `-E`/`--emit-asm`/`--dump-tokens` 组合报 `tatum: error[CL006]: ...`。局部变量/类型 DIE、`.debug_frame` 不在范围内。
 - `-Werror` / `-w+error`：把所有 `warning` 提升为 `error`（退出码 1、不产出），`-Wno-error` / `-w-error` 取消提升（ADR-0100 / TC-137）。`-Werror=<码或前缀>` / `-w+error=<码或前缀>` 只提升指定规格，`-Wno-error=<码或前缀>` / `-w-error=<码或前缀>` 取消；精确码覆盖两位前缀，同级后写覆盖前写。`-Wno-<码或前缀>` / `-w-<码或前缀>` 是 `--suppress` 的别名，仍走三来源并集。只支持短选项拼写（无长别名）。Tatum 没有默认关闭的 warning，纯 enable（`-WPP072`、`-w+PP072`）报 `tatum: error[CL023]: ...` 并以退出码 2 结束；未登记规格、只指向 error/note 的规格同样报 `CL023`。与 NASM 的语义类（`user`、`pp-*` …）不同，规格只用 11 个两位前缀或五位码；提升层只有 CLI 与公共 `TatumOptions` 字段，没有配置键，也不作用于 `--disasm`（组合报 `CL006`）。
-- `--syntax <tatum|nasm|asm86|masm>`：汇编语言**方言**，默认 `tatum`（ADR-0074、ADR-0162、ADR-0217）。与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。非法值报 `tatum: error[CL001]: invalid syntax '<值>' (expected 'tatum', 'nasm', 'asm86' or 'masm')`。取值差异见 §2.3、§2.4。
+- `--syntax <tatum|nasm|asm86|masm>`：汇编语言**方言**及其宏/展开阶段，默认 `tatum`（ADR-0074、ADR-0162、ADR-0217、ADR-0260）：`--syntax=nasm -E` 取 `%` 展开文本，`--syntax=nasm` 表示「`%` 宏展开 + NASM 语法汇编」，`--syntax=masm|asm86` 先跑 MASM 文本预处理再汇编。非法值报 `tatum: error[CL001]: invalid syntax '<值>' (expected 'tatum', 'nasm', 'asm86' or 'masm')`。取值差异见 §2.3、§2.4。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
-- `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。内容按前端分两类：会汇编的前端（`lang`/`asm`）是**汇编清单**（§2.1），`preproc`（默认）
-  是**预处理清单**（§2.2）。与 `--emit-asm` / `--dump-tokens` / `-M` 互斥（分别报 `tatum: --list and --emit-asm aremutually exclusive`
+- `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。内容分两类：汇编模式是**汇编清单**（§2.1），`-E`（`nasm`/`masm`/`asm86`）是**预处理清单**（§2.2；`tatum` 下 `-l` 与 `-E` 组合报 `CL006`）。与 `--emit-asm` / `--dump-tokens` / `-M` 互斥（分别报 `tatum: --list and --emit-asm aremutually exclusive`
   / `... --dump-tokens ...` / `... --dependencies ...`），清单与 `-o` 不能指向同一文件（报 `tatum: --list and --output must be differentfiles`，
   目标文件尚不存在时同样拒绝），两者也不能同为标准输出（报 `tatum: listing and output cannot both go to stdout`）。清单写出在二进制之后；二进制写出失败时不写清单。
 

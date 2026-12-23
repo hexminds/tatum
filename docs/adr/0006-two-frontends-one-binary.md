@@ -1,17 +1,18 @@
 ---
 title: Preprocessor and assembler share one executable with two front ends
 adr_id: ADR-0006
-version: 0.4
-status: Accepted
+version: 0.5
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-23
 source_of_truth: true
 ---
 
 # ADR-0006 Preprocessor and assembler share one executable with two front ends
 
-- **Status**: Accepted
+- **Status**: **Superseded** (2026-12-23; ADR-0260 retires the two-frontend split: `--frontend`/`-a`/`--assemble` are removed and `--syntax` becomes the single selector binding each dialect to its macro/expansion pipeline)
 - **Date**: 2026-11-15 (recorded retrospectively)
+- **Superseded by**: ADR-0260
 - **Scope**: `src/main.c`, `src/opts.c`, `include/tatum/tatum.h`, the CLI contract
 - **Related**: `docs/high-level-design.md` §1, `docs/syntax-v0.1.md` §1
 

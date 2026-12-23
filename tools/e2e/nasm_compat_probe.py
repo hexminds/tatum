@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """量出现有差距：把入库 NASM 语料直接交给 tatum 汇编前端（不是 pp）。
 
-基线 nasm -f elf32|elf64 <src>，被测 tatum --frontend=asm 同参数，
+基线 nasm -f elf32|elf64 <src>，被测 tatum --syntax=<dialect> 同参数，
 产物按 SHF_ALLOC PROGBITS 节字节比较。失败按诊断码归并。
 
 用法：python tools/e2e/nasm_compat_probe.py
@@ -59,8 +59,7 @@ def one(job):
     if rc != 0:
         return {'file': rel, 'result': 'baseline_fail'}
 
-    tc = [TATUM, '--no-config', '--frontend=asm',
-          '--syntax', os.environ.get('SYNTAX', 'nasm'), '-f', fmt] + \
+    tc = [TATUM, '--no-config', '--syntax', os.environ.get('SYNTAX', 'nasm'), '-f', fmt] + \
          sum([['-I', i] for i in incs], []) + \
          ['-D' + x for x in defs] + ['-o', tat, src]
     rc, out = run(tc)

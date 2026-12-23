@@ -2,18 +2,18 @@
 # 为输入跑后段（ARGS2），要求后段失败且退出码为 EXPECT_RC，并且**不留产物**。
 # 后段的 stderr 打到 stdout，供 ctest 的 PASS_REGULAR_EXPRESSION 匹配。
 #
-# 存在理由：`tatum` 的两个前端是串联的（preproc 只展开文本、lang 才做值域与
-# 编码检查）。只用单段驱动时，「折叠后的值在下游被拒收」这条契约没法端到端
+# 存在理由：文本预处理方言的流水线是串联的（`-E` 只展开文本，`--no-preprocess`
+# 才做值域与编码检查，ADR-0260）。只用单段驱动时，「折叠后的值在下游被拒收」这条契约没法端到端
 # 钉住——中间的 `.pp` 文本既可能被下游接受、也可能被拒绝，只有真跑一遍才
 # 知道。ADR-0031 D2 的「db 不做静默截断」就是这类契约。
 #
-# 必需：EXE、CASE、ARGS2（后段参数，含 --frontend=lang）
-# 可选：ARGS1（前段参数，默认 `-E`，即 `--preprocess`）、EXPECT_RC（默认 1）
+# 必需：EXE、CASE、ARGS2（后段参数，含 --syntax=nasm --no-preprocess）
+# 可选：ARGS1（前段参数，默认 `--syntax=nasm -E`）、EXPECT_RC（默认 1）
 if(NOT DEFINED CASE)
     message(FATAL_ERROR "CASE is required")
 endif()
 if(NOT DEFINED ARGS1)
-    set(ARGS1 "-E")
+    set(ARGS1 "--syntax=nasm;-E")
 endif()
 if(NOT DEFINED ARGS2)
     message(FATAL_ERROR "ARGS2 is required")

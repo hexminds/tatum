@@ -2954,8 +2954,7 @@ def main():
             f.write(bytes(range(4)))
         rc_n, out_n = run([nasm, '-f', 'bin', *extra,
                            '-o', 'n.bin', 'case.asm'], d)
-        rc_t, out_t = run([a.tatum, '--no-config', '--frontend=asm',
-                           '--syntax', a.syntax, *extra,
+        rc_t, out_t = run([a.tatum, '--no-config', '--syntax', a.syntax, *extra,
                            '-f', 'bin', '-o', 't.bin', 'case.asm'], d)
         same = False
         if rc_n == 0 and rc_t == 0:

@@ -1,10 +1,10 @@
 ---
 title: Disassembler Design (P12)
 doc_id: DESIGN-DISASM
-version: 0.28
+version: 0.29
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: false
 ---
@@ -553,7 +553,7 @@ Both share the same rendering function, differing only in "whether to print the 
 
 ## 10. Acceptance
 
-1. **Round trip**: for `--frontend lang` cases in `tests/golden` (245 cases) and SIMD fragments in the corpus, assemble → disassemble → reassemble case by case, with bytes necessarily identical; any mismatch fails and prints the first differing offset.
+1. **Round trip**: for native `--syntax=tatum` cases in `tests/golden` (245 cases) and SIMD fragments in the corpus, assemble → disassemble → reassemble case by case, with bytes necessarily identical; any mismatch fails and prints the first differing offset.
 2. **Per-kind coverage**: at least two representative forms per `kind` (register/memory, forward/reverse store), including `B8+r` (`io`), `A0-A3` (moffs), `EA` (immediate far pointer), `FF /3` (far indirect), `D8-DF`'s `/m` and `+st(i)` paths, `0F 0F`'s 3DNow! suffix, `C8` (enter), `EB`/`E9`/`70+cc` (four branch tiers).
 3. **Boundaries**: truncated input (0 bytes, prefixes only, missing immediate bytes), unknown opcodes, `66`/`F2`/`F3` dual-meaning adjudication, default segment prefix not written to text.
 4. **Cross-check**: compare length and mnemonic with `iced-x86` (local Python environment only), categorizing inconsistent cases one by one; `iced` is corroboration only, not a criterion (project convention: criteria follow SDM/vendor manuals, NASM and iced serve only as comparison baselines).

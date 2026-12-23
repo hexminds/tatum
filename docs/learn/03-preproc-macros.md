@@ -1,31 +1,31 @@
 ---
-title: The preproc frontend — the % text-macro preprocessor
+title: The nasm dialect — the % text-macro preprocessor
 doc_id: LEARN-PREPROC-MACROS
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: guide
 source_of_truth: false
 ---
 
-# 3. The `preproc` frontend: `%` text macros
+# 3. The `nasm` dialect: `%` text macros (`--syntax=nasm`)
 
 > Goal: master the NASM-compatible `%`-directive preprocessor. It is a *text* expander: it rewrites source text line by line, and its output is what later gets assembled. It knows nothing about instructions — it only manipulates tokens.
 
 ## 3.0 Watching the expansion
 
-`-E` is the single most important flag in this module: it runs only the preprocessor and prints the expanded text.
+`-E` is the single most important flag in this module: it runs only the preprocessor and prints the expanded text. The `%` preprocessor belongs to `--syntax=nasm` (pass the flag on every command in this module).
 
 ```bash
-printf '%%define W 5\ndb W\n' | tatum --no-config -E -
+printf '%%define W 5\ndb W\n' | tatum --no-config --syntax=nasm -E -
 ```
 
 ```text
 db 5
 ```
 
-Two distinct spellings of the same tool: `--frontend=preproc` (expand only) and `--frontend=asm`/`-a` (expand then assemble). `-E` is shorthand for expand-only.
+Two modes on the `nasm` dialect: `--syntax=nasm -E` expands only, `--syntax=nasm` expands then assembles in memory, and `--syntax=nasm --no-preprocess` assembles already-expanded text. Saving a `%define` under the default `tatum` dialect reports `AS165` (the message points at `--syntax=nasm`).
 
 ## 3.1 Single-line macros
 
@@ -36,7 +36,7 @@ Two distinct spellings of the same tool: `--frontend=preproc` (expand only) and 
 ```
 
 ```bash
-printf '%%define a 1\n%%define lazy a + 1\n%%xdefine eager a + 1\n%%define a 2\ndb lazy\ndb eager\n' | tatum --no-config -E -
+printf '%%define a 1\n%%define lazy a + 1\n%%xdefine eager a + 1\n%%define a 2\ndb lazy\ndb eager\n' | tatum --no-config --syntax=nasm -E -
 ```
 
 ```text
@@ -136,7 +136,7 @@ db 2
 Every `%if` family has `%elif`/`%else` and a matching `%endif`, plus an `%is*()` function form (`%isdirective()`, `%isfile()`, …):
 
 ```bash
-printf '%%define MODE fast\n%%ifdef MODE\ndb 1\n%%else\ndb 2\n%%endif\n' | tatum --no-config -E -
+printf '%%define MODE fast\n%%ifdef MODE\ndb 1\n%%else\ndb 2\n%%endif\n' | tatum --no-config --syntax=nasm -E -
 ```
 
 ```text
@@ -194,7 +194,7 @@ The built-in functions expand to strings and can appear anywhere single-line exp
 | Predicates | `%is*()` family (`%isdirective`, `%isfile`, …) |
 
 ```bash
-printf 'db %%eval(1+2*3)\ndb %%hex(255)\ndb %%num(255,4,16)\ndb %%chr(65)\ndb %%sel(2,10,20,30)\n' | tatum --no-config -E -
+printf 'db %%eval(1+2*3)\ndb %%hex(255)\ndb %%num(255,4,16)\ndb %%chr(65)\ndb %%sel(2,10,20,30)\n' | tatum --no-config --syntax=nasm -E -
 ```
 
 ```text

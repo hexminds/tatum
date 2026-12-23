@@ -79,7 +79,7 @@ def build_source(path: Path, lines: int, profile: str) -> int:
 def run_once(exe: Path, src: Path, out_bin: Path) -> float:
     t0 = time.perf_counter()
     proc = subprocess.run(
-        [str(exe), "--no-config", "--frontend", "lang", "-f", "bin",
+        [str(exe), "--no-config", "--syntax", "tatum", "-f", "bin",
          "-o", str(out_bin), str(src)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     dt = time.perf_counter() - t0

@@ -2,7 +2,7 @@
 """语料差分测试：真 tatum（C 实现）vs lexer-dfa.js（δ 解释器）。
 
 对 tests/lexer_diff/corpus.json 的每条见证输入：
-  - C 侧：tatum --frontend=lang --dump-tokens <临时文件>（文本模式打开，
+  - C 侧：tatum --dump-tokens <临时文件>（文本模式打开，
     语料不含 \\r，两侧字节一致）
   - JS 侧：node docs/web/js/lexer-dfa-cli.js <stdin 传入同一见证字节>
 比较退出码一致、stdout（记号转储）逐字节一致；词法失败时只比较出错位置
@@ -37,7 +37,7 @@ def run_c(tatum, witness):
         f.write(witness.encode("utf-8"))
         path = f.name
     try:
-        p = subprocess.run([tatum, "--frontend=lang", "--dump-tokens", path],
+        p = subprocess.run([tatum, "--dump-tokens", path],
                            capture_output=True)
         err = p.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
         return p.returncode, p.stdout, err

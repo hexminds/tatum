@@ -284,7 +284,7 @@ def compare_case(name: str, src: str, nasm_src: str, tatum: str, nasm: str,
         if os.path.exists(path):
             os.remove(path)
 
-    run([tatum, "--no-config", "--frontend", "lang", "-f", "macho64",
+    run([tatum, "--no-config", "-f", "macho64",
          "-o", ours_path, src_path], workdir)
     run([nasm, "-f", "macho64", "-o", theirs_path, nasm_path], workdir)
 

@@ -1,10 +1,10 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---
@@ -138,7 +138,7 @@ The expression evaluator is upgraded to produce "constant value + symbol referen
 
 ## 6. Test plan and CLI
 
-**CLI**: add `-f, --format <bin|elf64>` (default bin); `--format=elf64` requires an assembling front end (`--frontend=lang`, or `--assemble` to preprocess then assemble; pure `preproc` front-end output is text and cannot produce object files), and is mutually exclusive with `--emit-asm` (error).
+**CLI**: add `-f, --format <bin|elf64>` (default bin); `--format=elf64` requires an assembling mode (`--syntax=tatum` assembling; `--syntax=nasm|masm|asm86` assemble in memory after preprocessing or with `--no-preprocess`; `-E` produces text only and reports `CL006`, ADR-0260), and is mutually exclusive with `--emit-asm` (error).
 
 **Test composition**:
 

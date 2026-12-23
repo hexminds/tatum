@@ -59,7 +59,7 @@ extern "C" {
 #define TATUM_NUMBER_OVERFLOW_ERROR 0
 #define TATUM_NUMBER_OVERFLOW_WARN 1
 
-/* 语法方言（TatumOptions.syntax，ADR-0074）。与 frontend 正交：
+/* 语法方言（TatumOptions.syntax，ADR-0074）：
  * TATUM：tatum 自己的语言（docs/syntax-v0.1.md），默认；
  * NASM  ：按 NASM 3.02 的字符表与数字规则复刻的兼容方言——`;` 是行注释、
  *         标识符含 `$ # @ ~ ? .`、`$hex`/`0FFh`/`1_000` 等字面量成立，
@@ -89,11 +89,13 @@ extern "C" {
  * 符号位移值已知且可用 disp8 时压成 disp8），见 ADR-0163。 */
 #define TATUM_COMPAT_ASM86_V2 2
 
-/* 前端选择（TatumOptions.frontend）。0 是结构体零值（% 前缀预处理器）；
- * CLI 的默认值是 TATUM_FRONTEND_LANG（仅汇编：输入须已展开）。 */
-#define TATUM_FRONTEND_PREPROC 0
-#define TATUM_FRONTEND_LANG 1 /* 只汇编：输入须已经预处理 */
-#define TATUM_FRONTEND_ASM 2  /* 预处理 + 汇编：一条命令走完两段（ADR-0071） */
+/* 执行模式（TatumOptions.mode，ADR-0260）。零值 = 默认汇编。
+ * 展开/预处理流水线由 syntax 决定：
+ *   syntax = TATUM               -> 卫生 '#' 展开后汇编
+ *   syntax = NASM | MASM | ASM86 -> 文本预处理后内存汇编 */
+#define TATUM_MODE_ASSEMBLE 0            /* 默认：汇编为产物 */
+#define TATUM_MODE_PREPROCESS 1          /* -E：停在宏/展开阶段 */
+#define TATUM_MODE_ASSEMBLE_NO_PREPROC 2 /* --no-preprocess：直接汇编已展开输入 */
 
 /* 输出格式（TatumOptions.format / -f/--format）。仅 lang 前端有效。 */
 #define TATUM_FORMAT_BIN 0
@@ -183,10 +185,10 @@ typedef struct TatumOptions {
     int number_overflow;          /* TATUM_NUMBER_OVERFLOW_ERROR（0，默认）
                                    * 或 TATUM_NUMBER_OVERFLOW_WARN，仅
                                    * lang 前端（ADR-0068） */
-    int frontend;                 /* TATUM_FRONTEND_PREPROC（零值）、
-                                   * TATUM_FRONTEND_LANG（只汇编，
-                                   * CLI 默认）或 TATUM_FRONTEND_ASM
-                                   * （预处理 + 汇编，ADR-0071/0072） */
+    int mode;                     /* TATUM_MODE_ASSEMBLE（零值，默认）、
+                                   * TATUM_MODE_PREPROCESS（-E）或
+                                   * TATUM_MODE_ASSEMBLE_NO_PREPROC
+                                   * （--no-preprocess，ADR-0260） */
     int syntax;                   /* TATUM_SYNTAX_TATUM（零值，默认）、
                                    * TATUM_SYNTAX_NASM 或
                                    * TATUM_SYNTAX_ASM86，仅汇编前端
@@ -236,9 +238,9 @@ typedef struct TatumOptions {
 } TatumOptions;
 
 /* 处理 input 源文件，宏展开结果写入 output（NULL 表示 stdout）。
- * opt->frontend 选择前端：零值走 % 前缀预处理器；
- * TATUM_FRONTEND_LANG（CLI 默认）使用新语言前端
- * （emit_asm 非 0 时渲染 IR，否则汇编为 flat binary）。
+ * opt->mode 选择执行模式：零值汇编为产物；TATUM_MODE_PREPROCESS
+ * 停在宏/展开阶段；TATUM_MODE_ASSEMBLE_NO_PREPROC 直接汇编已展开输入。
+ * 展开/预处理流水线由 opt->syntax 决定（ADR-0260）。
  * 输出先写入同目录临时文件，成功后才替换 output；失败时不会破坏已有
  * 的 output。input 与 output 指向同一文件时直接报错。
  * 返回 0 表示成功；非 0 表示出现诊断错误。

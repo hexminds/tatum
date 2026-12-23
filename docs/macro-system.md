@@ -1,7 +1,7 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -13,9 +13,9 @@ source_of_truth: true
 
 ## 1. Scope
 
-This document describes the data structures and expansion semantics of the `%`-prefixed macro preprocessor (`--frontend=preproc`) as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
+This document describes the data structures and expansion semantics of the `%`-prefixed macro preprocessor (`--syntax=nasm`) as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
 
-Sections 1–9 cover only that preprocessor macro system; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. The `%`-directive system — every `MK_*` kind in §2.1, including `MK_LAZY` from `%define`/`%idefine` — runs in the `preproc` frontend (`--frontend=preproc` / `-E`, expand only) and the `asm` frontend (`--frontend=asm` / `--assemble`, which chains `preproc` → `lang` in memory per ADR-0071). The `lang` frontend (`--frontend=lang`, the CLI default since 2026-12-18, superseding ADR-0072) does not run the preprocessor: it rejects `%` directives such as `%define` (`AS165`), and instead has its own `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
+Sections 1–9 cover only that preprocessor macro system; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. Since ADR-0260 each `--syntax` dialect owns one macro/expansion stage: the `%`-directive system — every `MK_*` kind in §2.1, including `MK_LAZY` from `%define`/`%idefine` — runs under `--syntax=nasm` (default: `%` preprocess → assemble in memory; `-E` expands only; `--no-preprocess` assembles pre-expanded text directly). `--syntax=masm` and `--syntax=asm86` run the MASM text preprocessor (`MACRO`/`REPT`/`IF`/`INCLUDE`). `--syntax=tatum` (the default) does not run the `%` preprocessor: it rejects `%` directives such as `%define` (`AS165`, pointing at `#` directives or `--syntax=nasm`), and instead has its own hygienic `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
 
 ## 2. Data Structures
 
@@ -357,9 +357,9 @@ Both can be written as `%is*()` functions (`%isdirective(name)`, `%isfile("p")`)
 
 #### 3.11.2 `%note`, `%pragma`, `%line`
 
-- `%note <message>`: writes one line **only to the listing** (neither console nor error output). Unquoted messages have single-line macros expanded; with no `-l` it is a pure no-op. Tatum renders it only in the **preprocessor listing** (`-E` with `-l` on the `preproc` frontend), not in the assembler listing (ADR-0078 D4).
+- `%note <message>`: writes one line **only to the listing** (neither console nor error output). Unquoted messages have single-line macros expanded; with no `-l` it is a pure no-op. Tatum renders it only in the **preprocessor listing** (`-E` with `-l` under `--syntax=nasm|masm|asm86`), not in the assembler listing (ADR-0078 D4).
 - `%pragma <namespace> <directive> [args…]`: **an unknown pragma is not an error** and is silently ignored. Implemented: `ignore` (always ignore), `preproc sane_empty_expansion` (accounting only), `limit <key> <value>` (`rep`/`macro-levels`/`include`; the value must be decimal, with 0 meaning unlimited).
-- `%line n[+m] [file]`: changes the line number and file name used for reporting, **without affecting bytes**. `n` is the line number corresponding to this line; each subsequent line adds `m` (default 1; `+0` keeps the same number); `n` may be 0. Scope is the current file (restored when `%include` enters a new file). The assembler listing and line markers follow it, but **diagnostics from the `asm` frontend still use intermediate line numbers** (BUG-025, unfixed).
+- `%line n[+m] [file]`: changes the line number and file name used for reporting, **without affecting bytes**. `n` is the line number corresponding to this line; each subsequent line adds `m` (default 1; `+0` keeps the same number); `n` may be 0. Scope is the current file (restored when `%include` enters a new file). The assembler listing and line markers follow it, but **diagnostics from the text-preprocessor pipeline still use intermediate line numbers** (BUG-025, unfixed).
 
 ### 3.12 Context-Local Names and Stack Frames (NASM dialect, ADR-0079)
 
@@ -598,7 +598,7 @@ All three are built-in defaults and can be overridden with config keys `max-dept
 
 ## 10. New-Language (`lang`) Design Record
 
-> This section is a design record. Sections 1–9 describe the `%`-prefixed macro preprocessor (`--frontend=preproc`); this section records the decisions behind the `lang` frontend's macro language, made on the former `exp/modern-macro` branch before it was merged and became the default frontend (`--frontend=lang`). The lexer, parser, executor, assembler (including instruction encoding for a common x86-64 integer subset), and CLI integration have been implemented. Finalized rules are documented in [`docs/syntax-v0.1.md`](syntax-v0.1.md).
+> This section is a design record. Sections 1–9 describe the `%`-prefixed macro preprocessor (`--syntax=nasm`); this section records the decisions behind the native `tatum` dialect's macro language, made on the former `exp/modern-macro` branch before it was merged and became the default dialect (`--syntax=tatum`). The lexer, parser, executor, assembler (including instruction encoding for a common x86-64 integer subset), and CLI integration have been implemented. Finalized rules are documented in [`docs/syntax-v0.1.md`](syntax-v0.1.md).
 >
 > Decisions left open below were later finalized by follow-up ADRs: ADR-0241 (`#include` / `#import`), ADR-0242 (macro expansion chain), ADR-0243 (operand parameter categories `reg` / `mem` / `imm`), ADR-0244 (identifier synthesis — explicitly not included), ADR-0250 / ADR-0255 / ADR-0256 (three-tier assembly-time introspection), and ADR-0253 (documentation comments). Those ADRs are normative in `syntax-v0.1.md`; this section is a historical snapshot of the design process.
 

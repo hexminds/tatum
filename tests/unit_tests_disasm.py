@@ -228,7 +228,7 @@ KNOWN_NON_ROUNDTRIP: dict[str, str] = {}
 
 
 def listing(exe_case: Path, tmp: Path) -> str:
-    proc = run(["--frontend", "lang", "-f", "bin", "-o", str(tmp / "l.bin"),
+    proc = run(["--syntax", "tatum", "-f", "bin", "-o", str(tmp / "l.bin"),
                 "-l", "-", str(exe_case)])
     if proc.returncode != 0:
         raise AssertionError(f"清单生成失败 {exe_case.name}：{proc.stderr}")
@@ -299,7 +299,7 @@ def golden_statements_roundtrip() -> None:
                     asm = tmp / "rt.asm"
                     asm.write_text(f"bits {bits}\n{txt}\n", encoding="utf-8",
                                    newline="\n")
-                    proc = run(["--frontend", "lang", "-f", "bin", "-o",
+                    proc = run(["-f", "bin", "-o",
                                 str(tmp / "b.bin"), str(asm)])
                     if proc.returncode != 0:
                         raise AssertionError(f"重汇编失败：{proc.stderr}")

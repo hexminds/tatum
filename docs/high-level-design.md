@@ -1,7 +1,7 @@
 ---
 title: Tatum Architecture
 doc_id: ARCH
-version: 0.47
+version: 0.48
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-22
@@ -24,12 +24,13 @@ source_of_truth: true
                          │           ┌─────────┐
                          │           │ config  │  JSONC config
                          │           └─────────┘
-             --frontend preproc|lang|asm (default: lang)
+   --syntax + TatumOptions.mode (default: tatum, assemble)
       ┌──────────────────┼────────────────────┐
       ▼                  ▼                    ▼
 ┌───────────────┐  ┌───────────────┐   ┌───────────────┐
-│    preproc    │  │      lang     │   │      asm      │
-│  % expander   │  │  (assembler)  │   │ preproc → lang│
+│    preproc    │  │      lang     │   │   pipeline    │
+│ % / MASM text │  │ # expansion + │   │ preproc → lang│
+│  preprocessor │  │   assembler   │   │  (in memory)  │
 └───────┬───────┘  └───────┬───────┘   └───────────────┘
         │                  │
         ▼                  ▼
@@ -47,7 +48,7 @@ Standalone tools (each links tatum_core + opts):
   tatum-ar    ar/ — ar_omf|ar_coff|ar_elf → ar_lib
 ```
 
-- `include/tatum/tatum.h`: public API (reserved for library use). Provides two entry points: `tatum_run_file` (by path) and `tatum_run_stream` (by an already-open stream, for stdin). `TatumOptions.frontend` selects the `%` preprocessor (`TATUM_FRONTEND_PREPROC`), the new language front end (`TATUM_FRONTEND_LANG`, the CLI default), or the two-stage pipeline (`TATUM_FRONTEND_ASM`).
+- `include/tatum/tatum.h`: public API (reserved for library use). Provides two entry points: `tatum_run_file` (by path) and `tatum_run_stream` (by an already-open stream, for stdin). `TatumOptions.syntax` selects the dialect and its macro/expansion stage (ADR-0260); `TatumOptions.mode` selects the execution mode (`TATUM_MODE_ASSEMBLE` 0 default, `TATUM_MODE_PREPROCESS` 1 for `-E`, `TATUM_MODE_ASSEMBLE_NO_PREPROC` 2 for `--no-preprocess`).
 - `strutil`: dynamic string buffer and string utilities, no dependencies.
 - `alloc`: the repo-wide memory allocation primitive (`tatum_xmalloc`/`tatum_xrealloc`); zero size is treated as 1 byte and failure terminates via `diag_oom()` (TC-267). `lang_asm`/`lang_exec`/`lang_obj` keep their original names as one-line forwarders; call sites are unchanged.
 - `quote`: the single decode implementation for quoted literals (ADR-0069). Besides `quote_decode`/`quote_is_backtick`, exports `quote_utf8_encode` so `lineedit`'s code-point echo shares the same UTF-8 encoding (TC-268); surrogate-range and out-of-range checks remain the caller's responsibility before encoding.
@@ -76,7 +77,7 @@ Standalone tools (each links tatum_core + opts):
 - `opts`: independent GNU-style command-line parser. Declares an option table with `OptSpec`; after `opt_parser_init`, `opt_next` is called repeatedly to emit `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` events one at a time; no system getopt dependency, keeping cross-platform and zero third-party dependencies.
 - `config`: JSONC config-file parsing (flat object, supports `//`, block comments, trailing commas and BOM; rejects `\u` escapes). Provides `config_defaults`, `config_load_file`, `config_parse_text`, comment-rule table parsing (`comments` array and legacy key `comment`), the `comment-priority` key, the `whitespace` mode key, the `empty-ws` empty-macro whitespace key, the `comment-nesting` block-comment nesting switch, and the `max-depth`/`max-include`/`max-rep` preprocessor limit keys (positive integers), `config_comments_valid` validation (duplicate start markers, start marker conflicting with the instruction prefix), and `config_print` (outputs the config as JSON re-readable by `config_parse_text`), reused by `cli` and unit tests. Low-level scan primitives (skipping whitespace/line comments/block comments, `true`/`false` keyword boundaries) are extracted to `src/jsonc.c`, shared with `theme.c`'s flat theme parsing (TC-266); string parsing stays separate because the two accept different grammars (config allows `\"`/`\\`/`\/` and truncates over-length values, theme rejects all escapes and errors on over-length values).
 - `dbg`: interactive assembly front end (`tatum-dbg`, ADR-0052). Command mode parses single-letter commands (`A`/`D`/`O`/`B`/`W`/`Q`/`?`, `U` disassembly, `R`/`T`/`G`/`E`/`P`/`F`/`C`/`M` execution); `A` mode treats the session as "`bits`/`org` leading lines + statement text", re-assembling the whole session on each submitted line and echoing only the addresses and bytes of newly added statements; erroneous lines are withdrawn from the session. Diagnostics are folded through a custom sink into `<dbg>:<session-statement-seq>:<column>`; the prompt is printed only when both stdin and stdout are terminals.
-- `cli`/`main`: command-line front end. `cli` only traverses arguments with `opts` and performs business dispatch (collecting `-I`/`-D`, selecting input and output, validating and setting the `-p` instruction prefix and `--comment` (rewriting the first line-comment rule), `--comment-priority` (conflict keep-priority), `--whitespace` (normalize/preserve whitespace mode), `--empty-ws` (empty-macro trailing whitespace keep/drop), `--comment-nesting` (block-comment nesting switch) and `--max-depth`/`--max-include`/`--max-rep` (preprocessor limits); `--max-errors <n>` (error-count cap for the lang front end, `0` = unlimited; no config key, the `%` front end's per-line loop does not check the cap); merging config by CLI > config file > built-in priority), without implementing parsing details; `--show-config default|actual` uses `config_print` to output the built-in default or merged actual config and exits directly without an input file; `-h/--help` and `-V/--version` print and end parsing as soon as recognized, and an empty output filename is treated as a usage error. `--frontend preproc|lang|asm` selects the front end, **default `lang`** (changed from `asm` on 2026-12-18, superseding ADR-0072 D1; the derivation rules below are ADR-0072 D2): assemble already-expanded input directly; `asm` runs macro substitution first, then assembly, producing the artifact in one command; with no `-o`, the artifact name is derived from the input name (`.bin` / `.o` / `.obj`, in the current directory), and stdin cannot be derived (`CL021`). `-E/--preprocess` is the explicit form of `preproc` and the only entry for expanded text. The `lang` front end assembles to flat binary by default, `--emit-asm` instead outputs normalized statement IR text (diagnostic dump), only applicable to assembling front ends; `-M` belongs only to the preprocessing stage (falling back to `preproc` when no front end is named) and is mutually exclusive with assembling front ends. `-l/--list <file>` is accepted by all three front ends, with content in two categories by actual front end (assembly listing / preprocessed listing, ADR-0070), mutually exclusive with `--emit-asm`/`--dump-tokens`/`-M`, and must not be the same file as `-o` nor both stdout (same-file judged by `outfile_same_path`: compare normalized names when the target does not yet exist, otherwise the listing would overwrite the binary on first output); violations are rejected as usage errors (exit code 2). Internally split by stage into 3 compilation units (TC-265): `cli.c` keeps only `cli_main` orchestration (console encoding, three-stage calls and resource release); `cli_args.c` carries the option table, usage text, argument parsing and first usage validation; `cli_config.c` carries theme/palette, config-file loading and "CLI > file > default" merging plus `--show-config`; `cli_run.c` carries disassembly execution, front-end normalization, output-name derivation, front-end usage validation and run dispatch. Stages pass state only through `CliArgs` in `cli_internal.h`, and a stage function returning `-1` means continue.
+- `cli`/`main`: command-line front end. `cli` only traverses arguments with `opts` and performs business dispatch (collecting `-I`/`-D`, selecting input and output, validating and setting the `-p` instruction prefix and `--comment` (rewriting the first line-comment rule), `--comment-priority` (conflict keep-priority), `--whitespace` (normalize/preserve whitespace mode), `--empty-ws` (empty-macro trailing whitespace keep/drop), `--comment-nesting` (block-comment nesting switch) and `--max-depth`/`--max-include`/`--max-rep` (preprocessor limits); `--max-errors <n>` (error-count cap for assembly/expansion paths, `0` = unlimited; no config key, the pure text-preprocessor `-E` loop does not check the cap); merging config by CLI > config file > built-in priority), without implementing parsing details; `--show-config default|actual` uses `config_print` to output the built-in default or merged actual config and exits directly without an input file; `-h/--help` and `-V/--version` print and end parsing as soon as recognized, and an empty output filename is treated as a usage error. `--syntax tatum|nasm|asm86|masm` is the single selector binding an assembly dialect to its macro/expansion stage, **default `tatum`** (ADR-0260, superseding ADR-0006/0071/0072): `tatum` expands hygienic `#` directives then assembles, `nasm` runs the `%` text preprocessor then assembles in memory, and `masm`/`asm86` run the MASM text preprocessor then assemble; `--frontend`, `-a`, and `--assemble` are removed (`CL011`, exit 2). With no `-o`, the artifact name is derived from the input name (`.bin` / `.o` / `.obj`, in the current directory), and stdin cannot be derived (`CL021`). `-E/--preprocess` stops after the dialect's macro/expansion stage and writes expanded text; `--no-preprocess` assembles pre-expanded text directly for the three text-preprocessed dialects (`CL007` under `tatum`, `CL006` with `-E`/`-M`). `--emit-asm` outputs normalized statement IR text (diagnostic dump) in assembling modes, mutually exclusive with `-E`/`--no-preprocess`/`-M`. `-M`/`--dependencies` works for all four dialects and is mutually exclusive (`CL006`) with `-E`, `--no-preprocess`, `--emit-asm`, `--dump-tokens`, `--emit-doc`, `-l`, `-g`, and a non-`bin` `-f`. `-l/--list <file>` writes an assembly listing in assembling modes and a preprocessor listing for `-E` on `nasm`/`masm`/`asm86` (ADR-0070; under `tatum`, `-l` with `-E` is `CL006`), mutually exclusive with `--emit-asm`/`--dump-tokens`/`-M`, and must not be the same file as `-o` nor both stdout (same-file judged by `outfile_same_path`: compare normalized names when the target does not yet exist, otherwise the listing would overwrite the binary on first output); violations are rejected as usage errors (exit code 2). Internally split by stage into 3 compilation units (TC-265): `cli.c` keeps only `cli_main` orchestration (console encoding, three-stage calls and resource release); `cli_args.c` carries the option table, usage text, argument parsing and first usage validation; `cli_config.c` carries theme/palette, config-file loading and "CLI > file > default" merging plus `--show-config`; `cli_run.c` carries disassembly execution, mode normalization, output-name derivation, dialect/mode usage validation and run dispatch. Stages pass state only through `CliArgs` in `cli_internal.h`, and a stage function returning `-1` means continue.
 
 Dependency direction is strictly one-way: cli → opts, config, preproc; preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run} (internally split by `preproc_*`); lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm, lang_obj, outfile, diag}; lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, lang_cpu_tables, lang_obj, diag, strutil} (internally split by `lang_asm_*`, see the `lang_asm_*` entry in §1); lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval, lexer (token/expression utilities), diag, strutil}. `ar` depends only on {opts, diag, strutil, alloc} and does not reference `lang_*` or `link_*` modules (the archive format is implemented independently, ADR-0226).
 
@@ -270,7 +271,7 @@ The public header `include/tatum/tatum.h` provides two entry points:
 - `tatum_run_file(input, output, opt)`: reads input by path; writes stdout when `output` is NULL.
 - `tatum_run_stream(fp, input_name, output, opt)`: processes an already-open input stream without closing `fp`; treats `input_name` as `<stdin>` when NULL.
 
-`TatumOptions` fields: `include_dirs`/`n_include_dirs`, `defines`/`n_defines`, `emit_line_markers`, `emit_dependencies`, `prefix` (0 means default `%`), `comment` (0 means default `;`), `diag_sink`, `diag_user`, `frontend` (`TATUM_FRONTEND_*`), `emit_asm` (required for the lang front end). Callers must initialize all fields (`{0}` is fine).
+`TatumOptions` fields: `include_dirs`/`n_include_dirs`, `defines`/`n_defines`, `emit_line_markers`, `emit_dependencies`, `prefix` (0 means default `%`), `comment` (0 means default `;`), `diag_sink`, `diag_user`, `mode` (`TATUM_MODE_*`), `syntax` (`TATUM_SYNTAX_*`), `emit_asm`. Callers must initialize all fields (`{0}` is fine; zero means assemble native tatum source).
 
 Diagnostic rules:
 
@@ -284,21 +285,21 @@ Diagnostic rules:
 
 ## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading
 
-Tatum's three `--frontend` values—plus the separate `tatum-dbg` interactive front end—deliberately
+Tatum's dialect-bound pipelines—plus the separate `tatum-dbg` interactive front end—deliberately
 use different source-reading models because their language models differ fundamentally:
 
-- **`lang` front end (whole-file continuous character stream)**: `lang_run_stream()` (`src/lang_run.c`)
+- **Native `tatum` and assembling paths (whole-file continuous character stream)**: `lang_run_stream()` (`src/lang_run.c`)
   reads the entire input via `read_all()` (4 KiB `fread` loop) into one NUL-terminated heap `SBuf`,
   then hands the contiguous `const char *` buffer to `lang_lex()` (`src/lang_lexer.c`). The lexer
   advances a single pointer `lx.p` with a bracket depth counter `lx.depth` (`()`/`[]` suppress
   `NEWLINE` boundaries), produces a full `LangTokVec` (interning text in `LangPool`, ADR-0037),
   frees `src`, and transfers `LangTokVec` ownership to `lang_parse()` for zero-copy slice aliasing
   (ADR-0038).
-- **`preproc` front end (line-oriented semantics with optional ring-buffer I/O)**: `preproc`
+- **Text-preprocessor path (line-oriented semantics with optional ring-buffer I/O)**: `preproc`
   (`src/preproc_source.c`) processes logical lines (matching NASM's line-oriented `pp_getline()`
   model), using `fgets` by default or an opt-in ring buffer (`--read-buffer`, ADR-0096) that batches
   `fread` calls and slices logical lines without moving buffered bytes.
-- **`asm` front end (chained, in-memory)**: `run_pipeline()` (`src/preproc.c`) runs the `preproc`
+- **Text-preprocessor pipeline (chained, in-memory)**: `run_pipeline()` (`src/preproc.c`) runs the `preproc`
   line-oriented stage into a `tmpfile()` stream, then hands that stream to `lang_run_stream()`, so
   `asm` combines both reading models with no intermediate file (ADR-0071 D3).
 - **`tatum-dbg` interactive front end**: decouples interaction from lexing by collecting lines in
@@ -310,7 +311,7 @@ use different source-reading models because their language models differ fundame
 "Stream reading" encompasses two distinct designs — **whole-file buffer** and **incremental chunked
 stream** — which trade off differently against **line-oriented reading** (NASM):
 
-| Dimension | Whole-file stream (`lang`) | Incremental chunked stream | Line-oriented reading (NASM / `preproc`) |
+| Dimension | Whole-file stream (`tatum` / assembling) | Incremental chunked stream | Line-oriented reading (NASM text preprocessor) |
 | --- | --- | --- | --- |
 | Multi-line syntax (`/* */`, `(\n)`, `{}` blocks) | **Native**: newlines are ordinary stream tokens; no `\` continuation needed | **Supported**, but requires cross-chunk lexer state and partial-token stitching | **Constrained**: assumes one line = one statement; multi-line constructs need `\` continuation or out-of-band state (`LexState`) |
 | Lexer throughput & cache locality | **Highest**: linear bulk `fread`, raw `*p++` loop terminated by `\0` sentinel, no chunk-wrap checks | **High**: batched syscalls, but every advance checks buffer bounds / ring wrap | **Moderate**: per-line buffer copies; multiplied by pass count when combined with NASM-style multi-pass re-expansion |

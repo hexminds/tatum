@@ -1,10 +1,10 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---

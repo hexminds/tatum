@@ -19,7 +19,7 @@
 python tools/bios-port/masm2tatum.py --tatum temp/build-v2/bin/Debug/tatum.exe
 
 # 2. 汇编（第 1 步已顺带做了；单独重编时务必带 -l，清单是数据区判定的依据）
-temp/build-v2/bin/Debug/tatum.exe --no-config --frontend lang -f bin \
+temp/build-v2/bin/Debug/tatum.exe --no-config --syntax tatum -f bin \
     -l temp/bios/tatum/pcbios.lst \
     -o temp/bios/tatum/pcbios.bin temp/bios/tatum/pcbios.asm
 

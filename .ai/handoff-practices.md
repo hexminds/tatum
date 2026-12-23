@@ -49,7 +49,7 @@
 - 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。
 - 并行用例的写盘路径必须是**用例名**的函数，不能是输入文件名的函数：同一份源的正/负两路若共用中间 `.pp`，`ctest -j` 下互抢并报 `IO004`，看起来像语义 bug，串行永不复现。出处：`.ai/bug-log.md` BUG-024、`docs/development-log.md` 搜 `BUG-024`。
 - Golden 分两层：`run_case.cmake` 只跑前段比展开文本，`run_pipeline.cmake` 跑 preproc → lang 比字节。跨两段才成立的契约（如折叠后值域越界）必须端到端测；不要把「下游必然拒收的中间产物」钉成期望值。
-- 默认前端是 `asm`，期望展开文本的用例必须显式点名 `--frontend=preproc`。改默认值时先数「隐含依赖默认值」的用例，改 harness 胜过改用例。出处：`docs/development-log.md` 搜 ADR-0072。
+- 自 ADR-0260 起没有 `--frontend`/`-a`/`--assemble`：`--syntax` 同时选方言与宏阶段（`tatum` 默认 `#` 卫生展开；`nasm` `%` 文本预处理；`masm`/`asm86` MASM 文本预处理），`-E` 停在展开阶段，`--no-preprocess` 直接汇编已展开输入。golden harness（`run_case.cmake`/`run_fail.cmake`）在用例未点名方言/模式时补 `--syntax=nasm -E`（`run_deps.cmake` 补 `--syntax=nasm`）；原生 tatum 用例须显式 `--syntax=tatum`。改 harness 补全规则时 `tests/gen_test_report.py` 的同一判据必须同步，否则报告里的命令与实际执行不一致。出处：ADR-0260、TC-411、`docs/design-frontends.md` §1、`docs/testing.md` §4.1。
 - C 测试源码里 `//n` 会把整行注释掉（相邻字面量拼接），指令静默 0 字节时先 dump 测试实际源码再怀疑编码器。清单断言按节头定位，别写死「第 N 行」。
 - `fuzz_smoke` 同时覆盖汇编与反汇编；判零发现前先看摘要里的 `assemble=` /`disasm=` 两档计数。determinism 口径是同一 seed **且同一版脚本**。出处：`docs/testing.md`、`docs/security-privacy.md` §2。
 - `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言“加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
@@ -487,6 +487,11 @@
 - **PE 节头名只有 8 字节，`.tatum.symtab` 与 `.tatum.strtab` 都截断成 `.tatum.s`**：PE 侧别按节名区分这两节，按固定节序（`.text → .tatum.symtab → .tatum.strtab → .data`）或边界符号定位；ELF 的节名完整保留。出处：TC-402、`pe64_e2e.py`。
 
 - **两趟指令的字符串表要在第二趟按第一趟同序补写**：`reflect` 第一趟只累计 `.tatum.strtab` 大小（名字驻留表给偏移），第二趟只有在 `bytes.len == name_off`（即该名字首次出现）时才追加 NUL 结尾字符串，否则去重项会重复追加或偏移错位。分支松弛每轮重建 `Asm`，驻留名字靠 `lang_pool_intern` 去重，不需要跨轮状态。出处：ADR-0251 D1、TC-402。
+
+- **方言隔离会影响老测试夹具**：ADR-0260 后 `#` 元指令与 `%` 宏不能混用。原先把 `NAME equ N` 与 `#import` 写在同一个文件的 `#import` 测试，在 `--syntax=nasm` 下 `#` 不再合法；这类夹具改用原生 `tatum` 语法（`#const`/`extern`/`type`，需要对象文件时加 `-f elf64`）并显式 `--syntax=tatum`。`--syntax=nasm` 下 `#` 报 `LX004 unexpected character '#'`；`--syntax=tatum` 下 `%define` 报 `AS165`（消息指向 `#` 或 `--syntax=nasm`）。出处：TC-411、`docs/design-frontends.md` §1、`docs/macro-system.md` §1。
+- **`-E` 在默认方言下不再等于 `%` 预处理**：`tatum -E` 输出的是 `#` 卫生展开后的纯汇编文本，`%define` 在 `tatum` 下直接 `AS165`；想只看 `%` 展开必须写 `tatum --syntax=nasm -E`。`learn/03` 与旧手册里的 `tatum --no-config -E -` 示例都因此需要 `--syntax=nasm`。`--line-markers` 也只作用于文本预处理方言的 `-E` 输出，回喂时用 `--no-preprocess`。出处：TC-411、`docs/design-frontends.md` §1、`docs/guide-user-manual.md` 第 10 章。
+- **移除选项的错误码以现有分派为准**：`--frontend=lang`/`--assemble` 走未识别选项 `CL011`（rc 2），`-a` 走 `CL011 invalid option -- 'a'`；原生 `-D` 非法名/值走 `CL002`（rc 1）。ADR-0260 文本里引用的 `CL002`/`CL001` 与实现分派不一致时，不得改实现去迁就文案，也別默默改 Accepted ADR：先记录到任务卡「偏离项」并按现有语义落盘。出处：TC-411、`docs/design-frontends.md` §2、`src/diag_codes.def`。
+- **跑最终门禁前先 `tools/format.py`**：本轮的 `cli_run.c`/`lang_exec.c`/`lang_lexer.h`/`preproc.c` 曾因手工 patch 不符合 `.clang-format` 导致 `format.py --check` 失败；在最终构建/ctest 前先跑 `python tools/format.py`，格式变了要重建再跑 ctest（pre-commit 只查暂存文件）。修改/生成文档后记得 `gen_context_map.py` 重生成 `docs/context-map.md`，`doc_version` 会要求它单独升版。出处：TC-411、`docs/operations.md` §2、AGENTS.md §9。
 
 ## 9. 本文件维护
 

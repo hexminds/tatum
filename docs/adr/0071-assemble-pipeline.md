@@ -1,17 +1,18 @@
 ---
 title: The classic frontend does "macro expansion + assembly" in one command, and -E emits only the macro-expansion result
 adr_id: ADR-0071
-version: 0.5
-status: Accepted
+version: 0.6
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-23
 source_of_truth: true
 ---
 
 # ADR-0071 The classic frontend does "macro expansion + assembly" in one command, and `-E` emits only the macro-expansion result
 
-- **Status**: Accepted (funnyddq 2026-11-22 chose: the classic frontend supports both "macro-expansion output" and "listing output", while the lang frontend supports only listing output; the preprocessor listing of TC-104 is kept per frontend. A CLI contract change plus a new execution path, L2 under `process/change-control.md` §1, requiring an ADR + task card TC-105)
+- **Status**: **Superseded** (2026-12-23; ADR-0260 retires `--frontend`/`-a`/`--assemble` and binds the macro/expansion pipeline to `--syntax`, so the classic `-E` expansion/listing split described here is now selected by `--syntax` instead of `--frontend=asm`)
 - **Date**: 2026-11-22
+- **Superseded by**: ADR-0260
 - **Impact**: `include/tatum/tatum.h` (`TATUM_FRONTEND_ASM`), `src/cli.c` (new option and validation matrix, help text), `src/preproc.c` (`run_stream_into()` / `run_pipeline()` / dispatch), `src/lang_asm.c` (header dedup), `docs/keywords.md` §7, `docs/syntax-v0.1.md` §9.5.1, `docs/requirements.md` (FR-100), `docs/traceability.md`
 - **Related**: ADR-0070 (the two listing kinds of `-l`), ADR-0063 / ADR-0064 (`%line` source-position table and expansion chain), ADR-0039 (no cascade between layers), ADR-0068 (frontend ownership of `-f` and `--number-overflow`)
 

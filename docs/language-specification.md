@@ -1,10 +1,10 @@
 ---
 title: Macro Preprocessing Language Specification
 doc_id: LANGSPEC
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---
@@ -13,15 +13,15 @@ source_of_truth: true
 
 ## 1. Document positioning and implementation status
 
-This document specifies the **macro preprocessing language** exposed by the `%`-prefixed frontend (`--frontend=preproc`): macro expansion, conditional assembly, file inclusion and text generation before assembly. The same binary also ships the `lang` frontend (`--frontend=lang`, the CLI default since 2026-12-18, superseding ADR-0072) and the combined `--frontend=asm`, which runs this preprocessing stage and the assembler in one command. Those two assembling frontends are **not** covered by this document.
+This document specifies the **macro preprocessing language** of the `nasm` dialect (`--syntax=nasm`): macro expansion, conditional assembly, file inclusion and text generation before assembly. Under `--syntax=nasm` this stage expands and assembles in one command, and `-E` stops after expansion (ADR-0260). `--syntax=masm|asm86` use the separate MASM text preprocessor, and the native `tatum` dialect (`--syntax=tatum`, the default) has its own `#` macro system specified in [`docs/syntax-v0.1.md`](syntax-v0.1.md); those are **not** covered by this document.
 
-Implemented in this frontend:
+Implemented in this preprocessor:
 
 - Lexing, expressions, the macro system, conditional directives, `%include`, `%depend`, the context stack and string directives of the preprocessing language; syntax and semantics are in [`docs/keywords.md`](keywords.md).
 - The macro system's data structures and expansion algorithm, in [`docs/macro-system.md`](macro-system.md).
 - The command-line interface and output-file safety behavior, in [`docs/keywords.md`](keywords.md) §7.
 
-Specified in [`docs/syntax-v0.1.md`](syntax-v0.1.md) (the `lang` frontend's normative spec) rather than here:
+Specified in [`docs/syntax-v0.1.md`](syntax-v0.1.md) (the native `tatum` dialect's normative spec) rather than here:
 
 - Syntax and semantics of assembly instructions and pseudo-ops.
 - Assembly semantics of sections/segments, symbols, relocations, immediates and addressing modes.

@@ -4,7 +4,7 @@
 每轮先掷 **mode**，两条出口都要打到（ADR-0055 D8）：
 
 - ``assemble``（约 2/3）：把种子语料做确定性随机变异，喂给
-  ``--frontend lang|preproc -f bin|elf64``；
+  ``--syntax tatum|nasm -f bin|elf64``；
 - ``disasm``（约 1/3）：造**任意字节**喂给 ``--disasm``（反汇编不要求输入
   是文本，见 ``binary_blob``）。
 
@@ -283,7 +283,7 @@ def main() -> int:
     workdir = tempfile.mkdtemp(prefix="tatum-fuzz-")
     started = time.time()
     failures = 0
-    combos = [("lang", "bin"), ("preproc", "bin"), ("lang", "elf64")]
+    combos = [("tatum", "bin"), ("nasm", "bin"), ("tatum", "elf64")]
     counts = {"assemble": 0, "disasm": 0}
     try:
         for index in range(1, args.iterations + 1):
@@ -310,8 +310,8 @@ def main() -> int:
                 mode = "assemble"
                 name = "case.asm"
                 data = mutate(rng, rng.choice(seeds))
-                frontend, fmt = combos[rng.randrange(len(combos))]
-                extra = ["--frontend", frontend, "-f", fmt, "-o", "out.bin"]
+                syntax, fmt = combos[rng.randrange(len(combos))]
+                extra = ["--syntax", syntax, "-f", fmt, "-o", "out.bin"]
             counts[mode] += 1
 
             rc, stderr, timed_out = run_case(args.tatum, workdir, data, name,

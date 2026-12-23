@@ -1,10 +1,10 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.23
+version: 0.29
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---

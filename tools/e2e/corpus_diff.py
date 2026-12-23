@@ -3,7 +3,7 @@
 
 对每个源文件：
   1) 基线   nasm -f elf32|elf64 <src> -o ref.o
-  2) 被测   tatum --frontend=preproc <src> -o pp.asm
+  2) 被测   tatum --syntax=nasm -E <src> -o pp.asm
   3) 交叉   nasm -f elf32|elf64 pp.asm -o tat.o
   4) 判据   ref.o 与 tat.o 的全部 SHF_ALLOC PROGBITS 节字节相同
 
@@ -79,7 +79,7 @@ def one_file(root, rel, fmt, defines, incdirs, work):
         rec['baseline_diag'] = out.strip().splitlines()[:3]
         return rec
 
-    tcmd = [TATUM, '--no-config', '--frontend=preproc']
+    tcmd = [TATUM, '--no-config', '--syntax=nasm', '-E']
     for inc in incdirs:
         tcmd += ['-I', inc]
     tcmd += ['-D' + dfn for dfn in defines]

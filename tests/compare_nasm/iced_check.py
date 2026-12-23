@@ -165,7 +165,7 @@ def main():
             f.write(HEADER + line + "\n")
         if os.path.exists(out):
             os.remove(out)
-        r = subprocess.run([args.tatum, "--no-config", "--frontend", "lang",
+        r = subprocess.run([args.tatum, "--no-config",
                             "-f", "bin", "-o", out, path],
                            capture_output=True, text=True)
         if r.returncode != 0 or not os.path.exists(out):

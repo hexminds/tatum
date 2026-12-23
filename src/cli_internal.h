@@ -74,10 +74,8 @@ typedef struct {
     bool no_theme;
     bool show_colors;
     bool show_suppressed; /* ADR-0059：末尾补一条抑制统计 */
-    int frontend;         /* 默认 lang（仅汇编：输入须已展开） */
-    bool frontend_given;
-    bool assemble;
-    bool preprocess_only;
+    bool preprocess_only; /* -E/--preprocess：停在宏展开阶段（ADR-0260 D4） */
+    bool no_preprocess;   /* --no-preprocess：汇编已展开输入（nasm/masm/asm86） */
     bool emit_asm;
     bool dump_tokens;
     int emit_doc; /* -1：关闭；否则 TATUM_DOC_* （ADR-0253 D5） */

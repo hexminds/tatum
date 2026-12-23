@@ -243,6 +243,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     lang_tokvec_init(&toks);
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
+    lopt.meta_enabled = !(opt && opt->syntax != TATUM_SYNTAX_TATUM);
     lopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
     lopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
     lopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || lopt.masm));

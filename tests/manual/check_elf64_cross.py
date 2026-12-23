@@ -142,7 +142,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         to = d + "/t.o"
         no = d + "/n.o"
-        subprocess.run([TATUM, "--frontend=lang", "--format=elf64",
+        subprocess.run([TATUM, "--format=elf64",
                         "-o", to, args[0]], check=True)
         with open(d + "/n.asm", "w", encoding="utf-8") as f:
             f.write(nasm_src)

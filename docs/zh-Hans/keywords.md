@@ -1,10 +1,10 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.38
+version: 0.40
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: design
 source_of_truth: true
 ---

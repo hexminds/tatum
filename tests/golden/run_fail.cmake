@@ -14,15 +14,15 @@
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
-# 默认前端是 lang（2026-12-18 改自 asm，取代 ADR-0072）；本套负向用例绝大多数
-# 钉的是预处理阶段的诊断。ARGS 里没点名前端或执行模式时补 -E（`--preprocess`
-# 的短形式），点名了就交给用例。与 run_case.cmake 同一判据，
-# `tests/gen_test_report.py` 复现的也是这一条，两处必须同改。
-if(NOT ARGS MATCHES "--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm|(^| )-a( |$)|(^| )-E( |$)")
+# 本套负向用例绝大多数钉的是 NASM 方言 % 预处理阶段的诊断（ADR-0260）。
+# ARGS 里没点名方言或执行模式时补 `--syntax=nasm -E`，点名了就交给用例。
+# 与 run_case.cmake 同一判据，`tests/gen_test_report.py` 复现的也是这一条，
+# 两处必须同改。
+if(NOT ARGS MATCHES "--syntax|--no-preprocess|--preprocess|--emit-asm|--dump-tokens|--disasm|--emit-doc|-M|--dependencies|(^| )-E( |$)")
     if(ARGS STREQUAL "")
-        set(ARGS "-E")
+        set(ARGS "--syntax=nasm;-E")
     else()
-        set(ARGS "-E;${ARGS}")
+        set(ARGS "--syntax=nasm;-E;${ARGS}")
     endif()
 endif()
 if(NOT DEFINED NO_CASE)

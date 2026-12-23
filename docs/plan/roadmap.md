@@ -1,10 +1,10 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.200
+version: 0.201
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 source_of_truth: true
 ---
 
@@ -391,7 +391,7 @@ Operating steps and verification commands are in [`../guide-add-instruction.md`]
 
 ## 17. Phase P27: Modern `lang` Frontend Completion (M1a–M5)
 
-> Goal: upgrade `--frontend=lang` into a complete modern human-authored assembly frontend aligned with the `matum` ecosystem (`#import` + `::` static namespaces, full macro traceback, operand semantic contracts) while keeping `--syntax=nasm`/`masm` drop-in compatible for `matum` backend interchangeability and introducing no Package manifests or assembly symbol mangling. Each batch ends with its own commit after passing Debug/Release `ctest` and all repository gates.
+> Goal: upgrade the native `--syntax=tatum` dialect into a complete modern human-authored assembly frontend aligned with the `matum` ecosystem (`#import` + `::` static namespaces, full macro traceback, operand semantic contracts) while keeping `--syntax=nasm`/`masm` drop-in compatible for `matum` backend interchangeability and introducing no Package manifests or assembly symbol mangling. Each batch ends with its own commit after passing Debug/Release `ctest` and all repository gates.
 
 | Batch | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | --- | --- |

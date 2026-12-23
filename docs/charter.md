@@ -1,10 +1,10 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.7
+version: 1.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 category: overview
 source_of_truth: true
 ---
@@ -27,13 +27,13 @@ Reading path: §2 (what we do), §3 (what we do not), §5 (what must never break
 
 ## 1. Vision
 
-To build an x86 assembler toolchain — a language that is **clear in syntax, explainable in behavior and easy to extend**, together with an assembler, disassembler, linker and archiver that reliably produce byte-identical objects and executables on Windows / Linux / macOS. The toolchain offers three front ends (`lang` by default, `preproc` via `-E`, `asm` as a two-stage pipeline) and, beside the native `tatum` dialect, a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with existing assemblers; we seek that the same source produces the same bytes on every platform, judged byte-for-byte where a dialect is offered.
+To build an x86 assembler toolchain — a language that is **clear in syntax, explainable in behavior and easy to extend**, together with an assembler, disassembler, linker and archiver that reliably produce byte-identical objects and executables on Windows / Linux / macOS. The toolchain selects a dialect with `--syntax` (`tatum` by default, `nasm`, `masm`, `asm86`), each bound to its macro/expansion stage (ADR-0260); beside the native `tatum` dialect it offers a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with existing assemblers; we seek that the same source produces the same bytes on every platform, judged byte-for-byte where a dialect is offered.
 
 ## 2. What we do
 
 | Capability | Current status | Authoritative doc |
 | --- | --- | --- |
-| Language front ends: `lang` (default, assemble already-expanded text), `preproc` (`-E`), `asm` (expand then assemble); dialects `--syntax tatum\|nasm\|asm86\|masm` | Implemented | [`high-level-design.md`](high-level-design.md), [`language-specification.md`](language-specification.md), [`keywords.md`](keywords.md) |
+| Dialects and modes: `--syntax tatum\|nasm\|asm86\|masm`, each bound to its macro/expansion stage (`-E` expansion text, `--no-preprocess` pre-expanded input); no separate frontend selector | Implemented | [`high-level-design.md`](high-level-design.md), [`language-specification.md`](language-specification.md), [`keywords.md`](keywords.md) |
 | Preprocessing language: macros, conditionals, includes, context stack | Implemented | [`keywords.md`](keywords.md), [`macro-system.md`](macro-system.md) |
 | Lexing and DFA documentation | Implemented | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
 | Instruction-table-driven encoding (incl. AVX-512, APX and historical instruction families; scale measured from `tools/insns.dat`, see [`development-status.md`](development-status.md)) | Implemented | [`design-insn-tables.md`](design-insn-tables.md), [`syntax-v0.1.md`](syntax-v0.1.md) §9 |

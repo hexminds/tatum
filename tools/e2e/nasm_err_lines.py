@@ -2,7 +2,7 @@
 """按诊断码归并语料里每一条错误的**源码原文**，用来逐条清扫。
 
 分两步，好处是行号一定对得上：先用 `-E` 把文件展开成 .pp（落盘），再对
-.pp 跑 `--frontend=lang`。展开文本里的行号就是 .pp 的行号，读它即可拿到
+.pp 跑 `--syntax <dialect> --no-preprocess`。展开文本里的行号就是 .pp 的行号，读它即可拿到
 出错语句原文（宏展开的内容也在里面）。
 
 用法：
@@ -43,8 +43,9 @@ def one(job):
                 ['-o', pp, src])
     if rc != 0 or not os.path.exists(pp):
         return []
-    rc, out = run([TATUM, '--no-config', '--frontend=lang', '--syntax', SYNTAX,
-                   '-f', fmt, '-o', os.devnull, pp])
+    assemble = ['--no-preprocess'] if SYNTAX != 'tatum' else []
+    rc, out = run([TATUM, '--no-config', '--syntax', SYNTAX] + assemble +
+                   ['-f', fmt, '-o', os.devnull, pp])
     if rc == 0:
         return []
     lines = open(pp, 'r', encoding='utf-8', errors='replace').read().splitlines()
