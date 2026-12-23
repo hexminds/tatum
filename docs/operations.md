@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -26,6 +26,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | OS | Windows 10+ |
 | C compiler | MSVC 2019+ (verified with Visual Studio 18 2026) |
 | CMake | ≥ 3.23 (VS installer component or standalone package) |
+| Build generator | Ninja (single-config preset; `python tools/build.py` auto-locates the VS-bundled copy when not on PATH) |
 | Python | 3.9+ (python.org install or `py` launcher); generators and check scripts use only the standard library |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0 (§1.5) |
 | NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
@@ -57,6 +58,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | OS | Linux (verified with Ubuntu 26.04.1) |
 | C compiler | GCC 9+ (verified with GCC 15.2.0) or Clang 10+ |
 | CMake | ≥ 3.23 (distro package manager) |
+| Build generator | Ninja (single-config preset; distro package `ninja-build`) |
 | Python | 3.9+ (verified with 3.14.4); generators and check scripts use only the standard library, CTest interpreter pinned by CMakeCache (§1.5) |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0; PEP 668 environments need an override (§1.5) |
 | NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
@@ -86,6 +88,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | OS | macOS |
 | C compiler | Clang 10+ (Xcode Command Line Tools) |
 | CMake | ≥ 3.23 (Homebrew or official package) |
+| Build generator | Ninja (single-config preset; `brew install ninja`) |
 | Python | 3.9+ (Homebrew or python.org); generators and check scripts use only the standard library |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0; Homebrew Python is PEP-668 protected (§1.5) |
 | NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
@@ -110,7 +113,7 @@ Tool versions and dependency requirements for each platform are listed in the co
    ```
    `env -i` removes injections, and the `-i` of `bash -ic` bypasses the `.bashrc` guard. On Windows, set `$env:Path` directly in PowerShell, or invoke via `py -3` / a full path.
 2. **Set PATH explicitly**: in the script `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"` before calling ctest; do not rely on `source ~/.bashrc` (the interactive guard exits early).
-3. **Align shims**: `unset PYTHONPATH` before tests (baked into `tools/build.sh`); see the safe-delete entry in §3 for concrete injected variables.
+3. **Align shims**: `unset PYTHONPATH` before tests (baked into `python tools/build.py`); see the safe-delete entry in §3 for concrete injected variables.
 
 ### 1.5 Unified resolution of differential-test dependencies
 
@@ -129,42 +132,41 @@ The following table explains all three classes of problem — "not found / wrong
 First configuration (at the repository root):
 
 ```sh
-cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Release on Linux / macOS (see below)
+cmake --preset debug     # Debug   → build/debug/   (Ninja single-config)
+cmake --preset release   # Release → build/release/ (Ninja single-config)
 ```
 
 **Git commit hooks (Windows / Linux / macOS)**: the first `cmake` configure automatically sets local `core.hooksPath = .githooks` when `.git` is present (including `git worktree` checkouts), `CI` is unset, and `core.hooksPath` is not already configured; existing custom settings are left untouched, and `-DTATUM_INSTALL_GIT_HOOKS=OFF` disables this behavior. For fresh clones before running CMake (or doc-only workflows), either clone with `git clone -c core.hooksPath=.githooks <url>` or run `python tools/setup_hooks.py` (`--check` verifies, `--force` overrides an existing setting).
 
-**Release tree on Linux/macOS**: the default generator is Unix Makefiles (single-config), for which `--config Release` has no effect — a separate `build-release/` must be configured, unlike Windows' single multi-config VS tree; it is registered in `.gitignore`. The corresponding commands after building are `cmake --build build-release --config Release` and `ctest --test-dir build-release -C Release`. Both configurations have been measured all-green on Ubuntu 26.04.1 / GCC 15.2.0 (TC-292, 2026-12-05).
+**Single-config presets (all platforms)**: the cross-repo standard (aligned with matum's `CMakePresets.json`) uses the **Ninja** single-config generator, so each configuration gets its own tree — `debug` → `build/debug/`, `release` → `build/release/` (both ignored by `.gitignore`). Configure with `cmake --preset <name>`, build with `cmake --build --preset <name>`, and run tests with `ctest --test-dir build/<name>` — the `-C <Config>` / `--config <Config>` flag is a multi-config-generator concept and has **no effect** under Ninja. Both configurations have been measured all-green on Ubuntu 26.04.1 / GCC 15.2.0 (TC-292, 2026-12-05).
 
-The build directory is **only the repo-root `build/`** (ignored by `.gitignore`), with Debug and Release sharing that tree: the Windows VS generator is a multi-config tree, with artifacts in `build/bin/<Config>/` and `build/tests/unit/<Config>/`, so `ctest` must carry `-C <Config>`. **The exception is three verification trees**: `build-asan/` (ASan, ADR-0055), `build-clang/` and `build-ubsan/` (clang-cl baseline and UBSan, ADR-0067) — instrumentation or a compiler change alters code generation and cannot share the `build/` cache, see the dedicated paragraphs below. Before 2026-11-20 builds were split by config (`temp/build-v2`, `temp/build-rel`); those two are historical archives only, no longer updated; for tests use `build/` (`tests/unit_tests.py`'s auto-discovery also ranks `build/` first and ultimately takes the "most recently linked" binary).
+The build trees are `build/debug/` and `build/release/` (ignored by `.gitignore`), one per configuration — Ninja is single-config, so Debug and Release no longer share one multi-config tree. Artifacts are flat in `build/<config>/bin/` (the output directory is `${CMAKE_BINARY_DIR}/bin`, no per-config subdirectory). **The exceptions are three verification trees**: `build-asan/` (ASan, ADR-0055), `build-clang/` and `build-ubsan/` (clang-cl baseline and UBSan, ADR-0067) — instrumentation or a compiler change alters code generation and cannot share the regular trees, see the dedicated paragraphs below. Before 2026-11-20 builds were split by config (`temp/build-v2`, `temp/build-rel`); those two are historical archives only, no longer updated; for tests use `build/debug`/`build/release` (`tests/unit_tests.py`'s auto-discovery enumerates these trees and ultimately takes the "most recently linked" binary).
 
 Daily build and test (recommended entry, parallelism and environment cleanup baked in, see TC-052):
 
 ```sh
-tools/build.sh                    # full Debug
-tools/build.sh -c release         # full Release
-tools/build.sh -t test_lang_asm   # targeted development build (full only at closeout)
-tools/build.sh -c both --test     # build both configs + full ctest for each
+python tools/build.py                    # full Debug
+python tools/build.py -c release         # full Release
+python tools/build.py -t test_lang_asm   # targeted development build (full only at closeout)
+python tools/build.py -c both --test     # build both configs + full ctest for each
 ```
 
-`tools/build.sh -j <n>` sets only the parallelism of `cmake --build` (default 6); since 2026-12-02 ctest defaults to `-j 16`, overridable via `CTEST_PARALLEL_LEVEL=<n>`. Measured Debug/Release at 284/284 each, wall clock ~34 s, 0 failures.
+`python tools/build.py -j <n>` sets only the parallelism of `cmake --build` (default 6); since 2026-12-02 ctest defaults to `-j 16`, overridable via `CTEST_PARALLEL_LEVEL=<n>`. Measured Debug/Release at 284/284 each, wall clock ~34 s, 0 failures.
 
 Equivalent manual commands (what the script executes internally):
 
 ```sh
-cmake --build build --config Debug
-ctest --test-dir build -C Debug -j 16 --output-on-failure < /dev/null
+cmake --build --preset debug
+ctest --test-dir build/debug -j 16 --output-on-failure < /dev/null
 
-cmake --build build --config Release
-ctest --test-dir build -C Release -j 16 --output-on-failure < /dev/null
+cmake --build --preset release
+ctest --test-dir build/release -j 16 --output-on-failure < /dev/null
 ```
 
-Artifacts: `build/bin/<Debug|Release>/tatum` (`tatum.exe` on Windows), `tatum-dbg` (`tatum-dbg.exe`) and `tatum-link` (`tatum-link.exe`, ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222 / ADR-0223; outputs PE32+/PE32, Linux ELF64/ELF32 ET_EXEC, macOS Mach-O 64/32 MH_EXECUTE or 16-bit DOS MZ EXE/`.COM` by input format and bitness, with Linux/macOS artifacts given the execute bit when written on a non-Windows host). Both are single-file, statically linked, depending only on the C runtime; `tatum-dbg` is the interactive front end (ADR-0052), buildable as a target on its own:
+Artifacts: `build/<debug|release>/bin/tatum` (`tatum.exe` on Windows), `tatum-dbg` (`tatum-dbg.exe`), `tatum-link` (`tatum-link.exe`, ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222 / ADR-0223; outputs PE32+/PE32, Linux ELF64/ELF32 ET_EXEC, macOS Mach-O 64/32 MH_EXECUTE or 16-bit DOS MZ EXE/`.COM` by input format and bitness, with Linux/macOS artifacts given the execute bit when written on a non-Windows host). Both are single-file, statically linked, depending only on the C runtime; `tatum-dbg` is the interactive front end (ADR-0052), buildable as a target on its own:
 
 ```sh
-tools/build.sh -t tatum-dbg
+python tools/build.py -t tatum-dbg
 ```
 
 Build rules (non-negotiable, originally `AGENTS.md` §7):
@@ -175,19 +177,19 @@ Build rules (non-negotiable, originally `AGENTS.md` §7):
 4. After changing a public header or module interface, confirm all dependent modules compile.
 5. Builds must not depend on non-essential environment configuration on the developer's machine; machine-specific proxies, `PYTHONPATH`, CMake install location and stdin interference for background tests are in §3.
 
-**Debugging the build directory**: if `build/`'s cache came from another path (e.g. the repo moved), CMake reports a generator or source-path mismatch. The correct fix is to delete `build/CMakeCache.txt` and `build/CMakeFiles/` then reconfigure, not to hand-edit paths in the cache.
+**Debugging the build directory**: if a `build/<config>/` cache came from another path (e.g. the repo moved), CMake reports a generator or source-path mismatch. The correct fix is to delete `build/<config>/CMakeCache.txt` and `build/<config>/CMakeFiles/` then reconfigure, not to hand-edit paths in the cache.
 
 **Performance baseline measurement**: performance conclusions are judged only by `tools/bench/bench_assemble.py`'s end-to-end methodology — Release binary, synthetic source, min/med after 1 warm-up. The script is **not in CTest**: timing assertions necessarily jitter on shared machines. Methodology and historical figures are in [`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4.
 
 ```sh
-python tools/bench/bench_assemble.py --exe build/bin/Release/tatum \
+python tools/bench/bench_assemble.py --exe build/release/bin/tatum \
     --lines 200000 --profile int --reps 7
 ```
 
 **Memory stress baseline**: T-02 is judged only by `tools/bench/bench_memory.py` — the same Release binary, the same `bench_assemble` synthetic corpus, peak taken from the kernel-maintained `PeakWorkingSetSize` (`OpenProcess` immediately after `Popen`, read after `wait()`, no polling). Also **not in CTest**: peak varies with OS version, page size and CRT, so an assertion would jitter. Numbers are in [`security-privacy.md`](./security-privacy.md) §2.1.
 
 ```sh
-python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
+python tools/bench/bench_memory.py --exe build/release/bin/tatum --reps 3
 ```
 
 Two usage constraints:
@@ -198,17 +200,17 @@ Two usage constraints:
 **Disassembly throughput**: `tools/bench/bench_disasm.py` (also **not in CTest**) measures `--disasm` throughput separately for four input classes — real bytes assembled by ourselves, repeated known instructions, uniform random bytes, prefix-dense bytes. The methodology has two views: **input MB/sec** plus **per-instruction**: looking only at MB/s is deceived by "average instruction length", and 86.6% of random bytes actually decode into legal instructions (`design-disassembler.md` §8.3).
 
 ```sh
-python tools/bench/bench_disasm.py --exe build/bin/Release/tatum --reps 5
+python tools/bench/bench_disasm.py --exe build/release/bin/tatum --reps 5
 ```
 
 Disassembly has **no performance NFR**; this table is a baseline, not an acceptance line; establish a requirement before optimizing.
 
-**Memory-safety verification (ASan)**: an optional second build tree `build-asan/` (ignored by `.gitignore`). It enables MSVC's AddressSanitizer with `-DTATUM_SANITIZE=address` and **cannot share** the regular `build/` — instrumentation changes each compilation unit's code generation.
+**Memory-safety verification (ASan)**: an optional second build tree `build-asan/` (ignored by `.gitignore`). It enables MSVC's AddressSanitizer with `-DTATUM_SANITIZE=address` and **cannot share** the regular `build/debug`/`build/release` trees — instrumentation changes each compilation unit's code generation.
 
 ```sh
-cmake -S . -B build-asan -DTATUM_SANITIZE=address
-cmake --build build-asan --config Debug --target tatum
-python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
+cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DTATUM_SANITIZE=address
+cmake --build build-asan --target tatum
+python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/tatum.exe \
     --iterations 3000
 ```
 
@@ -222,7 +224,7 @@ cmake -S . -B temp/fuzz -G Ninja \
     -DCMAKE_MAKE_PROGRAM=<vs>/Ninja/ninja.exe \
     -DCMAKE_BUILD_TYPE=Release -DTATUM_FUZZ=ON
 cmake --build temp/fuzz --target fuzz_tatum
-ctest --test-dir temp/fuzz -C Release        # only fuzz_short (20k rounds, ~40 s)
+ctest --test-dir temp/fuzz                   # only fuzz_short (20k rounds, ~40 s)
 ```
 
 Long runs use a manual command (`-max_total_time` in seconds):
@@ -236,7 +238,7 @@ temp/fuzz/tests/fuzz_tatum.exe -max_total_time=86400 -max_len=65536 \
 
 ```sh
 for f in temp/fuzz/tests/fuzz/corpus/*; do
-    build-asan/bin/Debug/tatum.exe --lang "$f" -o /dev/null 2>&1 | head -3
+    build-asan/bin/tatum.exe --lang "$f" -o /dev/null 2>&1 | head -3
 done
 ```
 
@@ -297,11 +299,11 @@ The following are not project defects but can distort verification results. Exce
 | Symptom | Root cause | Handling |
 | --- | --- | --- |
 | `No CMAKE_C_COMPILER could be found` although `cl.exe` exists | Host injects both `HTTPS_PROXY` and `https_proxy`; MSBuild inserts twice into a case-insensitive dictionary, throws `MSB6001`, and cl never launches | `unset https_proxy http_proxy` before building |
-| `unit_python` reports `SystemExit: 1`, or output contains `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,...}` | Injected `PYTHONPATH` points to a safe-delete shim intercepting the test's temp-file deletion; **the gate counts cumulative deletions in a turn**, a full run deletes 150–200, so the first 50 pass and the 51st errors — it looks like "random failure" but is the environment | `unset PYTHONPATH` before Python tests (baked into `tools/build.sh`); **do not work around by "putting temp files in one directory then deleting it"** — the gate recursively counts files inside the directory |
-| stderr shows `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}` followed by `SystemExit(1)` | Besides path interception, the shim has a **bulk-delete gate** (`safe-delete-bulk-guard.cjs`): default threshold 50, counting files in the **whole tree** under deleted paths for the turn, a popup confirmation in interactive sessions, fail-closed when unanswered. Triggered when `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` and `CODEBUDDY_TOOL_CALL_ID` exist — i.e. the command is derived from an Agent tool call; **plain terminals inject neither variable, so the gate does not exist** | `unset PYTHONPATH` before Python tests (baked into `tools/build.sh`). A full `unit_python` deletes ~150–200 temp artifacts (83 normal + 69 error golden cases each), necessarily crossing 50, so **there is no alternative**: for a clean full result run `ctest` in a plain terminal or CI. **"Stuffing temp artifacts in one directory then deleting the directory" does not bypass it**: the guard's `countTarget()` recursively `opendir`s and counts files inside, so deleting 200 files and deleting one directory containing 200 files is the same count, with added directory-traversal overhead |
+| `unit_python` reports `SystemExit: 1`, or output contains `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,...}` | Injected `PYTHONPATH` points to a safe-delete shim intercepting the test's temp-file deletion; **the gate counts cumulative deletions in a turn**, a full run deletes 150–200, so the first 50 pass and the 51st errors — it looks like "random failure" but is the environment | `unset PYTHONPATH` before Python tests (baked into `python tools/build.py`); **do not work around by "putting temp files in one directory then deleting it"** — the gate recursively counts files inside the directory |
+| stderr shows `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}` followed by `SystemExit(1)` | Besides path interception, the shim has a **bulk-delete gate** (`safe-delete-bulk-guard.cjs`): default threshold 50, counting files in the **whole tree** under deleted paths for the turn, a popup confirmation in interactive sessions, fail-closed when unanswered. Triggered when `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` and `CODEBUDDY_TOOL_CALL_ID` exist — i.e. the command is derived from an Agent tool call; **plain terminals inject neither variable, so the gate does not exist** | `unset PYTHONPATH` before Python tests (baked into `python tools/build.py`). A full `unit_python` deletes ~150–200 temp artifacts (83 normal + 69 error golden cases each), necessarily crossing 50, so **there is no alternative**: for a clean full result run `ctest` in a plain terminal or CI. **"Stuffing temp artifacts in one directory then deleting the directory" does not bypass it**: the guard's `countTarget()` recursively `opendir`s and counts files inside, so deleting 200 files and deleting one directory containing 200 files is the same count, with added directory-traversal overhead |
 | Test residue `tests/golden/_temp_*.tmp` | Left by an intercepted cleanup above | Delete manually; confirm `git status` clean |
 | `cmake` / `ctest` command not found | Standalone CMake not installed, only a copy inside the VS install directory | Call via full path: `"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`; note unit tests' **build target names equal ctest names** (e.g. `test_lang_asm`), not `unit_lang_asm` |
-| Changing one data-table line takes nearly an hour to build, looks hung: a single `lang_asm.c` compile ~3 min, each unit-test executable relink 1–3 min | Generated tables are included only by `lang_asm.c`, but 16 unit-test executables and `tatum` all link `tatum_core` and must relink; MSBuild links projects **serially** by default. **The main cause is serialization, not antivirus**: 16 targets × ~3 min ≈ 48 min, plus 3 min compile ≈ 51 min, matching the measured 54 min 51 s; the 6-way parallel upper bound `ceil(16/6) × 3 + 3` ≈ 12 min, matching the measured 12 min 29 s | Use `tools/build.sh` (parallelism and `unset` cleanup baked in, TC-052): `-t test_lang_asm` targeted during development, no args for full, `-c release`/`-c both`, `--test` to also run ctest (default `-j 16`, `CTEST_PARALLEL_LEVEL` overrides). Manual equivalent: ① `export CMAKE_BUILD_PARALLEL_LEVEL=6`; ② development `--target test_lang_asm` (or `--target tatum`), full + `ctest` only at closeout. Judge "really hung" by artifact timestamps: `find build -name '*.exe' -newermt '-3 minutes'` showing new files means progress |
+| Changing one data-table line takes nearly an hour to build, looks hung: a single `lang_asm.c` compile ~3 min, each unit-test executable relink 1–3 min | Generated tables are included only by `lang_asm.c`, but 16 unit-test executables and `tatum` all link `tatum_core` and must relink; MSBuild links projects **serially** by default. **The main cause is serialization, not antivirus**: 16 targets × ~3 min ≈ 48 min, plus 3 min compile ≈ 51 min, matching the measured 54 min 51 s; the 6-way parallel upper bound `ceil(16/6) × 3 + 3` ≈ 12 min, matching the measured 12 min 29 s | Use `python tools/build.py` (parallelism and `unset` cleanup baked in, TC-052): `-t test_lang_asm` targeted during development, no args for full, `-c release`/`-c both`, `--test` to also run ctest (default `-j 16`, `CTEST_PARALLEL_LEVEL` overrides). Manual equivalent: ① `export CMAKE_BUILD_PARALLEL_LEVEL=6`; ② development `--target test_lang_asm` (or `--target tatum`), full + `ctest` only at closeout. Judge "really hung" by artifact timestamps: `find build -name '*.exe' -newermt '-3 minutes'` showing new files means progress |
 | Want to confirm a Defender exclusion took effect, but `Get-MpPreference \| Select ExclusionPath` only returns `N/A: Must be an administrator to view exclusions` (registry `HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths` likewise denies access) | Reading the exclusion list requires admin rights, regardless of whether it is configured | A non-admin session cannot verify, **and must not infer "exclusion not applied" from this**. Build-time improvement depends only on parallelism and targeted goals: the timing breakdown above shows 4.4× comes almost entirely from parallelization, antivirus scanning is a constant cost within each link. To check exclusions open a separate admin terminal |
 | `MSB6003` (`link.write.1.tlog` access denied), `C1090 PDB API call failed error code 5`, `LNK1209 program database differs from the previous link` | Antivirus/indexer transiently locks freshly written PDB and tlog; half-written state left by an interrupted build | All three: **re-run the same target**; for `LNK1209` first delete that target's `.pdb` and `<proj>.dir/*/*.tlog` then rebuild the single target — **do not delete the whole build tree** (recompiling a 3-minute TU is not worth it) |
 | Background `ctest` hangs entirely, a `tatum` process at 0 CPU with no output for ten-plus minutes | `tests/unit_tests.py` runs `tatum --no-config -` reading stdin; a background pipe never returns EOF | Background/non-interactive runs must redirect: `ctest ... < /dev/null` |
@@ -320,44 +322,44 @@ Registered as BUG-001–BUG-003 in `.ai/bug-log.md`.
 ## 4. Running
 
 ```sh
-build/bin/Release/tatum --help
-build/bin/Release/tatum -f elf64 -o out.o in.asm
-build/bin/Release/tatum --show-config default
+build/release/bin/tatum --help
+build/release/bin/tatum -f elf64 -o out.o in.asm
+build/release/bin/tatum --show-config default
 
 # interactive assembly front end (command reference in reference/tatum-dbg.md)
-build/bin/Release/tatum-dbg
-build/bin/Release/tatum-dbg -b 64
+build/release/bin/tatum-dbg
+build/release/bin/tatum-dbg -b 64
 
 # disassemble a flat binary (P12, ADR-0053)
-build/bin/Release/tatum --disasm out.bin
-build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
+build/release/bin/tatum --disasm out.bin
+build/release/bin/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 # 16-bit DOS: OMF object → MZ EXE (default) or .COM (ADR-0223)
-build/bin/Release/tatum -f omf --syntax nasm -o app.obj app.asm
-build/bin/Release/tatum-link -o app.exe app.obj
-build/bin/Release/tatum-link -o app.com app.obj
+build/release/bin/tatum -f omf --syntax nasm -o app.obj app.asm
+build/release/bin/tatum-link -o app.exe app.obj
+build/release/bin/tatum-link -o app.com app.obj
 
 # groups (GRPDEF/DGROUP, ADR-0223 D9): members must be contiguous in the final section order
-build/bin/Release/tatum -f omf --syntax nasm -o grp.obj \
+build/release/bin/tatum -f omf --syntax nasm -o grp.obj \
     tests/link/fixtures/omf16_group.asm
-build/bin/Release/tatum -f omf --syntax nasm -o grp_lib.obj \
+build/release/bin/tatum -f omf --syntax nasm -o grp_lib.obj \
     tests/link/fixtures/omf16_group_lib.asm
-build/bin/Release/tatum-link -o grp.exe grp.obj grp_lib.obj
+build/release/bin/tatum-link -o grp.exe grp.obj grp_lib.obj
 
 # common symbols (COMDEF, ADR-0223 D11): linked into .common (merged into DGROUP when a single group, D12)
-build/bin/Release/tatum -f omf --syntax nasm -o common.obj \
+build/release/bin/tatum -f omf --syntax nasm -o common.obj \
     tests/link/fixtures/omf16_common.asm
-build/bin/Release/tatum -f omf --syntax nasm -o common_lib.obj \
+build/release/bin/tatum -f omf --syntax nasm -o common_lib.obj \
     tests/link/fixtures/omf16_common_lib.asm
-build/bin/Release/tatum-link -e start -o common.exe common.obj common_lib.obj
+build/release/bin/tatum-link -e start -o common.exe common.obj common_lib.obj
 
 # archiving (tatum-ar, ADR-0226/0227): OMF objects → Microsoft Library, pulled by -l
-build/bin/Release/tatum-ar r app.lib app.obj lib.obj  # create if absent
-build/bin/Release/tatum-ar r app.lib new.obj  # merge if present: same-named replaced in place, new appended
-build/bin/Release/tatum-ar d app.lib lib.obj  # delete member (may empty it, two linker members remain)
-build/bin/Release/tatum-ar t app.lib          # one member name per line
-build/bin/Release/tatum-ar x app.lib lib.obj  # extract to the current directory
-build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
+build/release/bin/tatum-ar r app.lib app.obj lib.obj  # create if absent
+build/release/bin/tatum-ar r app.lib new.obj  # merge if present: same-named replaced in place, new appended
+build/release/bin/tatum-ar d app.lib lib.obj  # delete member (may empty it, two linker members remain)
+build/release/bin/tatum-ar t app.lib          # one member name per line
+build/release/bin/tatum-ar x app.lib lib.obj  # extract to the current directory
+build/release/bin/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
 Option semantics, stdout/stderr split and exit codes are a public contract (INV-07), governed by `keywords.md`, `reference/tatum-dbg.md` and CLI Golden. `tatum-dbg`'s stdin pipe is equivalent to script mode: the prompt is printed only when both stdin and stdout are terminals.
@@ -369,14 +371,13 @@ There is currently **no CI release pipeline**. Release means "build on the targe
 1. Confirm `master` all-green (Debug + Release, full ctest).
 2. Confirm `git status` clean and generated artifacts consistent with `--check`.
 3. Record the release commit hash, build platform and compiler version in `development-log.md`.
-4. Distribute `build/bin/Release/tatum`, `build/bin/Release/tatum-dbg`, `build/bin/Release/tatum-link` and `build/bin/Release/tatum-ar` — or the CPack archive produced by `cpack`.
+4. Distribute `build/release/bin/tatum`, `build/release/bin/tatum-dbg`, `build/release/bin/tatum-link` and `build/release/bin/tatum-ar` — or the CPack archive produced by `cpack`.
 
 Installer commands (CMake `install()` + CPack, no third-party tooling):
 
 ```sh
-cmake --install build-release --prefix <prefix>          # Linux/macOS Release tree
-cmake --install build --config Release --prefix <prefix> # Windows multi-config tree
-cd build-release && cpack                                # tatum-<version>-<platform>.tar.gz / .zip
+cmake --install build/release --prefix <prefix>          # Release tree (single-config, all platforms)
+cd build/release && cpack                                # tatum-<version>-<platform>.tar.gz / .zip
 ```
 
 `cmake --install` puts the four tools into `<prefix>/bin/`; `cpack` builds a self-contained `TGZ`/`ZIP` archive from the same install rules.

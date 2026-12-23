@@ -101,18 +101,15 @@ if(NOT MSVC AND NOT APPLE)
     target_link_options(tatum PRIVATE -static)
 endif()
 
-# 统一输出到 build/bin/<Config>/；Release 额外产出 build/bin/tatum(.exe)
+# Flat output to build/<tree>/bin/ (cross-repo handoff 2026-12-23): no <Config>/
+# subdirectory under either Ninja single-config presets or multi-config
+# generators. Cross-repo standard location: build/release/bin/tatum[.exe].
 set_target_properties(tatum PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
-add_custom_command(TARGET tatum POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "$<TARGET_FILE:tatum>"
-        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum${CMAKE_EXECUTABLE_SUFFIX}>"
-    VERBATIM)
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
 
 # 交互式汇编前端（ADR-0052）：独立的可执行目标，只管命令态与「A 模式」的
 # 逐行回显；与 tatum 共用 tatum_core 与同一套 GNU 风格选项解析（opts.c），
@@ -127,15 +124,10 @@ endif()
 
 set_target_properties(tatum-dbg PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
-add_custom_command(TARGET tatum-dbg POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "$<TARGET_FILE:tatum-dbg>"
-        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-dbg${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-dbg${CMAKE_EXECUTABLE_SUFFIX}>"
-    VERBATIM)
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
 
 # 链接器（ADR-0219 / TC-308）：独立的可执行目标，复用 tatum_core 与 opts.c；
 # `tatum` / `tatum-dbg` 的 CLI 与产物不因它而变化（INV-07）。
@@ -167,15 +159,10 @@ endif()
 
 set_target_properties(tatum-link PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
-add_custom_command(TARGET tatum-link POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "$<TARGET_FILE:tatum-link>"
-        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-link${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-link${CMAKE_EXECUTABLE_SUFFIX}>"
-    VERBATIM)
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
 
 # 归档工具（ADR-0226 / TC-321）：把 16/32 位 OMF 打成 Microsoft Library，
 # 供 tatum-link -l 直接消费；`tatum`/`tatum-dbg`/`tatum-link` 不受影响。
@@ -196,12 +183,7 @@ endif()
 
 set_target_properties(tatum-ar PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
-add_custom_command(TARGET tatum-ar POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "$<TARGET_FILE:tatum-ar>"
-        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-ar${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-ar${CMAKE_EXECUTABLE_SUFFIX}>"
-    VERBATIM)
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")

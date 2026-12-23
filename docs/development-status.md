@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.302
+version: 2.303
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -24,6 +24,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-23 | TC-415 | Unify cross-platform Ninja `CMakePresets.json` (`debug`→`build/debug`, `release`→`build/release`) and flat `${CMAKE_BINARY_DIR}/bin` output for all four deliverables (cross-repo handoff from `matum`); `python tools/build.py` & `unit_tests.py` updated; `build-release/` removed; Debug/Release ctest 324/324; `call rax` win64 exit 0 |
 | 2026-12-23 | TC-414 | Fix `BUG-062`/`BUG-063` (L0): restrict MASM 8-bit `NOT` truncation to `bits == 16` (`and rax, NOT 7` → `48 83 E0 F8`); fix 64-bit MASM `PROC`/`LOCAL`/`USES` (`rbp`, 8-byte slots, REX.W prologue/epilogue, REX.B `r8`–`r15`); `unit_python` 503; Debug/Release ctest 324/324 |
 | 2026-12-23 | TC-413 | Fix `BUG-061` (L0): `--syntax=masm` 32/64-bit `call`/`jmp <gpr>` misreported as `AS012` — `asm86_indirect_jump_reg(bits, name)` now queries `reg_lookup()` filtered by mode width (preserving 16-bit `asm86` `K1` labels); `unit_python` 501; Debug/Release ctest 324/324 |
 | 2026-12-23 | TC-412 | Cross-platform git hooks auto-configuration (L1): `CMakeLists.txt` `TATUM_INSTALL_GIT_HOOKS` (default `ON`, skips CI / non-git / custom `core.hooksPath`, supports worktrees); `tools/setup_hooks.py` (stdlib-only); `docs-ci.yml` adds `check_context_budget.py --boot`; `operations.md` & READMEs synced; Debug/Release ctest 324/324 |
@@ -98,27 +99,18 @@ source_of_truth: true
 
 ## Build and Test Commands
 
-Windows: `cmake`/`ctest` are not on PATH, so use the versions bundled with Visual Studio 18:
+All platforms (Windows / Linux / macOS) use Ninja single-config presets (`CMakePresets.json`: `debug` → `build/debug/`, `release` → `build/release/`, flat output under `build/<config>/bin/`):
 
 ```sh
-CMAKE="/c/Program Files/Microsoft Visual Studio/18/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
-CTEST="/c/Program Files/Microsoft Visual Studio/18/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/ctest.exe"
-"$CMAKE" --build build --config Debug
-"$CTEST" --test-dir build -C Debug --output-on-failure
-"$CMAKE" --build build --config Release
-"$CTEST" --test-dir build -C Release --output-on-failure
+# Recommended wrapper (auto-locates Ninja & MSVC env on Windows, clears proxies/PYTHONPATH)
+python tools/build.py -c both --test
+
+# Equivalent manual preset commands
+cmake --preset debug && cmake --build --preset debug
+ctest --test-dir build/debug -j 16 --output-on-failure < /dev/null
+cmake --preset release && cmake --build --preset release
+ctest --test-dir build/release -j 16 --output-on-failure < /dev/null
 python tests/check_insn_tables.py
-```
-
-Linux / macOS (single-config generators; Release needs its own tree `build-release/`):
-
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Debug
-ctest --test-dir build -C Debug -j 8 --output-on-failure < /dev/null
-cmake --build build-release --config Release
-ctest --test-dir build-release -C Release -j 8 --output-on-failure < /dev/null
 ```
 
 Summary mode (recommended; full logs go to `temp/`, look only at the tail on success and the end of
@@ -126,17 +118,13 @@ the matching log on failure):
 
 ```sh
 mkdir -p temp
-"$CMAKE" --build build --config Debug > temp/build-debug.log 2>&1; echo "build-debug rc=$?"
+cmake --build --preset debug > temp/build-debug.log 2>&1; echo "build-debug rc=$?"
 # If build rc is non-zero, tail -40 temp/build-debug.log first; do not proceed to ctest
-"$CTEST" --test-dir build -C Debug --output-on-failure > temp/ctest-debug.log 2>&1; echo "ctest-debug rc=$?"
+ctest --test-dir build/debug --output-on-failure > temp/ctest-debug.log 2>&1; echo "ctest-debug rc=$?"
 tail -5 temp/ctest-debug.log
 ```
 
-The build directory is always `build/` at the repository root; `unset https_proxy http_proxy` before
-building and `unset PYTHONPATH` before running Python tests (`operations.md` §3). For environment
-differences between AI tools / non-interactive shells and login terminals (PATH, Python interpreter,
-injected shims), see `operations.md` §1.4/§1.5; with single-config generators on Linux, Release uses
-a separate `build-release/` tree.
+The build trees are `build/debug/` and `build/release/` at the repository root (no `<Config>/` subdirectory under `bin/`); `unset https_proxy http_proxy` before building and `unset PYTHONPATH` before running Python tests (`operations.md` §3). For environment differences between AI tools / non-interactive shells and login terminals (PATH, Python interpreter, injected shims), see `operations.md` §1.4/§1.5.
 
 ## Document Map and Maintenance Rules
 

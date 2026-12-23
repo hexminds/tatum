@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -26,6 +26,7 @@ source_of_truth: true
 | 操作系统 | Windows 10+ |
 | C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026） |
 | CMake | ≥ 3.23（VS 安装器组件或独立安装包） |
+| Build 生成器 | Ninja（单配置预设；`python tools/build.py` 在未加入 PATH 时自动定位 VS 自带副本） |
 | Python | 3.9+（python.org 安装或 `py` launcher）；生成器与检查脚本仅标准库 |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
@@ -110,7 +111,7 @@ source_of_truth: true
    ```
    `env -i` 去掉注入，`bash -ic` 的 `-i` 越过 `.bashrc` 守卫。Windows 在 PowerShell 里直接设 `$env:Path`，或用 `py -3` / 完整路径调用。
 2. **显式给 PATH**：脚本里 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"` 后再调用 ctest；不要指望 `source ~/.bashrc`（交互守卫会早退）。
-3. **对齐 shim**：测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；具体注入变量见 §3 的 safe-delete 条目。
+3. **对齐 shim**：测试前 `unset PYTHONPATH`（`python tools/build.py` 已固化）；具体注入变量见 §3 的 safe-delete 条目。
 
 ### 1.5 对拍依赖的统一解决
 
@@ -129,42 +130,41 @@ source_of_truth: true
 首次配置（在仓库根目录）：
 
 ```sh
-cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Linux / macOS 的 Release（见下）
+cmake --preset debug     # Debug   → build/debug/   (Ninja 单配置)
+cmake --preset release   # Release → build/release/ (Ninja 单配置)
 ```
 
 **Git 提交钩子（Windows / Linux / macOS）**：首次执行 `cmake` 配置时，在存在 `.git`（兼容普通克隆与 `git worktree`）、未设置 `CI` 环境变量且本地 `core.hooksPath` 尚未配置的情况下，会自动设置 `core.hooksPath = .githooks`；已有自定义配置会被保留，可用 `-DTATUM_INSTALL_GIT_HOOKS=OFF` 关闭。若仅修改文档而不运行 CMake，可在克隆时执行 `git clone -c core.hooksPath=.githooks <url>`，或在仓库根目录运行 `python tools/setup_hooks.py`（支持 `--check` 校验与 `--force` 覆盖）。
 
-**Linux/macOS 的 Release 树**：默认生成器是 Unix Makefiles（单配置），`--config Release` 对它无效——必须另配一棵 `build-release/`，这与 Windows VS 多配置单树不同，已在 `.gitignore` 登记。构建后相应命令是 `cmake --build build-release --config Release` 与 `ctest --test-dir build-release -C Release`。两配置都已在 Ubuntu 26.04.1 / GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
+**全平台单配置预设**：跨仓标准（与 `matum` 的 `CMakePresets.json` 对齐）统一使用 **Ninja** 单配置生成器，每种配置各自独立目录——`debug` → `build/debug/`、`release` → `build/release/`（均已登记 `.gitignore`）。配置用 `cmake --preset <name>`，构建用 `cmake --build --preset <name>`，跑测试用 `ctest --test-dir build/<name>`——`-C <Config>` / `--config <Config>` 是多配置生成器的概念，在 Ninja 下**无效**。两配置都已在 Ubuntu 26.04.1 / GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
 
-构建目录**只有仓库根的 `build/`**（`.gitignore` 已忽略），Debug 与 Release 共用这一棵树：Windows 的 VS 生成器是多配置树，两种配置的产物分别落在 `build/bin/<Config>/` 与 `build/tests/unit/<Config>/`，所以 `ctest` 必须带 `-C <Config>`。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——插桩或换编译器都会改变代码生成，不能与 `build/` 共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），那两棵只作历史留档、不再更新；跑测试时以 `build/` 为准（`tests/unit_tests.py` 的自动查找也把 `build/` 排在最前，并最终取「最近链接」的那个二进制）。
+构建目录为 `build/debug/` 与 `build/release/`（`.gitignore` 已忽略），一种配置一棵树——Ninja 为单配置生成器，Debug 与 Release 不再共用同一棵多配置树。产物扁平落在 `build/<config>/bin/`（输出目录为 `${CMAKE_BINARY_DIR}/bin`，无配置子目录）。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——插桩或换编译器都会改变代码生成，不能与常规构建树共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），那两棵只作历史留档、不再更新；跑测试时以 `build/debug`/`build/release` 为准（`tests/unit_tests.py` 的自动查找会枚举这些树，并最终取「最近链接」的那个二进制）。
 
 日常构建与测试（推荐入口，并行度与环境清理已固化，见 TC-052）：
 
 ```sh
-tools/build.sh                    # Debug 全量
-tools/build.sh -c release         # Release 全量
-tools/build.sh -t test_lang_asm   # 开发期定向构建（收口才全量）
-tools/build.sh -c both --test     # 两配置构建 + 各自全量 ctest
+python tools/build.py                    # Debug 全量
+python tools/build.py -c release         # Release 全量
+python tools/build.py -t test_lang_asm   # 开发期定向构建（收口才全量）
+python tools/build.py -c both --test     # 两配置构建 + 各自全量 ctest
 ```
 
-`tools/build.sh -j <n>` 只设置 `cmake --build` 的并行度（默认 6）；ctest 从 2026-12-02 起默认带 `-j 16`，可用 `CTEST_PARALLEL_LEVEL=<n>` 覆盖。实测 Debug/Release 各 284/284、墙钟约 34 秒，0 失败。
+`python tools/build.py -j <n>` 只设置 `cmake --build` 的并行度（默认 6）；ctest 从 2026-12-02 起默认带 `-j 16`，可用 `CTEST_PARALLEL_LEVEL=<n>` 覆盖。实测 Debug/Release 各 284/284、墙钟约 34 秒，0 失败。
 
 等价的手工命令（脚本内部执行的就是这些）：
 
 ```sh
-cmake --build build --config Debug
-ctest --test-dir build -C Debug -j 16 --output-on-failure < /dev/null
+cmake --build --preset debug
+ctest --test-dir build/debug -j 16 --output-on-failure < /dev/null
 
-cmake --build build --config Release
-ctest --test-dir build -C Release -j 16 --output-on-failure < /dev/null
+cmake --build --preset release
+ctest --test-dir build/release -j 16 --output-on-failure < /dev/null
 ```
 
-产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）、`tatum-dbg`（Windows 为 `tatum-dbg.exe`）与 `tatum-link`（Windows 为 `tatum-link.exe`，ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222 / ADR-0223；按输入格式与位宽输出 PE32+/PE32、Linux ELF64/ELF32 ET_EXEC、macOS Mach-O 64/32 MH_EXECUTE 或 16 位 DOS MZ EXE/`.COM`，Linux/macOS 产物在非 Windows 宿主写出后带执行位）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
+产物：`build/<debug|release>/bin/tatum`（Windows 为 `tatum.exe`）、`tatum-dbg`（Windows 为 `tatum-dbg.exe`）与 `tatum-link`（Windows 为 `tatum-link.exe`，ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222 / ADR-0223；按输入格式与位宽输出 PE32+/PE32、Linux ELF64/ELF32 ET_EXEC、macOS Mach-O 64/32 MH_EXECUTE 或 16 位 DOS MZ EXE/`.COM`，Linux/macOS 产物在非 Windows 宿主写出后带执行位）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
 
 ```sh
-tools/build.sh -t tatum-dbg
+python tools/build.py -t tatum-dbg
 ```
 
 构建规则（不可协商，原 `AGENTS.md` §7）：
@@ -297,11 +297,11 @@ cmake --build build-ubsan-report --target ubsan_probe
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |
 | `No CMAKE_C_COMPILER could be found`，但 `cl.exe` 存在 | 宿主同时注入 `HTTPS_PROXY` 与 `https_proxy`，MSBuild 往大小写不敏感的字典插两次，抛 `MSB6001`，cl 一次都没启动 | 构建前 `unset https_proxy http_proxy` |
-| `unit_python` 报 `SystemExit: 1`，或输出里出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,...}` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件；**闸门按「本轮累计删除数」计**，一轮全量要删 150–200 个，所以前 50 个能过、第 51 个开始报错——看起来像「random 失败」其实是环境 | 跑 Python 测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；**别用「把临时文件放进一个目录再删」绕过**，闸会递归数目录内文件 |
-| stderr 出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`，进程随即 `SystemExit(1)` | 除路径拦截外，shim 还有一道**批量删除闸**（`safe-delete-bulk-guard.cjs`）：默认阈值 50，按「本回合被删路径下**整棵树**的文件数」累计，交互会话里是弹窗确认，无人应答即 fail-closed。触发条件是 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID` 存在——即命令由 Agent 工具调用派生；**普通终端不注入这两个变量，闸根本不存在** | 跑 Python 测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）。一次全量 `unit_python` 要删约 150~200 个临时产物（83 正常 + 69 错误 golden 用例各一个），必然越过 50，所以**别无他法**：要干净的全量结果就在普通终端或 CI 跑 `ctest`。**「把临时产物塞进一个目录再删目录」绕不过**：guard 的 `countTarget()` 会 `opendir` 递归数目录内的文件，删 200 个文件与删一个装着 200 个文件的目录是同一个计数，反而多出目录本身的遍历开销 |
+| `unit_python` 报 `SystemExit: 1`，或输出里出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,...}` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件；**闸门按「本轮累计删除数」计**，一轮全量要删 150–200 个，所以前 50 个能过、第 51 个开始报错——看起来像「random 失败」其实是环境 | 跑 Python 测试前 `unset PYTHONPATH`（`python tools/build.py` 已固化）；**别用「把临时文件放进一个目录再删」绕过**，闸会递归数目录内文件 |
+| stderr 出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`，进程随即 `SystemExit(1)` | 除路径拦截外，shim 还有一道**批量删除闸**（`safe-delete-bulk-guard.cjs`）：默认阈值 50，按「本回合被删路径下**整棵树**的文件数」累计，交互会话里是弹窗确认，无人应答即 fail-closed。触发条件是 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID` 存在——即命令由 Agent 工具调用派生；**普通终端不注入这两个变量，闸根本不存在** | 跑 Python 测试前 `unset PYTHONPATH`（`python tools/build.py` 已固化）。一次全量 `unit_python` 要删约 150~200 个临时产物（83 正常 + 69 错误 golden 用例各一个），必然越过 50，所以**别无他法**：要干净的全量结果就在普通终端或 CI 跑 `ctest`。**「把临时产物塞进一个目录再删目录」绕不过**：guard 的 `countTarget()` 会 `opendir` 递归数目录内的文件，删 200 个文件与删一个装着 200 个文件的目录是同一个计数，反而多出目录本身的遍历开销 |
 | 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
 | `cmake` / `ctest` 报 command not found | 未装独立 CMake，只在 VS 安装目录里有一份 | 用完整路径调用：`"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`；注意单元测试的**构建目标名与 ctest 名相同**（如 `test_lang_asm`），不是 `unit_lang_asm` |
-| 改一行数据表也要构建近一小时，看着像卡死：`lang_asm.c` 单次编译约 3 分钟，每个单测可执行文件重链接 1–3 分钟 | 生成表只被 `lang_asm.c` 包含，但 16 个单测可执行文件与 `tatum` 都链 `tatum_core`，全部要重链接；MSBuild **默认串行**链接各项目。**主因是串行化，不是杀软**：16 个目标 × 每条约 3 分钟 ≈ 48 分钟，加编译 3 分钟 ≈ 51 分钟，与实测 54 分 51 秒吻合；6 路并行的上界 `ceil(16/6) × 3 + 3` ≈ 12 分钟，与实测 12 分 29 秒吻合 | 用 `tools/build.sh`（并行度与 `unset` 清理已固化，TC-052）：`-t test_lang_asm` 开发期定向、无参数全量、`-c release`/`-c both`、`--test` 顺带跑 ctest（默认 `-j 16`，`CTEST_PARALLEL_LEVEL` 可覆盖）。手工等价做法仍是 ① `export CMAKE_BUILD_PARALLEL_LEVEL=6`（CMake 转成 MSBuild 的并行度）；② 开发期 `--target test_lang_asm`（或 `--target tatum`），收口才全量 + `ctest`。判断"是不是真卡死"看产物时间戳：`find build -name '*.exe' -newermt '-3 minutes'` 有新增就是在推进 |
+| 改一行数据表也要构建近一小时，看着像卡死：`lang_asm.c` 单次编译约 3 分钟，每个单测可执行文件重链接 1–3 分钟 | 生成表只被 `lang_asm.c` 包含，但 16 个单测可执行文件与 `tatum` 都链 `tatum_core`，全部要重链接；MSBuild **默认串行**链接各项目。**主因是串行化，不是杀软**：16 个目标 × 每条约 3 分钟 ≈ 48 分钟，加编译 3 分钟 ≈ 51 分钟，与实测 54 分 51 秒吻合；6 路并行的上界 `ceil(16/6) × 3 + 3` ≈ 12 分钟，与实测 12 分 29 秒吻合 | 用 `python tools/build.py`（并行度与 `unset` 清理已固化，TC-052）：`-t test_lang_asm` 开发期定向、无参数全量、`-c release`/`-c both`、`--test` 顺带跑 ctest（默认 `-j 16`，`CTEST_PARALLEL_LEVEL` 可覆盖）。手工等价做法仍是 ① `export CMAKE_BUILD_PARALLEL_LEVEL=6`（CMake 转成 MSBuild 的并行度）；② 开发期 `--target test_lang_asm`（或 `--target tatum`），收口才全量 + `ctest`。判断"是不是真卡死"看产物时间戳：`find build -name '*.exe' -newermt '-3 minutes'` 有新增就是在推进 |
 | 想确认 Defender 排除有没有生效，`Get-MpPreference \| Select ExclusionPath` 只回 `N/A: Must be an administrator to view exclusions`（注册表 `HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths` 同样拒绝访问） | 排除列表的读取需要管理员权限，与是否配置无关 | 非管理员会话无法核实，**也不要据此推断"排除没生效"**。构建耗时能否改善只看并行度与定向目标：上一条的耗时分解已说明 4.4 倍几乎全部来自并行化，杀软扫描是每条链接内的常量开销。要核对排除需另开管理员终端 |
 | `MSB6003`（`link.write.1.tlog` 访问被拒绝）、`C1090 PDB API 调用失败 错误代码 5`、`LNK1209 程序数据库与上一个链接不同` | 杀软/索引器瞬时锁住刚写的 PDB 与 tlog；构建被中断后残留的半写状态 | 三者都**重跑同一目标**即可；`LNK1209` 要先删该目标的 `.pdb` 与 `<proj>.dir/*/*.tlog` 再单目标重建——**不要删整棵构建树**（重编 3 分钟的 TU 不值得） |
 | 后台跑 `ctest` 整个挂住，某 `tatum` 进程 CPU 0、十几分钟无输出 | `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，后台管道不回 EOF | 后台/非交互跑必须重定向：`ctest ... < /dev/null` |

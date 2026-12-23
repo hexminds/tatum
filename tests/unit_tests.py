@@ -58,11 +58,11 @@ USE_COLOR = False
 def _candidate_paths(exe: str) -> list[Path]:
     """枚举常见 CMake 输出位置，覆盖单/多配置生成器的目录布局。
 
-    顺序即优先级：本项目约定的构建树是仓库根的 `build/`（见
-    `docs/operations.md` §2），排在最前；`temp/build*` 是 2026-11-20 之前
-    按配置分树时的历史开发树，放后面；`build*` 一并列出是为了兼容
-    `build-dev` 这类临时树。顺序只影响候选的枚举次序，最终由
-    `find_binary` 取**最近链接**的那个。
+    顺序即优先级：本项目约定的构建树是 `build/debug`、`build/release`
+    （Ninja 单配置预设，见 `docs/operations.md` §2），排在最前；`build*`
+    一并列出是为了兼容 `build-dev` 这类临时树与历史多配置 `build/`；
+    `temp/build*` 是 2026-11-20 之前按配置分树时的历史开发树，放后面。
+    顺序只影响候选的枚举次序，最终由 `find_binary` 取**最近链接**的那个。
     """
     paths: list[Path] = []
     configs = ("Debug", "Release", "RelWithDebInfo", "MinSizeRel")
@@ -73,6 +73,9 @@ def _candidate_paths(exe: str) -> list[Path]:
         + sorted(ROOT.glob("out*"))
         + sorted(ROOT.glob("cmake-build-*"))
     )
+    # Ninja 单配置预设布局（2026-12-23 起）：build/<config>/bin/tatum(.exe)
+    for d in sorted(ROOT.glob("build/*")):
+        paths.append(d / "bin" / exe)
     for d in bases:
         paths.append(d / exe)                      # <build>/tatum(.exe)
         for cfg in configs:

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.487
+version: 0.488
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-23
@@ -8498,4 +8498,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: none.
 - **Verification**: TDD Red (both `test_masm_not_unary_32_64_no_8bit_truncation` and `test_masm_proc_local_uses_win64` failed 1/1 with exact miscompiled bytes) → Green (both OK, exact SDM bytes verified); Debug and Release `cmake --build` + `ctest -j 8` 324/324 each (2 expected Windows skips), 0 warnings; `tools/format.py --check` (140 files) and all doc/index/budget gates green.
 - **Docs**: `.ai/bug-log.md` (`BUG-062`, `BUG-063`), `development-status.md` 2.301 -> 2.302 (`zh-Hans` header synced), `development-log.md` 0.486 -> 0.487 (`zh-Hans` header synced), `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-23 TC-415 unify cross-platform Ninja `CMakePresets.json` and flat `bin/` output
+
+- **Scope**: L1 build configuration and cross-repo handoff closure (`.ai/inbox/2026-12-23-unify-cmake-presets-from-matum.md`). No C source, emitted bytes, public API, or CLI contract change (`INV-07`, `INV-08`).
+- **Change**: added `CMakePresets.json` with Ninja single-config `debug` (`build/debug`) and `release` (`build/release`) configure/build presets aligned with `matum`. Set `RUNTIME_OUTPUT_DIRECTORY` and `_DEBUG`/`_RELEASE`/`_RELWITHDEBINFO`/`_MINSIZEREL` to `${CMAKE_BINARY_DIR}/bin` for `tatum`, `tatum-dbg`, `tatum-link`, and `tatum-ar` in `src/CMakeLists.txt` (English comments). Replaced `tools/build.sh` with Python 3 stdlib `tools/build.py` driving Ninja presets (auto-locating VS-bundled Ninja and MSVC env on Windows via `Launch-VsDevShell.ps1`) and updated `tests/unit_tests.py` to discover `build/*/bin/<exe>`. Added trailing newline to `CMakeLists.txt`. Removed stale local `build-release/` directory; left remote Linux untouched per user decision. Closed and deleted `.ai/inbox/2026-12-23-unify-cmake-presets-from-matum.md`.
+- **Deviations**: none.
+- **Verification**: `python tools/build.py -c both --test` passed **324/324** on both `debug` and `release` (2 expected Windows skips `macho64_e2e`, `elf32_e2e`); confirmed flat `build/debug/bin/` and `build/release/bin/` layout with no `<Config>/` subdirectory; `build/release/bin/tatum.exe --syntax=masm -f win64` assembled `call rax` / `call qword ptr [rax]` / `jmp rax` with exit code `0`.
+- **Docs**: `operations.md` 0.57 -> 0.58 (`zh-Hans` synced), `development-status.md` 2.302 -> 2.303 (`zh-Hans` header synced), `development-log.md` 0.487 -> 0.488 (`zh-Hans` header synced), `.ai/task-cards/TC-415-unify-cmake-presets.md`, `.ai/sessions/SESSION-20261223-05.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

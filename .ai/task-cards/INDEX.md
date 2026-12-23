@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 413 张：Confirmed 220、Done 135、Completed 57、Complete 1。
+> 收录 414 张：Confirmed 220、Done 136、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（135）
+### Done（136）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -370,6 +370,7 @@
 | TC-412 | Auto-configure cross-platform git hooks via CMake, bootstrap script, and CI parity | L1 | 2026-12-23 | [TC-412-auto-configure-git-hooks.md](TC-412-auto-configure-git-hooks.md) |
 | TC-413 | Fix MASM 32/64-bit indirect register call/jmp misparsed as AS012 (BUG-061) | L0 | 2026-12-23 | [TC-413-masm-indirect-branch-reg.md](TC-413-masm-indirect-branch-reg.md) |
 | TC-414 | Fix MASM 64-bit unary NOT truncation (BUG-062) and PROC/LOCAL/USES frame generation (BUG-063) | L0 | 2026-12-23 | [TC-414-masm-64bit-not-and-proc-frame.md](TC-414-masm-64bit-not-and-proc-frame.md) |
+| TC-415 | Unify cross-platform Ninja CMake presets and flat bin/ output | L1 | 2026-12-23 | [TC-415-unify-cmake-presets.md](TC-415-unify-cmake-presets.md) |
 
 ### Completed（57）
 
