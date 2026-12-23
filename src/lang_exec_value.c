@@ -26,6 +26,7 @@ static void lval_free(LVal *v) {
         break;
     case LVAL_NAME:
     case LVAL_LOCAL: /* text 借用池，不释放 */
+    case LVAL_STR:   /* str 借用池，不释放 */
     case LVAL_IMPORT:
         break;
     case LVAL_STMT:
@@ -342,10 +343,13 @@ const ExprDef *find_expr(const Exec *ex, const char *name) {
  * 表达式求值（运算语义见 lang_eval.c，与汇编器共享）
  * ================================================================ */
 
-bool binding_as_value(Exec *ex, const Binding *b, int line, int col, int64_t *out) {
+bool binding_as_value(Exec *ex, const Binding *b, int line, int col, LVal *out) {
     switch (b->val.kind) {
     case LVAL_INT:
-        *out = b->val.i;
+        *out = b->val;
+        return true;
+    case LVAL_STR:
+        *out = b->val;
         return true;
     case LVAL_EXPR:
         return eval_expr(ex, b->val.expr, b->val.env, out);
@@ -354,11 +358,11 @@ bool binding_as_value(Exec *ex, const Binding *b, int line, int col, int64_t *ou
         if (!t) {
             return exec_fail(ex, line, col, "EX007", "undefined identifier '%s'", b->val.text);
         }
-        if (t->val.kind != LVAL_INT) {
+        if (t->val.kind != LVAL_INT && t->val.kind != LVAL_STR) {
             return exec_fail(ex, line, col, "EX017", "'%s' is not a compile-time value",
                              b->val.text);
         }
-        *out = t->val.i;
+        *out = t->val;
         return true;
     }
     default:

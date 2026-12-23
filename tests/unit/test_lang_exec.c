@@ -690,6 +690,69 @@ static void run_statement_cap_tests(void) {
     lang_module_free(&mod);
 }
 
+/* ADR-0261 D2/D3：编译期字符串（LVAL_STR）值、运算符、内建函数与错误路径。 */
+static void run_comptime_string_tests(void) {
+    /* 双引号串是编译期字符串值，可参与替换输出。 */
+    exec_ok("#const x = \"abc\"\n", "");
+    exec_ok("#const x = \"abc\"\ndb x, 0\n", "db \"abc\" , 0\n");
+
+    /* `+` 拼接、`==`/`!=`/`=`/`<>` 字节比较。 */
+    exec_ok("#const a = \"foo\" + \"bar\"\ndb a\n", "db \"foobar\"\n");
+    exec_ok("#const a = \"abc\" == \"abc\"\ndb a\n", "db 1\n");
+    exec_ok("#const a = \"abc\" != \"abc\"\ndb a\n", "db 0\n");
+    exec_ok("#const a = \"abc\" = \"abc\"\ndb a\n", "db 1\n");
+    exec_ok("#const a = \"abc\" <> \"abd\"\ndb a\n", "db 1\n");
+
+    /* 字符串内建函数：str/hex/strlen/substr。 */
+    exec_ok("#const a = str(42)\ndb a\n", "db \"42\"\n");
+    exec_ok("#const a = str(-1)\ndb a\n", "db \"-1\"\n");
+    exec_ok("#const a = str(\"x\")\ndb a\n", "db \"x\"\n");
+    exec_ok("#const a = hex(255)\ndb a\n", "db \"ff\"\n");
+    exec_ok("#const a = hex(16)\ndb a\n", "db \"10\"\n");
+    exec_ok("#const a = strlen(\"hello\")\ndb a\n", "db 5\n");
+    exec_ok("#const a = substr(\"hello\", 1, 3)\ndb a\n", "db \"ell\"\n");
+    exec_ok("#const a = substr(\"hello\", 0, 5)\ndb a\n", "db \"hello\"\n");
+
+    /* 字符串内建返回的整数可继续参与整数运算。 */
+    exec_ok("#const a = strlen(\"hello\") * 2\ndb a\n", "db 10\n");
+
+    /* introspect_string 常量返回字符串值。 */
+    exec_ok("#const a = __ARCH__\ndb a\n", "db \"x86\"\n");
+    exec_ok("#const a = __ENDIAN__\ndb a\n", "db \"little\"\n");
+
+    /* 拼接结果仍是字符串，可继续参与替换。 */
+    exec_ok("#const V = str(1) + \".\" + str(2)\ndb V, 0\n", "db \"1.2\" , 0\n");
+
+    /* ---- 错误路径 ---- */
+
+    /* 字符串用于整数上下文（#if 条件）报 EX074。 */
+    exec_fail_diag("#if (\"abc\") {\n    db 0\n}\n", "EX074", 1, 6,
+                   "compile-time string used where an integer is required");
+    /* 字符串参与算术报 EX074（`-` 仅接受整数）。 */
+    exec_fail_diag("#const x = \"abc\" - 1\n", "EX074", 1, 18,
+                   "compile-time string used where an integer is required");
+    /* 字符串序比较报 EX074。 */
+    exec_fail_diag("#const x = \"abc\" < \"abd\"\n", "EX074", 1, 18,
+                   "compile-time string used where an integer is required");
+    /* 整数与字符串混用拼接/比较报 EX074。 */
+    exec_fail_diag("#const x = \"a\" + 1\n", "EX074", 1, 16,
+                   "compile-time type mismatch: cannot concatenate integer and string");
+    exec_fail_diag("#const x = \"a\" == 1\n", "EX074", 1, 16,
+                   "compile-time type mismatch: cannot compare integer and string");
+    /* 内建函数实参类型错误报 EX074。 */
+    exec_fail_diag("#const x = strlen(5)\n", "EX074", 1, 12,
+                   "compile-time type mismatch: strlen() expects a string");
+    exec_fail_diag("#const x = hex(\"a\")\n", "EX074", 1, 12,
+                   "compile-time type mismatch: hex() expects an integer");
+    /* substr 越界报 EX075。 */
+    exec_fail_diag("#const x = substr(\"abc\", 0, 4)\n", "EX075", 1, 12,
+                   "substr() start or length out of bounds");
+    exec_fail_diag("#const x = substr(\"abc\", -1, 1)\n", "EX075", 1, 12,
+                   "substr() start or length out of bounds");
+    /* 循环范围只接受整数。 */
+    exec_fail("#repeat (\"x\") {\n    db 0\n}\n");
+}
+
 static void run_tests(void) {
     TatumOptions opt;
 
@@ -1079,7 +1142,6 @@ static void run_tests(void) {
     exec_fail("#const x = 0x8000000000000000 / -1\n");
     exec_fail("#const x = 1 << 64\n");
     exec_fail("#const x = 0x10000000000000000\n");
-    exec_fail("#const x = \"abc\"\n");
 
     exec_fail("#repeat (-1) {\n    db 0\n}\n");
     exec_fail("#for (i in 0..4 step 0) {\n    db i\n}\n");
@@ -1112,6 +1174,9 @@ static void run_tests(void) {
 
     /* ADR-0250 D1 / TC-400 Tier A expansion-time introspection */
     run_tier_a_introspection_tests();
+
+    /* ADR-0261 D2/D3 / 编译期字符串值与运算符 */
+    run_comptime_string_tests();
 
     /* P27-M5 / TC-388 IR statement cap */
     run_statement_cap_tests();

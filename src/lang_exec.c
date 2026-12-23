@@ -710,7 +710,7 @@ static bool exec_while(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     ex->loop_depth++;
     for (;;) {
         int64_t cond;
-        if (!eval_expr(ex, s->u.while_stmt.cond, scope, &cond)) {
+        if (!eval_expr_int(ex, s->u.while_stmt.cond, scope, &cond)) {
             ex->loop_depth--;
             return false;
         }
@@ -743,7 +743,7 @@ static bool exec_while(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
 static bool exec_repeat(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     int64_t n;
 
-    if (!eval_expr(ex, s->u.repeat_stmt.count, scope, &n)) {
+    if (!eval_expr_int(ex, s->u.repeat_stmt.count, scope, &n)) {
         return false;
     }
     if (n < 0) {
@@ -818,11 +818,12 @@ static bool exec_for(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         }
     } else if (seq->kind == LANG_SEQ_RANGE) {
         int64_t start, stop, step = 1;
-        if (!eval_expr(ex, seq->start, scope, &start) || !eval_expr(ex, seq->stop, scope, &stop)) {
+        if (!eval_expr_int(ex, seq->start, scope, &start) ||
+            !eval_expr_int(ex, seq->stop, scope, &stop)) {
             ex->loop_depth--;
             return false;
         }
-        if (seq->step && !eval_expr(ex, seq->step, scope, &step)) {
+        if (seq->step && !eval_expr_int(ex, seq->step, scope, &step)) {
             ex->loop_depth--;
             return false;
         }
@@ -922,15 +923,11 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     switch (s->kind) {
     case LANG_STMT_CONST:
     case LANG_STMT_VAR: {
-        int64_t v;
         LVal val;
 
-        if (!eval_expr(ex, s->u.binding.value, scope, &v)) {
+        if (!eval_expr(ex, s->u.binding.value, scope, &val)) {
             return false;
         }
-        memset(&val, 0, sizeof val);
-        val.kind = LVAL_INT;
-        val.i = v;
         if (!scope_define(scope, s->u.binding.name, s->kind == LANG_STMT_CONST, val)) {
             return exec_fail(ex, s->line, s->col, "EX016", "redefinition of '%s'",
                              s->u.binding.name);
@@ -948,15 +945,15 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
             return exec_fail(ex, s->line, s->col, "EX047", "cannot assign to '%s'",
                              s->u.binding.name);
         }
-        if (b->val.kind != LVAL_INT) {
+        if (b->val.kind != LVAL_INT && b->val.kind != LVAL_STR) {
             return exec_fail(ex, s->line, s->col, "EX047", "cannot assign to '%s'",
                              s->u.binding.name);
         }
-        int64_t v;
+        LVal v;
         if (!eval_expr(ex, s->u.binding.value, scope, &v)) {
             return false;
         }
-        b->val.i = v;
+        b->val = v;
         return true;
     }
 
@@ -976,7 +973,7 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
 
     case LANG_STMT_IF: {
         int64_t cond;
-        if (!eval_expr(ex, s->u.if_stmt.cond, scope, &cond)) {
+        if (!eval_expr_int(ex, s->u.if_stmt.cond, scope, &cond)) {
             return false;
         }
         if (cond) {

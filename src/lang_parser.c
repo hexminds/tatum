@@ -1325,6 +1325,13 @@ static bool parse_meta_stmt(Parser *p, LangStmt **out) {
         s = parse_import(p, kw);
     } else if (!strcmp(kw->text, "assert")) {
         s = parse_assert(p, kw);
+    } else if (!strcmp(kw->text, "ident") || !strcmp(kw->text, "sym")) {
+        /* ADR-0261 D1：`#ident(...)` / `#sym(...)` 是普通语句内的标识符
+         * 合成（标签位、操作数位或助记符位），不是元语句。回退两个记号
+         * （`#` 与指令名），交给 parse_raw 按普通语句整条收集，后续由
+         * subst_tokens 在展开期识别并合成标识符。 */
+        p->i -= 2;
+        s = parse_raw(p);
     } else {
         return fail(p, kw, "PA022", "unknown directive '%s'", kw->text);
     }

@@ -30,6 +30,7 @@ typedef struct ImportMod ImportMod;
 
 typedef enum {
     LVAL_INT,    /* 编译期整数：const/var/value 参数/循环变量 */
+    LVAL_STR,    /* ADR-0261 D2：编译期字符串（val.str/val.str_len） */
     LVAL_TOKENS, /* 记号序列：tokens 参数/列表元素 */
     LVAL_EXPR,   /* 未求值的表达式：tokens 参数的实参 */
     LVAL_NAME,   /* 单个标识符：ident 参数 */
@@ -41,6 +42,8 @@ typedef enum {
 typedef struct {
     LValKind kind;
     int64_t i;
+    const char *str; /* LVAL_STR：驻留池里的原始内容（无引号，字节安全） */
+    size_t str_len;  /* LVAL_STR：str 的字节长度 */
     const LangTok *toks;
     size_t n_toks;
     bool toks_owned;
@@ -125,6 +128,10 @@ typedef struct MacroCtx {
     const MacroDef *def;
     const char **fresh; /* 每个声明点的新鲜名，借用驻留池 */
     struct MacroCtx *prev;
+    /* ADR-0261 D1：本次展开的序号（`#local` 新鲜名所用、尚未自增的值）。
+     * `#ident(...)` 的结果拼写为 `..@<serial>.<parts>`，与 `#local` 共享
+     * 卫生命名空间，且同一次展开内相同 parts 产生相同名字。 */
+    unsigned long serial;
 } MacroCtx;
 
 typedef struct {
@@ -232,11 +239,13 @@ void tb_push_clone(TokBuf *b, const LangTok *t, int line, int col);
 void tb_free(TokBuf *b);
 const MacroDef *find_macro(const Exec *ex, const char *name);
 const ExprDef *find_expr(const Exec *ex, const char *name);
-bool binding_as_value(Exec *ex, const Binding *b, int line, int col, int64_t *out);
+bool binding_as_value(Exec *ex, const Binding *b, int line, int col, LVal *out);
 const LocalDecl *find_local(const MacroDef *m, const char *name);
 
 /* ---- lang_exec_expr.c ---- */
-bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out);
+bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, LVal *out);
+/* 数值专用求值：结果必须是整数，否则报 EX074（#if/#while/#repeat/#for 范围）。 */
+bool eval_expr_int(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out);
 
 /* ADR-0250 D1: Tier A introspection. `introspect_string` returns the immutable
  * value for `__FILE__`/`__ARCH__`/`__ENDIAN__`/`__ABI__` (caller supplies the

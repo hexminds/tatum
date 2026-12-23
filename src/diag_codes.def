@@ -156,6 +156,11 @@ DIAG_CODE(EX068, error, IR 语句总数超过硬上限（#repeat 与宏展开失
 DIAG_CODE(EX069, error, 汇编期自省内建函数用在汇编上下文之外（如 #if __BITS__ == 64）)
 DIAG_CODE(EX070, error, 自省内建函数用在当前汇编上下文不可用的位置（布局后内建只允许在 #assert，字符串值只允许在 #assert 的 == / != 里比较）)
 DIAG_CODE(EX071, error, #assert 断言失败（条件为假）)
+DIAG_CODE(EX072, error, #ident 用在 #macro 体之外（#ident 仅允许出现在宏体内部，#sym 可出现在顶层 #for 等位置）)
+DIAG_CODE(EX073, error, #ident 或 #sym 的实参非法（空实参、首部件不是标识符、或部件既不是标识符也不是非负整数）)
+DIAG_CODE(EX074, error, 编译期类型不匹配（字符串用在数值运算符/上下文、int 与 str 混用、内建函数实参类型错误）)
+DIAG_CODE(EX075, error, substr(s, start, len) 的 start 或 len 越界)
+DIAG_CODE(EX076, error, 合成的标识符超过 255 字节、或编译期字符串超过 65536 字节)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)

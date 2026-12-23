@@ -121,6 +121,140 @@ void exec_trace(void *user) {
  * 记号替换
  * ================================================================ */
 
+/* ADR-0261 D1：识别普通语句记号流中的 `#ident(...)` / `#sym(...)`，把
+ * 各部件经当前作用域替换后校验（标识符或非负整数，首部件必须是标识符），
+ * 再合成单个 IDENT 记号。`*pi` 指向 `#`（META）；成功时推进到右括号。
+ * 失败时已上报诊断并返回 false。 */
+static bool subst_ident_sym(Exec *ex, Scope *scope, TokBuf *b, const LangTok *in, size_t n,
+                            size_t *pi, bool *changed) {
+    const size_t i = *pi;
+    const bool hygienic = strcmp(in[i + 1].text, "ident") == 0;
+    const int line = in[i].line;
+    const int col = in[i].col;
+
+    if (hygienic && ex->mctx == NULL) {
+        return exec_fail(ex, line, col, "EX072", "'#ident' is only allowed inside a '#macro' body");
+    }
+
+    /* 定位与 `(`（i+2）配对的 `)`。 */
+    size_t close = 0;
+    int depth = 0;
+    bool found = false;
+    for (size_t k = i + 2; k < n; k++) {
+        if (in[k].kind == LANG_TOK_PUNCT) {
+            if (strcmp(in[k].text, "(") == 0) {
+                depth++;
+            } else if (strcmp(in[k].text, ")") == 0) {
+                depth--;
+                if (depth == 0) {
+                    close = k;
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!found) {
+        return exec_fail(ex, line, col, "EX073", "unterminated '#%s' argument list",
+                         in[i + 1].text);
+    }
+
+    SBuf name;
+    sbuf_init(&name);
+    if (hygienic) {
+        sbuf_printf(&name, "..@%lu.", ex->mctx->serial);
+    }
+
+    size_t nparts = 0;
+    size_t pos = i + 3; /* `(` 之后第一个记号 */
+    while (pos < close) {
+        size_t pe = pos;
+        int pdepth = 0;
+        while (pe < close) {
+            if (in[pe].kind == LANG_TOK_PUNCT) {
+                if (strcmp(in[pe].text, "(") == 0) {
+                    pdepth++;
+                } else if (strcmp(in[pe].text, ",") == 0 && pdepth == 0) {
+                    break;
+                } else if (strcmp(in[pe].text, ")") == 0 && pdepth > 0) {
+                    pdepth--;
+                }
+            }
+            pe++;
+        }
+        if (pe == pos) {
+            sbuf_free(&name);
+            return exec_fail(ex, line, col, "EX073", "empty argument in '#%s'", in[i + 1].text);
+        }
+
+        LangTok *part = NULL;
+        size_t part_n = 0;
+        if (!subst_tokens(ex, scope, &in[pos], pe - pos, &part, &part_n, NULL)) {
+            sbuf_free(&name);
+            return false;
+        }
+        const bool ok_kind =
+            part_n == 1 && (part[0].kind == LANG_TOK_IDENT || part[0].kind == LANG_TOK_NUMBER);
+        if (!ok_kind) {
+            lang_toklist_free(part, part_n);
+            sbuf_free(&name);
+            return exec_fail(ex, line, col, "EX073",
+                             "argument %zu of '#%s' must be a single identifier or "
+                             "non-negative integer",
+                             nparts + 1, in[i + 1].text);
+        }
+        if (nparts == 0 && part[0].kind != LANG_TOK_IDENT) {
+            lang_toklist_free(part, part_n);
+            sbuf_free(&name);
+            return exec_fail(ex, line, col, "EX073",
+                             "first argument of '#%s' must be an identifier", in[i + 1].text);
+        }
+        if (part[0].kind == LANG_TOK_NUMBER) {
+            int64_t iv = 0;
+            if (!lang_parse_int(part[0].text, &iv) || iv < 0) {
+                lang_toklist_free(part, part_n);
+                sbuf_free(&name);
+                return exec_fail(ex, line, col, "EX073",
+                                 "argument %zu of '#%s' must be a non-negative integer", nparts + 1,
+                                 in[i + 1].text);
+            }
+            sbuf_printf(&name, "%lld", (long long)iv);
+        } else {
+            sbuf_puts(&name, part[0].text);
+        }
+        lang_toklist_free(part, part_n);
+        if (name.len > 255) {
+            sbuf_free(&name);
+            return exec_fail(ex, line, col, "EX076", "synthesized identifier exceeds 255 bytes");
+        }
+
+        nparts++;
+        if (pe < close && in[pe].kind == LANG_TOK_PUNCT && strcmp(in[pe].text, ",") == 0) {
+            if (pe + 1 == close) {
+                sbuf_free(&name);
+                return exec_fail(ex, line, col, "EX073", "trailing comma in '#%s'", in[i + 1].text);
+            }
+            pos = pe + 1;
+        } else {
+            break; /* pe == close，无更多部件 */
+        }
+    }
+
+    if (nparts == 0) {
+        sbuf_free(&name);
+        return exec_fail(ex, line, col, "EX073", "'#%s' requires at least one argument",
+                         in[i + 1].text);
+    }
+
+    tb_push(b, LANG_TOK_IDENT, name.data ? name.data : "", line, col);
+    sbuf_free(&name);
+    if (changed) {
+        *changed = true;
+    }
+    *pi = close;
+    return true;
+}
+
 /* 把记号流按当前作用域重写一遍。changed 非 NULL 时置位「确实发生过
  * 替换」——exec_raw 用它在零改动时直接别名 AST 切片（ADR-0038 D3）。 */
 bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok **out, size_t *out_n,
@@ -131,6 +265,15 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
     b.pool = ex->pool;
     for (size_t i = 0; i < n; i++) {
         const LangTok *t = &in[i];
+        if (t->kind == LANG_TOK_META && i + 2 < n && in[i + 1].kind == LANG_TOK_IDENT &&
+            in[i + 2].kind == LANG_TOK_PUNCT && strcmp(in[i + 2].text, "(") == 0 &&
+            (strcmp(in[i + 1].text, "ident") == 0 || strcmp(in[i + 1].text, "sym") == 0)) {
+            if (!subst_ident_sym(ex, scope, &b, in, n, &i, changed)) {
+                tb_free(&b);
+                return false;
+            }
+            continue;
+        }
         if (t->kind == LANG_TOK_IDENT && i + 1 < n && in[i + 1].kind == LANG_TOK_SCOPE) {
             /* Qualified `alias::NAME` reference (ADR-0241 D3.3): resolve an exported #const. */
             if (i + 2 >= n || in[i + 2].kind != LANG_TOK_IDENT) {
@@ -155,13 +298,21 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
                 return exec_fail(ex, t->line, t->col, "EX063", "unknown exported constant '%s::%s'",
                                  t->text, member);
             }
-            {
+            if (mb->val.kind == LVAL_STR) {
+                SBuf q;
+                sbuf_init(&q);
+                sbuf_putc(&q, '"');
+                sbuf_putn(&q, mb->val.str, mb->val.str_len);
+                sbuf_putc(&q, '"');
+                tb_push(&b, LANG_TOK_STRING, q.data ? q.data : "", t->line, t->col);
+                sbuf_free(&q);
+            } else {
                 char tmp[32];
                 snprintf(tmp, sizeof tmp, "%lld", (long long)mb->val.i);
                 tb_push(&b, LANG_TOK_NUMBER, tmp, t->line, t->col);
-                if (changed) {
-                    *changed = true;
-                }
+            }
+            if (changed) {
+                *changed = true;
             }
             i += 2;
             continue;
@@ -204,6 +355,21 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
             /* An alias on its own is not a token substitute; keep the identifier. */
             tb_push_clone(&b, t, t->line, t->col);
             break;
+        case LVAL_STR: {
+            /* ADR-0261 D2: 以带引号原文替换，lang_asm 数据指令与字面量
+             * 字符串一致消费。 */
+            SBuf q;
+            sbuf_init(&q);
+            sbuf_putc(&q, '"');
+            sbuf_putn(&q, bd->val.str, bd->val.str_len);
+            sbuf_putc(&q, '"');
+            tb_push(&b, LANG_TOK_STRING, q.data ? q.data : "", t->line, t->col);
+            sbuf_free(&q);
+            if (changed) {
+                *changed = true;
+            }
+            break;
+        }
         case LVAL_STMT:
             tb_free(&b);
             return exec_fail(ex, t->line, t->col, "EX031",
@@ -663,7 +829,6 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller, const LangPara
         LangTok *sub = NULL;
         size_t sn = 0;
         LangExpr *e = NULL;
-        int64_t iv = 0;
         LVal val;
 
         if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
@@ -673,15 +838,12 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller, const LangPara
             lang_toklist_free(sub, sn);
             return false;
         }
-        bool ok = eval_expr(ex, e, caller, &iv);
+        bool ok = eval_expr(ex, e, caller, &val);
         lang_expr_free(e);
         lang_toklist_free(sub, sn);
         if (!ok) {
             return false;
         }
-        memset(&val, 0, sizeof val);
-        val.kind = LVAL_INT;
-        val.i = iv;
         return define_value(ex, frame, p->name, true, val, line, col);
     }
 
@@ -880,6 +1042,7 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks,
     ctx.def = m;
     ctx.prev = ex->mctx;
     ctx.fresh = NULL;
+    ctx.serial = ex->serial;
     if (m->n_locals > 0) {
         ctx.fresh = (const char **)exec_xmalloc(m->n_locals * sizeof *ctx.fresh);
         for (size_t i = 0; i < m->n_locals; i++) {
