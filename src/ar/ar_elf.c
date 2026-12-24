@@ -1,6 +1,7 @@
 #include "ar_internal.h"
 
 #include "diag.h"
+#include "objfmt/objfmt.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -8,14 +9,6 @@
 /* ar_elf.c: ELF64 ET_REL 成员校验与符号收集（ADR-0248 D1）。
  * 只接受 x86-64 小端 ELF64 可重定位目标；符号表取 SHT_SYMTAB 与它的
  * sh_link 字符串表。收集已定义的 STB_GLOBAL / STB_WEAK 非节/文件符号。 */
-
-static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)(p[1] << 8)); }
-
-static uint32_t rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | ((uint64_t)rd32(p + 4) << 32); }
 
 static bool bad_elf(const char *path, const char *msg) {
     diag_error_c("AR002", path ? path : "tatum-ar", 0, "%s", msg);
@@ -35,19 +28,19 @@ bool ar_elf_scan(const char *path, ArMember *member) {
     if (buf[4] != 2 || buf[5] != 1) {
         return bad_elf(path, "unsupported ELF class or byte order (need ELF64 LE)");
     }
-    if (rd16(buf + 16) != 1 || rd16(buf + 18) != 62) {
+    if (objfmt_rd16(buf + 16) != 1 || objfmt_rd16(buf + 18) != 62) {
         return bad_elf(path, "unsupported ELF type or machine (need ET_REL x86-64)");
     }
-    uint64_t shoff = rd64(buf + 40);
-    uint16_t shentsize = rd16(buf + 58);
-    uint16_t shnum = rd16(buf + 60);
+    uint64_t shoff = objfmt_rd64(buf + 40);
+    uint16_t shentsize = objfmt_rd16(buf + 58);
+    uint16_t shnum = objfmt_rd16(buf + 60);
     if (shentsize < 64 || shnum == 0 || shoff > len || (uint64_t)shnum * shentsize > len - shoff) {
         return bad_elf(path, "ELF section header table is out of range");
     }
     int symtab = -1;
     for (uint16_t i = 1; i < shnum; i++) {
         const uint8_t *sh = buf + shoff + (size_t)i * shentsize;
-        if (rd32(sh + 4) == 2) {
+        if (objfmt_rd32(sh + 4) == 2) {
             symtab = i;
             break;
         }
@@ -56,10 +49,10 @@ bool ar_elf_scan(const char *path, ArMember *member) {
         return bad_elf(path, "ELF object has no symbol table");
     }
     const uint8_t *symsh = buf + shoff + (size_t)symtab * shentsize;
-    uint64_t symoff = rd64(symsh + 24);
-    uint64_t symsize = rd64(symsh + 32);
-    uint32_t strndx = rd32(symsh + 40);
-    uint64_t entsize = rd64(symsh + 56);
+    uint64_t symoff = objfmt_rd64(symsh + 24);
+    uint64_t symsize = objfmt_rd64(symsh + 32);
+    uint32_t strndx = objfmt_rd32(symsh + 40);
+    uint64_t entsize = objfmt_rd64(symsh + 56);
     if (entsize < 24 || strndx == 0 || strndx >= shnum) {
         return bad_elf(path, "ELF symbol table header is invalid");
     }
@@ -67,11 +60,11 @@ bool ar_elf_scan(const char *path, ArMember *member) {
         return bad_elf(path, "ELF symbol table is out of range");
     }
     const uint8_t *strsh = buf + shoff + (size_t)strndx * shentsize;
-    if (rd32(strsh + 4) != 3) {
+    if (objfmt_rd32(strsh + 4) != 3) {
         return bad_elf(path, "ELF symbol string table is invalid");
     }
-    uint64_t stroff = rd64(strsh + 24);
-    uint64_t strsize = rd64(strsh + 32);
+    uint64_t stroff = objfmt_rd64(strsh + 24);
+    uint64_t strsize = objfmt_rd64(strsh + 32);
     if (stroff > len || strsize > len - stroff) {
         return bad_elf(path, "ELF string table is out of range");
     }
@@ -82,11 +75,11 @@ bool ar_elf_scan(const char *path, ArMember *member) {
     }
     for (uint64_t i = 1; i < nsyms; i++) {
         const uint8_t *se = buf + symoff + (size_t)i * (size_t)entsize;
-        uint32_t name_off = rd32(se + 0);
+        uint32_t name_off = objfmt_rd32(se + 0);
         unsigned info = se[4];
         unsigned bind = info >> 4;
         unsigned type = info & 0xF;
-        uint16_t shndx = rd16(se + 6);
+        uint16_t shndx = objfmt_rd16(se + 6);
         if (bind != 1 && bind != 2) {
             continue;
         }

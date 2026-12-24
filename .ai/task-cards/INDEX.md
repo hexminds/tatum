@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 422 张：Confirmed 220、Done 141、Completed 57、Complete 1、Draft 3。
+> 收录 422 张：Confirmed 220、Done 142、Completed 57、Complete 1、Draft 2。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（141）
+### Done（142）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -376,6 +376,7 @@
 | TC-418 | Unify the 16-bit and 64-bit instruction interpreters in src/exec.c into one width-parameterised core | L1 | 2026-12-24 | [TC-418-unify-exec-interpreter.md](TC-418-unify-exec-interpreter.md) |
 | TC-419 | Extract the register and mnemonic vocabulary into a leaf module so theme and lang_exec stop depending on lang_asm | L1 | 2026-12-24 | [TC-419-extract-lang-vocab-module.md](TC-419-extract-lang-vocab-module.md) |
 | TC-420 | Decouple tatum-nm from the linker write path by splitting the ELF object reader | L1 | 2026-12-24 | [TC-420-decouple-tatum-nm-from-link.md](TC-420-decouple-tatum-nm-from-link.md) |
+| TC-421 | Share the object-format read and write primitives between link, ar and lang_obj | L1 | 2026-12-24 | [TC-421-share-object-format-codec.md](TC-421-share-object-format-codec.md) |
 
 ### Completed（57）
 
@@ -445,10 +446,9 @@
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
 
-### Draft（3）
+### Draft（2）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
-| TC-421 | Share the object-format read and write primitives between link, ar and lang_obj | L1 | 2026-12-24 | [TC-421-share-object-format-codec.md](TC-421-share-object-format-codec.md) |
 | TC-422 | Split the six oversized functions that dominate review load | L1 | 2026-12-24 | [TC-422-split-hotspot-functions.md](TC-422-split-hotspot-functions.md) |
 | TC-423 | Split the tatum_core build library and the two monolithic test files | L1 | 2026-12-24 | [TC-423-split-build-and-test-layout.md](TC-423-split-build-and-test-layout.md) |

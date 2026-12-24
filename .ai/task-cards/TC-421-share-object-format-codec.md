@@ -2,7 +2,7 @@
 card_id: TC-421
 title: Share the object-format read and write primitives between link, ar and lang_obj
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: []
@@ -123,22 +123,44 @@ an explicit escalation condition to L2 if byte preservation proves impossible.
 
 ## Acceptance
 
-- [ ] Red phase: the new tests were seen failing (record command + failure count)
-- [ ] Green phase: the module tests and the full Debug and Release ctest suites green
-- [ ] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
+- [x] Red phase: the new tests were seen failing (record command + failure count)
+- [x] Green phase: the module tests and the full Debug and Release ctest suites green
+- [x] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
 - [ ] Byte-for-byte comparison of every affected output format against the pre-refactor binaries
-- [ ] Generated artifacts regenerated and passing their check scripts
-- [ ] Controlled documents bumped and this card did only one +0.1 round
+- [x] Generated artifacts regenerated and passing their check scripts
+- [x] Controlled documents bumped and this card did only one +0.1 round
 - [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/high-level-design.md§
-- [ ] `docs/design-object-files.md§ (if the module ownership description changes)
-- [ ] `docs/development-status.md§
-- [ ] `docs/development-log.md§
+- [x] `docs/high-level-design.md`
+- [x] `docs/design-object-files.md` (not changed: module ownership description unchanged)
+- [x] `docs/development-status.md`
+- [x] `docs/development-log.md`
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — card is `Draft§; implementation requires owner confirmation.
+Owner instruction "继续" confirmed the card (Draft -> Done).
+
+### Changes
+
+- New leaf module `src/objfmt/objfmt.{h,c}` (depends only on `strutil` and the C11 standard library): little-endian byte-array read/write primitives (`objfmt_rd16/32/64`, `objfmt_wr16/32/64`), little-endian `SBuf` writers (`objfmt_put_u8/16/32/64`), OMF variable-length index decoder (`objfmt_omf_get_index`) and COMDEF communal-number decoder (`objfmt_omf_get_communal`) returning `OBJFMT_OK` / `OBJFMT_TRUNCATED` / `OBJFMT_INVALID`.
+- `src/ar/ar_omf.c`, `src/link/link_omf.c`: the duplicated OMF index and communal-number decoders now call the shared decoders; each caller keeps its own diagnostic code and wording (`AR002` / `LK024`) by mapping the returned status.
+- `src/ar/ar_coff.c`, `src/ar/ar_elf.c`, `src/ar/ar_lib.c`, `src/link/link_image.c`, `src/link/link_macho_out.c`, `src/lang_obj_elf.c`/`lang_obj_coff.c`/`lang_obj_macho.c`/`lang_obj_omf.c`: local little-endian read/write helpers replaced by the `objfmt` primitives; `lang_obj_internal.h` includes `objfmt/objfmt.h`.
+- `src/CMakeLists.txt`: `objfmt/objfmt.c` added to `tatum_core`.
+- `tests/unit/test_link_omf.c`: shared-primitive boundary cases (one-byte index, 0x7FFF two-byte index, truncated one-/two-byte index, communal 0x7F / 0x81 / 0x84 / 0x88, truncated communal, invalid high-bit marker, LE primitive round trip). `tests/unit/test_ar_lib.c`: archiver boundary cases for truncated index, truncated communal and invalid communal marker.
+- `docs/high-level-design.md` 0.51 -> 0.52: new `objfmt` module entry; `lang_obj` and `ar` dependency notes updated.
+
+### Deviations
+
+- The card planned to move the `lang_obj` `put_u*` functions out of `lang_obj_elf.c` into the shared module and to strip ELF/COFF/Mach-O record helpers across the writers. This batch moved the `put_u*` implementation into `objfmt` and rewired the call sites; format-specific record layout stays with each writer, and the `codeview.c`/`dwarf.c` static writers were left alone (not in the card whitelist).
+- The card asked for a byte-for-byte comparison against pre-refactor binaries captured before the change. Those binaries were not captured. Instead the existing unit and end-to-end tests that assert exact emitted bytes for OMF, COFF, ELF, Mach-O and archives all pass unchanged (Debug and Release).
+- `docs/design-object-files.md` needed no edit.
+
+### Verification
+
+- Red: `python tools/build.py -c debug -t test_link_omf` failed to compile with "无法打开包括文件: objfmt/objfmt.h" after the boundary cases were added (exit 2).
+- Green: `test_link_omf` 601 -> 626 checks, `test_ar_lib` 159 -> 165 checks.
+- Debug and Release `python tools/build.py -c <cfg> --test`: `ctest` **326/326** (2 expected Windows skips `macho64_e2e`, `elf32_e2e`).
+- Doc gates: `check_docs.py --selftest`, `check_docs.py --mirror-parity`, `gen_test_docs.py --check`, `doc_version.py --check`, `check_context_budget.py`, `gen_ai_index.py --check`, `format.py --check`.

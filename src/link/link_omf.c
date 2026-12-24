@@ -2,6 +2,7 @@
 
 #include "alloc.h"
 #include "diag.h"
+#include "objfmt/objfmt.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -91,19 +92,10 @@ static bool omf_need(size_t pos, size_t n, size_t need, const char *file, const 
     return true;
 }
 
-/* 变长索引：高位置 1 表示两字节。 */
+/* 变长索引：解码在共享模块 objfmt（TC-421）；这里保留诊断文案。 */
 static bool omf_get_index(const uint8_t *p, size_t n, size_t *pos, unsigned *v, const char *file) {
-    if (!omf_need(*pos, n, 1, file, "truncated OMF index")) {
-        return false;
-    }
-    uint8_t b = p[(*pos)++];
-    if (b & 0x80) {
-        if (!omf_need(*pos, n, 1, file, "truncated OMF index")) {
-            return false;
-        }
-        *v = ((unsigned)(b & 0x7F) << 8) | p[(*pos)++];
-    } else {
-        *v = b;
+    if (objfmt_omf_get_index(p, n, pos, v) != OBJFMT_OK) {
+        return omf_bad(file, "truncated OMF index");
     }
     return true;
 }
@@ -146,37 +138,16 @@ static const char *omf_ext_name(const OmfMod *m, unsigned idx) {
     return NULL;
 }
 
-/* COMDEF 的 communal length / segment alignment：< 0x80 一字节，
- * 0x81/0x84/0x88 后跟 2/3/4 字节小端（ADR-0223 D11）。 */
+/* COMDEF 的 communal length / segment alignment：解码在共享模块 objfmt
+ * （TC-421，ADR-0223 D11）；这里保留诊断文案。 */
 static bool omf_get_communal(const uint8_t *p, size_t n, size_t *pos, uint32_t *v,
                              const char *file) {
-    if (!omf_need(*pos, n, 1, file, "truncated COMDEF number")) {
-        return false;
+    ObjfmtStatus st = objfmt_omf_get_communal(p, n, pos, v);
+    if (st == OBJFMT_TRUNCATED) {
+        return omf_bad(file, "truncated COMDEF number");
     }
-    uint8_t b = p[(*pos)++];
-    if (b == 0x81) {
-        if (!omf_need(*pos, n, 2, file, "truncated COMDEF number")) {
-            return false;
-        }
-        *v = link_rd16(p + *pos);
-        *pos += 2;
-    } else if (b == 0x84) {
-        if (!omf_need(*pos, n, 3, file, "truncated COMDEF number")) {
-            return false;
-        }
-        *v = (uint32_t)p[*pos] | ((uint32_t)p[*pos + 1] << 8) | ((uint32_t)p[*pos + 2] << 16);
-        *pos += 3;
-    } else if (b == 0x88) {
-        if (!omf_need(*pos, n, 4, file, "truncated COMDEF number")) {
-            return false;
-        }
-        *v = (uint32_t)p[*pos] | ((uint32_t)p[*pos + 1] << 8) | ((uint32_t)p[*pos + 2] << 16) |
-             ((uint32_t)p[*pos + 3] << 24);
-        *pos += 4;
-    } else if (b >= 0x80) {
+    if (st == OBJFMT_INVALID) {
         return omf_bad(file, "invalid COMDEF number encoding");
-    } else {
-        *v = b;
     }
     return true;
 }

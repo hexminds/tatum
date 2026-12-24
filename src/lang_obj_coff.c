@@ -188,7 +188,7 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
 
     SBuf strtab;
     sbuf_init(&strtab);
-    put_u32(&strtab, 0);
+    objfmt_put_u32(&strtab, 0);
 
     uint32_t *sec_name_off = (uint32_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *sec_name_off);
     for (size_t i = 0; i < n_secs; i++) {
@@ -309,13 +309,13 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     const uint64_t symptr = off;
     const uint64_t strptr = symptr + (uint64_t)n_syms * COFF_SYM_LEN;
 
-    put_u16(out, is64 ? COFF_MACHINE_AMD64 : COFF_MACHINE_I386);
-    put_u16(out, (unsigned)n_secs);
-    put_u32(out, 0);
-    put_u32(out, (uint32_t)symptr);
-    put_u32(out, (uint32_t)n_syms);
-    put_u16(out, 0);
-    put_u16(out, 0);
+    objfmt_put_u16(out, is64 ? COFF_MACHINE_AMD64 : COFF_MACHINE_I386);
+    objfmt_put_u16(out, (unsigned)n_secs);
+    objfmt_put_u32(out, 0);
+    objfmt_put_u32(out, (uint32_t)symptr);
+    objfmt_put_u32(out, (uint32_t)n_syms);
+    objfmt_put_u16(out, 0);
+    objfmt_put_u16(out, 0);
 
     for (size_t i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
@@ -323,23 +323,23 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             char tmp[16];
             int n = snprintf(tmp, sizeof tmp, "/%u", sec_name_off[i]);
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                put_u8(out, k < n ? (unsigned)tmp[k] : 0);
+                objfmt_put_u8(out, k < n ? (unsigned)tmp[k] : 0);
             }
         } else {
             size_t n = strlen(s->name);
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                put_u8(out, k < (int)n ? (unsigned)s->name[k] : 0);
+                objfmt_put_u8(out, k < (int)n ? (unsigned)s->name[k] : 0);
             }
         }
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS ? s->size : s->bytes.len));
-        put_u32(out, (uint32_t)raw_ptr[i]);
-        put_u32(out, (uint32_t)rel_ptr[i]);
-        put_u32(out, 0);
-        put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu : s->n_relocs));
-        put_u16(out, 0);
-        put_u32(out, coff_section_flags(s));
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS ? s->size : s->bytes.len));
+        objfmt_put_u32(out, (uint32_t)raw_ptr[i]);
+        objfmt_put_u32(out, (uint32_t)rel_ptr[i]);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu : s->n_relocs));
+        objfmt_put_u16(out, 0);
+        objfmt_put_u32(out, coff_section_flags(s));
     }
 
     for (size_t i = 0; i < n_secs; i++) {
@@ -374,9 +374,9 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
                     ctype = (uint16_t)(COFF_REL_AMD64_REL32 + tail);
                 }
             }
-            put_u32(out, rel->offset);
-            put_u32(out, ir2coff[rel->sym]);
-            put_u16(out, ctype);
+            objfmt_put_u32(out, rel->offset);
+            objfmt_put_u32(out, ir2coff[rel->sym]);
+            objfmt_put_u16(out, ctype);
         }
     }
 
@@ -385,16 +385,16 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             const char file_sym_name[] = ".file";
             size_t n = sizeof file_sym_name - 1;
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                put_u8(out, k < (int)n ? (unsigned)file_sym_name[k] : 0);
+                objfmt_put_u8(out, k < (int)n ? (unsigned)file_sym_name[k] : 0);
             }
-            put_u32(out, 0);
-            put_u16(out, (unsigned)(int16_t)-2); /* IMAGE_SYM_DEBUG */
-            put_u16(out, 0);
-            put_u8(out, COFF_SYM_CLASS_DEBUG);
-            put_u8(out, 1);
+            objfmt_put_u32(out, 0);
+            objfmt_put_u16(out, (unsigned)(int16_t)-2); /* IMAGE_SYM_DEBUG */
+            objfmt_put_u16(out, 0);
+            objfmt_put_u8(out, COFF_SYM_CLASS_DEBUG);
+            objfmt_put_u8(out, 1);
             n = strlen(dbg_file);
             for (int k = 0; k < COFF_SYM_LEN; k++) {
-                put_u8(out, (size_t)k < n ? (unsigned)dbg_file[k] : 0);
+                objfmt_put_u8(out, (size_t)k < n ? (unsigned)dbg_file[k] : 0);
             }
         }
         for (size_t i = 0; i < n_secs; i++) {
@@ -402,22 +402,22 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             const char *nm = s->name;
             size_t n = strlen(nm);
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
+                objfmt_put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
             }
-            put_u32(out, 0);
-            put_u16(out, (unsigned)(i + 1));
-            put_u16(out, 0);
-            put_u8(out, COFF_SYM_CLASS_STATIC);
-            put_u8(out, 1);
-            put_u32(out, (uint32_t)s->size);
-            put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu : s->n_relocs));
-            put_u16(out, 0);
-            put_u32(out, 0);
-            put_u16(out, 0);
-            put_u8(out, 0);
-            put_u8(out, 0);
-            put_u8(out, 0);
-            put_u8(out, 0);
+            objfmt_put_u32(out, 0);
+            objfmt_put_u16(out, (unsigned)(i + 1));
+            objfmt_put_u16(out, 0);
+            objfmt_put_u8(out, COFF_SYM_CLASS_STATIC);
+            objfmt_put_u8(out, 1);
+            objfmt_put_u32(out, (uint32_t)s->size);
+            objfmt_put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu : s->n_relocs));
+            objfmt_put_u16(out, 0);
+            objfmt_put_u32(out, 0);
+            objfmt_put_u16(out, 0);
+            objfmt_put_u8(out, 0);
+            objfmt_put_u8(out, 0);
+            objfmt_put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         for (size_t i = 1; i < n_ir_syms; i++) {
             const LangObjSym *s = &obj->syms[i];
@@ -430,25 +430,26 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
                 char tmp[16];
                 int len = snprintf(tmp, sizeof tmp, "/%u", sym_name_off[i]);
                 for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                    put_u8(out, k < len ? (unsigned)tmp[k] : 0);
+                    objfmt_put_u8(out, k < len ? (unsigned)tmp[k] : 0);
                 }
             } else {
                 for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                    put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
+                    objfmt_put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
                 }
             }
-            put_u32(out, (uint32_t)s->offset);
-            put_u16(out, (unsigned)(s->section < 0 ? 0 : s->section + 1));
-            put_u16(out, (unsigned)(s->sym_type == LANG_SYM_FUNC ? COFF_SYM_DTYPE_FUNCTION : 0));
-            put_u8(out, (unsigned)((s->section < 0 || s->global) ? COFF_SYM_CLASS_EXTERNAL
-                                                                 : COFF_SYM_CLASS_STATIC));
-            put_u8(out, 0);
+            objfmt_put_u32(out, (uint32_t)s->offset);
+            objfmt_put_u16(out, (unsigned)(s->section < 0 ? 0 : s->section + 1));
+            objfmt_put_u16(out,
+                           (unsigned)(s->sym_type == LANG_SYM_FUNC ? COFF_SYM_DTYPE_FUNCTION : 0));
+            objfmt_put_u8(out, (unsigned)((s->section < 0 || s->global) ? COFF_SYM_CLASS_EXTERNAL
+                                                                        : COFF_SYM_CLASS_STATIC));
+            objfmt_put_u8(out, 0);
         }
     }
 
     if (ok) {
         while (out->len < strptr) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         sbuf_putn(out, strtab.data, strtab.len);
     }

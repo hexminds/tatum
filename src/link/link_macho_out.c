@@ -2,6 +2,7 @@
 
 #include "alloc.h"
 #include "diag.h"
+#include "objfmt/objfmt.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -116,18 +117,6 @@ static uint32_t sig_size_for(uint32_t code_limit) {
     uint32_t cd = CD_HEADER + CD_IDENT + CD_SPECIALS * 32u + ncode * 32u;
     uint32_t raw = 12u + 3u * 8u + cd + 12u + 12u;
     return link_align_up(raw, 16);
-}
-
-static void put_u32(SBuf *b, uint32_t v) {
-    uint8_t p[4];
-    link_wr32(p, v);
-    sbuf_putn(b, (const char *)p, 4);
-}
-
-static void put_u64(SBuf *b, uint64_t v) {
-    uint8_t p[8];
-    link_wr64(p, v);
-    sbuf_putn(b, (const char *)p, 8);
 }
 
 static void put_zero(SBuf *b, size_t n) {
@@ -525,21 +514,21 @@ static void build_signature(const SBuf *file, uint32_t sig_off, SBuf *sig) {
 
     SBuf cd;
     sbuf_init(&cd);
-    put_u32(&cd, 0xFADE0C02u);                              /* magic */
-    put_u32(&cd, cd_len);                                   /* length */
-    put_u32(&cd, CD_VERSION);                               /* version */
-    put_u32(&cd, 2);                                        /* flags = CS_ADHOC */
-    put_u32(&cd, CD_HEADER + CD_IDENT + CD_SPECIALS * 32u); /* hashOffset */
-    put_u32(&cd, CD_HEADER);                                /* identOffset */
-    put_u32(&cd, CD_SPECIALS);                              /* nSpecialSlots */
-    put_u32(&cd, ncode);                                    /* nCodeSlots */
-    put_u32(&cd, sig_off);                                  /* codeLimit */
-    sbuf_putc(&cd, 32);                                     /* hashSize */
-    sbuf_putc(&cd, 2);                                      /* hashType = SHA-256 */
-    sbuf_putc(&cd, 0);                                      /* platform */
-    sbuf_putc(&cd, 12);                                     /* pageSize = 4 KiB */
-    put_u32(&cd, 0);                                        /* spare2 */
-    put_u32(&cd, 0);                                        /* scatterOffset */
+    objfmt_put_u32(&cd, 0xFADE0C02u);                              /* magic */
+    objfmt_put_u32(&cd, cd_len);                                   /* length */
+    objfmt_put_u32(&cd, CD_VERSION);                               /* version */
+    objfmt_put_u32(&cd, 2);                                        /* flags = CS_ADHOC */
+    objfmt_put_u32(&cd, CD_HEADER + CD_IDENT + CD_SPECIALS * 32u); /* hashOffset */
+    objfmt_put_u32(&cd, CD_HEADER);                                /* identOffset */
+    objfmt_put_u32(&cd, CD_SPECIALS);                              /* nSpecialSlots */
+    objfmt_put_u32(&cd, ncode);                                    /* nCodeSlots */
+    objfmt_put_u32(&cd, sig_off);                                  /* codeLimit */
+    sbuf_putc(&cd, 32);                                            /* hashSize */
+    sbuf_putc(&cd, 2);                                             /* hashType = SHA-256 */
+    sbuf_putc(&cd, 0);                                             /* platform */
+    sbuf_putc(&cd, 12);                                            /* pageSize = 4 KiB */
+    objfmt_put_u32(&cd, 0);                                        /* spare2 */
+    objfmt_put_u32(&cd, 0);                                        /* scatterOffset */
     static const char ident[CD_IDENT] = "tatum-link";
     sbuf_putn(&cd, ident, CD_IDENT);
 
@@ -567,15 +556,15 @@ static void build_signature(const SBuf *file, uint32_t sig_off, SBuf *sig) {
     }
 
     uint32_t total = sig_size_for(sig_off);
-    put_u32(sig, 0xFADE0CC0u); /* SuperBlob */
-    put_u32(sig, total);
-    put_u32(sig, 3);
-    put_u32(sig, 0); /* CodeDirectory */
-    put_u32(sig, 36);
-    put_u32(sig, 2); /* Requirements */
-    put_u32(sig, 36 + cd_len);
-    put_u32(sig, 5); /* Entitlements */
-    put_u32(sig, 36 + cd_len + 12);
+    objfmt_put_u32(sig, 0xFADE0CC0u); /* SuperBlob */
+    objfmt_put_u32(sig, total);
+    objfmt_put_u32(sig, 3);
+    objfmt_put_u32(sig, 0); /* CodeDirectory */
+    objfmt_put_u32(sig, 36);
+    objfmt_put_u32(sig, 2); /* Requirements */
+    objfmt_put_u32(sig, 36 + cd_len);
+    objfmt_put_u32(sig, 5); /* Entitlements */
+    objfmt_put_u32(sig, 36 + cd_len + 12);
     sbuf_putn(sig, cd.data, cd.len);
     sbuf_putn(sig, (const char *)req, sizeof req);
     sbuf_putn(sig, (const char *)ent, sizeof ent);
@@ -587,20 +576,20 @@ static void build_signature(const SBuf *file, uint32_t sig_off, SBuf *sig) {
 static void put_dylinker(SBuf *b) {
     static const char path[] = "/usr/lib/dyld";
     uint32_t size = str_cmd_size(12, path);
-    put_u32(b, MACHO_LC_LOAD_DYLINKER);
-    put_u32(b, size);
-    put_u32(b, 12);
+    objfmt_put_u32(b, MACHO_LC_LOAD_DYLINKER);
+    objfmt_put_u32(b, size);
+    objfmt_put_u32(b, 12);
     sbuf_putn(b, path, strlen(path) + 1);
     put_zero(b, size - 12 - (strlen(path) + 1));
 }
 
 static void put_dylib(SBuf *b, const char *name, uint32_t size) {
-    put_u32(b, MACHO_LC_LOAD_DYLIB);
-    put_u32(b, size);
-    put_u32(b, 24);
-    put_u32(b, 0);        /* timestamp */
-    put_u32(b, 0x10000u); /* current_version */
-    put_u32(b, 0x10000u); /* compatibility_version */
+    objfmt_put_u32(b, MACHO_LC_LOAD_DYLIB);
+    objfmt_put_u32(b, size);
+    objfmt_put_u32(b, 24);
+    objfmt_put_u32(b, 0);        /* timestamp */
+    objfmt_put_u32(b, 0x10000u); /* current_version */
+    objfmt_put_u32(b, 0x10000u); /* compatibility_version */
     sbuf_putn(b, name, strlen(name) + 1);
     put_zero(b, size - 24 - (strlen(name) + 1));
 }
@@ -631,22 +620,22 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
     }
     bool is32 = img->bits == 32;
     if (is32) {
-        put_u32(out, (uint32_t)MACHO_MAGIC_32);
-        put_u32(out, MACHO_CPU_TYPE_I386);
-        put_u32(out, MACHO_CPU_SUBTYPE_I386_ALL);
-        put_u32(out, MACHO_FILETYPE_EXECUTE);
-        put_u32(out, L.ncmds);
-        put_u32(out, L.sizeofcmds);
-        put_u32(out, flags);
+        objfmt_put_u32(out, (uint32_t)MACHO_MAGIC_32);
+        objfmt_put_u32(out, MACHO_CPU_TYPE_I386);
+        objfmt_put_u32(out, MACHO_CPU_SUBTYPE_I386_ALL);
+        objfmt_put_u32(out, MACHO_FILETYPE_EXECUTE);
+        objfmt_put_u32(out, L.ncmds);
+        objfmt_put_u32(out, L.sizeofcmds);
+        objfmt_put_u32(out, flags);
     } else {
-        put_u32(out, (uint32_t)MACHO_MAGIC_64);
-        put_u32(out, MACHO_CPU_TYPE_X86_64);
-        put_u32(out, MACHO_CPU_SUBTYPE_X86_64_ALL);
-        put_u32(out, MACHO_FILETYPE_EXECUTE);
-        put_u32(out, L.ncmds);
-        put_u32(out, L.sizeofcmds);
-        put_u32(out, flags);
-        put_u32(out, 0);
+        objfmt_put_u32(out, (uint32_t)MACHO_MAGIC_64);
+        objfmt_put_u32(out, MACHO_CPU_TYPE_X86_64);
+        objfmt_put_u32(out, MACHO_CPU_SUBTYPE_X86_64_ALL);
+        objfmt_put_u32(out, MACHO_FILETYPE_EXECUTE);
+        objfmt_put_u32(out, L.ncmds);
+        objfmt_put_u32(out, L.sizeofcmds);
+        objfmt_put_u32(out, flags);
+        objfmt_put_u32(out, 0);
     }
 
     put_segment_any(out, is32, "__PAGEZERO", 0, img->image_base, 0, 0, 0, 0, 0, 0);
@@ -694,37 +683,37 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
                     L.linkedit_off, L.link_filesize, MACHO_PROT_READ, MACHO_PROT_READ, 0, 0);
 
     put_dylinker(out);
-    put_u32(out, (uint32_t)MACHO_LC_MAIN);
-    put_u32(out, 24);
-    put_u64(out, entry);
-    put_u64(out, 0);
-    put_u32(out, MACHO_LC_BUILD_VERSION);
-    put_u32(out, 24);
-    put_u32(out, MACHO_PLATFORM_MACOS);
-    put_u32(out, is32 ? MACHO_MIN_OS_10_13 : MACHO_MIN_OS_11_0);
-    put_u32(out, is32 ? MACHO_MIN_OS_10_13 : MACHO_MIN_OS_11_0);
-    put_u32(out, 0);
+    objfmt_put_u32(out, (uint32_t)MACHO_LC_MAIN);
+    objfmt_put_u32(out, 24);
+    objfmt_put_u64(out, entry);
+    objfmt_put_u64(out, 0);
+    objfmt_put_u32(out, MACHO_LC_BUILD_VERSION);
+    objfmt_put_u32(out, 24);
+    objfmt_put_u32(out, MACHO_PLATFORM_MACOS);
+    objfmt_put_u32(out, is32 ? MACHO_MIN_OS_10_13 : MACHO_MIN_OS_11_0);
+    objfmt_put_u32(out, is32 ? MACHO_MIN_OS_10_13 : MACHO_MIN_OS_11_0);
+    objfmt_put_u32(out, 0);
     for (size_t i = 0; i < img->n_needed; i++) {
         put_dylib(out, img->needed[i], str_cmd_size(24, img->needed[i]));
     }
     if (img->n_imports > 0) {
-        put_u32(out, (uint32_t)MACHO_LC_DYLD_INFO_ONLY);
-        put_u32(out, 48);
-        put_u32(out, 0);           /* rebase_off */
-        put_u32(out, 0);           /* rebase_size */
-        put_u32(out, L.bind_off);  /* bind_off */
-        put_u32(out, L.bind_size); /* bind_size */
-        put_u32(out, 0);           /* weak_bind_off */
-        put_u32(out, 0);           /* weak_bind_size */
-        put_u32(out, 0);           /* lazy_bind_off */
-        put_u32(out, 0);           /* lazy_bind_size */
-        put_u32(out, 0);           /* export_off */
-        put_u32(out, 0);           /* export_size */
+        objfmt_put_u32(out, (uint32_t)MACHO_LC_DYLD_INFO_ONLY);
+        objfmt_put_u32(out, 48);
+        objfmt_put_u32(out, 0);           /* rebase_off */
+        objfmt_put_u32(out, 0);           /* rebase_size */
+        objfmt_put_u32(out, L.bind_off);  /* bind_off */
+        objfmt_put_u32(out, L.bind_size); /* bind_size */
+        objfmt_put_u32(out, 0);           /* weak_bind_off */
+        objfmt_put_u32(out, 0);           /* weak_bind_size */
+        objfmt_put_u32(out, 0);           /* lazy_bind_off */
+        objfmt_put_u32(out, 0);           /* lazy_bind_size */
+        objfmt_put_u32(out, 0);           /* export_off */
+        objfmt_put_u32(out, 0);           /* export_size */
     }
-    put_u32(out, MACHO_LC_CODE_SIGNATURE);
-    put_u32(out, 16);
-    put_u32(out, L.sig_off);
-    put_u32(out, L.sig_size);
+    objfmt_put_u32(out, MACHO_LC_CODE_SIGNATURE);
+    objfmt_put_u32(out, 16);
+    objfmt_put_u32(out, L.sig_off);
+    objfmt_put_u32(out, L.sig_size);
 
     /* 节数据：文件布局里 __TEXT 从 0 开始，__DATA 在页边界。 */
     if (has_text) {

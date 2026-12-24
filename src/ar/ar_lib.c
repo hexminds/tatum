@@ -2,6 +2,7 @@
 
 #include "alloc.h"
 #include "diag.h"
+#include "objfmt/objfmt.h"
 #include "strutil.h"
 
 #include <stdio.h>
@@ -68,22 +69,6 @@ static void ar_put_u32be(SBuf *out, uint32_t v) {
     b[2] = (char)(v >> 8);
     b[3] = (char)v;
     sbuf_putn(out, b, 4);
-}
-
-static void ar_put_u32le(SBuf *out, uint32_t v) {
-    char b[4];
-    b[0] = (char)v;
-    b[1] = (char)(v >> 8);
-    b[2] = (char)(v >> 16);
-    b[3] = (char)(v >> 24);
-    sbuf_putn(out, b, 4);
-}
-
-static void ar_put_u16le(SBuf *out, uint16_t v) {
-    char b[2];
-    b[0] = (char)v;
-    b[1] = (char)(v >> 8);
-    sbuf_putn(out, b, 2);
 }
 
 typedef struct {
@@ -208,13 +193,13 @@ bool ar_lib_build_ms(ArMember *members, size_t n_members, uint8_t **out_buf, siz
         free(member_off);
         return false;
     }
-    ar_put_u32le(&out, (uint32_t)n_members);
+    objfmt_put_u32(&out, (uint32_t)n_members);
     for (size_t i = 0; i < n_members; i++) {
-        ar_put_u32le(&out, (uint32_t)member_off[i]);
+        objfmt_put_u32(&out, (uint32_t)member_off[i]);
     }
-    ar_put_u32le(&out, (uint32_t)n_syms);
+    objfmt_put_u32(&out, (uint32_t)n_syms);
     for (size_t i = 0; i < n_syms; i++) {
-        ar_put_u16le(&out, (uint16_t)(refs[i].member + 1));
+        objfmt_put_u16(&out, (uint16_t)(refs[i].member + 1));
     }
     for (size_t i = 0; i < n_syms; i++) {
         sbuf_putn(&out, refs[i].name, strlen(refs[i].name) + 1);

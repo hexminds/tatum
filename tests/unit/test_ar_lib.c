@@ -13,7 +13,7 @@
 
 typedef struct {
     uint8_t b[8192];
-    size_t  n;
+    size_t n;
 } Buf;
 
 static void put16(uint8_t *p, uint16_t v) {
@@ -95,8 +95,7 @@ static void add_modend(Buf *b) {
     rec(b, 0x8A, p, 1);
 }
 
-static void make_member(Buf *b, const char *pub, const char *ext,
-                        const char *common) {
+static void make_member(Buf *b, const char *pub, const char *ext, const char *common) {
     memset(b, 0, sizeof *b);
     add_theader(b);
     if (pub) {
@@ -119,22 +118,18 @@ static void member_copy(ArMember *m, const char *name, const Buf *b) {
     m->len = b->n;
 }
 
-static unsigned rd16(const uint8_t *p) {
-    return (unsigned)p[0] | (unsigned)p[1] << 8;
-}
+static unsigned rd16(const uint8_t *p) { return (unsigned)p[0] | (unsigned)p[1] << 8; }
 
 static unsigned rd32be(const uint8_t *p) {
-    return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 |
-           (unsigned)p[2] << 8 | (unsigned)p[3];
+    return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | (unsigned)p[3];
 }
 
 static unsigned rd32le(const uint8_t *p) {
-    return (unsigned)p[0] | (unsigned)p[1] << 8 |
-           (unsigned)p[2] << 16 | (unsigned)p[3] << 24;
+    return (unsigned)p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24;
 }
 
 typedef struct {
-    char   name[17];
+    char name[17];
     size_t size;
     size_t data_off;
 } Hdr;
@@ -157,9 +152,7 @@ static void read_hdr(const uint8_t *ar, size_t off, Hdr *h) {
     h->data_off = off + 60;
 }
 
-static size_t next_off(size_t off, size_t size) {
-    return off + 60 + size + (size & 1);
-}
+static size_t next_off(size_t off, size_t size) { return off + 60 + size + (size & 1); }
 
 static void test_build_and_parse(void) {
     Buf a, b, c;
@@ -225,8 +218,7 @@ static void test_build_and_parse(void) {
     CHECK_STR(m1.name, "a.obj");
     CHECK_STR(m2.name, "b.obj");
     CHECK_STR(m3.name, "/0");
-    CHECK_I64(off_foo, next_off(next_off(next_off(8, first.size), second.size),
-                                 longh.size));
+    CHECK_I64(off_foo, next_off(next_off(next_off(8, first.size), second.size), longh.size));
     CHECK_I64(m1.size, a.n);
     CHECK(memcmp(ar + m1.data_off, a.b, a.n) == 0);
     CHECK_I64(m2.size, b.n);
@@ -413,6 +405,63 @@ static void test_omf_scan(void) {
     CHECK(!ar_omf_scan("f.obj", &m));
     CHECK(diag_error_count() > before);
     ar_member_free(&m);
+
+    /* TC-421: truncated index and communal boundaries (shared decoders). */
+    memset(&b, 0, sizeof b);
+    add_theader(&b);
+    {
+        uint8_t p[32];
+        p[0] = 0; /* group */
+        p[1] = 1; /* seg */
+        size_t n = 2;
+        n += name8(p + n, "trunc");
+        p[n++] = 0; /* offset */
+        p[n++] = 0;
+        p[n++] = 0x80; /* two-byte type index, second byte missing */
+        rec(&b, 0x90, p, n);
+    }
+    add_modend(&b);
+    member_copy(&m, "ti.obj", &b);
+    before = diag_error_count();
+    CHECK(!ar_omf_scan("ti.obj", &m));
+    CHECK(diag_error_count() > before);
+    ar_member_free(&m);
+
+    memset(&b, 0, sizeof b);
+    add_theader(&b);
+    {
+        uint8_t p[32];
+        size_t n = name8(p, "com");
+        p[n++] = 0;    /* type index */
+        p[n++] = 0x61; /* near communal */
+        p[n++] = 0x81; /* two-byte length, only one byte present */
+        p[n++] = 0x00;
+        rec(&b, 0xB0, p, n);
+    }
+    add_modend(&b);
+    member_copy(&m, "tc.obj", &b);
+    before = diag_error_count();
+    CHECK(!ar_omf_scan("tc.obj", &m));
+    CHECK(diag_error_count() > before);
+    ar_member_free(&m);
+
+    memset(&b, 0, sizeof b);
+    add_theader(&b);
+    {
+        uint8_t p[32];
+        size_t n = name8(p, "badcom");
+        p[n++] = 0;
+        p[n++] = 0x61;
+        p[n++] = 0x80; /* invalid communal length marker */
+        p[n++] = 1;
+        rec(&b, 0xB0, p, n);
+    }
+    add_modend(&b);
+    member_copy(&m, "ic.obj", &b);
+    before = diag_error_count();
+    CHECK(!ar_omf_scan("ic.obj", &m));
+    CHECK(diag_error_count() > before);
+    ar_member_free(&m);
 }
 
 static void test_duplicates(void) {
@@ -473,8 +522,8 @@ static void test_coff_scan(void) {
     obj[0] = 0x64;
     obj[1] = 0x86;
     obj[2] = 1;
-    obj[8] = 0x40;  /* symoff */
-    obj[12] = 2;    /* nsyms */
+    obj[8] = 0x40; /* symoff */
+    obj[12] = 2;   /* nsyms */
     memcpy(obj + 20, ".text\0\0\0", 8);
     /* sym 0 at 0x40: "coff_fn" sec=1, class=2 */
     memcpy(obj + 0x40, "coff_fn\0", 8);
@@ -542,7 +591,7 @@ static size_t build_elf64_rel(uint8_t *buf) {
     symsh[48] = 8;
     symsh[56] = 24;
     uint8_t *strsh = buf + shoff + 128;
-    strsh[4] = 3; /* SHT_STRTAB */
+    strsh[4] = 3;                 /* SHT_STRTAB */
     strsh[24] = (uint8_t)str_off; /* 256 → 低字节 0，故写 64 位地址需拆字节 */
     strsh[25] = (uint8_t)(str_off >> 8);
     strsh[32] = (uint8_t)(sp);

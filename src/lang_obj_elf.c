@@ -1,6 +1,7 @@
 #include "lang_obj_internal.h"
 
-/* lang_obj_elf.c: ELF64/ELF32 writer：节布局、符号/重定位表与小端写出原语。 */
+/* lang_obj_elf.c: ELF64/ELF32 writer：节布局、符号/重定位表。
+ * 小端写出原语在共享模块 objfmt（TC-421）。 */
 
 /* ADR-0093 D4：ELF 的 st_info 绑定位读 `bind`（weak/global/local），类型位
  * 读 `sym_type`；节符号恒为 LOCAL + STT_SECTION。st_other 只有可见性低两位。 */
@@ -12,27 +13,6 @@ static unsigned elf_sym_info(const LangObjSym *s) {
 
 static unsigned elf_sym_other(const LangObjSym *s) {
     return s->section_sym ? 0u : (unsigned)s->vis;
-}
-
-/* ---------------- 小端写出 ---------------- */
-
-void put_u8(SBuf *b, unsigned v) { sbuf_putc(b, (char)(v & 0xFF)); }
-
-void put_u16(SBuf *b, unsigned v) {
-    put_u8(b, v);
-    put_u8(b, v >> 8);
-}
-
-void put_u32(SBuf *b, uint32_t v) {
-    for (int i = 0; i < 4; i++) {
-        put_u8(b, (unsigned)(v >> (8 * i)));
-    }
-}
-
-void put_u64(SBuf *b, uint64_t v) {
-    for (int i = 0; i < 8; i++) {
-        put_u8(b, (unsigned)(v >> (8 * i)));
-    }
 }
 
 /* ---------------- ELF64 writer ---------------- */
@@ -121,35 +101,35 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     uint64_t shoff = align_up(off, 8);
 
     /* 3. ELF header */
-    put_u8(out, 0x7F);
+    objfmt_put_u8(out, 0x7F);
     sbuf_puts(out, "ELF");
-    put_u8(out, ELF64_ELFCLASS64);
-    put_u8(out, ELF64_ELFDATA2LSB);
-    put_u8(out, ELF64_EV_CURRENT);
-    put_u8(out, 0); /* EI_OSABI */
+    objfmt_put_u8(out, ELF64_ELFCLASS64);
+    objfmt_put_u8(out, ELF64_ELFDATA2LSB);
+    objfmt_put_u8(out, ELF64_EV_CURRENT);
+    objfmt_put_u8(out, 0); /* EI_OSABI */
     for (int k = 0; k < 8; k++) {
-        put_u8(out, 0); /* EI_ABIVERSION + padding */
+        objfmt_put_u8(out, 0); /* EI_ABIVERSION + padding */
     }
-    put_u16(out, ELF64_ET_REL);
-    put_u16(out, ELF64_EM_X86_64);
-    put_u32(out, 1); /* e_version */
-    put_u64(out, 0); /* e_entry */
-    put_u64(out, 0); /* e_phoff */
-    put_u64(out, shoff);
-    put_u32(out, 0);  /* e_flags */
-    put_u16(out, 64); /* e_ehsize */
-    put_u16(out, 0);  /* e_phentsize */
-    put_u16(out, 0);  /* e_phnum */
-    put_u16(out, 64); /* e_shentsize */
-    put_u16(out, (unsigned)n_sh);
-    put_u16(out, (unsigned)shstrtab_idx);
+    objfmt_put_u16(out, ELF64_ET_REL);
+    objfmt_put_u16(out, ELF64_EM_X86_64);
+    objfmt_put_u32(out, 1); /* e_version */
+    objfmt_put_u64(out, 0); /* e_entry */
+    objfmt_put_u64(out, 0); /* e_phoff */
+    objfmt_put_u64(out, shoff);
+    objfmt_put_u32(out, 0);  /* e_flags */
+    objfmt_put_u16(out, 64); /* e_ehsize */
+    objfmt_put_u16(out, 0);  /* e_phentsize */
+    objfmt_put_u16(out, 0);  /* e_phnum */
+    objfmt_put_u16(out, 64); /* e_shentsize */
+    objfmt_put_u16(out, (unsigned)n_sh);
+    objfmt_put_u16(out, (unsigned)shstrtab_idx);
 
     /* 4. 节数据（nobits 与空节不写文件内容） */
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         if (s->type == LANG_SEC_PROGBITS && s->size > 0) {
             while (out->len < data_off[i]) {
-                put_u8(out, 0);
+                objfmt_put_u8(out, 0);
             }
             if (s->bytes.len > 0) {
                 sbuf_putn(out, s->bytes.data, s->bytes.len);
@@ -163,29 +143,29 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
             continue;
         }
         while (out->len < rela_off[i]) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         for (size_t r = 0; r < s->n_relocs; r++) {
             const LangObjReloc *rel = &s->relocs[r];
-            put_u64(out, rel->offset);
-            put_u64(out, ((uint64_t)rel->sym << 32) | rel->type);
-            put_u64(out, (uint64_t)rel->addend);
+            objfmt_put_u64(out, rel->offset);
+            objfmt_put_u64(out, ((uint64_t)rel->sym << 32) | rel->type);
+            objfmt_put_u64(out, (uint64_t)rel->addend);
         }
     }
     /* .symtab */
     while (out->len < symtab_off) {
-        put_u8(out, 0);
+        objfmt_put_u8(out, 0);
     }
     {
         uint32_t no = 0;
         for (i = 0; i < obj->n_syms; i++) {
             const LangObjSym *s = &obj->syms[i];
-            put_u32(out, no);
-            put_u8(out, (unsigned char)elf_sym_info(s));
-            put_u8(out, (unsigned char)elf_sym_other(s)); /* st_other */
-            put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
-            put_u64(out, s->offset);
-            put_u64(out, 0); /* st_size */
+            objfmt_put_u32(out, no);
+            objfmt_put_u8(out, (unsigned char)elf_sym_info(s));
+            objfmt_put_u8(out, (unsigned char)elf_sym_other(s)); /* st_other */
+            objfmt_put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
+            objfmt_put_u64(out, s->offset);
+            objfmt_put_u64(out, 0); /* st_size */
             no += (uint32_t)strlen(s->name) + 1;
         }
     }
@@ -218,26 +198,26 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
 
     /* 5. 节头表 */
     while (out->len < shoff) {
-        put_u8(out, 0);
+        objfmt_put_u8(out, 0);
     }
     /* [0] NULL 节头 */
     for (int k = 0; k < 64; k++) {
-        put_u8(out, 0);
+        objfmt_put_u8(out, 0);
     }
     /* [1..n] 用户节 */
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
-        put_u32(out, name_off[1 + i]);
-        put_u32(out,
-                (uint32_t)(s->type == LANG_SEC_NOBITS ? ELF64_SHT_NOBITS : ELF64_SHT_PROGBITS));
-        put_u64(out, s->flags);
-        put_u64(out, 0); /* sh_addr */
-        put_u64(out, data_off[i]);
-        put_u64(out, s->size);
-        put_u32(out, 0); /* sh_link */
-        put_u32(out, 0); /* sh_info */
-        put_u64(out, s->align >= 1 ? s->align : 1);
-        put_u64(out, 0); /* sh_entsize */
+        objfmt_put_u32(out, name_off[1 + i]);
+        objfmt_put_u32(
+            out, (uint32_t)(s->type == LANG_SEC_NOBITS ? ELF64_SHT_NOBITS : ELF64_SHT_PROGBITS));
+        objfmt_put_u64(out, s->flags);
+        objfmt_put_u64(out, 0); /* sh_addr */
+        objfmt_put_u64(out, data_off[i]);
+        objfmt_put_u64(out, s->size);
+        objfmt_put_u32(out, 0); /* sh_link */
+        objfmt_put_u32(out, 0); /* sh_info */
+        objfmt_put_u64(out, s->align >= 1 ? s->align : 1);
+        objfmt_put_u64(out, 0); /* sh_entsize */
     }
     /* [n+1..] .rela.* */
     {
@@ -246,28 +226,28 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
             if (obj->secs[i].n_relocs == 0) {
                 continue;
             }
-            put_u32(out, name_off[1 + n_secs + r]);
-            put_u32(out, ELF64_SHT_RELA);
-            put_u64(out, 0); /* sh_flags */
-            put_u64(out, 0); /* sh_addr */
-            put_u64(out, rela_off[i]);
-            put_u64(out, (uint64_t)obj->secs[i].n_relocs * 24);
-            put_u32(out, (uint32_t)symtab_idx);
-            put_u32(out, (uint32_t)(1 + i)); /* 目标节下标 */
-            put_u64(out, 8);
-            put_u64(out, 24);
+            objfmt_put_u32(out, name_off[1 + n_secs + r]);
+            objfmt_put_u32(out, ELF64_SHT_RELA);
+            objfmt_put_u64(out, 0); /* sh_flags */
+            objfmt_put_u64(out, 0); /* sh_addr */
+            objfmt_put_u64(out, rela_off[i]);
+            objfmt_put_u64(out, (uint64_t)obj->secs[i].n_relocs * 24);
+            objfmt_put_u32(out, (uint32_t)symtab_idx);
+            objfmt_put_u32(out, (uint32_t)(1 + i)); /* 目标节下标 */
+            objfmt_put_u64(out, 8);
+            objfmt_put_u64(out, 24);
             r++;
         }
     }
     /* .symtab */
     {
-        put_u32(out, name_off[symtab_idx]);
-        put_u32(out, ELF64_SHT_SYMTAB);
-        put_u64(out, 0);
-        put_u64(out, 0);
-        put_u64(out, symtab_off);
-        put_u64(out, (uint64_t)obj->n_syms * 24);
-        put_u32(out, (uint32_t)strtab_idx);
+        objfmt_put_u32(out, name_off[symtab_idx]);
+        objfmt_put_u32(out, ELF64_SHT_SYMTAB);
+        objfmt_put_u64(out, 0);
+        objfmt_put_u64(out, 0);
+        objfmt_put_u64(out, symtab_off);
+        objfmt_put_u64(out, (uint64_t)obj->n_syms * 24);
+        objfmt_put_u32(out, (uint32_t)strtab_idx);
         /* sh_info = 首个 GLOBAL 符号下标；无 GLOBAL 时 = n_syms */
         uint32_t first_global = (uint32_t)obj->n_syms;
         for (i = 0; i < obj->n_syms; i++) {
@@ -276,35 +256,35 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
                 break;
             }
         }
-        put_u32(out, first_global);
-        put_u64(out, 8);
-        put_u64(out, 24);
+        objfmt_put_u32(out, first_global);
+        objfmt_put_u64(out, 8);
+        objfmt_put_u64(out, 24);
     }
     /* .strtab shdr */
     {
-        put_u32(out, name_off[strtab_idx]);
-        put_u32(out, ELF64_SHT_STRTAB);
-        put_u64(out, 0);
-        put_u64(out, 0);
-        put_u64(out, strtab_off);
-        put_u64(out, strtab_len);
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u64(out, 1);
-        put_u64(out, 0);
+        objfmt_put_u32(out, name_off[strtab_idx]);
+        objfmt_put_u32(out, ELF64_SHT_STRTAB);
+        objfmt_put_u64(out, 0);
+        objfmt_put_u64(out, 0);
+        objfmt_put_u64(out, strtab_off);
+        objfmt_put_u64(out, strtab_len);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u64(out, 1);
+        objfmt_put_u64(out, 0);
     }
     /* .shstrtab shdr */
     {
-        put_u32(out, name_off[shstrtab_idx]);
-        put_u32(out, ELF64_SHT_STRTAB);
-        put_u64(out, 0);
-        put_u64(out, 0);
-        put_u64(out, shstrtab_off);
-        put_u64(out, shstrtab_len);
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u64(out, 1);
-        put_u64(out, 0);
+        objfmt_put_u32(out, name_off[shstrtab_idx]);
+        objfmt_put_u32(out, ELF64_SHT_STRTAB);
+        objfmt_put_u64(out, 0);
+        objfmt_put_u64(out, 0);
+        objfmt_put_u64(out, shstrtab_off);
+        objfmt_put_u64(out, shstrtab_len);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u64(out, 1);
+        objfmt_put_u64(out, 0);
     }
 
     free(data_off);
@@ -478,28 +458,28 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
     uint32_t shoff = (uint32_t)align_up(off, 4);
 
     /* 4. ELF header */
-    put_u8(out, 0x7F);
+    objfmt_put_u8(out, 0x7F);
     sbuf_puts(out, "ELF");
-    put_u8(out, ELF32_ELFCLASS32);
-    put_u8(out, ELF64_ELFDATA2LSB);
-    put_u8(out, ELF64_EV_CURRENT);
-    put_u8(out, 0); /* EI_OSABI */
+    objfmt_put_u8(out, ELF32_ELFCLASS32);
+    objfmt_put_u8(out, ELF64_ELFDATA2LSB);
+    objfmt_put_u8(out, ELF64_EV_CURRENT);
+    objfmt_put_u8(out, 0); /* EI_OSABI */
     for (int k = 0; k < 8; k++) {
-        put_u8(out, 0); /* EI_ABIVERSION + padding */
+        objfmt_put_u8(out, 0); /* EI_ABIVERSION + padding */
     }
-    put_u16(out, ELF64_ET_REL);
-    put_u16(out, ELF32_EM_386);
-    put_u32(out, 1); /* e_version */
-    put_u32(out, 0); /* e_entry */
-    put_u32(out, 0); /* e_phoff */
-    put_u32(out, shoff);
-    put_u32(out, 0); /* e_flags */
-    put_u16(out, (uint16_t)sizeof(Elf32Ehdr));
-    put_u16(out, 0); /* e_phentsize */
-    put_u16(out, 0); /* e_phnum */
-    put_u16(out, (uint16_t)sizeof(Elf32Shdr));
-    put_u16(out, (unsigned)n_sh);
-    put_u16(out, (unsigned)shstrtab_idx);
+    objfmt_put_u16(out, ELF64_ET_REL);
+    objfmt_put_u16(out, ELF32_EM_386);
+    objfmt_put_u32(out, 1); /* e_version */
+    objfmt_put_u32(out, 0); /* e_entry */
+    objfmt_put_u32(out, 0); /* e_phoff */
+    objfmt_put_u32(out, shoff);
+    objfmt_put_u32(out, 0); /* e_flags */
+    objfmt_put_u16(out, (uint16_t)sizeof(Elf32Ehdr));
+    objfmt_put_u16(out, 0); /* e_phentsize */
+    objfmt_put_u16(out, 0); /* e_phnum */
+    objfmt_put_u16(out, (uint16_t)sizeof(Elf32Shdr));
+    objfmt_put_u16(out, (unsigned)n_sh);
+    objfmt_put_u16(out, (unsigned)shstrtab_idx);
 
     /* 5. 节数据（已回填加数） */
     for (i = 0; i < n_secs; i++) {
@@ -508,7 +488,7 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
             continue;
         }
         while (out->len < data_off[i]) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         if (s->bytes.len > 0) {
             sbuf_putn(out, (const char *)body[i], s->bytes.len);
@@ -521,29 +501,29 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
             continue;
         }
         while (out->len < rel_off[i]) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         for (size_t r = 0; r < s->n_relocs; r++) {
             const LangObjReloc *rel = &s->relocs[r];
             uint32_t et = elf32_reloc_type(rel->type);
-            put_u32(out, rel->offset);
-            put_u32(out, ((uint32_t)rel->sym << 8) | et);
+            objfmt_put_u32(out, rel->offset);
+            objfmt_put_u32(out, ((uint32_t)rel->sym << 8) | et);
         }
     }
     /* 7. .symtab */
     while (out->len < symtab_off) {
-        put_u8(out, 0);
+        objfmt_put_u8(out, 0);
     }
     {
         uint32_t no = 0;
         for (i = 0; i < obj->n_syms; i++) {
             const LangObjSym *s = &obj->syms[i];
-            put_u32(out, no);
-            put_u32(out, (uint32_t)s->offset);
-            put_u32(out, 0); /* st_size */
-            put_u8(out, (unsigned char)elf_sym_info(s));
-            put_u8(out, (unsigned char)elf_sym_other(s)); /* st_other */
-            put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
+            objfmt_put_u32(out, no);
+            objfmt_put_u32(out, (uint32_t)s->offset);
+            objfmt_put_u32(out, 0); /* st_size */
+            objfmt_put_u8(out, (unsigned char)elf_sym_info(s));
+            objfmt_put_u8(out, (unsigned char)elf_sym_other(s)); /* st_other */
+            objfmt_put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
             no += (uint32_t)strlen(s->name) + 1;
         }
     }
@@ -575,24 +555,24 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
 
     /* 9. 节头表（40 字节/项） */
     while (out->len < shoff) {
-        put_u8(out, 0);
+        objfmt_put_u8(out, 0);
     }
     for (int k = 0; k < (int)sizeof(Elf32Shdr); k++) {
-        put_u8(out, 0); /* NULL 节头 */
+        objfmt_put_u8(out, 0); /* NULL 节头 */
     }
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
-        put_u32(out, name_off[1 + i]);
-        put_u32(out,
-                (uint32_t)(s->type == LANG_SEC_NOBITS ? ELF64_SHT_NOBITS : ELF64_SHT_PROGBITS));
-        put_u32(out, s->flags);
-        put_u32(out, 0); /* sh_addr */
-        put_u32(out, data_off[i]);
-        put_u32(out, (uint32_t)s->size);
-        put_u32(out, 0); /* sh_link */
-        put_u32(out, 0); /* sh_info */
-        put_u32(out, (uint32_t)(s->align >= 1 ? s->align : 1));
-        put_u32(out, 0); /* sh_entsize */
+        objfmt_put_u32(out, name_off[1 + i]);
+        objfmt_put_u32(
+            out, (uint32_t)(s->type == LANG_SEC_NOBITS ? ELF64_SHT_NOBITS : ELF64_SHT_PROGBITS));
+        objfmt_put_u32(out, s->flags);
+        objfmt_put_u32(out, 0); /* sh_addr */
+        objfmt_put_u32(out, data_off[i]);
+        objfmt_put_u32(out, (uint32_t)s->size);
+        objfmt_put_u32(out, 0); /* sh_link */
+        objfmt_put_u32(out, 0); /* sh_info */
+        objfmt_put_u32(out, (uint32_t)(s->align >= 1 ? s->align : 1));
+        objfmt_put_u32(out, 0); /* sh_entsize */
     }
     {
         size_t r = 0;
@@ -600,27 +580,27 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
             if (obj->secs[i].n_relocs == 0) {
                 continue;
             }
-            put_u32(out, name_off[1 + n_secs + r]);
-            put_u32(out, ELF32_SHT_REL);
-            put_u32(out, 0); /* sh_flags */
-            put_u32(out, 0); /* sh_addr */
-            put_u32(out, rel_off[i]);
-            put_u32(out, (uint32_t)obj->secs[i].n_relocs * (uint32_t)sizeof(Elf32Rel));
-            put_u32(out, (uint32_t)symtab_idx);
-            put_u32(out, (uint32_t)(1 + i)); /* 目标节下标 */
-            put_u32(out, 4);
-            put_u32(out, (uint32_t)sizeof(Elf32Rel));
+            objfmt_put_u32(out, name_off[1 + n_secs + r]);
+            objfmt_put_u32(out, ELF32_SHT_REL);
+            objfmt_put_u32(out, 0); /* sh_flags */
+            objfmt_put_u32(out, 0); /* sh_addr */
+            objfmt_put_u32(out, rel_off[i]);
+            objfmt_put_u32(out, (uint32_t)obj->secs[i].n_relocs * (uint32_t)sizeof(Elf32Rel));
+            objfmt_put_u32(out, (uint32_t)symtab_idx);
+            objfmt_put_u32(out, (uint32_t)(1 + i)); /* 目标节下标 */
+            objfmt_put_u32(out, 4);
+            objfmt_put_u32(out, (uint32_t)sizeof(Elf32Rel));
             r++;
         }
     }
     {
-        put_u32(out, name_off[symtab_idx]);
-        put_u32(out, ELF64_SHT_SYMTAB);
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u32(out, symtab_off);
-        put_u32(out, (uint32_t)(obj->n_syms * sizeof(Elf32Sym)));
-        put_u32(out, (uint32_t)strtab_idx);
+        objfmt_put_u32(out, name_off[symtab_idx]);
+        objfmt_put_u32(out, ELF64_SHT_SYMTAB);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, symtab_off);
+        objfmt_put_u32(out, (uint32_t)(obj->n_syms * sizeof(Elf32Sym)));
+        objfmt_put_u32(out, (uint32_t)strtab_idx);
         uint32_t first_global = (uint32_t)obj->n_syms;
         for (i = 0; i < obj->n_syms; i++) {
             if (obj->syms[i].global) {
@@ -628,33 +608,33 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
                 break;
             }
         }
-        put_u32(out, first_global);
-        put_u32(out, 4);
-        put_u32(out, (uint32_t)sizeof(Elf32Sym));
+        objfmt_put_u32(out, first_global);
+        objfmt_put_u32(out, 4);
+        objfmt_put_u32(out, (uint32_t)sizeof(Elf32Sym));
     }
     {
-        put_u32(out, name_off[strtab_idx]);
-        put_u32(out, ELF64_SHT_STRTAB);
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u32(out, strtab_off);
-        put_u32(out, strtab_len);
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u32(out, 1);
-        put_u32(out, 0);
+        objfmt_put_u32(out, name_off[strtab_idx]);
+        objfmt_put_u32(out, ELF64_SHT_STRTAB);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, strtab_off);
+        objfmt_put_u32(out, strtab_len);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 1);
+        objfmt_put_u32(out, 0);
     }
     {
-        put_u32(out, name_off[shstrtab_idx]);
-        put_u32(out, ELF64_SHT_STRTAB);
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u32(out, shstr_off);
-        put_u32(out, (uint32_t)shstrtab_len);
-        put_u32(out, 0);
-        put_u32(out, 0);
-        put_u32(out, 1);
-        put_u32(out, 0);
+        objfmt_put_u32(out, name_off[shstrtab_idx]);
+        objfmt_put_u32(out, ELF64_SHT_STRTAB);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, shstr_off);
+        objfmt_put_u32(out, (uint32_t)shstrtab_len);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 0);
+        objfmt_put_u32(out, 1);
+        objfmt_put_u32(out, 0);
     }
 
     for (i = 0; i < n_secs; i++) {

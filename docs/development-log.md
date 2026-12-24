@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.494
+version: 0.495
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -8561,4 +8561,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: the card design planned to split `link_elf.c` itself; the ELF reader in fact only needed the image primitives and little-endian helpers from `link_merge.c`/`link_pe.c`, so extracting those into the shared `link_image.c` decouples `tatum-nm` with no parser rewrite (no duplicated reader). Whitelist additions: `src/link/link_merge.c`, `src/link/link_pe.c`, `src/link/link_image.c` (new), `tests/unit/CMakeLists.txt`, `tests/nm/nm_e2e.py`.
 - **Verification**: red `python tests/nm/nm_e2e.py --tatum build/debug/bin/tatum.exe --nm build/debug/bin/tatum-nm.exe` returned exit 1 with "tatum-nm target still compiles link/link_pe.c"; after the split it prints `nm_e2e: OK`; Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc/index/budget/format gates green.
 - **Docs**: `high-level-design.md` 0.50 -> 0.51 (`link`/`nm` module entries and dependency line), `development-status.md` 2.308 -> 2.309, `development-log.md` 0.493 -> 0.494, `architecture-remediation-plan.md` 0.4 -> 0.5 (Batch D Done), `.ai/task-cards/TC-420` (Draft -> Done), `.ai/sessions/SESSION-20261224-05.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-24 TC-421 Batch E share object-format read/write primitives in `src/objfmt`
+
+- **Scope**: L1 internal refactor (`TC-421`, plan Batch E, finding F-03; INV-08). No public API, CLI contract, diagnostic text or emitted byte change.
+- **Change**: new leaf module `src/objfmt/objfmt.{h,c}` depends only on `strutil` and the C11 standard library. It owns the little-endian byte-array read/write primitives (`objfmt_rd16/32/64`, `objfmt_wr16/32/64`), the little-endian `SBuf` writers (`objfmt_put_u8/16/32/64`), and the OMF variable-length index and COMDEF communal-number decoders (`objfmt_omf_get_index`, `objfmt_omf_get_communal`) returning `OBJFMT_OK` / `OBJFMT_TRUNCATED` / `OBJFMT_INVALID`. Callers keep their own diagnostic codes and wording by mapping the status: `link_omf.c` and `ar_omf.c` replace their duplicated decoders; `ar_coff.c`, `ar_elf.c`, `ar_lib.c`, `link_image.c`, `link_macho_out.c` and `lang_obj_*` replace local copies of the byte-order helpers. `objfmt/objfmt.c` is added to `tatum_core` in `src/CMakeLists.txt`.
+- **Deviations**: the card planned to move the `lang_obj` `put_u*` functions out of `lang_obj_elf.c` and to remove the ELF/COFF/Mach-O record helpers wholesale; this batch moves the `put_u*` implementation into `objfmt` and rewires the link/ar/lang_obj calls, but leaves format-specific record layout and the `codeview`/`dwarf` static writers in place (not in the card whitelist). The card's byte-for-byte comparison against pre-refactor binaries was not captured before the edit; instead the existing unit and end-to-end tests that assert exact emitted bytes for OMF, COFF, ELF, Mach-O and archives all pass unchanged.
+- **Verification**: red phase: `python tools/build.py -c debug -t test_link_omf` failed to compile with "无法打开包括文件: objfmt/objfmt.h" after the shared-primitive boundary cases were added; green phase: `test_link_omf` 601 -> 626 checks, `test_ar_lib` 159 -> 165 checks, Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc/index/budget/format gates green.
+- **Docs**: `high-level-design.md` 0.51 -> 0.52 (new `objfmt` module entry; `lang_obj`/`ar` notes), `development-status.md` 2.309 -> 2.310, `development-log.md` 0.494 -> 0.495, `architecture-remediation-plan.md` 0.5 -> 0.6 (Batch E Done), `.ai/task-cards/TC-421` (Draft -> Done), `.ai/sessions/SESSION-20261224-06.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

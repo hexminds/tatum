@@ -2,6 +2,7 @@
 
 #include "alloc.h"
 #include "diag.h"
+#include "objfmt/objfmt.h"
 #include "strutil.h"
 
 #include <stdlib.h>
@@ -48,8 +49,6 @@ void ar_member_free(ArMember *member) {
     memset(member, 0, sizeof *member);
 }
 
-static unsigned ar_rd16(const uint8_t *p) { return (unsigned)p[0] | (unsigned)p[1] << 8; }
-
 static bool ar_need(const char *file, size_t pos, size_t n, size_t want, const char *what) {
     if (n - pos < want) {
         return ar_omf_bad(file, what);
@@ -59,17 +58,8 @@ static bool ar_need(const char *file, size_t pos, size_t n, size_t want, const c
 
 /* 变长索引：< 0x80 一字节；否则 0x80|高 7 位 + 低 8 位。 */
 static bool ar_get_index(const char *file, const uint8_t *p, size_t n, size_t *pos, unsigned *v) {
-    if (!ar_need(file, *pos, n, 1, "truncated OMF index")) {
-        return false;
-    }
-    uint8_t b = p[(*pos)++];
-    if (b & 0x80) {
-        if (!ar_need(file, *pos, n, 1, "truncated OMF index")) {
-            return false;
-        }
-        *v = ((unsigned)(b & 0x7F) << 8) | p[(*pos)++];
-    } else {
-        *v = b;
+    if (objfmt_omf_get_index(p, n, pos, v) != OBJFMT_OK) {
+        return ar_omf_bad(file, "truncated OMF index");
     }
     return true;
 }
@@ -91,32 +81,11 @@ static bool ar_get_name(const char *file, const uint8_t *p, size_t n, size_t *po
  * 0x81/0x84/0x88 后跟 2/3/4 字节小端（与 link_omf.c 同口径）。 */
 static bool ar_get_communal(const char *file, const uint8_t *p, size_t n, size_t *pos,
                             uint32_t *v) {
-    if (!ar_need(file, *pos, n, 1, "truncated COMDEF number")) {
-        return false;
+    ObjfmtStatus st = objfmt_omf_get_communal(p, n, pos, v);
+    if (st == OBJFMT_TRUNCATED) {
+        return ar_omf_bad(file, "truncated COMDEF number");
     }
-    uint8_t b = p[(*pos)++];
-    if (b == 0x81) {
-        if (!ar_need(file, *pos, n, 2, "truncated COMDEF number")) {
-            return false;
-        }
-        *v = ar_rd16(p + *pos);
-        *pos += 2;
-    } else if (b == 0x84) {
-        if (!ar_need(file, *pos, n, 3, "truncated COMDEF number")) {
-            return false;
-        }
-        *v = (uint32_t)p[*pos] | (uint32_t)p[*pos + 1] << 8 | (uint32_t)p[*pos + 2] << 16;
-        *pos += 3;
-    } else if (b == 0x88) {
-        if (!ar_need(file, *pos, n, 4, "truncated COMDEF number")) {
-            return false;
-        }
-        *v = (uint32_t)p[*pos] | (uint32_t)p[*pos + 1] << 8 | (uint32_t)p[*pos + 2] << 16 |
-             (uint32_t)p[*pos + 3] << 24;
-        *pos += 4;
-    } else if (b < 0x80) {
-        *v = b;
-    } else {
+    if (st == OBJFMT_INVALID) {
         return ar_omf_bad(file, "invalid COMDEF number");
     }
     return true;
@@ -206,7 +175,7 @@ bool ar_omf_scan(const char *path, ArMember *member) {
         if (!(type & 0x80)) {
             return ar_omf_bad(file, "invalid OMF record type");
         }
-        unsigned rlen = ar_rd16(data + pos + 1);
+        unsigned rlen = objfmt_rd16(data + pos + 1);
         if (rlen < 1 || (size_t)rlen > len - pos - 3) {
             return ar_omf_bad(file, "truncated OMF record");
         }

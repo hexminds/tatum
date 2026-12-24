@@ -510,6 +510,8 @@
 
 - **`tatum-nm` 的编译单元清单受 `nm_e2e` 断言约束**：目标只链 `link_elf.c` + `link_image.c`（共享对象镜像原语与小端读写），不链 `link_merge.c`（合并策略）与 `link_pe.c`（PE 写出）。改 `tatum-nm` 依赖或移动 `link_rd*/link_wr*/link_sym_add` 等原语时，改 `src/link/link_image.c` 并同步 `tests/nm/nm_e2e.py` 的构建图断言。出处：TC-420、`src/CMakeLists.txt`、`docs/high-level-design.md` §1。
 
+- **共享字节序/OMF 解码原语只在 `src/objfmt/objfmt.{h,c}`**：`link_image.c` 的 `link_rd*`/`link_wr*` 只是转调 `objfmt_rd*`/`objfmt_wr*`；`ar_omf.c`/`link_omf.c` 的 OMF 变长索引与 COMDEF communal 长度解码都返回 `OBJFMT_OK`/`OBJFMT_TRUNCATED`/`OBJFMT_INVALID`，由调用方保留各自的诊断码与文案（`AR002`/`LK024`），共享层不引入 diag。`lang_obj_*` 写小端走 `objfmt_put_u8/16/32/64`，新文件加入 `tatum_core` 即可，单测经 `tatum_core` 自动可见。出处：TC-421、`docs/high-level-design.md` §1。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

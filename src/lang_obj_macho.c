@@ -165,9 +165,9 @@ static void macho_reloc_order(const LangObjSection *s, size_t *ord) {
 /* 地址宽度随格式变：macho32 的地址/偏移字段是 4 字节。 */
 static void put_ptr(SBuf *b, uint64_t v, bool is64) {
     if (is64) {
-        put_u64(b, v);
+        objfmt_put_u64(b, v);
     } else {
-        put_u32(b, (uint32_t)v);
+        objfmt_put_u32(b, (uint32_t)v);
     }
 }
 
@@ -285,65 +285,66 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
     }
 
     /* 1. 头 */
-    put_u32(out, is64 ? MACHO_MAGIC_64 : MACHO_MAGIC_32);
-    put_u32(out, (uint32_t)(is64 ? MACHO_CPU_TYPE_X86_64 : MACHO_CPU_TYPE_I386));
-    put_u32(out, (uint32_t)(is64 ? MACHO_CPU_SUBTYPE_X86_64_ALL : MACHO_CPU_SUBTYPE_I386_ALL));
-    put_u32(out, MACHO_FILETYPE_OBJECT);
-    put_u32(out, has_symtab ? 2u : 1u); /* ncmds */
-    put_u32(out, sizeofcmds);
+    objfmt_put_u32(out, is64 ? MACHO_MAGIC_64 : MACHO_MAGIC_32);
+    objfmt_put_u32(out, (uint32_t)(is64 ? MACHO_CPU_TYPE_X86_64 : MACHO_CPU_TYPE_I386));
+    objfmt_put_u32(out,
+                   (uint32_t)(is64 ? MACHO_CPU_SUBTYPE_X86_64_ALL : MACHO_CPU_SUBTYPE_I386_ALL));
+    objfmt_put_u32(out, MACHO_FILETYPE_OBJECT);
+    objfmt_put_u32(out, has_symtab ? 2u : 1u); /* ncmds */
+    objfmt_put_u32(out, sizeofcmds);
     /* 头 flags：只有 `%pragma macho subsections_via_symbols` 会置位
      * （ADR-0094 D1），其余情况恒为 0。 */
-    put_u32(out,
-            obj->macho_subsections_via_symbols ? (uint32_t)MACHO_MH_SUBSECTIONS_VIA_SYMBOLS : 0u);
+    objfmt_put_u32(
+        out, obj->macho_subsections_via_symbols ? (uint32_t)MACHO_MH_SUBSECTIONS_VIA_SYMBOLS : 0u);
     if (is64) {
-        put_u32(out, 0); /* reserved：32 位头没有这个字段 */
+        objfmt_put_u32(out, 0); /* reserved：32 位头没有这个字段 */
     }
 
     /* 2. LC_SEGMENT_64 / LC_SEGMENT + 节头 */
-    put_u32(out, is64 ? (uint32_t)MACHO_LC_SEGMENT_64 : (uint32_t)MACHO_LC_SEGMENT);
-    put_u32(out, seg_cmdsize);
+    objfmt_put_u32(out, is64 ? (uint32_t)MACHO_LC_SEGMENT_64 : (uint32_t)MACHO_LC_SEGMENT);
+    objfmt_put_u32(out, seg_cmdsize);
     for (int k = 0; k < MACHO_NAME_MAX; k++) {
-        put_u8(out, 0); /* segname 为空（MH_OBJECT 惯例） */
+        objfmt_put_u8(out, 0); /* segname 为空（MH_OBJECT 惯例） */
     }
     put_ptr(out, 0, is64); /* vmaddr */
     put_ptr(out, vmsize, is64);
     put_ptr(out, hdr_len + sizeofcmds, is64); /* fileoff */
     put_ptr(out, filesize, is64);
-    put_u32(out, 7); /* maxprot: rwx */
-    put_u32(out, 7); /* initprot */
-    put_u32(out, (uint32_t)n_secs);
-    put_u32(out, 0); /* flags */
+    objfmt_put_u32(out, 7); /* maxprot: rwx */
+    objfmt_put_u32(out, 7); /* initprot */
+    objfmt_put_u32(out, (uint32_t)n_secs);
+    objfmt_put_u32(out, 0); /* flags */
 
     for (size_t i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         for (int k = 0; k < MACHO_NAME_MAX; k++) {
-            put_u8(out, (unsigned char)sec_name[i][k]);
+            objfmt_put_u8(out, (unsigned char)sec_name[i][k]);
         }
         for (int k = 0; k < MACHO_NAME_MAX; k++) {
-            put_u8(out, (unsigned char)seg_name[i][k]);
+            objfmt_put_u8(out, (unsigned char)seg_name[i][k]);
         }
         put_ptr(out, sec_addr[i], is64);
         put_ptr(out, s->size, is64);
-        put_u32(out, sec_off[i]);
-        put_u32(out, macho_align_log2(s->align >= 1 ? s->align : 1));
-        put_u32(out, sec_reloff[i]);
-        put_u32(out, (uint32_t)s->n_relocs);
-        put_u32(out, sec_flags[i]);
-        put_u32(out, 0); /* reserved1 */
-        put_u32(out, 0); /* reserved2 */
+        objfmt_put_u32(out, sec_off[i]);
+        objfmt_put_u32(out, macho_align_log2(s->align >= 1 ? s->align : 1));
+        objfmt_put_u32(out, sec_reloff[i]);
+        objfmt_put_u32(out, (uint32_t)s->n_relocs);
+        objfmt_put_u32(out, sec_flags[i]);
+        objfmt_put_u32(out, 0); /* reserved1 */
+        objfmt_put_u32(out, 0); /* reserved2 */
         if (is64) {
-            put_u32(out, 0); /* reserved3：32 位节头没有 */
+            objfmt_put_u32(out, 0); /* reserved3：32 位节头没有 */
         }
     }
 
     /* 3. LC_SYMTAB（无符号时省略，ADR-0047 D6） */
     if (has_symtab) {
-        put_u32(out, MACHO_LC_SYMTAB);
-        put_u32(out, MACHO_SYMTAB_CMD_LEN);
-        put_u32(out, (uint32_t)sym_off);
-        put_u32(out, (uint32_t)n_user);
-        put_u32(out, (uint32_t)str_off);
-        put_u32(out, (uint32_t)str_size);
+        objfmt_put_u32(out, MACHO_LC_SYMTAB);
+        objfmt_put_u32(out, MACHO_SYMTAB_CMD_LEN);
+        objfmt_put_u32(out, (uint32_t)sym_off);
+        objfmt_put_u32(out, (uint32_t)n_user);
+        objfmt_put_u32(out, (uint32_t)str_off);
+        objfmt_put_u32(out, (uint32_t)str_size);
     }
 
     /* 4. 节数据（zerofill 不写；节偏移已含对齐填充） */
@@ -353,7 +354,7 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
             continue;
         }
         while (out->len < sec_off[i]) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         sbuf_putn(out, s->bytes.data, s->bytes.len);
     }
@@ -366,7 +367,7 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
             continue;
         }
         while (out->len < sec_reloff[i]) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         size_t *ord = (size_t *)obj_xmalloc(s->n_relocs * sizeof *ord);
         macho_reloc_order(s, ord);
@@ -396,9 +397,9 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
             } else {
                 field = (uint32_t)macho_idx[rel->sym] & 0xFFFFFFu;
             }
-            put_u32(out, rel->offset);
-            put_u32(out, field | (pcrel ? 1u << 24 : 0) | (length & 3u) << 25 |
-                             (ext ? 1u << 27 : 0) | (rtype & 0xFu) << 28);
+            objfmt_put_u32(out, rel->offset);
+            objfmt_put_u32(out, field | (pcrel ? 1u << 24 : 0) | (length & 3u) << 25 |
+                                    (ext ? 1u << 27 : 0) | (rtype & 0xFu) << 28);
         }
         free(ord);
         if (!ok) {
@@ -409,7 +410,7 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
     /* 6. 符号表 + 字符串表 */
     if (ok && has_symtab) {
         while (out->len < sym_off) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         /* 字符串表先算偏移：名字按符号表顺序追加，以 \0 开头 */
         uint32_t *strx = (uint32_t *)obj_xmalloc(obj->n_syms * sizeof *strx);
@@ -442,21 +443,22 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
                 if (!want) {
                     continue;
                 }
-                put_u32(out, strx[i]);
+                objfmt_put_u32(out, strx[i]);
                 /* ADR-0093：`private_extern` 只在已定义符号上置 N_PEXT
                  * （NASM 实测未定义符号仍是 N_UNDF|N_EXT）。 */
-                put_u8(out, (unsigned char)(undef ? (MACHO_N_UNDF | MACHO_N_EXT)
-                                                  : (MACHO_N_SECT | (s->global ? MACHO_N_EXT : 0) |
-                                                     (s->private_extern ? MACHO_N_PEXT : 0))));
-                put_u8(out, (unsigned)(undef ? 0 : s->section + 1));
-                put_u16(out, 0); /* n_desc */
+                objfmt_put_u8(
+                    out, (unsigned char)(undef ? (MACHO_N_UNDF | MACHO_N_EXT)
+                                               : (MACHO_N_SECT | (s->global ? MACHO_N_EXT : 0) |
+                                                  (s->private_extern ? MACHO_N_PEXT : 0))));
+                objfmt_put_u8(out, (unsigned)(undef ? 0 : s->section + 1));
+                objfmt_put_u16(out, 0); /* n_desc */
                 /* n_value 是对象内的地址（节地址 + 节内偏移） */
                 put_ptr(out, undef ? 0 : sec_addr[s->section] + s->offset, is64);
             }
         }
         /* 字符串表 */
         while (out->len < str_off) {
-            put_u8(out, 0);
+            objfmt_put_u8(out, 0);
         }
         sbuf_putc(out, '\0');
         for (int pass = 0; pass < 3; pass++) {

@@ -2,6 +2,7 @@
 
 #include "alloc.h"
 #include "diag.h"
+#include "objfmt/objfmt.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,28 +15,14 @@
  * link_merge.c. */
 
 /* Little-endian read/write helpers shared by the format readers, writers and
- * unit tests (moved from link_pe.c, TC-420). */
-uint16_t link_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)(p[1] << 8)); }
-uint32_t link_rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-uint64_t link_rd64(const uint8_t *p) {
-    return (uint64_t)link_rd32(p) | ((uint64_t)link_rd32(p + 4) << 32);
-}
-void link_wr16(uint8_t *p, uint16_t v) {
-    p[0] = (uint8_t)(v & 0xFF);
-    p[1] = (uint8_t)(v >> 8);
-}
-void link_wr32(uint8_t *p, uint32_t v) {
-    p[0] = (uint8_t)(v & 0xFF);
-    p[1] = (uint8_t)((v >> 8) & 0xFF);
-    p[2] = (uint8_t)((v >> 16) & 0xFF);
-    p[3] = (uint8_t)((v >> 24) & 0xFF);
-}
-void link_wr64(uint8_t *p, uint64_t v) {
-    link_wr32(p, (uint32_t)v);
-    link_wr32(p + 4, (uint32_t)(v >> 32));
-}
+ * unit tests (moved from link_pe.c, TC-420; bodies delegate to objfmt,
+ * TC-421). */
+uint16_t link_rd16(const uint8_t *p) { return objfmt_rd16(p); }
+uint32_t link_rd32(const uint8_t *p) { return objfmt_rd32(p); }
+uint64_t link_rd64(const uint8_t *p) { return objfmt_rd64(p); }
+void link_wr16(uint8_t *p, uint16_t v) { objfmt_wr16(p, v); }
+void link_wr32(uint8_t *p, uint32_t v) { objfmt_wr32(p, v); }
+void link_wr64(uint8_t *p, uint64_t v) { objfmt_wr64(p, v); }
 
 uint32_t link_align_up(uint32_t v, uint32_t a) {
     if (a == 0) {

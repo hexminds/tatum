@@ -2,6 +2,7 @@ add_library(tatum_core STATIC
     alloc.c
     compat.c
     strutil.c
+    objfmt/objfmt.c
     diag.c
     theme.c
     jsonc.c

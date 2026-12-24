@@ -7,6 +7,7 @@
 #include "lang_obj.h"
 
 #include "diag.h"
+#include "objfmt/objfmt.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -17,11 +18,5 @@
 /* ---- lang_obj.c ---- */
 void *obj_xmalloc(size_t n);
 uint64_t align_up(uint64_t v, uint64_t a);
-
-/* ---- lang_obj_elf.c ---- */
-void put_u8(SBuf *b, unsigned v);
-void put_u16(SBuf *b, unsigned v);
-void put_u32(SBuf *b, uint32_t v);
-void put_u64(SBuf *b, uint64_t v);
 
 #endif /* TATUM_LANG_OBJ_INTERNAL_H */
