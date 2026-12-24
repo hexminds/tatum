@@ -1,10 +1,10 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.231
+version: 1.232
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 source_of_truth: false
 ---
 
@@ -308,6 +308,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0259](0259-file-extension-contract.md) | Standardize source extensions on .asm/.ttm and warn on .ttm with a NASM/MASM dialect (L2) | Accepted | — |
 | [ADR-0260](0260-unify-cli-dialect-and-remove-frontend.md) | Unify CLI around `--syntax` dialects and remove `--frontend` and `-a`/`--assemble` (L2) | Accepted | — |
 | [ADR-0261](0261-tatum-hygienic-ident-and-comptime-strings.md) | Strengthen native `tatum` hygienic expansion with `#ident`/`#sym` and compile-time strings (L2) | Proposed | — |
+| [ADR-0262](0262-tatum-nm-symbol-inspector.md) | Add a standalone `tatum-nm` symbol inspector tool (L3) | Proposed | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
