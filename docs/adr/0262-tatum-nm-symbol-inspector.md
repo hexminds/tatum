@@ -1,8 +1,8 @@
 ---
 title: "Add a standalone `tatum-nm` symbol inspector tool (L3)"
 adr_id: ADR-0262
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
 category: decision
@@ -11,7 +11,7 @@ source_of_truth: false
 
 # ADR-0262 Add a standalone `tatum-nm` symbol inspector tool (L3)
 
-- **Status**: Proposed (2026-12-24)
+- **Status**: Accepted (2026-12-24)
 - **Date**: 2026-12-24
 - **Scope**: A new fifth toolchain component `tatum-nm`; `docs/charter.md` §1 Vision and §2 capability table; a new `src/nm/` module and `tatum-nm` build target; tests and Golden files. Does not change the assembler, disassembler, linker, or archiver behaviour or their existing output.
 - **Supersedes**: —

@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 414 张：Confirmed 220、Done 136、Completed 57、Complete 1。
+> 收录 415 张：Confirmed 220、Done 136、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
@@ -439,3 +439,9 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
+
+### Draft（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-416 | Implement `tatum-nm` Phase 1 — ELF64/ELF32 object symbol-table listing | L3 | 2026-12-24 | [TC-416-tatum-nm-elf-symbols.md](TC-416-tatum-nm-elf-symbols.md) |

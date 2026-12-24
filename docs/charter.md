@@ -1,10 +1,10 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.8
+version: 1.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: overview
 source_of_truth: true
 ---
@@ -27,7 +27,7 @@ Reading path: §2 (what we do), §3 (what we do not), §5 (what must never break
 
 ## 1. Vision
 
-To build an x86 assembler toolchain — a language that is **clear in syntax, explainable in behavior and easy to extend**, together with an assembler, disassembler, linker and archiver that reliably produce byte-identical objects and executables on Windows / Linux / macOS. The toolchain selects a dialect with `--syntax` (`tatum` by default, `nasm`, `masm`, `asm86`), each bound to its macro/expansion stage (ADR-0260); beside the native `tatum` dialect it offers a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with existing assemblers; we seek that the same source produces the same bytes on every platform, judged byte-for-byte where a dialect is offered.
+To build an x86 assembler toolchain — a language that is **clear in syntax, explainable in behavior and easy to extend**, together with an assembler, disassembler, linker, archiver and symbol inspector that reliably produce byte-identical objects and executables on Windows / Linux / macOS. The toolchain selects a dialect with `--syntax` (`tatum` by default, `nasm`, `masm`, `asm86`), each bound to its macro/expansion stage (ADR-0260); beside the native `tatum` dialect it offers a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with existing assemblers; we seek that the same source produces the same bytes on every platform, judged byte-for-byte where a dialect is offered.
 
 ## 2. What we do
 
@@ -47,6 +47,7 @@ To build an x86 assembler toolchain — a language that is **clear in syntax, ex
 | Disassembly: `--disasm` and `tatum-dbg`'s `U`, sharing `insns.dat` with the assembler | Implemented | [`design-disassembler.md`](design-disassembler.md), [ADR-0053](adr/0053-disassembler-shared-tables.md) |
 | Offline finite-subset interpretation and interactive front end `tatum-dbg` | Implemented | [`design-execution-engine.md`](design-execution-engine.md), [ADR-0052](adr/0052-interactive-assembler-frontend.md) |
 | Unified configuration system and `--show-config` | Implemented | [`keywords.md`](keywords.md) §7 |
+| Symbol inspection: standalone `tatum-nm` reads symbol tables from object files and archives (ELF64/ELF32 first) | Planned (ADR-0262) | [ADR-0262](adr/0262-tatum-nm-symbol-inspector.md), [`design-object-files.md`](design-object-files.md) |
 
 ## 3. What we do not do (Non-goals)
 
