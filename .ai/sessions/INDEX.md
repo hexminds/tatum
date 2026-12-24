@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 405 份：当前 234 份，归档 171 份。
+> 收录 406 份：当前 235 份，归档 171 份。
 
-### 2026-12（234 份）
+### 2026-12（235 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-24 | `SESSION-20261224-03` | Session 2026-12-24-03 — Batch B (TC-418): unify the 16/32/64-bit execution core | [SESSION-20261224-03.md](SESSION-20261224-03.md) |
 | 2026-12-24 | `SESSION-20261224-02` | Session 2026-12-24-02 — Batch A (TC-417): align docs and add zh-Hans mirror version gate | [SESSION-20261224-02.md](SESSION-20261224-02.md) |
 | 2026-12-24 | `SESSION-20261224-01` | Session 2026-12-24-01 — Architecture review, remediation plan and task cards (TC-417–TC-423) | [SESSION-20261224-01.md](SESSION-20261224-01.md) |
 | 2026-12-23 | `SESSION-20261223-05` | Session 2026-12-23-05 — TC-415 unify cross-platform Ninja CMake presets & close matum handoff | [SESSION-20261223-05.md](SESSION-20261223-05.md) |

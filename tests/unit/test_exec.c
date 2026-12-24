@@ -401,6 +401,196 @@ static void unsupported_prefix_keeps_state(void) {
     CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
 }
 
+/* --- TC-418: width-parameterised core characterisation -------------- */
+
+static void exec16_8bit_flags_ah(void) {
+    /* mov al,1; mov ah,0x7f; add ah,al (00 C4 → r/m8 += r8): 0x7f + 1 = 0x80
+     * CF=0（未超出 8 位）；OF=1（有符号 127+1 溢出）；SF=1；ZF=0；
+     * AF=1（0xf+1 低半字节进位）；PF=0（0x80 只有 1 个 1 → 奇数）。 */
+    static const uint8_t code[] = {0xB0, 0x01, 0xB4, 0x7F, 0x00, 0xC4};
+    setup(0x100, code, sizeof code);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.gpr[0], 0x8001); /* AH=0x80，AL 仍为 1 */
+    CHECK((g_cpu.flags & fl(EXEC_F_CF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_OF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_SF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_ZF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_AF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_PF)) == 0);
+}
+
+static void exec16_sub_overflow_and_mem_inc_dec(void) {
+    /* mov ax,0x8000; sub ax,1 → 0x7fff：OF=1、SF=0、ZF=0、CF=0、AF=1
+     * mov bx,0x2000; mov word [bx],0xffff (C7 07 FF FF); inc word [bx] (FF 07)
+     * → 0x0000：CF 保持（sub 后的 CF=0 不能再被 INC 清掉）；ZF=1、AF=1 */
+    static const uint8_t code[] = {
+        0xB8, 0x00, 0x80, 0x2D, 0x01, 0x00,
+        0xBB, 0x00, 0x20,
+        0xC7, 0x07, 0xFF, 0xFF,
+        0xFF, 0x07
+    };
+    setup(0x100, code, sizeof code);
+    for (int i = 0; i < 4; i++) {
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK_I64(g_cpu.gpr[0], 0x7FFF);
+    CHECK((g_cpu.flags & fl(EXEC_F_OF)) != 0); /* 0x8000-1 有符号溢出 */
+    CHECK((g_cpu.flags & fl(EXEC_F_SF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_ZF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_CF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_AF)) != 0);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* inc word [bx] */
+    CHECK_I64(g_mem[0x2000], 0);
+    CHECK_I64(g_mem[0x2001], 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_ZF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_CF)) == 0); /* INC 保留 CF */
+}
+
+static void exec16_modrm_direct_and_indexed(void) {
+    /* mov word [0x2000],0x1234 (C7 06 00 20 34 12)；mov di,0x2000；
+     * mov ax,[di] (8B 05) → 0x1234；mov word [bp+si+0x10],ax (89 42 10)：
+     * bp=0x1ff0, si=2 → 0x2002 */
+    static const uint8_t code[] = {
+        0xC7, 0x06, 0x00, 0x20, 0x34, 0x12,
+        0xBF, 0x00, 0x20,
+        0x8B, 0x05,
+        0xBD, 0xF0, 0x1F,
+        0xBE, 0x02, 0x00,
+        0x89, 0x42, 0x10
+    };
+    setup(0x100, code, sizeof code);
+    for (int i = 0; i < 3; i++) {
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK_I64(g_cpu.gpr[0], 0x1234);
+    for (int i = 0; i < 3; i++) {
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK_I64(g_mem[0x2002], 0x34);
+    CHECK_I64(g_mem[0x2003], 0x12);
+}
+
+static void exec64_and_32_shared_flag_semantics(void) {
+    /* 64 位：movabs rax,0x7fffffffffffffff; add rax,1 → 0x8000...0
+     * CF=0（未超出 64 位）；OF=1（有符号溢出）；SF=1；ZF=0；AF=1；
+     * PF=1（低字节 0x00 的 1 的个数为 0，偶数）。 */
+    static const uint8_t code64[] = {
+        0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F,
+        0x48, 0x05, 0x01, 0x00, 0x00, 0x00
+    };
+    setup_bits(64, 0x100, code64, sizeof code64);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x8000000000000000ULL);
+    CHECK((g_cpu.flags & fl(EXEC_F_CF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_OF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_SF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_ZF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_AF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_PF)) != 0);
+
+    /* 32 位：mov eax,0xffffffff; add eax,1 → 0：CF=1、OF=0、ZF=1、PF=1、AF=1 */
+    static const uint8_t code32[] = {
+        0xB8, 0xFF, 0xFF, 0xFF, 0xFF,
+        0x05, 0x01, 0x00, 0x00, 0x00
+    };
+    setup_bits(32, 0x100, code32, sizeof code32);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.gpr[EXEC_AX], 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_CF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_OF)) == 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_ZF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_PF)) != 0);
+    CHECK((g_cpu.flags & fl(EXEC_F_AF)) != 0);
+}
+
+static void prefix_and_width_semantics(void) {
+    /* 67（地址宽度前缀）在 16/32/64 三位宽下都整条拒绝且零副作用。 */
+    static const uint8_t code67[] = {0x67, 0x90};
+    int widths[3] = {16, 32, 64};
+    for (int i = 0; i < 3; i++) {
+        setup_bits(widths[i], 0x100, code67, sizeof code67);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* 40 在 16 位是 inc ax；在 32 位是 inc eax；在 64 位是 REX 前缀（40 90 = NOP）。 */
+    static const uint8_t code40[] = {0x40};
+    setup_bits(16, 0x100, code40, sizeof code40);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.gpr[EXEC_AX], 1);
+
+    setup_bits(32, 0x100, code40, sizeof code40);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0); /* 32 位 inc 回绕，不污染高位 */
+
+    static const uint8_t code_rex90[] = {0x40, 0x90};
+    setup_bits(64, 0x100, code_rex90, sizeof code_rex90);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.gpr[EXEC_AX], 0);
+    CHECK_I64(g_cpu.ip, 0x102);
+
+    /* 64 位 66 前缀：66 B8 34 12 = mov ax,0x1234，只写低 16 位。 */
+    static const uint8_t code66[] = {0x66, 0xB8, 0x34, 0x12};
+    setup_bits(64, 0x100, code66, sizeof code66);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFFFFFFFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xFFFFFFFFFFFF1234ULL);
+}
+
+static void exec_8bit_store_writes_one_byte(void) {
+    /* SDM MOV r/m8 imm8 / MOV r/m8 r8: an 8-bit store writes exactly one
+     * byte; neighbors keep their values (BUG-064 / TC-418).
+     * 32-bit: mov eax,0x2000; mov byte [eax],0x7f (C6 00 7F);
+     * mov ecx,0x11223344; mov byte [eax+1],cl (88 48 01). */
+    static const uint8_t code32[] = {
+        0xB8, 0x00, 0x20, 0x00, 0x00,
+        0xC6, 0x00, 0x7F,
+        0xB9, 0x44, 0x33, 0x22, 0x11,
+        0x88, 0x48, 0x01
+    };
+    setup_bits(32, 0x100, code32, sizeof code32);
+    for (int i = 0; i < 4; i++) {
+        g_mem[0x2000 + i] = 0xAA;
+    }
+    for (int i = 0; i < 2; i++) {
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK_I64(g_mem[0x2000], 0x7F);
+    CHECK_I64(g_mem[0x2001], 0xAA);
+    CHECK_I64(g_mem[0x2002], 0xAA);
+    CHECK_I64(g_mem[0x2003], 0xAA);
+    for (int i = 0; i < 2; i++) {
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK_I64(g_mem[0x2000], 0x7F);
+    CHECK_I64(g_mem[0x2001], 0x44);
+    CHECK_I64(g_mem[0x2002], 0xAA);
+    CHECK_I64(g_mem[0x2003], 0xAA);
+
+    /* 64-bit with REX.W: 48 C6 00 5A must still write one byte only. */
+    static const uint8_t code64[] = {
+        0x48, 0xB8, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x48, 0xC6, 0x00, 0x5A
+    };
+    setup_bits(64, 0x100, code64, sizeof code64);
+    for (int i = 0; i < 4; i++) {
+        g_mem[0x2000 + i] = 0xBB;
+    }
+    for (int i = 0; i < 2; i++) {
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK_I64(g_mem[0x2000], 0x5A);
+    CHECK_I64(g_mem[0x2001], 0xBB);
+    CHECK_I64(g_mem[0x2002], 0xBB);
+    CHECK_I64(g_mem[0x2003], 0xBB);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -421,6 +611,12 @@ static void run_tests(void) {
     exec64_stack_width();
     unsupported_prefix_keeps_state();
     memory_and_flag_accessors();
+    exec16_8bit_flags_ah();
+    exec16_sub_overflow_and_mem_inc_dec();
+    exec16_modrm_direct_and_indexed();
+    exec64_and_32_shared_flag_semantics();
+    prefix_and_width_semantics();
+    exec_8bit_store_writes_one_byte();
 }
 
 TEST_MAIN()

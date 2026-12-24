@@ -923,3 +923,15 @@
 - **Fix**: **Fixed (TC-414, 2026-12-23)** — updated `src/lang_asm_parse.c:940` (`rbp`/`ebp`/`bp`) and `src/lang_asm_masm_proc.c` (`align_to_slot`, `masm_proc_stmt`, `masm_ensure_prologue`, `masm_proc_ret`) to emit 8-byte slots, `0x48` REX.W prologue/epilogue (`55 48 89 E5`, `48 83/81 EC`, `48 89 EC 5D`), and `0x41` REX.B for `r8`–`r15` in `USES`.
 - **Verification**: TDD Red (`test_masm_proc_local_uses_win64` failed 1/1: emitted `55 89 E5 83 EC 08 53 67 48 8B 46 F8 5B 89 EC 5D C3`) → Green (1/1 OK: exact `55 48 89 E5 48 83 EC 08 53 41 54 48 8B 45 F8 41 5C 5B 48 89 EC 5D C3` and large 256-byte `48 81 EC 00 01 00 00`); full Debug & Release `ctest` 324/324 each.
 - **Lesson**: Never write 2-way `bits == 32 ? X32 : X16` ternaries in code reachable from 64-bit mode; always branch explicitly on `64`, `32`, and `16`.
+
+## BUG-064 32/64-bit `MOV r/m8, r8` and `C6` memory stores write operand-width bytes instead of one byte
+
+- **Date**: 2026-12-24
+- **Category**: Product bug (execution engine, wide path; silent memory corruption in `tatum-dbg` execution).
+- **Symptom**: In 32/64-bit execution, an 8-bit store to memory (`mov byte [mem], r8` = `88`/`8A` with `to_rm`, and `mov byte [mem], imm8` = `C6`) writes the operand width (`4` bytes, or `2` with `0x66`, or `8` with `REX.W`) instead of one byte, zeroing the following bytes.
+- **Trigger**: Any 8-bit MOV/C6 store to a memory operand executed in 32-bit or 64-bit mode.
+- **Root Cause**: `src/exec.c` (pre-TC-418) `exec_step_wide` passed `m.width` as the width argument to `wrm_put()` for the `88..8B` and `C6/C7` cases, while `wrm_put`'s memory branch did `wmem_put(c, m->addr, w, v)` regardless of `width8`; the 16-bit path's `rm_write` handled the byte case correctly.
+- **Impact**: Memory writes past the target byte clobbered adjacent bytes; found by the TC-418 differential test (old wide path vs unified core).
+- **Fix**: **Fixed (TC-418, 2026-12-24)** — the unified core uses one `rm_put(..., w, ...)` call with the effective operand width (`w = 1` for 8-bit ops), so every mode writes exactly the operand width.
+- **Verification**: TDD/differential Red (3 mismatches in the first 100,000 random 16/32/64 instruction streams, all in the byte-store neighbor bytes) → Green (unit `exec_8bit_store_writes_one_byte`; 500,000 differential iterations / 1.2M steps, 0 mismatches against the old code with this one call site corrected); full Debug & Release `ctest` 326/326.
+- **Lesson**: A "width" parameter that means operand size at one layer and register-class size at another must be resolved at the store helper boundary; passing the mode width into a byte store silently widens it.

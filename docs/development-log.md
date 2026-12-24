@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.491
+version: 0.492
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -8533,4 +8533,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: the card whitelist omitted `tests/CMakeLists.txt` (needed to register the CTest case) and `tests/zh_hans_mirror_baseline.txt` (named in the card's design proposal); both are part of the card's stated intent. Measured on 2026-12-24: 349 mirrored pairs, 129 aligned, 220 behind baseline, 0 ahead, 5 documents without a mirror.
 - **Verification**: `python tests/check_docs.py --mirror-parity` exit 0; `python tests/check_docs.py --selftest` exit 0 (19 classes detected); Debug and Release build + `ctest` **326/326** (2 expected Windows skips); `gen_test_docs.py --check`, `doc_version.py --check`, `check_context_budget.py` green.
 - **Docs**: `high-level-design.md` 0.48 -> 0.49, `development-status.md` 2.305 -> 2.306, `development-log.md` 0.490 -> 0.491, `test-cases.md` regenerated, `.ai/task-cards/TC-417` (status Confirmed -> completed), `.ai/sessions/SESSION-20261224-02.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-24 TC-418 Batch B unify the 16/32/64-bit execution core in `src/exec.c`
+
+- **Scope**: L1 internal refactor (`TC-418`, plan Batch B, finding F-01; INV-01). No public API, CLI contract, diagnostic text or emitted byte change.
+- **Change**: Replaced the two parallel interpreter paths (`exec_step16` + its 16-bit ModRM/flag/memory helpers and `exec_step_wide` + the wide helpers, 1458 lines) with one `exec_step_core` parameterised by mode bits (16/32/64): one `add_flags`/`sub_flags` pair for widths 1/2/4/8, one `decode_modrm` (16-bit SDM table for `bits 16`, SIB/disp/RIP-relative for 32/64), one operand/memory access layer, one prefix scan (32/64 only; 16-bit mode keeps opcode-direct fetch with `40..4F` as INC/DEC), and 16-bit IP wrap retained. File shrinks to 935 lines.
+- **Defect found and fixed**: `BUG-064` — the old wide path's `MOV r/m8,r8`/`C6` memory stores passed `m.width` to `wrm_put`, writing 2/4/8 bytes and zeroing following bytes; the unified core writes exactly the operand width (1 byte for 8-bit ops). Recorded in `.ai/bug-log.md`; the 16-bit path already behaved per SDM.
+- **Deviations**: One existing quirk is preserved bit-for-bit: only `bits 16` checks `halted` before fetch (the old wide path did not). Measurement note: the card's red-phase premise ("new width tests must fail first") does not fit a behaviour-preserving refactor; instead the new tests are characterisation tests plus one red test for BUG-064 (8/248 checks failed on pre-TC-418 `exec.c`, 248/248 pass after), and a temporary 500,000-case / 1.2M-step differential harness compared every CPU field and all 64 KiB of memory against the old implementation (0 mismatches once the BUG-064 store-width call site is corrected).
+- **Verification**: `test_exec` 164 -> 248 checks (new cases: 16-bit 8-bit ADD AH flags, SUB overflow + memory INC/DEC CF preservation, 16-bit ModRM direct/indexed/base, 64/32-bit shared flags, prefix/width semantics incl. 0x67 rejection in all three widths and 0x40 in 16/32/64, 8-bit store single-byte); Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc gates green.
+- **Docs**: `development-status.md` 2.306 -> 2.307, `development-log.md` 0.491 -> 0.492, `architecture-remediation-plan.md` 0.2 -> 0.3 (Batch B Done), `.ai/task-cards/TC-418` (Draft -> Done), `.ai/sessions/SESSION-20261224-03.md`, `.ai/handoff-practices.md`, `.ai/bug-log.md` (BUG-064), `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

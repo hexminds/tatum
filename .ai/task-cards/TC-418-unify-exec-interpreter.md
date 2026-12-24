@@ -2,7 +2,7 @@
 card_id: TC-418
 title: Unify the 16-bit and 64-bit instruction interpreters in src/exec.c into one width-parameterised core
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: []
@@ -106,20 +106,25 @@ that do not change the contract" as L1; no language-visible behaviour changes, s
 
 ## Acceptance
 
-- [ ] Red phase: the new tests were seen failing (record command + failure count)
-- [ ] Green phase: `test_exec§ green and the full Debug and Release ctest suites green
-- [ ] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
-- [ ] Generated artifacts regenerated and passing their check scripts
-- [ ] Controlled documents bumped and this card did only one +0.1 round
-- [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] Red phase: the new tests were seen failing (record command + failure count)
+- [x] Green phase: `test_exec§ green and the full Debug and Release ctest suites green
+- [x] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
+- [x] Generated artifacts regenerated and passing their check scripts
+- [x] Controlled documents bumped and this card did only one +0.1 round
+- [x] Commit message contains a type prefix and a number anchor
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/development-status.md§
-- [ ] `docs/development-log.md§
-- [ ] `docs/high-level-design.md§ (only if the module's dependency description changes)
+- [x] `docs/development-status.md§
+- [x] `docs/development-log.md§
+- [x] `docs/high-level-design.md§ (only if the module's dependency description changes)
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — card is `Draft§; implementation requires owner confirmation.
+- Owner confirmed Batch B (user instruction 2026-12-24 "继续"). Implemented as designed.
+- `src/exec.c`: single `exec_step_core` parameterised by mode bits (16/32/64); one `add_flags`/`sub_flags` pair (widths 1/2/4/8), one `decode_modrm` (16-bit SDM table / 32-64-bit SIB+disp+RIP-relative), one `op_get`/`op_set`/`rm_get`/`rm_put`/`mem_get`/`mem_put` access layer, one prefix scan (32/64 only). `exec_step16`/`exec_step_wide` and their duplicated helpers are gone; file 1458 -> 935 lines. `src/exec.h` unchanged.
+- `BUG-064` found by the differential harness and fixed by unification: the old 32/64-bit path's `MOV r/m8,r8` and `C6` memory stores passed `m.width` to `wrm_put`, writing 2/4/8 bytes and zeroing following bytes. The new unit test `exec_8bit_store_writes_one_byte` is the red-phase test: 8/248 checks failed on pre-TC-418 `exec.c` (3 mismatches in the first 100k differential cases), 248/248 pass after.
+- Differential verification (temporary harness, not committed): 500,000 random 16/32/64-bit instruction streams, 1.2M steps, full CPU snapshot + 64 KiB memory comparison against the old implementation; 0 mismatches after correcting the single BUG-064 call site in the old copy (before that, the only divergence class was the BUG-064 neighbor-byte clobber).
+- Preserved quirk: only `bits 16` returns `EXEC_ERR_HALTED` before fetch (the old wide path did not check `halted`); kept bit-identical and noted here.
+- Note: the card's red-phase premise ("width tests must fail first") does not apply to a behaviour-preserving refactor; the width tests are characterisation tests, and red evidence is the BUG-064 test above.

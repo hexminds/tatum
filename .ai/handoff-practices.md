@@ -282,6 +282,13 @@
 
 - **tatum 词法把 `?` 当数字前缀**（`??1_x` → `LX003 invalid numeric literal`），所以预处理器生成的唯一名不能用 MASM 原生的 `??0001` 形态；用 `@@L<n>_<名>` 一类不带 `?` 的名字。`masm_rewrite_anon()` 只改写裸 `@@`，不会误伤。出处：ADR-0231 B2/B3、`src/preproc_masm.c` 的 `LOCAL` 分支、TC-327/TC-328。
 
+- 改 `src/exec.c`（离线执行引擎）时的两个事实（TC-418 起 16/32/64 位共用一个核）：
+  16 位模式**不解析前缀**（`0x66`/`0x67` 整条拒绝，`0x40..0x4F` 是 INC/DEC）；32/64 位才吞
+  `0x66`/REX，`0x67`/`0xF0`/`0xF2`/`0xF3` 一律 `EXEC_ERR_UNSUPPORTED`。另一处已知行为：
+  只有 `bits == 16` 在取指前检查 `halted`（旧宽路径不查，统一后按原样保留）。做行为保持重构时，
+  用临时差分程序随机生成各宽度码流，逐步比对旧/新实现的 `ExecCpu` 全字段与 64 KiB 内存——
+  本轮就是这样查出了 BUG-064（宽路径 8 位 `MOV`/`C6` 写内存按操作数宽度多写并清零相邻字节）。
+  出处：TC-418、`.ai/bug-log.md` BUG-064、`src/exec.c`。
 - **加方言分支要同时改 `exec_line` 的活动区与非活动区**：非活动区若只判 `pp_active()`，MASM 的 `ELSE`/`ENDIF` 会被当成普通行透传；两个条件必须是 `!pp_active() || (pp->masm && !masm_active())`。出处：ADR-0231 D3、`src/preproc.c`、TC-328。
 
 - **代入把整行消成空时不能落回原文**：`exec_line` 的空行分支要加 `!pp->line_changed`，否则被宏展开吃掉的行走「空行」路径又把原文本写回去。出处：ADR-0231 D3、`src/preproc.c`、TC-328。
