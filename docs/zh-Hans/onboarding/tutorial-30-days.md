@@ -56,12 +56,12 @@ source_of_truth: false
 - **做**：
 
   ```sh
-  tools/build.sh
+  python tools/build.py
   ```
 
-  Windows 没有 bash 时，用 Developer PowerShell + §4.2 的 CMake 命令。
+  入口跨平台；手工 CMake 预设等价命令见 §4.2。
 - **交付**：构建退出码、产物路径、耗时；遇到错误贴前 20 行。
-- **检查**：`build/bin/Debug/tatum --help` 能输出选项。
+- **检查**：`build/debug/bin/tatum --help` 能输出选项。
 
 ### Day 4 第一次运行
 
@@ -76,7 +76,7 @@ source_of_truth: false
 - **做**：
 
   ```sh
-  ctest --test-dir build -C Debug --output-on-failure
+  ctest --test-dir build/debug --output-on-failure
   python tests/check_docs.py
   python tests/gen_test_docs.py --check
   python tests/doc_version.py --check
@@ -235,10 +235,10 @@ source_of_truth: false
 - **做**：按卡实现；先让测试红，再改到绿：
 
   ```sh
-  ctest --test-dir build -C Debug -R <用例> --output-on-failure
+  ctest --test-dir build/debug -R <用例> --output-on-failure
   # 看到“实际 vs 期望”的失败
   # 改实现（只改白名单）
-  ctest --test-dir build -C Debug -R <用例> --output-on-failure
+  ctest --test-dir build/debug -R <用例> --output-on-failure
   ```
 
 - **交付**：红/绿两次输出。
@@ -288,7 +288,7 @@ source_of_truth: false
 
 ```sh
 # 代码相关（按需）
-tools/build.sh -c both --test
+python tools/build.py -c both --test
 
 # 文档相关（每周至少一次）
 python tests/check_docs.py

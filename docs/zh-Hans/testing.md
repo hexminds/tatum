@@ -506,8 +506,8 @@ CTest（`--output-junit` 取结果）并生成自包含 HTML 报告；
 也可脱离 CMake 直接运行，常用参数：
 
 ```bash
-python tests/gen_test_report.py                          # 默认 build + Debug
-python tests/gen_test_report.py -C Release               # 同一棵树的 Release
+python tests/gen_test_report.py                          # 默认 build/debug
+python tests/gen_test_report.py --build-dir build/release  # Release 树
 python tests/gen_test_report.py --no-run                 # 复用已有 junit.xml 重新渲染
 ```
 
@@ -515,7 +515,7 @@ python tests/gen_test_report.py --no-run                 # 复用已有 junit.xm
 注入的 safe-delete shim 有一道批量删除闸（阈值 50，
 按被删路径整棵树计数），一轮全量测试要删 150~200 个临时产物，
 无人值守时会被判 `SystemExit(1)`。
-`tools/build.sh` 已固化该清理；
+`python tools/build.py` 已固化该清理；
 **「把临时产物放进一个目录再删目录」
 绕不过**（闸会递归数目录内的文件）。要干净的全量结果，
 用普通终端或 CI 跑 `ctest`——那里不注入这两个环境变量。
@@ -523,18 +523,20 @@ python tests/gen_test_report.py --no-run                 # 复用已有 junit.xm
 
 ## 6. 执行方式
 
-Windows（Visual Studio 多配置生成器）：
+所有平台（Ninja 单配置预设）：
 
-```powershell
-& cmake -S . -B build
-& cmake --build build --config Debug
-& ctest --test-dir build -C Debug --output-on-failure
-& cmake --build build --config Release
-& ctest --test-dir build -C Release --output-on-failure
-& cmake --build build --target test-report --config Release
+```sh
+cmake --preset debug          # 配置 build/debug
+cmake --build --preset debug
+ctest --test-dir build/debug --output-on-failure
+
+cmake --preset release        # 配置 build/release
+cmake --build --preset release
+ctest --test-dir build/release --output-on-failure
 ```
 
-单配置生成器（Makefile/Ninja）省略 `--config`/`-C` 即可。
+Ninja 预设是单配置，`ctest` 无需 `--config`/`-C`。
+生成测试报告时，在 release 构建里加 `--target test-report`。
 
 clang-cl 验证树与 UBSan 树（ADR-0067 / TC-099）：编译器不同，
 **各自独立一树**，不共 `CMakeCache`。`clang-cl` 由参数显式给出（或放 `PATH`）；
@@ -576,7 +578,7 @@ cmake --build build-ubsan-report --target ubsan_probe
 按名称筛选：
 
 ```powershell
-& ctest --test-dir build -C Debug -R diag --output-on-failure
+& ctest --test-dir build/debug -R diag --output-on-failure
 ```
 
 ## 7. 新增测试的要求

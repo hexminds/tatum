@@ -41,8 +41,8 @@ Tatum 是**专有软件**；外部开发者先读[`../CONTRIBUTING.md`](../CONTR
 
 ```sh
 git config core.hooksPath .githooks
-tools/build.sh
-ctest --test-dir build -C Debug --output-on-failure
+python tools/build.py
+ctest --test-dir build/debug --output-on-failure
 python tests/check_docs.py
 python tests/gen_test_docs.py --check
 python tests/doc_version.py --check

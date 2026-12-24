@@ -1,10 +1,10 @@
 ---
 title: 30 Days from Onboarding to Independent Contribution
 doc_id: ONBOARDING-30D
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-24
 source_of_truth: false
 ---
 
@@ -56,12 +56,12 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 - **Do**:
 
   ```sh
-  tools/build.sh
+  python tools/build.py
   ```
 
-  Without bash on Windows, use Developer PowerShell and the CMake commands in §4.2.
+  The entry point is cross-platform; the manual CMake preset equivalent is in §4.2.
 - **Deliver**: the build exit code, the artifact paths, the elapsed time; if it fails, paste the first 20 lines.
-- **Check**: `build/bin/Debug/tatum --help` prints options.
+- **Check**: `build/debug/bin/tatum --help` prints options.
 
 ### Day 4 First Run
 
@@ -76,7 +76,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 - **Do**:
 
   ```sh
-  ctest --test-dir build -C Debug --output-on-failure
+  ctest --test-dir build/debug --output-on-failure
   python tests/check_docs.py
   python tests/gen_test_docs.py --check
   python tests/doc_version.py --check
@@ -235,10 +235,10 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 - **Do**: implement per the card; make the test red first, then green:
 
   ```sh
-  ctest --test-dir build -C Debug -R <case> --output-on-failure
+  ctest --test-dir build/debug -R <case> --output-on-failure
   # see the "actual vs expected" failure
   # change the implementation (whitelist only)
-  ctest --test-dir build -C Debug -R <case> --output-on-failure
+  ctest --test-dir build/debug -R <case> --output-on-failure
   ```
 
 - **Deliver**: both the red and the green output.
@@ -288,7 +288,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ```sh
 # Code related (as needed)
-tools/build.sh -c both --test
+python tools/build.py -c both --test
 
 # Documentation related (at least once a week)
 python tests/check_docs.py

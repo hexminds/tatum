@@ -1,10 +1,10 @@
 ---
 title: Codebase Map
 doc_id: ONBOARDING-TOUR
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 source_of_truth: false
 ---
 
@@ -81,7 +81,7 @@ _start:
 Command:
 
 ```sh
-build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
+build/debug/bin/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 ```
 
 It goes through:
@@ -141,27 +141,27 @@ Follow this chain when reading code: `lang_lexer.c` → `lang_parser.c` → `lan
 
 ```sh
 # Options and diagnostic codes
-build/bin/Debug/tatum --help
-build/bin/Debug/tatum --show-config actual
+build/debug/bin/tatum --help
+build/debug/bin/tatum --show-config actual
 
 # Macro expansion only
-build/bin/Debug/tatum -E macro.asm
+build/debug/bin/tatum -E macro.asm
 
 # Write a listing and check each instruction's offset and bytes
-build/bin/Debug/tatum -f elf64 -g -l out.lst -o out.o in.asm
+build/debug/bin/tatum -f elf64 -g -l out.lst -o out.o in.asm
 
 # Disassemble a flat binary
-build/bin/Debug/tatum --disasm --disasm-bits 64 code.bin
+build/debug/bin/tatum --disasm --disasm-bits 64 code.bin
 
 # Interactive line-by-line assembly
-build/bin/Debug/tatum-dbg
+build/debug/bin/tatum-dbg
 
 # Link OMF objects into an MZ EXE
-build/bin/Debug/tatum-link -o app.exe app.obj
+build/debug/bin/tatum-link -o app.exe app.obj
 
 # Create a Microsoft Library and pull it back with -l
-build/bin/Debug/tatum-ar r app.lib app.obj lib.obj
-build/bin/Debug/tatum-link -e start -o app.exe -l app.lib app.obj
+build/debug/bin/tatum-ar r app.lib app.obj lib.obj
+build/debug/bin/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
 The command table, echo and rollback rules for `tatum-dbg` are in [`../reference/tatum-dbg.md`](../reference/tatum-dbg.md).
@@ -169,7 +169,7 @@ The command table, echo and rollback rules for `tatum-dbg` are in [`../reference
 Locating a test:
 
 ```sh
-ctest --test-dir build -C Debug -R <case name> --output-on-failure
+ctest --test-dir build/debug -R <case name> --output-on-failure
 python tests/unit_tests.py -k <substring>
 ```
 

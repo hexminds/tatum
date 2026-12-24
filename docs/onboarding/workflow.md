@@ -1,10 +1,10 @@
 ---
 title: Collaboration Workflow and External Contributions
 doc_id: ONBOARDING-WORKFLOW
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-24
 source_of_truth: false
 ---
 
@@ -91,7 +91,7 @@ python tools/gen_insn_tables.py
 python tests/check_insn_tables.py
 
 # 4. Run the differential checks and the related Golden tests
-ctest --test-dir build -C Debug -R "nasm_diff|iced_check|golden" --output-on-failure
+ctest --test-dir build/debug -R "nasm_diff|iced_check|golden" --output-on-failure
 
 # 5. Sync the documentation/case index
 python tests/gen_test_docs.py --check
@@ -180,16 +180,16 @@ Any change touching correctness (encoder, lexer, parser, executor, data rows) mu
 
 ```sh
 # 1. Red: add or modify the case, expecting the new behaviour
-ctest --test-dir build -C Debug -R <new case name> --output-on-failure
+ctest --test-dir build/debug -R <new case name> --output-on-failure
 
 # Expected: the failure states "actual old behaviour vs expected new behaviour",
 # not a missing file, absent NASM, wrong path or other environment failure.
 
 # 2. Green: change the implementation, only inside the task-card whitelist
-ctest --test-dir build -C Debug -R <new case name> --output-on-failure
+ctest --test-dir build/debug -R <new case name> --output-on-failure
 
 # 3. Regression: related modules, then the full suite
-ctest --test-dir build -C Debug --output-on-failure
+ctest --test-dir build/debug --output-on-failure
 ```
 
 If the red phase fails for an environment reason (missing tool, path, permission), fix the environment first; an environment failure is not a red phase. Exemptions and judgement are in [`../process/tdd-policy.md`](../process/tdd-policy.md).

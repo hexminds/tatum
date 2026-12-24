@@ -57,13 +57,13 @@ git diff --check
 构建与测试（改动代码或数据时）：
 
 ```sh
-unset https_proxy http_proxy      # 宿主注入的大小写重复代理会击穿 MSBuild
-cmake --build build --config Debug
-ctest --test-dir build -C Debug --output-on-failure
+unset https_proxy http_proxy      # 宿主注入的大小写重复代理会击穿构建
+cmake --build --preset debug
+ctest --test-dir build/debug --output-on-failure
 
 unset PYTHONPATH                  # 宿主的 safe-delete shim 会让 unit_python 假失败
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
+cmake --build --preset release
+ctest --test-dir build/release --output-on-failure
 ```
 
 - [ ] Debug 与 Release 均全绿，且用例数与

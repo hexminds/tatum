@@ -35,11 +35,11 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 1447 |
-| 已打码调用点 | 1447 |
+| 诊断调用点总数 | 1662 |
+| 已打码调用点 | 1662 |
 | 覆盖率 | 100.0% |
-| 已登记码 | 568 |
-| 阶段前缀 | 13 / 13 |
+| 已登记码 | 602 |
+| 阶段前缀 | 14 / 14 |
 
 调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是 `lang_parser.c` 的 `fail`、`lang_exec.c` 的 `exec_fail`、`expr.c` 的 `perr`）。后者的调用点握着码字面量却不是 `diag_*` 调用，漏计会让覆盖率严重失真（TC-075 补入，分母 496 → 586）。
 
@@ -50,7 +50,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | 码 | 级别 | 含义 |
 | --- | --- | --- |
 | `CL001` | error | 枚举型选项的取值不在允许集合内（如 --format、--syntax、--comment、--whitespace、--show-config、--disasm-bits） |
-| `CL002` | error | 字符型选项的取值非法（-p 的前缀字符、--comment 的注释起始符、-D 的宏名） |
+| `CL002` | error | 字符型选项的取值非法（-p 的前缀字符、--comment 的注释起始符、-D 的宏名或值） |
 | `CL003` | error | 数值型选项越界或非数字（--max-depth、--max-include、--max-rep、--max-errors） |
 | `CL004` | error | 地址类选项无法解析（--base） |
 | `CL005` | error | 同一选项被重复指定（如两个 -o、两个 --list） |
@@ -123,6 +123,9 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `PA021` | error | 井号之后缺指令名 |
 | `PA022` | error | 未知的井号指令名 |
 | `PA023` | error | 块外出现多余的右花括号 |
+| `PA024` | error | #include 或 #import 缺少双引号路径字符串 |
+| `PA025` | error | #import 路径之后出现非 as 记号、as 后缺标识符或别名后有多余记号 |
+| `PA026` | error | 操作数参数类（reg/mem/imm）只允许用在 #macro 参数上 |
 
 ### EX — 执行、求值与宏展开
 
@@ -183,6 +186,27 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `EX053` | error | 表达式里的括号没有闭合 |
 | `EX054` | error | 条件表达式缺冒号（问号之后没有冒号） |
 | `EX055` | error | 字符常量里的转义序列非法（未闭合、未知转义或 \x 后不是两位十六进制） |
+| `EX056` | error | #include 或 #import 找不到目标文件、无法读取或路径为空 |
+| `EX057` | error | #include 或 #import 嵌套层数超过 --max-include 上限 |
+| `EX058` | note | #include 或 #import 的包含链回溯附注 |
+| `EX059` | error | #import 省略别名时由文件名派生的默认别名不是合法标识符 |
+| `EX060` | error | 检测到循环 #import（包括自导入与间接循环） |
+| `EX061` | error | #import 导入的文件里出现非声明式语句（指令、数据、标签、节切换等） |
+| `EX062` | error | #import 别名与当前作用域已有的别名、#const、#var、#expr 或 #macro 冲突 |
+| `EX063` | error | 未知命名空间别名、未导出的成员或跨命名空间的传递访问（a::b::X） |
+| `EX064` | error | reg 参数实参或默认值不是寄存器 |
+| `EX065` | error | mem 参数实参或默认值不是内存操作数 |
+| `EX066` | error | imm 参数实参或默认值不是立即数操作数 |
+| `EX067` | error | 操作数谓词或自省内建函数的实参为空或含顶层逗号（如 is_reg()、op_size()） |
+| `EX068` | error | IR 语句总数超过硬上限（#repeat 与宏展开失控） |
+| `EX069` | error | 汇编期自省内建函数用在汇编上下文之外（如 #if __BITS__ == 64） |
+| `EX070` | error | 自省内建函数用在当前汇编上下文不可用的位置（布局后内建只允许在 #assert，字符串值只允许在 #assert 的 == / != 里比较） |
+| `EX071` | error | #assert 断言失败（条件为假） |
+| `EX072` | error | #ident 用在 #macro 体之外（#ident 仅允许出现在宏体内部，#sym 可出现在顶层 #for 等位置） |
+| `EX073` | error | #ident 或 #sym 的实参非法（空实参、首部件不是标识符、或部件既不是标识符也不是非负整数） |
+| `EX074` | error | 编译期类型不匹配（字符串用在数值运算符/上下文、int 与 str 混用、内建函数实参类型错误） |
+| `EX075` | error | substr(s, start, len) 的 start 或 len 越界 |
+| `EX076` | error | 合成的标识符超过 255 字节、或编译期字符串超过 65536 字节 |
 
 ### PP — 预处理器
 
@@ -586,6 +610,12 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS286` | error | MASM 的 `.ERR` 族伪指令按条件触发（消息由源提供，ADR-0231 D3） |
 | `AS287` | error | MASM 预处理构造非法（`MACRO`/`ENDM`/`REPT`/`IF` 的配对、签名与位置，ADR-0231 D3） |
 | `AS288` | error | MASM 条件表达式不是常量或无法求值（ADR-0231 D3） |
+| `AS289` | error | `reflect` 需要两个标签操作数（个数不对或不是标签名，ADR-0251） |
+| `AS290` | error | `reflect` 的标签未在本目标中定义（未定义或不是标签） |
+| `AS291` | error | `reflect` 的操作数声明为 extern，未在本目标中定义 |
+| `AS292` | error | `reflect` 的起始与结束标签不在同一节 |
+| `AS293` | error | `reflect` 的结束标签位于起始标签之前 |
+| `AS294` | error | `reflect` 的输出格式不支持（仅 -f bin / elf64 / win64） |
 
 ### SY — 符号表
 
@@ -648,7 +678,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `LK011` | error | 输出文件打不开或写入失败 |
 | `LK012` | error | 目标文件不是合法的 ELF64/ELF32 x86 ET_REL（节表、符号表或重定位表损坏也计入） |
 | `LK013` | error | 输入的 COFF 与 ELF 目标文件混用 |
-| `LK014` | error | ELF 动态库打不开或不是合法的 ELF64 x86-64 ET_DYN |
+| `LK014` | error | ELF 的 -l 库找不到（动态库与静态归档均无）或不是合法的 ELF 动态库 |
 | `LK015` | error | 已加载的 ELF 动态库里找不到所需的导出符号 |
 | `LK016` | error | 不支持的 ELF 重定位类型（GOT 系列等） |
 | `LK017` | error | 不支持数据或 TLS 符号导入（动态链接只导入函数） |
@@ -663,18 +693,26 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `LK026` | error | 不支持的 FIXUPP 形态（外部/绝对 frame、thread、组目标配非段基址、32 位基址带目标位移）或跨段近引用 |
 | `LK027` | error | MZ/COM/OMF 布局失败（段、入口、栈越界或组结构无效） |
 | `LK028` | error | `.COM` 约束不满足（多段或入口超过 64 KiB） |
-| `LK029` | error | 静态库打不开或不是合法 Microsoft Library（归档头、成员头、字典或长名表损坏） |
-| `LK030` | error | 静态库成员不是 OMF 目标文件 |
+| `LK029` | error | 静态库打不开或不是合法归档（归档头、成员头、索引或长名表损坏） |
+| `LK030` | error | 静态库成员不是与目标格式匹配的目标文件 |
 
 ### AR — 归档工具 tatum-ar
 
 | 码 | 级别 | 含义 |
 | --- | --- | --- |
 | `AR001` | error | tatum-ar 命令行选项或子命令非法 |
-| `AR002` | error | 输入目标文件打不开或不是合法 OMF（记录框架、校验和、THEADR/MODEND 或 near COMDEF 校验失败） |
+| `AR002` | error | 输入目标文件打不开或不是合法 OMF/COFF/ELF64 目标文件 |
 | `AR003` | error | 归档文件打不开或写入失败 |
-| `AR004` | error | 归档文件打不开或不是合法 Microsoft Library（全局头、成员头或长名表损坏） |
+| `AR004` | error | 归档文件打不开或不是合法归档（全局头、成员头或长名表损坏） |
 | `AR005` | error | 同一归档内出现重复的成员名 |
 | `AR006` | error | 同一归档内出现跨成员的重复公共符号 |
 | `AR007` | error | 成员名不是安全的文件名或提取文件写入失败 |
-| `AR008` | error | 归档中找不到指定的成员 |
+| `AR008` | error | 归档中找不到指定的成员，或同一归档混放了不同格式的成员 |
+
+### DC — 文档注释
+
+| 码 | 级别 | 含义 |
+| --- | --- | --- |
+| `DC001` | warning | lang 文档注释没有绑定到一个可文档化声明 |
+| `DC002` | warning | lang 文档注释的 @param 名字未声明或类别与声明不一致 |
+| `DC003` | warning | lang 文档注释的 @return 用在了没有返回值的声明上（如 #macro） |

@@ -1,10 +1,10 @@
 ---
 title: Environment and First Build
 doc_id: ONBOARDING-ENV
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 source_of_truth: false
 ---
 
@@ -80,59 +80,52 @@ Expected: `git status` reports `On branch master` and a clean working tree. The 
 
 ## 4. First Build
 
-### 4.1 Recommended: the single entry point (Git Bash / Linux / macOS)
+### 4.1 Recommended: the single entry point (all platforms)
 
 ```sh
-tools/build.sh
+python tools/build.py
 ```
 
-It does three things: clears proxy variables and `PYTHONPATH` that interfere with the build, sets the parallelism, and builds the full Debug tree. Expect exit code 0 and these artifacts:
+It uses only the Python 3 standard library and, on Windows, locates Visual Studio's Ninja and `cl.exe` itself. It clears proxy variables and `PYTHONPATH` that interfere with the build, sets the parallelism, and builds the full Debug tree (Ninja preset `debug`). Expect exit code 0 and these artifacts:
 
 ```text
-build/bin/Debug/tatum        # Linux / macOS
-build/bin/Debug/tatum.exe    # Windows
-build/bin/Debug/tatum-dbg
-build/bin/Debug/tatum-link
-build/bin/Debug/tatum-ar
+build/debug/bin/tatum       # Linux / macOS
+build/debug/bin/tatum.exe   # Windows
+build/debug/bin/tatum-dbg
+build/debug/bin/tatum-link
+build/debug/bin/tatum-ar
 ```
 
 To compile only one test target (faster while developing):
 
 ```sh
-tools/build.sh -t test_lang_asm
+python tools/build.py -t test_lang_asm
 ```
 
 Release build:
 
 ```sh
-tools/build.sh -c release
+python tools/build.py -c release
 ```
 
 Both configurations plus each full test run (for closing out; slow):
 
 ```sh
-tools/build.sh -c both --test
+python tools/build.py -c both --test
 ```
 
-### 4.2 Equivalent manual CMake (Windows PowerShell)
-
-```powershell
-& $cmake -S . -B build -G "Visual Studio 18 2026"
-& $cmake --build build --config Debug --parallel 6
-```
-
-### 4.3 Equivalent manual CMake (Linux / macOS)
+### 4.2 Equivalent manual CMake (all platforms)
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel 6
+cmake --preset debug         # configure build/debug (Ninja single-config)
+cmake --build --preset debug
 ```
 
 **The first build is slow**: a single compile of `lang_asm.c` takes minutes, and linking several test targets is serialised. To tell whether it is progressing, watch the artifact timestamps; do not kill the process just because it printed nothing for a few minutes. For a fuller explanation of the timings see [`../operations.md`](../operations.md) §3.
 
 ## 5. First Run
 
-Create `hi.asm` (the commands below assume bash/Git Bash; on Windows PowerShell create the file in an editor and change the run path to `.\build\bin\Debug\tatum.exe`):
+Create `hi.asm` (the commands below assume bash/Git Bash; on Windows PowerShell create the file in an editor and change the run path to `.\build\debug\bin\tatum.exe`):
 
 ```asm
 // hi.asm
@@ -145,13 +138,13 @@ db "Hi"
 Run it:
 
 ```sh
-build/bin/Debug/tatum hi.asm
+build/debug/bin/tatum hi.asm
 ```
 
 Windows PowerShell:
 
 ```powershell
-.\build\bin\Debug\tatum.exe hi.asm
+.\build\debug\bin\tatum.exe hi.asm
 ```
 
 Expected: `hi.bin` is produced with the two bytes `48 69`:
@@ -166,12 +159,12 @@ Without `od` on Windows:
 Format-Hex hi.bin
 ```
 
-Then try the three other front ends:
+Then try the other execution modes:
 
 ```sh
 # Macro expansion only
 printf '%%define GREETING "Hi"\ndb GREETING\n' > macro.asm
-build/bin/Debug/tatum -E macro.asm
+build/debug/bin/tatum -E macro.asm
 
 # ELF64 object file plus listing
 cat > hello.asm <<'EOF'
@@ -182,28 +175,28 @@ _start:
         mov eax, 60
         ret
 EOF
-build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
+build/debug/bin/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 
 # Disassemble a flat binary
-build/bin/Debug/tatum --disasm --disasm-bits 64 hi.bin
+build/debug/bin/tatum --disasm --disasm-bits 64 hi.bin
 ```
 
-`tatum --help` is the authoritative option list; `-E` is the only way to get the expanded text.
+`tatum --help` is the authoritative option list; `-E`/`--preprocess` stops after macro expansion and writes text, and `--no-preprocess` assembles already-expanded input (`nasm`/`masm`/`asm86` only).
 
 ## 6. First Test Run
 
 Full Debug test run:
 
 ```sh
-ctest --test-dir build -C Debug --output-on-failure
+ctest --test-dir build/debug --output-on-failure
 ```
 
 Only one class:
 
 ```sh
-ctest --test-dir build -C Debug -R test_lang_asm --output-on-failure
-ctest --test-dir build -C Debug -R golden --output-on-failure
-ctest --test-dir build -C Debug -R nasm_diff --output-on-failure
+ctest --test-dir build/debug -R test_lang_asm --output-on-failure
+ctest --test-dir build/debug -R golden --output-on-failure
+ctest --test-dir build/debug -R nasm_diff --output-on-failure
 ```
 
 Python black-box tests:
@@ -228,11 +221,11 @@ Expected: CTest is all green; without NASM or iced-x86 the related differential 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `cmake` / `ctest` not found | Only the CMake bundled with VS is installed and it is not on PATH | Use the full path from §2, or Developer PowerShell |
-| `No CMAKE_C_COMPILER could be found` although `cl.exe` exists | Both `HTTPS_PROXY` and `https_proxy` are set; MSBuild is case-insensitive and they collide | `unset https_proxy http_proxy` before building; `tools/build.sh` already does this |
+| `No CMAKE_C_COMPILER could be found` although `cl.exe` exists | Both `HTTPS_PROXY` and `https_proxy` are set; MSBuild is case-insensitive and they collide | `unset https_proxy http_proxy` before building; `python tools/build.py` already does this |
 | `unit_python` reports `SystemExit: 1` or `safe-delete` | An injected `PYTHONPATH` points at a safe-delete shim | `unset PYTHONPATH` before running Python tests; use a plain terminal or CI |
 | CTest hangs when run in the background | A unit test runs `tatum --no-config -` reading stdin, and the background job never sends EOF | Redirect: `ctest ... < /dev/null`; an interactive terminal usually does not hit this |
 | Tests leave `tests/golden/_temp_*.tmp` behind | A cleanup that was blocked last time | Delete them by hand and confirm `git status` is clean |
-| Changing one data table row still takes ages to build | MSBuild links several test targets serially | Use the parallelism of `tools/build.sh` and target with `-t` |
+| Changing one data table row still takes ages to build | MSBuild links several test targets serially | Use the parallelism of `python tools/build.py` and target with `-t` |
 | `nasm_diff` / `iced_check` report SKIP | NASM or iced-x86 missing locally | Install and rerun; CI installs them |
 | `LNK1209`, `C1090`, `MSB6003` | Antivirus/indexer briefly locked a PDB or tlog | Rerun the same target; for `LNK1209` delete that target's `.pdb` and tlog first, never the whole build tree |
 

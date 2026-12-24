@@ -104,27 +104,18 @@ source_of_truth: true
 
 ## 构建与测试命令
 
-Windows：`cmake`/`ctest` 不在 PATH 中，使用 Visual Studio 18 自带版本：
+全平台（Windows / Linux / macOS）统一用 Ninja 单配置预设（`CMakePresets.json`：`debug` → `build/debug/`、`release` → `build/release/`，产物扁平输出到 `build/<config>/bin/`）：
 
 ```sh
-CMAKE="/c/Program Files/Microsoft Visual Studio/18/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
-CTEST="/c/Program Files/Microsoft Visual Studio/18/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/ctest.exe"
-"$CMAKE" --build build --config Debug
-"$CTEST" --test-dir build -C Debug --output-on-failure
-"$CMAKE" --build build --config Release
-"$CTEST" --test-dir build -C Release --output-on-failure
+# 推荐入口（Windows 上自动定位 Ninja 与 MSVC 环境，清理代理/PYTHONPATH）
+python tools/build.py -c both --test
+
+# 等价的手工预设命令
+cmake --preset debug && cmake --build --preset debug
+ctest --test-dir build/debug -j 16 --output-on-failure < /dev/null
+cmake --preset release && cmake --build --preset release
+ctest --test-dir build/release -j 16 --output-on-failure < /dev/null
 python tests/check_insn_tables.py
-```
-
-Linux / macOS（单配置生成器，Release 需独立树 `build-release/`）：
-
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Debug
-ctest --test-dir build -C Debug -j 8 --output-on-failure < /dev/null
-cmake --build build-release --config Release
-ctest --test-dir build-release -C Release -j 8 --output-on-failure < /dev/null
 ```
 
 摘要模式（推荐；完整日志写入 `temp/`，
@@ -132,17 +123,16 @@ ctest --test-dir build-release -C Release -j 8 --output-on-failure < /dev/null
 
 ```sh
 mkdir -p temp
-"$CMAKE" --build build --config Debug > temp/build-debug.log 2>&1; echo "build-debug rc=$?"
+cmake --build --preset debug > temp/build-debug.log 2>&1; echo "build-debug rc=$?"
 # 若 build rc 非 0，先 tail -40 temp/build-debug.log，不要继续 ctest
-"$CTEST" --test-dir build -C Debug --output-on-failure > temp/ctest-debug.log 2>&1; echo "ctest-debug rc=$?"
+ctest --test-dir build/debug --output-on-failure > temp/ctest-debug.log 2>&1; echo "ctest-debug rc=$?"
 tail -5 temp/ctest-debug.log
 ```
 
-构建目录统一是仓库根的 `build/`；构建前 `unset https_proxy http_proxy`，
-跑 Python 测试前 `unset PYTHONPATH`（`operations.md` §3）。
+构建树是仓库根的 `build/debug/` 与 `build/release/`（`bin/` 下不再有 `<Config>/` 子目录）；
+构建前 `unset https_proxy http_proxy`，跑 Python 测试前 `unset PYTHONPATH`（`operations.md` §3）。
 AI 工具/非交互 shell 与登录终端的环境差异（PATH、Python 解释器、
-注入 shim）处理见 `operations.md` §1.4/§1.5；
-Linux 单配置生成器下 Release 用独立的 `build-release/` 树。
+注入 shim）处理见 `operations.md` §1.4/§1.5。
 
 ## 文档地图与维护规则
 

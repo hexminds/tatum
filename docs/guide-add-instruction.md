@@ -1,10 +1,10 @@
 ---
 title: "Adding Instructions: Development Guide"
 doc_id: GUIDE-INSN
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 category: guide
 source_of_truth: false
 ---
@@ -134,8 +134,8 @@ Negative cases must cover at least:
 Build and run the relevant tests and confirm RED:
 
 ```sh
-"$CMAKE" --build build --config Debug
-"$CTEST" --test-dir build -C Debug -R lang_asm --output-on-failure
+"$CMAKE" --build --preset debug
+"$CTEST" --test-dir build/debug -R lang_asm --output-on-failure
 ```
 
 ### 4.4 Add data rows
@@ -173,10 +173,10 @@ python tests/check_insn_tables.py
 ### 4.6 GREEN and full regression
 
 ```sh
-"$CTEST" --test-dir build -C Debug -R lang_asm --output-on-failure
-"$CTEST" --test-dir build -C Debug --output-on-failure
-"$CMAKE" --build build --config Release
-"$CTEST" --test-dir build -C Release --output-on-failure
+"$CTEST" --test-dir build/debug -R lang_asm --output-on-failure
+"$CTEST" --test-dir build/debug --output-on-failure
+"$CMAKE" --build --preset release
+"$CTEST" --test-dir build/release --output-on-failure
 ```
 
 Whenever a data row or test changes, run both Debug and Release; running only

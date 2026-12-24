@@ -180,14 +180,14 @@ python tools/build.py -t tatum-dbg
 **性能基线测量**：性能结论只按 `tools/bench/bench_assemble.py` 的端到端口径判定——Release 二进制、合成源、预热 1 次后取 min/med。脚本**不进 CTest**：计时断言在共享机器上必然抖动。口径与历史数值见 [`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4。
 
 ```sh
-python tools/bench/bench_assemble.py --exe build/bin/Release/tatum \
+python tools/bench/bench_assemble.py --exe build/release/bin/tatum \
     --lines 200000 --profile int --reps 7
 ```
 
 **压力基线（内存）**：T-02 的口径只按 `tools/bench/bench_memory.py` 判定——同一个 Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的 `PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在 [`security-privacy.md`](./security-privacy.md) §2.1。
 
 ```sh
-python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
+python tools/bench/bench_memory.py --exe build/release/bin/tatum --reps 3
 ```
 
 两个使用约束：
@@ -198,17 +198,17 @@ python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
 **反汇编吞吐**：`tools/bench/bench_disasm.py`（同样**不入 CTest**）把 `--disasm` 的吞吐按四类输入分开量——自己汇编出来的真实字节、重复的已知指令、均匀随机字节、前缀密集字节。口径是**输入 MB / 秒**加**每条指令**两个视角：只看 MB/s 会被「平均指令长度」骗，随机字节里 86.6% 其实能解成合法指令（`design-disassembler.md` §8.3）。
 
 ```sh
-python tools/bench/bench_disasm.py --exe build/bin/Release/tatum --reps 5
+python tools/bench/bench_disasm.py --exe build/release/bin/tatum --reps 5
 ```
 
 反汇编**没有性能 NFR**，这张表是基线不是验收线；要优化先立需求。
 
-**内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore` 已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，与常规 `build/` **不能共用**——插桩改变每个编译单元的代码生成。
+**内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore` 已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，与常规 `build/debug/`、`build/release/` **不能共用**——插桩改变每个编译单元的代码生成。
 
 ```sh
-cmake -S . -B build-asan -DTATUM_SANITIZE=address
-cmake --build build-asan --config Debug --target tatum
-python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
+cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DTATUM_SANITIZE=address
+cmake --build build-asan --target tatum
+python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/tatum.exe \
     --iterations 3000
 ```
 
@@ -222,7 +222,7 @@ cmake -S . -B temp/fuzz -G Ninja \
     -DCMAKE_MAKE_PROGRAM=<vs>/Ninja/ninja.exe \
     -DCMAKE_BUILD_TYPE=Release -DTATUM_FUZZ=ON
 cmake --build temp/fuzz --target fuzz_tatum
-ctest --test-dir temp/fuzz -C Release        # 只有 fuzz_short（2 万轮，约 40 s）
+ctest --test-dir temp/fuzz                   # 只有 fuzz_short（2 万轮，约 40 s）
 ```
 
 长跑用手动命令（`-max_total_time` 单位是秒）：
@@ -236,7 +236,7 @@ temp/fuzz/tests/fuzz_tatum.exe -max_total_time=86400 -max_len=65536 \
 
 ```sh
 for f in temp/fuzz/tests/fuzz/corpus/*; do
-    build-asan/bin/Debug/tatum.exe --lang "$f" -o /dev/null 2>&1 | head -3
+    build-asan/bin/tatum.exe --lang "$f" -o /dev/null 2>&1 | head -3
 done
 ```
 
@@ -320,44 +320,44 @@ AI 工具/非交互 shell 与登录终端的 PATH、Python 解释器差异，以
 ## 4. 运行
 
 ```sh
-build/bin/Release/tatum --help
-build/bin/Release/tatum -f elf64 -o out.o in.asm
-build/bin/Release/tatum --show-config default
+build/release/bin/tatum --help
+build/release/bin/tatum -f elf64 -o out.o in.asm
+build/release/bin/tatum --show-config default
 
 # 交互式汇编前端（命令参考见 reference/tatum-dbg.md）
-build/bin/Release/tatum-dbg
-build/bin/Release/tatum-dbg -b 64
+build/release/bin/tatum-dbg
+build/release/bin/tatum-dbg -b 64
 
 # 反汇编一个 flat binary（P12，ADR-0053）
-build/bin/Release/tatum --disasm out.bin
-build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
+build/release/bin/tatum --disasm out.bin
+build/release/bin/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 # 16 位 DOS：OMF 对象 → MZ EXE（默认）或 .COM（ADR-0223）
-build/bin/Release/tatum -f omf --syntax nasm -o app.obj app.asm
-build/bin/Release/tatum-link -o app.exe app.obj
-build/bin/Release/tatum-link -o app.com app.obj
+build/release/bin/tatum -f omf --syntax nasm -o app.obj app.asm
+build/release/bin/tatum-link -o app.exe app.obj
+build/release/bin/tatum-link -o app.com app.obj
 
 # 组（GRPDEF/DGROUP，ADR-0223 D9）：组员在最终节序中必须连续
-build/bin/Release/tatum -f omf --syntax nasm -o grp.obj \
+build/release/bin/tatum -f omf --syntax nasm -o grp.obj \
     tests/link/fixtures/omf16_group.asm
-build/bin/Release/tatum -f omf --syntax nasm -o grp_lib.obj \
+build/release/bin/tatum -f omf --syntax nasm -o grp_lib.obj \
     tests/link/fixtures/omf16_group_lib.asm
-build/bin/Release/tatum-link -o grp.exe grp.obj grp_lib.obj
+build/release/bin/tatum-link -o grp.exe grp.obj grp_lib.obj
 
 # 公共符号（COMDEF，ADR-0223 D11）：链接进 .common（唯一组时并入 DGROUP，D12）
-build/bin/Release/tatum -f omf --syntax nasm -o common.obj \
+build/release/bin/tatum -f omf --syntax nasm -o common.obj \
     tests/link/fixtures/omf16_common.asm
-build/bin/Release/tatum -f omf --syntax nasm -o common_lib.obj \
+build/release/bin/tatum -f omf --syntax nasm -o common_lib.obj \
     tests/link/fixtures/omf16_common_lib.asm
-build/bin/Release/tatum-link -e start -o common.exe common.obj common_lib.obj
+build/release/bin/tatum-link -e start -o common.exe common.obj common_lib.obj
 
 # 归档（tatum-ar，ADR-0226/0227）：OMF 对象 → Microsoft Library，供 -l 拉取
-build/bin/Release/tatum-ar r app.lib app.obj lib.obj  # 不存在则创建
-build/bin/Release/tatum-ar r app.lib new.obj  # 已存在则合并：同名原位替换、新成员追加
-build/bin/Release/tatum-ar d app.lib lib.obj  # 删除成员（可删空，余两个链接成员）
-build/bin/Release/tatum-ar t app.lib          # 每行一个成员名
-build/bin/Release/tatum-ar x app.lib lib.obj  # 提取到当前目录
-build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
+build/release/bin/tatum-ar r app.lib app.obj lib.obj  # 不存在则创建
+build/release/bin/tatum-ar r app.lib new.obj  # 已存在则合并：同名原位替换、新成员追加
+build/release/bin/tatum-ar d app.lib lib.obj  # 删除成员（可删空，余两个链接成员）
+build/release/bin/tatum-ar t app.lib          # 每行一个成员名
+build/release/bin/tatum-ar x app.lib lib.obj  # 提取到当前目录
+build/release/bin/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
 选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以 `keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。
@@ -369,14 +369,13 @@ build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
 2. 确认 `git status` 干净，生成物与 `--check` 一致。
 3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
-4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、`build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`——或用 `cpack` 产出的归档。
+4. 分发 `build/release/bin/tatum`、`build/release/bin/tatum-dbg`、`build/release/bin/tatum-link` 与 `build/release/bin/tatum-ar`——或用 `cpack` 产出的归档。
 
 安装器命令（CMake `install()` + CPack，无第三方工具）：
 
 ```sh
-cmake --install build-release --prefix <prefix>          # Linux/macOS Release 树
-cmake --install build --config Release --prefix <prefix> # Windows 多配置树
-cd build-release && cpack                                # tatum-<版本>-<平台>.tar.gz / .zip
+cmake --install build/release --prefix <prefix>          # Release 树（单配置，全平台）
+cd build/release && cpack                                # tatum-<版本>-<平台>.tar.gz / .zip
 ```
 
 `cmake --install` 把四个工具装进 `<prefix>/bin/`；`cpack` 用同一套 install 规则产出自包含的 `TGZ`/`ZIP` 归档。

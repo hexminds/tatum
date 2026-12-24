@@ -5,8 +5,8 @@
 用例详情页），本脚本只做取数、拼装与写盘，不内嵌样式，改版式直接改模板。
 
 用法：
-    python tests/gen_test_report.py                      # build/ 的 Debug 全量
-    python tests/gen_test_report.py -C Release           # 同一棵树跑 Release
+    python tests/gen_test_report.py                      # build/debug 的 Debug 全量
+    python tests/gen_test_report.py --build-dir build/release  # Release 树
     python tests/gen_test_report.py --build-dir build-dev
     python tests/gen_test_report.py --no-run             # 复用已有 junit.xml 重新渲染
     python tests/gen_test_report.py --strict             # 有失败用例时以非零码退出
@@ -61,7 +61,7 @@ TYPE_ORDER = [("单元", "unit"), ("宏", "macro"), ("Golden 正常", "golden"),
 
 
 def resolve_ctest(explicit):
-    """优先用显式参数，其次 PATH，最后从 VS 安装目录里找（多配置生成器所在处）。"""
+    """优先用显式参数，其次 PATH，最后从 VS 安装目录里找。"""
     if explicit:
         return explicit
     found = shutil.which("ctest")
@@ -84,30 +84,42 @@ def resolve_ctest(explicit):
     raise SystemExit("未找到 ctest：请用 --ctest 指定路径，或先激活 VS 环境")
 
 
-def ctest_args(ctest, build_dir, config):
-    args = [ctest, "--test-dir", str(build_dir)]
-    if config:
-        args += ["-C", config]
-    return args
+def detect_config(build_dir):
+    """从 CMakeCache.txt 读 CMAKE_BUILD_TYPE（单配置预设把配置固化在树里）。
+
+    读不到时返回空串，报告里显示「（单配置）」。
+    """
+    cache = build_dir / "CMakeCache.txt"
+    if not cache.exists():
+        return ""
+    for line in cache.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("CMAKE_BUILD_TYPE:"):
+            value = line.split("=", 1)[-1].strip()
+            return value if value and value != "UNINITIALIZED" else ""
+    return ""
 
 
-def run_ctest(ctest, build_dir, config, junit):
+def ctest_args(ctest, build_dir):
+    return [ctest, "--test-dir", str(build_dir)]
+
+
+def run_ctest(ctest, build_dir, junit):
     """跑全量 ctest 并落 JUnit XML；返回 ctest 退出码。"""
     junit.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ctest_args(ctest, build_dir, config) + ["--output-junit", str(junit)]
+    cmd = ctest_args(ctest, build_dir) + ["--output-junit", str(junit)]
     print("运行测试：" + " ".join(cmd), flush=True)
     # stdin 接 /dev/null：个别用例会读 stdin，继承终端会在无人输入时挂住
-    # （与 tools/build.sh --test 的 `< /dev/null` 同一口径）。
+    # （与 tools/build.py --test 的 stdin=DEVNULL 同一口径）。
     res = subprocess.run(cmd, stdin=subprocess.DEVNULL, check=False)
     return res.returncode
 
 
-def load_commands(ctest, build_dir, config):
+def load_commands(ctest, build_dir):
     """ctest --show-only=json-v1：取每个用例展开生成器表达式后的命令行。
 
     取不到时返回空表，报告只是不显示命令面板，不影响其余部分。
     """
-    cmd = ctest_args(ctest, build_dir, config) + ["--show-only=json-v1"]
+    cmd = ctest_args(ctest, build_dir) + ["--show-only=json-v1"]
     try:
         res = subprocess.run(cmd, capture_output=True, text=True,
                              stdin=subprocess.DEVNULL, check=False)
@@ -303,11 +315,9 @@ def join_command(argv):
     return " ".join(shell_quote(a) for a in argv)
 
 
-def ctest_command(name, ctest, build_dir, config):
-    line = f"{shell_quote(ctest)} --test-dir {shell_quote(str(build_dir))}"
-    if config:
-        line += f" -C {config}"
-    return line + f" -R \"^{name}$\" --output-on-failure"
+def ctest_command(name, ctest, build_dir):
+    return (f"{shell_quote(ctest)} --test-dir {shell_quote(str(build_dir))}"
+            f" -R \"^{name}$\" --output-on-failure")
 
 
 # 与 tests/golden/run_case.cmake、run_fail.cmake 里的 ARGS 判据必须一字不差：
@@ -459,7 +469,7 @@ def case_page(case, ctx):
     type_label = case_type(name)
 
     cmd_rows = ""
-    rerun = ctest_command(name, ctx["ctest"], ctx["build_dir"], ctx["config"])
+    rerun = ctest_command(name, ctx["ctest"], ctx["build_dir"])
     if rerun:
         cmd_rows += (
             "      <div class=\"fname\">重新运行本用例（ctest）</div>\n"
@@ -590,7 +600,7 @@ def render(cases, ctx):
     values = {
         "BADGE_CLS": " bad" if failed else "",
         "RESULT_TEXT": "全部通过" if ctx["test_rc"] == 0 else "存在失败",
-        "CONFIG": ctx["config"] or "（单配置生成器）",
+        "CONFIG": ctx["config"] or "（单配置）",
         "GENERATED": ctx["generated"],
         "TOTAL": str(total),
         "PASSED": str(passed),
@@ -640,10 +650,8 @@ def render(cases, ctx):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="运行 CTest 并生成 HTML 测试报告")
     parser.add_argument("--ctest", help="ctest 可执行文件（默认自动查找）")
-    parser.add_argument("--build-dir", default=str(ROOT / "build"),
-                        help="构建目录（默认 build；Debug/Release 共用这一棵树）")
-    parser.add_argument("-C", "--config", default="Debug",
-                        help="构建配置，多配置生成器必填；传空串则不传 -C")
+    parser.add_argument("--build-dir", default=str(ROOT / "build" / "debug"),
+                        help="构建目录（默认 build/debug）")
     parser.add_argument("--junit", help="JUnit XML 输出路径（默认 <build-dir>/tests/junit.xml）")
     parser.add_argument("--report", default=str(REPORT_DIR / "index.html"),
                         help="报告首页路径（默认 tests/report/index.html）")
@@ -658,12 +666,13 @@ def main(argv=None):
     report = Path(args.report).resolve()
 
     ctest = resolve_ctest(args.ctest)
+    config = detect_config(build_dir)
     if args.no_run:
         if not junit.exists():
             raise SystemExit(f"--no-run 需要已有 JUnit 结果：{junit}")
         test_rc = 0
     else:
-        test_rc = run_ctest(ctest, build_dir, args.config, junit)
+        test_rc = run_ctest(ctest, build_dir, junit)
     if not junit.exists():
         raise SystemExit(f"测试未生成 JUnit 结果：{junit}")
 
@@ -674,9 +683,9 @@ def main(argv=None):
     ctx = {
         "ctest": ctest,
         "build_dir": build_dir,
-        "config": args.config,
+        "config": config,
         "report": report,
-        "commands": load_commands(ctest, build_dir, args.config),
+        "commands": load_commands(ctest, build_dir),
         "descriptions": load_descriptions(),
         "fail_patterns": load_fail_patterns(),
         "is_windows": os.name == "nt",

@@ -134,8 +134,8 @@ asm_fail("cpu avx512f\nvpaddb zmm1, zmm2, zmm3\n");  /* 扩展门控 */
 构建并运行相关测试，确认 RED：
 
 ```sh
-"$CMAKE" --build build --config Debug
-"$CTEST" --test-dir build -C Debug -R lang_asm --output-on-failure
+"$CMAKE" --build --preset debug
+"$CTEST" --test-dir build/debug -R lang_asm --output-on-failure
 ```
 
 ### 4.4 加数据行
@@ -173,10 +173,10 @@ python tests/check_insn_tables.py
 ### 4.6 GREEN 与全量回归
 
 ```sh
-"$CTEST" --test-dir build -C Debug -R lang_asm --output-on-failure
-"$CTEST" --test-dir build -C Debug --output-on-failure
-"$CMAKE" --build build --config Release
-"$CTEST" --test-dir build -C Release --output-on-failure
+"$CTEST" --test-dir build/debug -R lang_asm --output-on-failure
+"$CTEST" --test-dir build/debug --output-on-failure
+"$CMAKE" --build --preset release
+"$CTEST" --test-dir build/release --output-on-failure
 ```
 
 只要改了数据行或测试，

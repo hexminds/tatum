@@ -18,7 +18,7 @@ Tatum is an x86 assembler toolchain implemented in C11: `tatum` performs macro p
 > Design stance: **clear syntax, explainable behavior, easy to extend**. We do not aim for compatibility with existing assembler syntax, but offer an optional NASM dialect (`--syntax nasm`) judged by byte-for-byte comparison.
 
 - Version: `0.1.0` (pre-1.0; command-line and object-file details may still change)
-- Status snapshot: 2026-12-11 — 1870 mnemonics / 4240 encoding forms, 8 output formats, 565 coded diagnostics, 308 CTest cases. See [`docs/development-status.md`](docs/development-status.md) for current progress.
+- Status snapshot: 2026-12-23 — 1873 mnemonics / 4243 encoding forms, 8 output formats, 602 coded diagnostics, 324 CTest cases. See [`docs/development-status.md`](docs/development-status.md) for current progress.
 - Documentation site: <https://tatum.hexminds.com>
 - Community: see [`COMMUNITY.md`](COMMUNITY.md). Initially only GitHub Discussions/ Issues are operated; external code contributions are not yet accepted, and security issues go through private reporting.
 - Contributing: start with [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/onboarding/README.md`](docs/onboarding/README.md) and [`docs/roles.md`](docs/roles.md). External developers should first confirm the license and the boundaries of written authorization.
@@ -27,17 +27,17 @@ Tatum is an x86 assembler toolchain implemented in C11: `tatum` performs macro p
 
 | Area | Description |
 | --- | --- |
-| Three front ends | `lang` (default, assemble already-expanded text), `preproc` (`-E`, expanded text only), `asm` (expand macros then assemble) |
+| Execution modes | default (preprocess + assemble), `-E`/`--preprocess` (expand and write text only), `--no-preprocess` (assemble already-expanded input, `nasm`/`masm`/`asm86` only), `--emit-asm` (dump normalized statement IR) |
 | Macro system | `%define`, `%macro`, `%assign`, `%rep`, `%include`, conditional assembly, context stack, string directives, preprocessor functions and predicates |
 | Instruction encoding | 16 / 32 / 64-bit modes; legacy map + VEX + EVEX; main AVX-512F body with BW/DQ/CD/VL extensions, mask registers, tuple types, gather/scatter; x87, SSE, 3DNow!, `0F` multi-byte maps |
 | CPU gating | capability tiers such as `cpu 8086` / `286` / `386`; out-of-range instructions rejected by tier |
-| Output formats | `bin`, `elf32`, `elf64`, `win32`, `win64`, `macho32`, `macho64`; sections, symbols, relocations, `global`/`extern` and symbol types |
+| Output formats | `bin`, `elf32`, `elf64`, `win32`, `win64`, `macho32`, `macho64`, `omf`; sections, symbols, relocations, `global`/`extern` and symbol types |
 | Debug info | `-g`: DWARF 3 for ELF / Mach-O, CodeView 8 for COFF; consumable directly by `llvm-symbolizer` and `link.exe /DEBUG` |
-| Diagnostics | 565 coded diagnostics (13 stage prefixes incl. `AS`/`LX`/`PA`/`PP`/`CL`/`DS`/`LK`/`AR`); warnings/notes suppressible by code or prefix, errors not suppressible |
+| Diagnostics | 602 coded diagnostics (14 stage prefixes: `AR`/`AS`/`CL`/`DB`/`DC`/`DS`/`EX`/`IO`/`LK`/`LX`/`OB`/`PA`/`PP`/`SY`); warnings/notes suppressible by code or prefix, errors not suppressible |
 | Auxiliary output | `-l` listing (addresses, bytes, symbol table, cross-references), `-M` Make dependencies, `--emit-asm`, `--dump-tokens`, `--show-config` |
 | Configuration | `tatum.jsonc` (read by default, disable with `--no-config`) plus same-named CLI option overrides |
 | Linking | `tatum-link`: COFF/ELF/Mach-O and 16/32-bit OMF inputs, outputs PE32/PE32+, ELF32/ELF64, Mach-O 32/64, MZ EXE and `.COM`; PE DLL import stubs (including direct `-L`/`System32` `-l <name>[.dll]`), PE32+ SEH Exception Directory (`.pdata`/`.xdata`), and OMF `-l` on-demand pulls (ADR-0219–ADR-0225) |
-| Archiving | `tatum-ar`: `r` create/merge (in-place replacement of same-named members), `d` delete, `t` list, `x` extract; packs 16/32-bit OMF into Microsoft Library, consumed directly by `tatum-link -l` (ADR-0226/0227) |
+| Archiving | `tatum-ar`: `r` create/merge (in-place replacement of same-named members), `d` delete, `t` list, `x` extract; packs OMF, COFF and ELF64 members into `!<arch>` archives, consumed directly by `tatum-link -l` (ADR-0226/0227) |
 | Disassembly | `--disasm` handles flat binaries (16/32/64-bit); `tatum-dbg` is a DOS DEBUG-style interactive front end |
 | Terminal colors | diagnostics and `--disasm` colorizable by 17 roles; `./tatum-theme.jsonc` (JSONC) overrides any role's SGR; default `auto`, auto-disabled under pipes/redirection/`NO_COLOR` with byte-identical output (ADR-0103) |
 | Interactive line editing | `tatum-dbg` does its own line editing and **live highlighting**: arrow keys/Home/End/Ctrl-A-E-K-U-W, `↑` history, UTF-8 wide-character wrapping, bracketed paste; falls back to whole-line `fgets` when not a TTY (ADR-0104) |
@@ -50,21 +50,20 @@ Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.23, Py
 
 ```sh
 # Unified entry point: fixed parallelism, cleaned proxy and PYTHONPATH (recommended)
-tools/build.sh                  # Debug, full build
-tools/build.sh -c release       # Release, full build
+python tools/build.py            # Debug, full build (Ninja preset `debug`)
+python tools/build.py -c release # Release, full build (Ninja preset `release`)
 
-# Equivalent CMake commands (also auto-configures local git core.hooksPath=.githooks)
-cmake -S . -B build -G "Visual Studio 18 2026"    # Windows
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug      # Linux / macOS
-cmake --build build --config Debug -j
+# Equivalent CMake preset commands (also auto-configures local git core.hooksPath=.githooks)
+cmake --preset debug             # configure build/debug (Ninja, single-config)
+cmake --build --preset debug     # build
 
 # Doc-only contributors (without running CMake) can enable hooks directly:
 #   git clone -c core.hooksPath=.githooks <repo-url>   # or: python tools/setup_hooks.py
 ```
 
 Binaries: `tatum`, `tatum-dbg`, `tatum-link` and `tatum-ar` under
-`build/bin/Debug/` (with `.exe` on Windows); all single-file, statically linked,
-depending only on the C runtime.
+`build/debug/bin/` (or `build/release/bin/`; with `.exe` on Windows); all single-file,
+statically linked, depending only on the C runtime.
 
 ### Your first program
 
@@ -125,9 +124,12 @@ tatum-dbg                                 # interactive line-by-line assembly (D
 
 | Option | Effect |
 | --- | --- |
-| `-f, --format <fmt>` | `bin` (default) / `elf32` / `elf64` / `win32` / `win64` / `macho32` / `macho64` |
-| `--frontend <preproc\|lang\|asm>` | select front end; `-E` is the only entry point for expanded text |
+| `-f, --format <fmt>` | `bin` (default) / `elf32` / `elf64` / `win32` / `win64` / `macho32` / `macho64` / `omf` |
+| `-E, --preprocess` / `--no-preprocess` | stop after macro expansion and write text / assemble already-expanded input (`nasm`/`masm`/`asm86` only) |
 | `--syntax <tatum\|nasm\|asm86\|masm>` | default `tatum`; `nasm` switches to the NASM 3.02-aligned dialect, `asm86` to the ASM86/PCBIOS subset, `masm` to the MASM-compatible dialect |
+| `--compat <none\|asm86\|asm86-v2>` | encoding compatibility orthogonal to `--syntax` (`asm86`/`asm86-v2` reproduce ASM86 form choices) |
+| `--rom-size` / `--rom-fill` / `--rom-checksum` | `asm86`/`masm` + `-f bin` ROM image controls (size window, fill byte, trailing checksum) |
+| `--emit-doc <html\|markdown\|json>` | `--syntax=tatum`: scan documentation comments and emit an API reference instead of assembling |
 | `-g, --debug-info` | emit DWARF (ELF/Mach-O) or CodeView (COFF) debug info |
 | `-l, --list <file>` | write listing; `-` means stdout |
 | `-I` / `-D` / `-p` | include directory / predefined macro / meta-statement prefix |
@@ -135,7 +137,7 @@ tatum-dbg                                 # interactive line-by-line assembly (D
 | `--max-depth` / `--max-include` / `--max-rep` / `--max-errors` | recursion, inclusion, repetition and error-count limits |
 | `--show-config <default\|actual>` | print built-in default or effective config (JSON) |
 | `--branch-relax <auto\|none>` | whether branches auto-relax to the shortest encoding |
-| `-O <n>` | single optimization level (equivalent to NASM `-O2` and above); `-O0`/`-O1` report `CL022` |
+| `-O <n>` | optimization level: `0`, `1` or `2` and above (default `-O2` tier; `-O0`/`-O1` reproduce NASM's stricter form choices) |
 
 For the full option set see `tatum --help`; semantics and examples are in chapter 2 of
 [`docs/guide-user-manual.md`](docs/guide-user-manual.md).
@@ -146,7 +148,7 @@ For the full option set see `tatum --help`; semantics and examples are in chapte
 src/            C sources: preproc, lexer, parser, IR, executor, encoder, object formats,
                 DWARF / CodeView, disassembler, diagnostics, config, tatum-dbg, linker and archiver
 include/tatum/  public API headers (reserved for libraryization)
-tools/          insns.dat / regs.dat / cpus.dat tables and generators, build.sh,
+tools/          insns.dat / regs.dat / cpus.dat tables and generators, build.py,
                 benchmarks, corpora and probes
 tests/          C unit tests, Python black-box tests (unit_tests.py etc.), golden files,
                 NASM comparison matrix, fuzz
@@ -158,11 +160,11 @@ website/        VitePress documentation site
 ## Build and test
 
 ```sh
-tools/build.sh -c both --test          # Debug + Release builds, each running full CTest
-ctest --test-dir build -C Debug --output-on-failure
+python tools/build.py -c both --test   # Debug + Release builds, each running full CTest
+ctest --test-dir build/debug --output-on-failure
 python tests/unit_tests.py             # black-box tests, auto-locates the latest tatum build
 python tests/unit_tests.py -k aranges  # filter by name
-tools/build.sh --asan --test           # ASan tree (build-asan) + fuzz_smoke
+python tools/build.py --asan --test    # ASan tree (build-asan) + fuzz_smoke
 ```
 
 Seven gates (all must be green before committing):
@@ -202,7 +204,7 @@ validated by `docs-ci`, and the documentation site is published uniformly to
 | [`docs/design-object-files.md`](docs/design-object-files.md) | object file and debug info layout |
 | [`docs/design-disassembler.md`](docs/design-disassembler.md) | disassembler design |
 | [`docs/diagnostics.md`](docs/diagnostics.md) | diagnostic code table (generated) |
-| [`docs/adr/`](docs/adr/) | architecture decision records (currently 234) |
+| [`docs/adr/`](docs/adr/) | architecture decision records (currently 261) |
 | [`docs/development-status.md`](docs/development-status.md) | current phase, next steps and key figures |
 
 ## Contributing
@@ -228,9 +230,10 @@ are in [`docs/operations.md`](docs/operations.md) §3.
 
 - The linker covers PE32/PE32+, ELF32/ELF64, Mach-O 32/64, MZ EXE and `.COM`;
   it does not do `.reloc`/ASLR, incremental linking, exception/unwind tables or
-  debug info generation. The archiver `tatum-ar` handles only OMF members, not
-  `u`/`q`/`s` or COFF/ELF/Mach-O archives.
-- Only one optimization level: `-O0` / `-O1` are rejected (`CL022`).
+  debug info generation. The archiver `tatum-ar` packs OMF, COFF and ELF64
+  members; `u`/`q`/`s` members and Mach-O archives are not supported.
+- `-O <n>` accepts `0`, `1` or `2` and above (default `-O2` tier); `-O0`/`-O1`
+  reproduce NASM's stricter form choices.
 - In the default dialect `;` is an inline statement separator, not a comment; line
   comments use `//` or `/* */`; for NASM habits use `tatum --syntax nasm`
   (`tatum-dbg` does not have this option yet).

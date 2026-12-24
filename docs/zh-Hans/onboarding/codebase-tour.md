@@ -81,7 +81,7 @@ _start:
 命令：
 
 ```sh
-build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
+build/debug/bin/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 ```
 
 它经过：
@@ -141,27 +141,27 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 
 ```sh
 # 选项与诊断码
-build/bin/Debug/tatum --help
-build/bin/Debug/tatum --show-config actual
+build/debug/bin/tatum --help
+build/debug/bin/tatum --show-config actual
 
 # 只看宏展开
-build/bin/Debug/tatum -E macro.asm
+build/debug/bin/tatum -E macro.asm
 
 # 写清单，核对每条指令的偏移与字节
-build/bin/Debug/tatum -f elf64 -g -l out.lst -o out.o in.asm
+build/debug/bin/tatum -f elf64 -g -l out.lst -o out.o in.asm
 
 # 反汇编 flat binary
-build/bin/Debug/tatum --disasm --disasm-bits 64 code.bin
+build/debug/bin/tatum --disasm --disasm-bits 64 code.bin
 
 # 交互式逐行汇编
-build/bin/Debug/tatum-dbg
+build/debug/bin/tatum-dbg
 
 # 把 OMF 对象链接成 MZ EXE
-build/bin/Debug/tatum-link -o app.exe app.obj
+build/debug/bin/tatum-link -o app.exe app.obj
 
 # 建一个 Microsoft Library 并用 -l 拉回
-build/bin/Debug/tatum-ar r app.lib app.obj lib.obj
-build/bin/Debug/tatum-link -e start -o app.exe -l app.lib app.obj
+build/debug/bin/tatum-ar r app.lib app.obj lib.obj
+build/debug/bin/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
 `tatum-dbg` 的命令表、回显与回滚规则见 [`../reference/tatum-dbg.md`](../reference/tatum-dbg.md)。
@@ -169,7 +169,7 @@ build/bin/Debug/tatum-link -e start -o app.exe -l app.lib app.obj
 测试定位：
 
 ```sh
-ctest --test-dir build -C Debug -R <用例名> --output-on-failure
+ctest --test-dir build/debug -R <用例名> --output-on-failure
 python tests/unit_tests.py -k <子串>
 ```
 

@@ -76,8 +76,8 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：**四个独立工具**—
 git clone https://github.com/hexminds/tatum.git
 cd tatum
 git config core.hooksPath .githooks
-tools/build.sh
-ctest --test-dir build -C Debug --output-on-failure
+python tools/build.py
+ctest --test-dir build/debug --output-on-failure
 python tests/check_docs.py
 python tests/gen_test_docs.py --check
 python tests/doc_version.py --check

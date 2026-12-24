@@ -1,10 +1,10 @@
 ---
 title: Definition of Done (DoD)
 doc_id: PROC-DOD
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 source_of_truth: true
 ---
 
@@ -57,13 +57,13 @@ git diff --check
 Build and test (when code or data changed):
 
 ```sh
-unset https_proxy http_proxy      # duplicated-in-case proxy vars injected by the host break MSBuild
-cmake --build build --config Debug
-ctest --test-dir build -C Debug --output-on-failure
+unset https_proxy http_proxy      # duplicated-in-case proxy vars injected by the host break the build
+cmake --build --preset debug
+ctest --test-dir build/debug --output-on-failure
 
 unset PYTHONPATH                  # the host's safe-delete shim makes unit_python fail spuriously
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
+cmake --build --preset release
+ctest --test-dir build/release --output-on-failure
 ```
 
 - [ ] Debug and Release are both fully green, and the case count matches the current baseline recorded

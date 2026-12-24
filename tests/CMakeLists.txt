@@ -355,7 +355,7 @@ else()
 endif()
 
 # HTML 测试报告：运行全部测试并生成自包含报告。
-#   cmake --build <build> --target test-report --config <cfg>
+#   cmake --build --preset <debug|release> --target test-report
 # 实现是 tests/gen_test_report.py（2026-11-20 由 report/generate.cmake 改写，
 # 版式模板留在 tests/report/template.html）；也可脱离 CMake 直接运行。
 # 输出：tests/report/index.html 与 tests/report/cases/
@@ -365,7 +365,6 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_CURRENT_SOURCE_DIR}/gen_test_report.py
                 --ctest ${CMAKE_CTEST_COMMAND}
                 --build-dir ${PROJECT_BINARY_DIR}
-                --config=$<CONFIG>
                 --junit ${CMAKE_CURRENT_BINARY_DIR}/junit.xml
                 --report ${CMAKE_CURRENT_SOURCE_DIR}/report/index.html
         USES_TERMINAL

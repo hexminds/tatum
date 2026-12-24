@@ -1,10 +1,10 @@
 ---
 title: Onboarding Index
 doc_id: ONBOARDING-INDEX
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 source_of_truth: false
 ---
 
@@ -76,8 +76,8 @@ With authorization in place and the environment installed, run the following onc
 git clone https://github.com/hexminds/tatum.git
 cd tatum
 git config core.hooksPath .githooks
-tools/build.sh
-ctest --test-dir build -C Debug --output-on-failure
+python tools/build.py
+ctest --test-dir build/debug --output-on-failure
 python tests/check_docs.py
 python tests/gen_test_docs.py --check
 python tests/doc_version.py --check

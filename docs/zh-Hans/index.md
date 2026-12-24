@@ -167,7 +167,7 @@ source_of_truth: true
 | `tools/gen_nasm_use_pkgs.py` | 生成器 | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | 重新生成后比对；暂无专用 `--check` |
 | `tools/gen_vscode_grammar.py` | 生成器 | `insns.dat` + `nasm_unimplemented.dat` → `editors/vscode/syntaxes/tatum.tmLanguage.json` | `--check` 自检；生成物不得手改 |
 | `editors/vscode/syntaxes/tatum.tmLanguage.json` | 生成物 | `.ttm` 语法高亮的 TextMate 语法 | 由 `gen_vscode_grammar.py` 生成，不得手改 |
-| `tools/build.sh` | 构建 | 统一构建入口 | 手动 |
+| `tools/build.py` | 构建 | 统一跨平台构建入口 | 手动 |
 | `tools/docs/check_doc_links.py` | 文档工具 | 检查相对链接与站点链接 | 手动 |
 | `tools/docs/render_web_diagrams.py` | 文档工具 | 渲染内联图 | 手动 |
 | `tools/diag/list_extensions.py` | 检视 | 列出指令扩展 | 手动 |

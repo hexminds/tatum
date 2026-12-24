@@ -91,7 +91,7 @@ python tools/gen_insn_tables.py
 python tests/check_insn_tables.py
 
 # 4. 跑对拍与相关 Golden
-ctest --test-dir build -C Debug -R "nasm_diff|iced_check|golden" --output-on-failure
+ctest --test-dir build/debug -R "nasm_diff|iced_check|golden" --output-on-failure
 
 # 5. 文档/用例索引同步
 python tests/gen_test_docs.py --check
@@ -180,16 +180,16 @@ L0：只改措辞，不改行为、契约或生成物。
 
 ```sh
 # 1. 红：新增/修改用例，期望新行为
-ctest --test-dir build -C Debug -R <新用例名> --output-on-failure
+ctest --test-dir build/debug -R <新用例名> --output-on-failure
 
 # 预期：失败信息指出“实际旧行为 vs 期望新行为”，
 # 不是找不到文件、缺 NASM、路径错等环境失败。
 
 # 2. 绿：改实现，只改任务卡白名单
-ctest --test-dir build -C Debug -R <新用例名> --output-on-failure
+ctest --test-dir build/debug -R <新用例名> --output-on-failure
 
 # 3. 回归：相关模块 + 全量
-ctest --test-dir build -C Debug --output-on-failure
+ctest --test-dir build/debug --output-on-failure
 ```
 
 若红阶段失败原因是环境（缺工具、路径、权限），先修环境；不得把环境失败当成红阶段。豁免与判定见 [`../process/tdd-policy.md`](../process/tdd-policy.md)。

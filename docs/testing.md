@@ -1,10 +1,10 @@
 ---
 title: Test Strategy and Test Specification
 doc_id: TESTING
-version: 0.55
+version: 0.56
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: quality
 source_of_truth: true
 ---
@@ -507,8 +507,8 @@ CI notice failures).
 It can also run outside CMake; common arguments:
 
 ```bash
-python tests/gen_test_report.py                          # default build + Debug
-python tests/gen_test_report.py -C Release               # Release of the same tree
+python tests/gen_test_report.py                          # build/debug (default)
+python tests/gen_test_report.py --build-dir build/release  # Release tree
 python tests/gen_test_report.py --no-run                 # re-render an existing junit.xml
 ```
 
@@ -516,7 +516,7 @@ When running directly in a client sandbox, first `unset PYTHONPATH`: the
 injected safe-delete shim has a bulk-deletion gate (threshold 50, counting the
 whole tree under each deleted path), and a full test round deletes 150~200
 temporary artifacts, which unattended runs judge as `SystemExit(1)`.
-`tools/build.sh` already bakes in that cleanup; **"put temporary artifacts in
+`python tools/build.py` already bakes in that cleanup; **"put temporary artifacts in
 one directory then delete the directory" does not bypass it** (the gate
 recursively counts files in the directory). For a clean full result run
 `ctest` in a normal terminal or CI — neither injects those two environment
@@ -524,18 +524,20 @@ variables. See `operations.md` §3.
 
 ## 6. Execution
 
-Windows (Visual Studio multi-config generator):
+All platforms (Ninja single-config presets):
 
-```powershell
-& cmake -S . -B build
-& cmake --build build --config Debug
-& ctest --test-dir build -C Debug --output-on-failure
-& cmake --build build --config Release
-& ctest --test-dir build -C Release --output-on-failure
-& cmake --build build --target test-report --config Release
+```sh
+cmake --preset debug          # configure build/debug
+cmake --build --preset debug
+ctest --test-dir build/debug --output-on-failure
+
+cmake --preset release        # configure build/release
+cmake --build --preset release
+ctest --test-dir build/release --output-on-failure
 ```
 
-Single-config generators (Makefile/Ninja) omit `--config`/`-C`.
+The Ninja presets are single-config, so `ctest` needs no `--config`/`-C`.
+For the generated test report, add `--target test-report` to the release build.
 
 The clang-cl verification tree and UBSan tree (ADR-0067 / TC-099) use
 different compilers, so **each has its own tree** and does not share
@@ -577,7 +579,7 @@ a wrong choice causes a configuration-time `FATAL_ERROR`.
 Filter by name:
 
 ```powershell
-& ctest --test-dir build -C Debug -R diag --output-on-failure
+& ctest --test-dir build/debug -R diag --output-on-failure
 ```
 
 ## 7. Requirements for new tests
