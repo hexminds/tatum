@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.313
+version: 2.314
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -24,6 +24,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-25 | TC-425 / ADR-0264 | Add static KEX v2 output from AMD64 COFF to `tatum-link`. Windows checks cover layout, CRC, relative references and rejection paths. Linux and Atalanta loader receipts remain open. |
 | 2026-12-25 | TC-424 / ADR-0263 | Add in-memory ELF archive traversal to `tatum-nm`, with per-member output and filtering. |
 | 2026-12-25 | TC-423 (Batch G) | Split the shared library into layered targets and the two monolithic test files (L1, findings F-07/F-08): `tatum_core` (67 translation units) becomes `tatum_util` → `tatum_asm` → `tatum_preproc` (one-way dependency direction); `tatum` links `tatum_preproc`, `tatum-dbg` links `tatum_asm`, `tatum-link`/`tatum-ar`/`tatum-nm` link `tatum_util` only; `tests/unit/test_lang_asm.c` (24,630 lines) splits into `test_lang_asm_data`/`_expr`/`_symbol`/`_reloc` with the shared helpers in `test_lang_asm_common.h` (628 + 231 + 531 + 13815 = 15205 checks, identical to the original program); `tests/unit_tests.py` becomes a thin entry over the new `tests/unit_tests/` package; CTest 326 → 329 (the `test_lang_asm` case becomes four); Debug/Release ctest 329/329 |
 | 2026-12-24 | TC-422 (Batch F) | Split the six oversized functions into named static helpers along existing seams (L1, finding F-05), bytes and diagnostics unchanged: `asm86_stmt` dispatches per dialect family (name directives, MASM segment words, MASM other words, shared tail); `link_main_run` gains a CLI carrier with parse/validate and one runner per pipeline; `cli_parse_args` splits into short/long option groups and a post-scan validator; `parse_operand` splits into prefix/memory/register/far-pointer/immediate cases; `parse_mem_flat` into term split, register-term and finish helpers; `emit_gpr_form` into width, movabs, prefix/opcode and immediate helpers; new per-dialect precedence cases in `test_lang_asm` (15075 -> 15205 checks); Debug/Release ctest 326/326 |
@@ -43,7 +44,7 @@ source_of_truth: true
 - **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch assessment concluded that none of the three categories should migrate for now (`design-insn-tables.md` §5).
 - **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with the `0x66` bit order), see `syntax-v0.1.md` §9.6.
 - **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding decorator permissions, are all verified against the SDM; 13 encoding specifications including VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
-- **Dialects and modes**: one pipeline bound to `--syntax` (ADR-0260): `tatum` (default; `#` hygiene + assembler/disassembler), `nasm` (`%` text preprocessor), `masm` and `asm86` (shared MASM text preprocessor); `-E` stops after expansion and `--no-preprocess` assembles pre-expanded text; `--frontend`/`-a`/`--assemble` are removed. Native `tatum` doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **606 codes with 1669/1669 call sites (100%) carrying a code**, a hard gate.
+- **Dialects and modes**: one pipeline bound to `--syntax` (ADR-0260): `tatum` (default; `#` hygiene + assembler/disassembler), `nasm` (`%` text preprocessor), `masm` and `asm86` (shared MASM text preprocessor); `-E` stops after expansion and `--no-preprocess` assembles pre-expanded text; `--frontend`/`-a`/`--assemble` are removed. Native `tatum` doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **606 codes with 1680/1680 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`, `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), `tatum-ar` (archiving: `r` create/merge, `d` delete, `t`/`x`), and `tatum-nm` (read-only ELF64/ELF32 `.o` symbol listing, `-S`/`-g`/`-u`/`-n`).
 
 ## Next Steps (recommended order)
@@ -80,7 +81,7 @@ source_of_truth: true
 | Executables | 5: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` |
 | Unit tests | 35: `test_lang_asm_data` **628**, `test_lang_asm_expr` **231**, `test_lang_asm_symbol` **531**, `test_lang_asm_reloc` **13815**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 419, `test_directives` 1572, `test_lang_exec` **539**, `test_lineedit` 256, `test_theme` **166**, `test_diag` 133, `test_config` 329, `test_console` 5, `test_exec` **248**, `test_link_coff` 43, `test_link_merge` 43, `test_link_pe` 177, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 626, `test_ar_lib` **165**, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` **503** cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **606**; coverage **1669/1669 (100%)**, a hard gate; `error` cannot be suppressed |
+| Diagnostic error codes | **606**; coverage **1680/1680 (100%)**, a hard gate; `error` cannot be suppressed |
 | Controlled docs / ID references / ADRs | 355 / 7346 / 262 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | zh-Hans mirror parity | 349 mirrored pairs: 128 aligned, 221 behind recorded in `tests/zh_hans_mirror_baseline.txt`, 0 ahead; 5 English docs without a mirror (warning only) |
 | Requirements / risks | 106 FR + 8 NFR (all have rows in `traceability.md`); 10 RISK (7 active, 3 mitigated) |

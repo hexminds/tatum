@@ -521,6 +521,8 @@
 
 - **改这六个入口只动对应 unit 的静态助手**：`asm86_stmt`（`lang_asm_directive.c`，按方言族分发）、`link_main_run`（`link/link_main.c`，`LinkCli` + 每格式一个 runner）、`cli_parse_args`（`cli_args.c`，短/长选项族 + 收尾校验）、`parse_operand`（`lang_asm_parse.c`，前缀/内存/寄存器/远指针/立即数）、`parse_mem_flat`（`lang_asm_mem.c`，切项/寄存器项/收尾）、`emit_gpr_form`（`lang_asm_encode.c`，宽度/movabs/前缀操作码/立即数）。助手用 `1 = 已完成 / 0 = 不匹配 / -1 = 已报错` 三态返回；改分派顺序等价于改方言优先级，属 L2。出处：TC-422、`docs/high-level-design.md` §1。
 
+- For KEX W+X rejection, inspect original COFF section flags before canonicalisation in the reader. The KEX-only guard preserves existing output modes. See TC-425 and design-linker.md section 23.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

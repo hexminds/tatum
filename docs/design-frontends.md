@@ -1,7 +1,7 @@
 ---
 title: Output, CLI and Dialects
 doc_id: DESIGN-FRONTENDS
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -307,3 +307,11 @@ Usage: tatum-nm [options] <file>...
 - **Type letters** (ADR-0262 §D4): `T`/`t` text, `D`/`d` data, `B`/`b` bss, `R`/`r` read-only data, `A`/`a` absolute, `U` undefined, `W`/`V` weak, `?` unsupported — local binding lowers the letter, global keeps it uppercase, weak is `W` for `.text` and `V` otherwise.
 - **Diagnostics and exit codes**: `NM001` usage errors (bad option or no input file; exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1); success exits 0. Archive and ELF reader errors retain their reader diagnostic codes. Diagnostics go to stderr with the offending path where applicable.
 - **Archives** (ADR-0263) print `member-name:` before each member's symbols in archive order. With multiple input files, headers use `archive-path:member-name:`. Sorting and filtering apply per member. Archive and ELF reader diagnostics also go to stderr and cause exit 1.
+
+## 4. Static KEX linker target
+
+`tatum-link --target=kex --image-base=<address> -e <entry> -o <file> <object>...`
+links AMD64 COFF objects into a static KEX v2 executable. The base must be
+4 KiB aligned in the user address range. Libraries, dynamic options, binary
+output and debug output are rejected. Invalid options exit 2 and link failures
+exit 1. The KEX layout is specified in `design-linker.md` §23 and ADR-0264.

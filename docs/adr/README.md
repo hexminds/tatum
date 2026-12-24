@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.233
+version: 1.234
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -310,6 +310,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0261](0261-tatum-hygienic-ident-and-comptime-strings.md) | Strengthen native `tatum` hygienic expansion with `#ident`/`#sym` and compile-time strings (L2) | Proposed | — |
 | [ADR-0262](0262-tatum-nm-symbol-inspector.md) | Add a standalone `tatum-nm` symbol inspector tool (L3) | Proposed | — |
 | [ADR-0263](0263-tatum-nm-elf-archives.md) | Extend tatum-nm to ELF archives | Accepted | — |
+| [ADR-0264](0264-static-kex-linker.md) | Add static KEX output to tatum-link | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules

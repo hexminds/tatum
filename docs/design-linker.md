@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-25
 category: design
 source_of_truth: true
 ---
@@ -637,3 +637,13 @@ lists all three kinds.
   write.
 - **Limitations**: no `/SYM64/`, no archives above 4 GiB, no ELF32 archives, duplicate public
   symbols across members stay `AR006`, and `-g` with any `-l` stays `LK009`.
+
+## 23. Static KEX output (ADR-0264 / TC-425)
+
+`--target=kex` accepts AMD64 COFF objects and requires an explicit page-aligned
+`--image-base` and `-e` entry. The linker groups sections into RX, R and RW
+loads, places BSS in the RW memory tail, and applies REL32 relocations after
+layout. W+X input sections, unresolved symbols, absolute relocations and dynamic
+libraries are rejected. The output uses KEX v2 with the custom ABI, static and
+NX stack flags, no PIE or relocation directories, and a CRC-32/IEEE header
+checksum. The Atalanta KEX specification defines the disk fields.

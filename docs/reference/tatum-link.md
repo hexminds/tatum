@@ -1,10 +1,10 @@
 ---
 title: tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
 doc_id: REF-LINK
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 source_of_truth: false
 ---
 
@@ -20,6 +20,7 @@ tatum-link [options] object...
 
 | Option | Meaning |
 | --- | --- |
+| `--target=kex` | Emit a static KEX v2 executable from AMD64 COFF objects. Requires `--image-base` and `-e`. |
 | `-o <file>` | Output executable (required) |
 | `-e <symbol>` | Entry symbol (required unless `--oformat=binary`) |
 | `-l <name>` | Library: DLL / shared object / static `.lib` (repeatable) |
@@ -205,6 +206,12 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 - The `--subsystem windows` GUI setting changes the header only; it does not provide a WinMain entry or any CRT startup.
 
 ## 7. References
+
+For static KEX, use `tatum-link --target=kex --image-base=0x400000 -e _start -o app.kex start.obj app.obj`.
+The base must be 4 KiB aligned and in the user address range. The target rejects
+libraries, absolute relocations and incompatible output options. Symbols must
+resolve within the inputs. Each load has RX, R or RW permissions and the header
+contains a CRC-32/IEEE checksum. The output has no loader relocation directory.
 
 - [design-linker.md — Tatum Linker Design](../design-linker.md)
 - [ADR-0219 — linker introduction](../adr/0219-linker-introduction.md)

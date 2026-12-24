@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 423 张：Confirmed 220、Done 145、Completed 57、Complete 1。
+> 收录 424 张：Confirmed 221、Done 145、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（220）
+### Confirmed（221）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -230,6 +230,7 @@
 | TC-402 | Emit opt-in label-range metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
+| TC-425 | Add static KEX output to tatum-link | L2 | 2026-12-25 | [TC-425-static-kex-linker.md](TC-425-static-kex-linker.md) |
 
 ### Done（145）
 

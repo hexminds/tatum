@@ -155,6 +155,7 @@ typedef struct {
     unsigned n_inputs; /* 已读入的目标文件数，用于局部符号唯一名 */
     /* 输入含 COFF（PE 目标）；边界符号只在该格式合成（ADR-0245 D5）。 */
     bool coff;
+    bool kex; /* Validate original COFF section permissions for static KEX. */
     /* 导入目录在 .idata 内的位置；无导入时为 0。 */
     uint32_t import_dir_off;
     uint32_t import_dir_size;
@@ -273,6 +274,20 @@ bool link_mz_write_file(const LinkImage *img, bool com, const char *path);
 bool link_bin_layout(LinkImage *img, const char *entry);
 bool link_bin_build(const LinkImage *img, SBuf *out);
 bool link_bin_write_file(const LinkImage *img, const char *path);
+
+typedef struct {
+    uint64_t offset, vaddr, file_size, mem_size;
+    uint32_t flags;
+} LinkKexSegment;
+
+typedef struct {
+    LinkKexSegment segments[3];
+    size_t count;
+    uint64_t entry;
+} LinkKexLayout;
+
+bool link_kex_layout(LinkImage *img, const char *entry, LinkKexLayout *layout);
+bool link_kex_write_file(const LinkImage *img, const LinkKexLayout *layout, const char *path);
 
 /* Microsoft Library 归档（link_lib.c，ADR-0223 D14）：只读，成员为
  * 16 位 OMF。hdr_off 是成员头在文件内的起点（字典偏移即此值）。 */

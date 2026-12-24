@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.498
+version: 0.499
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -8598,3 +8598,9 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Scope**: L2, ADR-0263 accepted by the owner.
 - **Change**: 	atum-nm reads ELF members in memory using the archive reader and link_elf_load_mem. Output and filters follow the per-member contract.
 - **Verification**: The archive test initially failed with NM003, then passed. The Debug baseline passed. Full suite results are recorded in the session handoff.
+
+## 2026-12-25 TC-425 static KEX linker
+
+- **Scope**: L2, ADR-0264 accepted by the owner.
+- **Change**: Add `tatum-link --target=kex` for AMD64 COFF, with page-aligned RX/R/RW segments, static REL32 resolution, KEX v2 header and CRC. Reject W+X input sections before COFF canonicalisation.
+- **Verification**: `bin_e2e` first failed on the missing option and now checks header fields, CRC, cross-object references, deterministic output and rejection cases. Windows Debug and Release: 329 tests each, zero failures, two expected skips. Formatting and documentation gates passed. Linux and Atalanta loader receipts remain open.

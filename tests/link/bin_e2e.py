@@ -18,6 +18,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 SKIP = 77
@@ -56,6 +57,68 @@ def main():
             cmd = [args.link, "--oformat=binary", "-o", str(out), *extra]
             cmd += [str(o) for o in objs]
             return run(cmd)
+
+        def coff(name, source):
+            path = tmp / (name + ".asm")
+            path.write_text(source, encoding="utf-8")
+            obj = tmp / (name + ".obj")
+            p = run([args.tatum, "-f", "win64", "-o", str(obj), str(path)])
+            assert p.returncode == 0, p.stderr
+            return obj
+
+        code = coff("kex_code", "bits 64\nsection .text\nglobal _start\n"
+                    "extern worker\nextern message\n_start:\n"
+                    "call worker\nlea rax, [rel message]\nret\n")
+        data = coff("kex_data", "bits 64\nsection .text\nglobal worker\nworker: ret\n"
+                    "section .rdata\nglobal message\nmessage: db 42\n"
+                    "section .data\ndb 7\nsection .bss\nresb 32\n")
+        kex = tmp / "test.kex"
+        cmd = [args.link, "--target=kex", "--image-base=0x400000", "-e", "_start",
+               "-o", str(kex), str(code), str(data)]
+        p = run(cmd)
+        assert p.returncode == 0, p.stderr
+        image = kex.read_bytes()
+        magic, major, minor, arch, kind, flags, entry, so, count, stride, do, dc, ds, base, shift, crc = (
+            struct.unpack_from("<IHHHHIQQIIQIIQII", image))
+        assert (magic, major, minor, arch, kind, flags) == (0x58454B7F, 2, 0, 1, 1, 0x32)
+        assert (base, shift, so, stride, dc, ds) == (0x400000, 12, 72, 48, 0, 24)
+        assert zlib.crc32(image[:68] + b"\0" * 4) == crc
+        segments = [struct.unpack_from("<IIQQQQQ", image, so + i * stride) for i in range(count)]
+        assert [s[1] for s in segments] == [5, 1, 3]
+        assert all(s[0] == 1 and s[2] % 4096 == 0 and s[3] % 4096 == 0
+                   and s[4] <= s[5] and s[6] == 4096 for s in segments)
+        text_seg, ro_seg, rw_seg = segments
+        assert entry == text_seg[3]
+        text = image[text_seg[2]:text_seg[2] + text_seg[4]]
+        assert text[0] == 0xE8 and 5 + struct.unpack_from("<i", text, 1)[0] == 16
+        assert text[16] == 0xC3
+        assert text[5:8] == b"\x48\x8d\x05"
+        assert entry + 12 + struct.unpack_from("<i", text, 8)[0] == ro_seg[3]
+        assert image[ro_seg[2]] == 42 and image[rw_seg[2]] == 7
+        assert rw_seg[5] >= rw_seg[4] + 32
+        assert run(cmd).returncode == 0 and kex.read_bytes() == image
+        p = run(cmd[:-1])
+        assert p.returncode == 1 and p.stderr
+        p = run(cmd + ["-l", "missing"])
+        assert p.returncode != 0 and p.stderr
+        absolute = coff("kex_absolute", "bits 64\nextern _start\nsection .data\ndq _start\n")
+        p = run(cmd + [str(absolute)])
+        assert p.returncode != 0 and "RIP-relative" in p.stderr
+        wx = tmp / "wx.obj"
+        raw = bytearray(code.read_bytes())
+        nsections = struct.unpack_from("<H", raw, 2)[0]
+        optsize = struct.unpack_from("<H", raw, 16)[0]
+        for i in range(nsections):
+            off = 20 + optsize + 40 * i
+            if raw[off:off + 5] == b".text":
+                flags = struct.unpack_from("<I", raw, off + 36)[0]
+                struct.pack_into("<I", raw, off + 36, flags | 0x80000000)
+                break
+        else:
+            raise AssertionError("missing .text section")
+        wx.write_bytes(raw)
+        p = run(cmd[:-2] + [str(wx), str(data)])
+        assert p.returncode != 0 and "writable and executable" in p.stderr
 
         # 两个模块：a.o 只有 .text；b.o 有 .rodata/.data/.bss 且以绝对地址
         # 引用 _start（跨模块重定位）。合并后布局应为

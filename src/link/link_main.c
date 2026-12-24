@@ -396,27 +396,29 @@ static char *resolve_omf_lib(const StrList *paths, const char *name) {
 }
 
 static void usage(void) {
-    printf("Usage: tatum-link [options] object...\n"
-           "  -o <file>                 output executable\n"
-           "  -e <symbol>               entry symbol\n"
-           "  -l <name>                 library: DLL / shared object / static .lib (repeatable)\n"
-           "  -L <dir>                  library search directory (repeatable)\n"
-           "  --subsystem <name>        console (default) or windows (PE only)\n"
-           "  --image-base <address>    64-bit defaults: 0x140000000 (PE) / 0x400000 (ELF)\n"
-           "                            / 0x100000000 (Mach-O); 32-bit: 0x400000 /\n"
-           "                            0x08048000 / 0x1000\n"
-           "  --lma-base <address>      ELF static only: physical load address\n"
-           "                            (PT_LOAD p_paddr); defaults to --image-base\n"
-           "  --dynamic-linker <path>   ELF interpreter\n"
-           "                            default /lib64/ld-linux-x86-64.so.2 (64-bit)\n"
-           "                            /lib/ld-linux.so.2 (32-bit)\n"
-           "  --oformat <fmt>           output format; only 'binary' (flat raw image)\n"
-           "  --section-first <name>    place section first, keep its name (repeatable,\n"
-           "                            binary output only)\n"
-           "  -g, --emit-symtab         emit .debug_* sections and .symtab/.strtab\n"
-           "                            (static 64-bit ELF output only)\n"
-           "  -h, --help                show this help\n"
-           "  --version                 show version\n");
+    printf(
+        "Usage: tatum-link [options] object...\n"
+        "  -o <file>                 output executable\n"
+        "  -e <symbol>               entry symbol\n"
+        "  -l <name>                 library: DLL / shared object / static .lib (repeatable)\n"
+        "  -L <dir>                  library search directory (repeatable)\n"
+        "  --subsystem <name>        console (default) or windows (PE only)\n"
+        "  --image-base <address>    64-bit defaults: 0x140000000 (PE) / 0x400000 (ELF)\n"
+        "                            / 0x100000000 (Mach-O); 32-bit: 0x400000 /\n"
+        "                            0x08048000 / 0x1000\n"
+        "  --lma-base <address>      ELF static only: physical load address\n"
+        "                            (PT_LOAD p_paddr); defaults to --image-base\n"
+        "  --dynamic-linker <path>   ELF interpreter\n"
+        "                            default /lib64/ld-linux-x86-64.so.2 (64-bit)\n"
+        "                            /lib/ld-linux.so.2 (32-bit)\n"
+        "  --oformat <fmt>           output format; only 'binary' (flat raw image)\n"
+        "  --target=kex              static KEX v2 from AMD64 COFF; requires --image-base and -e\n"
+        "  --section-first <name>    place section first, keep its name (repeatable,\n"
+        "                            binary output only)\n"
+        "  -g, --emit-symtab         emit .debug_* sections and .symtab/.strtab\n"
+        "                            (static 64-bit ELF output only)\n"
+        "  -h, --help                show this help\n"
+        "  --version                 show version\n");
 }
 
 static bool parse_u64(const char *s, uint64_t *out) {
@@ -446,6 +448,7 @@ typedef struct {
     bool subsystem_given;
     bool dynamic_linker_given;
     bool binary_output;
+    bool kex_output;
     bool emit_debug;
 } LinkCli;
 
@@ -471,7 +474,7 @@ static int link_cli_parse(LinkCli *o, int argc, char **argv) {
         {"libpath", 'L', true},     {"subsystem", 0, true},      {"image-base", 0, true},
         {"lma-base", 0, true},      {"dynamic-linker", 0, true}, {"oformat", 0, true},
         {"section-first", 0, true}, {"emit-symtab", 'g', false}, {"help", 'h', false},
-        {"version", 0, false},
+        {"version", 0, false},      {"target", 0, true},
     };
 
     OptParser p;
@@ -532,6 +535,12 @@ static int link_cli_parse(LinkCli *o, int argc, char **argv) {
         } else if (strcmp(name, "dynamic-linker") == 0) {
             o->dynamic_linker = r.arg;
             o->dynamic_linker_given = true;
+        } else if (strcmp(name, "target") == 0) {
+            if (strcmp(r.arg, "kex") != 0) {
+                diag_error_c("LK009", "tatum-link", 0, "unknown target '%s'", r.arg);
+                return 2;
+            }
+            o->kex_output = true;
         } else if (strcmp(name, "oformat") == 0) {
             if (strcmp(r.arg, "binary") != 0) {
                 diag_error_c("LK009", "tatum-link", 0, "unknown output format '%s'", r.arg);
@@ -580,6 +589,16 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
     }
     if (mixed) {
         return 1;
+    }
+    if (o->kex_output &&
+        (fmt != FMT_COFF || bits != 64 || !o->image_base_given || (o->image_base & 0xFFF) ||
+         o->image_base < 0x1000 || o->image_base >= 0x0000800000000000ull || o->binary_output ||
+         o->libs.n || o->paths.n || o->subsystem_given || o->lma_base_given ||
+         o->dynamic_linker_given || o->emit_debug || o->section_first.n)) {
+        diag_error_c(
+            "LK009", "tatum-link", 0,
+            "--target=kex requires AMD64 COFF, a page-aligned user image base and static options");
+        return 2;
     }
     if (fmt == FMT_ELF && o->subsystem_given) {
         diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
@@ -1099,6 +1118,24 @@ static bool link_run_pe(LinkCli *o, LinkImage *img) {
 
 /* 按输入格式分发到对应的链接流水线。 */
 static bool link_dispatch(LinkCli *o, LinkImage *img, InputFmt fmt, unsigned bits) {
+    if (o->kex_output) {
+        bool ok = true;
+        img->kex = true;
+        for (size_t i = 0; ok && i < o->inputs.n; i++) {
+            ok = link_coff_load_file(o->inputs.items[i], img);
+        }
+        LinkKexLayout layout = {0};
+        if (ok) {
+            ok = link_kex_layout(img, o->entry, &layout);
+        }
+        if (ok) {
+            ok = link_relocs_apply(img);
+        }
+        if (ok) {
+            ok = link_kex_write_file(img, &layout, o->output);
+        }
+        return ok;
+    }
     if (o->binary_output && fmt == FMT_ELF) {
         return link_run_bin_elf(o, img);
     }

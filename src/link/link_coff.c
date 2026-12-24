@@ -303,6 +303,12 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
             cs[i].merged = -1;
             continue;
         }
+        if (img->kex && cs[i].size && (cs[i].flags & 0xA0000000u) == 0xA0000000u) {
+            diag_error_c("LK008", src, 0, "KEX section '%s' is writable and executable",
+                         cs[i].name);
+            ok = false;
+            break;
+        }
     }
 
     /* COMDAT 选择（IMAGE_SCN_LNK_COMDAT）：预扫符号表获取 Section Selection 与

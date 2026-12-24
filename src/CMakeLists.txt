@@ -171,6 +171,7 @@ add_executable(tatum-link
     link/link_lib.c
     link/link_mz.c
     link/link_bin.c
+    link/link_kex.c
     link/link_sha256.c
     opts.c)
 target_link_libraries(tatum-link PRIVATE tatum_util)
