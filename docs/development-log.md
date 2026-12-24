@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.497
+version: 0.498
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -8592,3 +8592,9 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: red phase — the first full `ctest` after the split failed on `check_docs` (illegal frontmatter status) and `mirror_parity` (newly-behind mirror not in the baseline); green phase — `python tools/build.py -c both --test` → Debug and Release `ctest` **329/329** (2 expected Windows skips: `elf32_e2e`, `macho64_e2e`); the four split programs report 628 + 231 + 531 + 13815 = 15,205 checks, identical to the pre-split program; a forced recompile of the four programs produced zero compiler warnings; `tests/gen_test_docs.py --check`, `tests/check_docs.py`, `tests/doc_version.py --check`, `tools/gen_ai_index.py --check` and `tools/check_context_budget.py` green.
 - **Docs**: `operations.md` 0.58 → 0.59 (layered targets), `testing.md` 0.56 → 0.57 (test tree and the four assembler programs), `high-level-design.md` 0.53 → 0.54 (library layering), `development-status.md` 2.311 → 2.312, `development-log.md` 0.496 → 0.497, `architecture-remediation-plan.md` 0.7 → 0.8 (Batch G Done), `.ai/task-cards/TC-423` (Draft → Done), `.ai/sessions/SESSION-20261225-01.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-25 TC-424 ELF archive inspection
+
+- **Scope**: L2, ADR-0263 accepted by the owner.
+- **Change**: 	atum-nm reads ELF members in memory using the archive reader and link_elf_load_mem. Output and filters follow the per-member contract.
+- **Verification**: The archive test initially failed with NM003, then passed. The Debug baseline passed. Full suite results are recorded in the session handoff.

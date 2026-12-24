@@ -10,6 +10,8 @@
  * Phase 1 范围：ELF64/ELF32 重定位目标文件（.o），旗标子集 -S -g -u -n。 */
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 typedef struct {
     bool print_size;     /* -S */
@@ -20,5 +22,8 @@ typedef struct {
 
 /* 载入并打印 path 的符号表；成功返回 true。 */
 bool nm_elf_list(const char *path, const NmOpts *opts);
+bool nm_elf_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,
+                     const char *header);
+bool nm_list_file(const char *path, const NmOpts *opts, bool multiple);
 
 #endif /* TATUM_NM_INTERNAL_H */

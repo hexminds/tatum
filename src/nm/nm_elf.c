@@ -88,6 +88,59 @@ static void nm_print_sym(const NmSym *s, const NmOpts *opts, unsigned width) {
     printf(" %c %s\n", s->type, s->name);
 }
 
+static bool nm_print_image(LinkImage *img, const NmOpts *opts, const char *header) {
+    unsigned width = img->bits == 64 ? 16 : 8;
+    NmSym *syms = (NmSym *)tatum_xmalloc(sizeof *syms * img->n_dbg_syms);
+    size_t n = 0;
+    for (size_t i = 0; i < img->n_dbg_syms; i++) {
+        const LinkDbgSym *d = &img->dbg_syms[i];
+        if ((opts->extern_only && d->bind == 0) || (opts->undefined_only && d->sec != -1)) {
+            continue;
+        }
+        NmSym *s = &syms[n++];
+        s->name = d->name;
+        s->sec = d->sec;
+        s->addr = d->off;
+        s->bind = d->bind;
+        s->size = d->size;
+        s->type = nm_type_for(img, d);
+        s->defined = d->sec != -1;
+    }
+    qsort(syms, n, sizeof *syms, opts->numeric_sort ? nm_cmp_addr : nm_cmp_name);
+    if (header) {
+        printf("%s:\n", header);
+    }
+    for (size_t i = 0; i < n; i++) {
+        nm_print_sym(&syms[i], opts, width);
+    }
+    free(syms);
+    return true;
+}
+
+bool nm_elf_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,
+                     const char *header) {
+    if (len < 5 || memcmp(data,
+                          "\x7f"
+                          "ELF",
+                          4) != 0) {
+        diag_error_c("NM003", name, 0, "not an ELF object file");
+        return false;
+    }
+    if (data[4] != ELFCLASS64 && data[4] != ELFCLASS32) {
+        diag_error_c("NM004", name, 0, "unsupported ELF class");
+        return false;
+    }
+    LinkImage img;
+    link_image_init(&img, 0);
+    img.emit_debug = true;
+    bool ok = link_elf_load_mem(name, data, len, &img);
+    if (ok) {
+        nm_print_image(&img, opts, header);
+    }
+    link_image_free(&img);
+    return ok;
+}
+
 bool nm_elf_list(const char *path, const NmOpts *opts) {
     FILE *f = fopen_utf8(path, "rb");
     if (!f) {
@@ -118,35 +171,7 @@ bool nm_elf_list(const char *path, const NmOpts *opts) {
         return false;
     }
 
-    unsigned width = img.bits == 64 ? 16 : 8;
-
-    NmSym *syms = (NmSym *)tatum_xmalloc(sizeof *syms * img.n_dbg_syms);
-    size_t n = 0;
-    for (size_t i = 0; i < img.n_dbg_syms; i++) {
-        const LinkDbgSym *d = &img.dbg_syms[i];
-        if (opts->extern_only && d->bind == 0) {
-            continue;
-        }
-        if (opts->undefined_only && d->sec != -1) {
-            continue;
-        }
-        NmSym *s = &syms[n++];
-        s->name = d->name;
-        s->sec = d->sec;
-        s->addr = d->off;
-        s->bind = d->bind;
-        s->size = d->size;
-        s->type = nm_type_for(&img, d);
-        s->defined = d->sec != -1;
-    }
-
-    qsort(syms, n, sizeof *syms, opts->numeric_sort ? nm_cmp_addr : nm_cmp_name);
-
-    for (size_t i = 0; i < n; i++) {
-        nm_print_sym(&syms[i], opts, width);
-    }
-
-    free(syms);
+    nm_print_image(&img, opts, NULL);
     link_image_free(&img);
     return true;
 }

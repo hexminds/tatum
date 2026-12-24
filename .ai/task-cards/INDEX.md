@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 422 张：Confirmed 220、Done 144、Completed 57、Complete 1。
+> 收录 423 张：Confirmed 220、Done 145、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（144）
+### Done（145）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -379,6 +379,7 @@
 | TC-421 | Share the object-format read and write primitives between link, ar and lang_obj | L1 | 2026-12-24 | [TC-421-share-object-format-codec.md](TC-421-share-object-format-codec.md) |
 | TC-422 | Split the six oversized functions that dominate review load | L1 | 2026-12-24 | [TC-422-split-hotspot-functions.md](TC-422-split-hotspot-functions.md) |
 | TC-423 | Split the tatum_core build library and the two monolithic test files | L1 | 2026-12-24 | [TC-423-split-build-and-test-layout.md](TC-423-split-build-and-test-layout.md) |
+| TC-424 | Add ELF archive traversal to tatum-nm | L2 | 2026-12-25 | [TC-424-nm-elf-archives.md](TC-424-nm-elf-archives.md) |
 
 ### Completed（57）
 

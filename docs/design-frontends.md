@@ -1,10 +1,10 @@
 ---
 title: Output, CLI and Dialects
 doc_id: DESIGN-FRONTENDS
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 category: design
 source_of_truth: true
 ---
@@ -290,7 +290,7 @@ Constructs outside the whitelist (
 
 ## 3. tatum-nm symbol inspector CLI (ADR-0262 / TC-416)
 
-`tatum-nm` is a standalone, read-only symbol inspector — the fifth toolchain component — that lists the symbol table of an existing ELF64/ELF32 relocatable object file (`.o`). Its CLI, output, and exit-code contract is public and covered by INV-07 (Phase 1 flags only; `.a` traversal and further flags are later batches, ADR-0262 §D2).
+`tatum-nm` is a standalone, read-only symbol inspector that lists ELF64/ELF32 relocatable objects and GNU/SVR4 archives. Its CLI, output, and exit-code contract is public and covered by INV-07 (ADR-0262, ADR-0263). Further flags remain deferred.
 
 ```text
 Usage: tatum-nm [options] <file>...
@@ -305,4 +305,5 @@ Usage: tatum-nm [options] <file>...
 - **Options** (ADR-0262 §D3): `-S`/`--print-size` appends a size column, `-g`/`--extern-only` keeps only global/weak symbols (binding 1/2), `-u`/`--undefined-only` keeps only undefined symbols, `-n`/`--numeric-sort` orders by ascending address with undefined symbols last (the default is by name, byte-wise). `-h`/`--help` and `--version` print to stdout and exit 0 without reading inputs; multiple input files are listed in command-line order.
 - **Output**: `<address> [<size>] <type> <name>`, one symbol per line, to stdout (binary mode on Windows so LF is not rewritten to CRLF). Address and size are zero-padded hexadecimal, 16 digits for ELF64 and 8 for ELF32; undefined symbols print a blank (space-aligned) address and omit the size column under `-S`.
 - **Type letters** (ADR-0262 §D4): `T`/`t` text, `D`/`d` data, `B`/`b` bss, `R`/`r` read-only data, `A`/`a` absolute, `U` undefined, `W`/`V` weak, `?` unsupported — local binding lowers the letter, global keeps it uppercase, weak is `W` for `.text` and `V` otherwise.
-- **Diagnostics and exit codes**: `NM001` usage errors (bad option or no input file; exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1); success exits 0. Diagnostics go to stderr with the `NM` prefix and the offending path where applicable.
+- **Diagnostics and exit codes**: `NM001` usage errors (bad option or no input file; exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1); success exits 0. Archive and ELF reader errors retain their reader diagnostic codes. Diagnostics go to stderr with the offending path where applicable.
+- **Archives** (ADR-0263) print `member-name:` before each member's symbols in archive order. With multiple input files, headers use `archive-path:member-name:`. Sorting and filtering apply per member. Archive and ELF reader diagnostics also go to stderr and cause exit 1.

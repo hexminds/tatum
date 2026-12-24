@@ -1,10 +1,10 @@
 ---
 title: tatum-nm Command Manual (ELF Symbol Inspector)
 doc_id: REF-NM
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 source_of_truth: false
 ---
 
@@ -28,7 +28,8 @@ tatum-nm [options] <file>...
 | `--version` | Print version and exit 0 |
 
 - `<file>...` accepts one or more ELF64/ELF32 relocatable object files; each is listed in turn.
-- Phase 1 reads only `.o` files (ADR-0262 §D2). Archive (`.a`) traversal and COFF/Mach-O/OMF inputs are later batches and are not implemented yet.
+- ELF32/ELF64 `.o` files and GNU/SVR4 `.a` archives are supported (ADR-0262, ADR-0263). COFF/Mach-O/OMF objects remain outside this scope.
+- Archives print members in archive order, each headed by `member-name:`. With multiple input files the header is `archive-path:member-name:`. Filters and sorting apply to each member independently, and a header is printed even when no symbols match. Malformed archives or unsupported members produce diagnostics on stderr and exit 1. Other inputs are still processed.
 - Options may appear in any order and may be combined (`-gn`, `-Sun`). The file list is whatever remains after option parsing.
 
 ## 2. Output format
@@ -187,13 +188,15 @@ When several files are given, a failure in one file sets the exit code to `1` bu
 
 ## 7. Known limitations
 
-- Phase 1 scope is ELF64/ELF32 relocatable `.o` only. Archives (`.a`) and COFF/Mach-O/OMF inputs are later phases (ADR-0262 §D2) and are not read.
+- ELF archives are read in memory without extracting members. COFF/Mach-O/OMF inputs are not supported.
 - Executables and shared objects are out of scope — the tool stays on the object-file side of the loader boundary.
 - No DWARF/debug-info parsing, no demangling, no symbolication.
 - Read-only: it never modifies inputs (archive indexing is the separate `tatum-ar s` operation).
 - The size column reflects `st_size`, which is zero for objects tatum emits; other producers may populate it.
 
 ## 8. References
+
+- [ADR-0263 — Extend tatum-nm to ELF archives](../adr/0263-tatum-nm-elf-archives.md)
 
 - [ADR-0262 — Add a standalone `tatum-nm` symbol inspector tool](../adr/0262-tatum-nm-symbol-inspector.md)
 - [design-object-files.md §13 — Symbol inspection](../design-object-files.md)

@@ -1,10 +1,10 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 category: design
 source_of_truth: true
 ---
@@ -411,7 +411,12 @@ The same source is fed to all three formats and compared structurally with NASM'
 
 ## 13. Symbol inspection (`tatum-nm` Phase 1, ADR-0262 / TC-416)
 
-- **Scope**: a fifth standalone, read-only toolchain component `tatum-nm` that lists the symbol table of an already-produced ELF64/ELF32 relocatable object file (`.o`) to stdout. Phase 1 covers single/multiple `.o` inputs and the `-S`/`-g`/`-u`/`-n` flag subset; archive (`.a`) traversal and COFF/Mach-O/OMF inputs are later batches (ADR-0262 §D2). No new ELF parser is written: `src/nm/nm_elf.c` reuses the existing `link_elf.c` read path (`link_elf_load_file` with `emit_debug = true`, which registers `.symtab` symbols under their real names and `st_size`) and adds only a thin type-map/filter/sort/print layer above it.
+TC-424 extends inspection to GNU/SVR4 ELF archives (ADR-0263). The archive reader
+provides member bytes to `link_elf_load_mem` without writing temporary files.
+Each member is rendered independently in archive order, with a member header.
+The CLI header and error rules are specified in `design-frontends.md` §3.
+
+- **Scope**: `tatum-nm` lists ELF64/ELF32 relocatable objects and GNU/SVR4 archives to stdout. The `-S`/`-g`/`-u`/`-n` flags apply to each member. COFF/Mach-O/OMF inputs remain outside this scope. `src/nm/nm_elf.c` reuses `link_elf_load_file` and `link_elf_load_mem` with `emit_debug = true` to register `.symtab` names and `st_size` for rendering.
 - **Type letters** (ADR-0262 §D4): the binding × section-class mapping derives GNU `nm`-compatible letters — `T`/`t` text, `D`/`d` data, `B`/`b` bss, `R`/`r` read-only data, `A`/`a` absolute, `U` undefined, `W` weak function (weak `.text`), `V` weak object (weak `.data`/`.bss`/`.rodata`), `?` for any unsupported section. Local binding lowers the letter, global keeps it uppercase, weak selects `W`/`V` by section class; undefined (`sec == -1`) is always `U`, absolute (`sec == -2`) is `A`/`a`.
 - **Output layout**: `<address> [<size>] <type> <name>`, one symbol per line; the size column appears only with `-S`. Address and size are zero-padded hexadecimal, 16 digits for ELF64 and 8 for ELF32. Undefined symbols print a space-aligned blank address and omit the size column under `-S`; defined symbols print `st_size` as the size (zero for tatum-emitted objects). `-g` keeps only global/weak symbols, `-u` keeps only undefined symbols. Default order is by name (byte-wise `strcmp`); `-n` orders by ascending address with undefined symbols last.
 - **Diagnostics and exit codes** (INV-07): the listing goes to stdout (binary mode on Windows so `\n` is not rewritten to `\r\n`), diagnostics go to stderr with the `NM` prefix — `NM001` usage/option errors (exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1). Exit code `0` on success, `1` on a runtime/unsupported-file error, `2` on a usage error.

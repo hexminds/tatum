@@ -51,6 +51,13 @@ def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
+def archive_record(name, data):
+    """Build a GNU ar member with deterministic metadata."""
+    header = f"{name:<16}{0:<12}{0:<6}{0:<6}{0:<8}{len(data):<10}`\n"
+    assert len(header) == 60
+    return header.encode("ascii") + data + (b"\n" if len(data) & 1 else b"")
+
+
 def expect(rows, with_size=False):
     out = []
     for addr, typ, name in rows:
@@ -144,6 +151,45 @@ def main():
                 print("nm_e2e: %s 输出不符\n--- 期望 ---\n%s--- 实际 ---\n%s"
                       % (label, want, p.stdout))
                 return 1
+
+        # Archive order, long names, independent filters and duplicate symbols.
+        archive = tmp / "symbols.a"
+        long_name = "a_very_long_member_name.o"
+        archive.write_bytes(
+            b"!<arch>\n"
+            + archive_record("//", (long_name + "/\n").encode("ascii"))
+            + archive_record("first.o/", obj.read_bytes())
+            + archive_record("/0", obj.read_bytes())
+        )
+        for flags, rows in (([], expect(DEFAULT)), (["-u"], expect([(None, "U", "unresolved")]))):
+            p = run([args.nm] + flags + [str(archive)])
+            want = "first.o:\n" + rows + long_name + ":\n" + rows
+            if p.returncode or p.stdout != want or p.stderr:
+                print("nm_e2e: archive listing mismatch\n%s\n%s" % (p.stdout, p.stderr))
+                return 1
+        p = run([args.nm, str(archive), str(obj)])
+        want = f"{archive}:first.o:\n" + expect(DEFAULT) + f"{archive}:{long_name}:\n" + expect(DEFAULT)
+        if p.returncode or p.stdout != want + expect(DEFAULT):
+            print("nm_e2e: multiple input archive headers mismatch\n%s" % p.stderr)
+            return 1
+        empty = tmp / "empty.a"
+        empty.write_bytes(b"!<arch>\n")
+        p = run([args.nm, str(empty)])
+        if p.returncode or p.stdout or p.stderr:
+            print("nm_e2e: empty archive must produce no output")
+            return 1
+        bad_member = tmp / "bad-member.a"
+        bad_member.write_bytes(b"!<arch>\n" + archive_record("bad.o/", b"invalid"))
+        p = run([args.nm, str(bad_member), str(obj)])
+        if p.returncode != 1 or not p.stderr or p.stdout != expect(DEFAULT):
+            print("nm_e2e: unsupported member must fail and continue with next input")
+            return 1
+        broken = tmp / "broken.a"
+        broken.write_bytes(b"!<arch>\ntruncated")
+        p = run([args.nm, str(broken)])
+        if p.returncode != 1 or not p.stderr:
+            print("nm_e2e: malformed archive must fail")
+            return 1
 
         # 运行期错误：不存在的输入 → 退出码 1，stderr 非空。
         p = run([args.nm, str(tmp / "missing.o")])

@@ -123,7 +123,7 @@ static int nm_main_run(int argc, char **argv) {
     }
     if (!usage_error) {
         for (size_t i = 0; i < files.n; i++) {
-            if (!nm_elf_list(files.items[i], &opts)) {
+            if (!nm_list_file(files.items[i], &opts, files.n > 1)) {
                 ok = false;
             }
         }
