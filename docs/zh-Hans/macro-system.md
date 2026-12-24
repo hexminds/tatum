@@ -1,10 +1,10 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: design
 source_of_truth: true
 ---
@@ -16,6 +16,91 @@ source_of_truth: true
 本文档描述 `%` 前缀宏预处理器（`--syntax=nasm`）的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
 
 第 1–9 节只覆盖该预处理器宏系统；其行为与 `src/macro.c`、`src/preproc.c` 的实现一致。自 ADR-0260 起，每个 `--syntax` 方言各自拥有一个宏/展开阶段：`%` 指令系统——§2.1 中的所有 `MK_*` 类型，包括 `%define`/`%idefine` 的 `MK_LAZY`——运行在 `--syntax=nasm` 下（默认：`%` 预处理 → 在内存中汇编；`-E` 只展开；`--no-preprocess` 直接汇编已展开文本）。`--syntax=masm` 与 `--syntax=asm86` 运行 MASM 文本预处理器（`MACRO`/`REPT`/`IF`/`INCLUDE`）。`--syntax=tatum`（默认）不运行 `%` 预处理器：它拒绝 `%define` 之类的 `%` 指令（`AS165`，指向 `#` 指令或 `--syntax=nasm`），改用自身的卫生 `#` 指令宏系统（`#const`、`#var`、`#expr`、`#macro`、`#for`、`#while`、`#repeat`）；其规范性规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)，§10 是它背后的设计记录。
+
+### 1.1 各 `--syntax` 方言的宏机制
+
+每个方言各拥有唯一的宏/展开阶段，下表是快速对照。第 2–9 节是 `%` 方言的规范性参考，[`syntax-v0.1.md`](syntax-v0.1.md) §4–§5 是 `#` 方言的规范性参考，[`design-frontends.md`](design-frontends.md) §2.4 记录了 MASM 文本预处理器。
+
+| `--syntax` | 宏定义 | 调用 | 形参 | 重复 | 局部标号 | 文本替换 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tatum`（默认） | `#macro NAME(p) { … }` | `NAME(args)` | 具名，支持默认值与变参 | `#for` / `#while` / `#repeat` | `#local a, b` | `#const` / `#var` / `#expr` |
+| `nasm` | `%macro NAME 1-2` … `%endmacro` | `NAME arg` | 位置参数 `%1`、`%2`、… | `%rep` … `%endrep` | `%%label` / `%local` | `%define` / `%assign` / `%xdefine` |
+| `masm` / `asm86` | `NAME MACRO p` … `ENDM` | `NAME arg` | 具名，`:REQ` / `:=default` / `:VARARG` | `REPT` / `IRP` / `IRPC` / `WHILE` … `ENDM` | `LOCAL a, b` | `EQU` / `TEXTEQU` / `CATSTR` |
+
+#### 1.1.1 `--syntax=tatum`（默认）——卫生的 `#` 宏
+
+原生 `#` 元语句在执行器中展开，没有独立的文本预处理器。形参类别（`tokens` / `ident` / `value` / `stmt`，外加操作数检查 `reg` / `mem` / `imm`）在调用处校验，因此错误的实参形状会在宏调用处失败，而不会在下游以难懂的编码错误浮现。
+
+**场景——常量/表达式槽位 + 按操作数形状特化的宏：**
+
+```text
+#const MAX = 8
+
+#expr align_up(v: value, a: value) = ((v) + (a) - 1) & ~((a) - 1)
+
+#macro push_all(regs: tokens) {
+    #for (r in regs) { push r }
+}
+
+#macro load(dst: value, src: value) {
+    #if is_reg(dst) && is_imm(src)
+        mov dst, src
+    #elif is_reg(dst) && is_mem(src)
+        mov dst, src
+    #endif
+}
+
+push_all([rax, rbx, rcx])   // push rax / push rbx / push rcx
+load(rax, 1)                // mov rax, 1
+load(rax, [rbp - 8])        // mov rax, [rbp - 8]
+```
+
+`#const`/`#var` 在展开期绑定值，`#expr` 在调用处求值，`#macro` 替换语句。内省内建（`defined()`、`is_macro()`、`is_reg()` 等）见 [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2；§10 是其设计记录。
+
+#### 1.1.2 `--syntax=nasm`——`%` 文本预处理器
+
+`%` 预处理器先运行，随后把展开后的文本在内存中汇编（或加 `-E` 仅输出展开文本）。第 2–9 节是完整参考。
+
+**场景——用 `%rep`/`%rotate` 遍历变长实参列表：**
+
+```asm
+%macro push_regs 1-*
+    %rep %0
+        push %1
+        %rotate 1
+    %endrep
+%endmacro
+
+push_regs rax, rbx, rcx   ; push rax / push rbx / push rcx
+```
+
+单行 `%define`/`%xdefine`/`%assign` 负责文本与数值替换（§3）；`%macro` 负责多行宏体（§4）；`%use <package>` 加载六个内建宏包（§3.13）。
+
+#### 1.1.3 `--syntax=masm` / `--syntax=asm86`——MASM 文本预处理器
+
+两个方言运行同一个 MASM 文本预处理器（`MACRO`/`REPT`/`IF`/`INCLUDE`）。`asm86` 是面向 PC BIOS 源码的冻结 16 位子集（ADR-0162）；`masm` 加入 [`design-frontends.md`](design-frontends.md) §2.4 记录的完整批次。
+
+**场景——带默认值与每次调用独立局部标号的宏：**
+
+```asm
+.model small
+.code
+load_pair MACRO a:=<7>, b:=<8>
+    LOCAL skip
+    mov ax, a
+    mov bx, b
+    jmp skip
+    inc ax          ; 永不执行
+skip:
+ENDM
+
+start:
+    load_pair          ; mov ax, 7 / mov bx, 8
+    load_pair 1, 2     ; mov ax, 1 / mov bx, 2
+end start
+```
+
+`&` 把形参与相邻文本拼接（`mov &reg&x, v`），`!` 转义下一个字符，`<>` 中的文本按字面处理（其中的逗号不拆分实参）。文本等价用 `EQU`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`。
 
 ## 2. 数据结构
 

@@ -1,10 +1,10 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: design
 source_of_truth: true
 ---
@@ -16,6 +16,91 @@ source_of_truth: true
 This document describes the data structures and expansion semantics of the `%`-prefixed macro preprocessor (`--syntax=nasm`) as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
 
 Sections 1–9 cover only that preprocessor macro system; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. Since ADR-0260 each `--syntax` dialect owns one macro/expansion stage: the `%`-directive system — every `MK_*` kind in §2.1, including `MK_LAZY` from `%define`/`%idefine` — runs under `--syntax=nasm` (default: `%` preprocess → assemble in memory; `-E` expands only; `--no-preprocess` assembles pre-expanded text directly). `--syntax=masm` and `--syntax=asm86` run the MASM text preprocessor (`MACRO`/`REPT`/`IF`/`INCLUDE`). `--syntax=tatum` (the default) does not run the `%` preprocessor: it rejects `%` directives such as `%define` (`AS165`, pointing at `#` directives or `--syntax=nasm`), and instead has its own hygienic `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
+
+### 1.1 Macro Mechanisms by `--syntax` Dialect
+
+Each dialect owns exactly one macro/expansion stage; the table below is a quick map. Sections 2–9 are the normative reference for the `%` dialect, [`syntax-v0.1.md`](syntax-v0.1.md) §4–§5 for the `#` dialect, and [`design-frontends.md`](design-frontends.md) §2.4 for the MASM text preprocessor.
+
+| `--syntax` | Macro definition | Call | Parameters | Repetition | Local labels | Text substitution |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tatum` (default) | `#macro NAME(p) { … }` | `NAME(args)` | Named, with defaults and variadics | `#for` / `#while` / `#repeat` | `#local a, b` | `#const` / `#var` / `#expr` |
+| `nasm` | `%macro NAME 1-2` … `%endmacro` | `NAME arg` | Positional `%1`, `%2`, … | `%rep` … `%endrep` | `%%label` / `%local` | `%define` / `%assign` / `%xdefine` |
+| `masm` / `asm86` | `NAME MACRO p` … `ENDM` | `NAME arg` | Named, `:REQ` / `:=default` / `:VARARG` | `REPT` / `IRP` / `IRPC` / `WHILE` … `ENDM` | `LOCAL a, b` | `EQU` / `TEXTEQU` / `CATSTR` |
+
+#### 1.1.1 `--syntax=tatum` (default) — hygienic `#` macros
+
+Native `#` meta-statements expand in the executor; there is no separate text preprocessor. Parameter categories (`tokens` / `ident` / `value` / `stmt`, plus the operand checks `reg` / `mem` / `imm`) are validated at the call site, so a wrong argument shape fails at the macro call instead of surfacing as an obscure encoding error downstream.
+
+**Scenario — constant/expression slots plus a per-operand-shape macro:**
+
+```text
+#const MAX = 8
+
+#expr align_up(v: value, a: value) = ((v) + (a) - 1) & ~((a) - 1)
+
+#macro push_all(regs: tokens) {
+    #for (r in regs) { push r }
+}
+
+#macro load(dst: value, src: value) {
+    #if is_reg(dst) && is_imm(src)
+        mov dst, src
+    #elif is_reg(dst) && is_mem(src)
+        mov dst, src
+    #endif
+}
+
+push_all([rax, rbx, rcx])   // push rax / push rbx / push rcx
+load(rax, 1)                // mov rax, 1
+load(rax, [rbp - 8])        // mov rax, [rbp - 8]
+```
+
+`#const`/`#var` bind values at expansion time, `#expr` evaluates at the call site, and `#macro` substitutes statements. Introspection builtins (`defined()`, `is_macro()`, `is_reg()` …) are listed in [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2; §10 below is the design record.
+
+#### 1.1.2 `--syntax=nasm` — `%` text preprocessor
+
+The `%` preprocessor runs first, then the expanded text is assembled in memory (or emitted alone with `-E`). Sections 2–9 below are the full reference.
+
+**Scenario — iterate a variable argument list with `%rep`/`%rotate`:**
+
+```asm
+%macro push_regs 1-*
+    %rep %0
+        push %1
+        %rotate 1
+    %endrep
+%endmacro
+
+push_regs rax, rbx, rcx   ; push rax / push rbx / push rcx
+```
+
+Single-line `%define`/`%xdefine`/`%assign` cover text and numeric substitution (§3); `%macro` covers multi-line bodies (§4); `%use <package>` loads the six built-in packages (§3.13).
+
+#### 1.1.3 `--syntax=masm` / `--syntax=asm86` — MASM text preprocessor
+
+Both dialects run the same MASM text preprocessor (`MACRO`/`REPT`/`IF`/`INCLUDE`). `asm86` is the frozen 16-bit subset for PC BIOS sources (ADR-0162); `masm` adds the full batch recorded in [`design-frontends.md`](design-frontends.md) §2.4.
+
+**Scenario — a macro with defaults and a per-invocation local label:**
+
+```asm
+.model small
+.code
+load_pair MACRO a:=<7>, b:=<8>
+    LOCAL skip
+    mov ax, a
+    mov bx, b
+    jmp skip
+    inc ax          ; never reached
+skip:
+ENDM
+
+start:
+    load_pair          ; mov ax, 7 / mov bx, 8
+    load_pair 1, 2     ; mov ax, 1 / mov bx, 2
+end start
+```
+
+`&` concatenates a formal with adjacent text (`mov &reg&x, v`), `!` escapes the next character, and `<>` takes text literally (commas inside do not split arguments). Textual equivalence uses `EQU`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`.
 
 ## 2. Data Structures
 
