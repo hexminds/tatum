@@ -1,7 +1,7 @@
 ---
 title: Architecture Review and Remediation Plan
 doc_id: PLAN-ARCH-REMEDIATION
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -11,7 +11,7 @@ source_of_truth: false
 
 # Architecture Review and Remediation Plan
 
-> **Status: Draft, awaiting owner confirmation.** Every task card referenced here is `status: Draft`.
+> **Status: Draft, in progress.** Batch A (`TC-417`) is complete (`status: Done`); Batches B–G (`TC-418`–`TC-423`) remain `status: Draft` and await owner confirmation.
 > No implementation code may be written until the owner confirms a card (`status: Confirmed`), per
 > [`AGENTS.md`](../../AGENTS.md) §2.1 (design proposal before coding) and §4 (permission tiers).
 > This batch changes no behaviour, adds no code, and touches no generated artifact.
@@ -228,7 +228,7 @@ Deferred explicitly; see §7.
 
 | Batch | Card | Findings | Level | Scope |
 | --- | --- | --- | --- | --- |
-| A | [TC-417](../../.ai/task-cards/TC-417-align-docs-and-gates.md) | F-06, F-09, F-10 | L1 | Documentation wording, one new check script, derived-index repair |
+| A | [TC-417](../../.ai/task-cards/TC-417-align-docs-and-gates.md) | F-06, F-09, F-10 | L1 | Documentation wording, one new check script, derived-index repair — **Done** |
 | B | [TC-418](../../.ai/task-cards/TC-418-unify-exec-interpreter.md) | F-01 | L1 | `src/exec.c` interpreter unification |
 | C | [TC-419](../../.ai/task-cards/TC-419-extract-lang-vocab-module.md) | F-02 | L1 | New `src/lang_vocab` leaf module |
 | D | [TC-420](../../.ai/task-cards/TC-420-decouple-tatum-nm-from-link.md) | F-04 | L1 | `link_elf.c` split; `tatum-nm` link set |

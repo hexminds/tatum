@@ -34,6 +34,13 @@
       出现在 `docs/plan/roadmap.md`（阶段/任务组/搁置项的唯一真值源）中，
       否则校验失败。
 
+  11. 中文镜像版本对齐（TC-417）：有 `docs/zh-Hans/` 镜像的英文文档，其镜像
+      frontmatter 的 `version` 与 `last_reviewed` 必须与英文源逐字相同
+      （`document-versioning.md` §4）。版本超前英文源（数值更大）永远是错误；
+      版本落后或日期不一致属于翻译滞后，记入 `tests/zh_hans_mirror_baseline.txt`
+      的已知条目不算错误，不在基线中的条目判错；缺少镜像只警告不判错
+      （框架阶段镜像逐批翻译，AGENTS.md §1）。
+
 退出码：0 = 全部通过；1 = 存在问题（逐条打印）。
 """
 
@@ -468,7 +475,119 @@ def check_deferred_tracking(root: Path) -> tuple[int, list[str]]:
     return checked, errors
 
 
-def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
+MIRROR_BASELINE_REL = Path("tests") / "zh_hans_mirror_baseline.txt"
+
+
+def _version_tuple(text: str) -> tuple[int, ...] | None:
+    parts = text.split(".")
+    if not parts or not all(p.isdigit() for p in parts):
+        return None
+    return tuple(int(p) for p in parts)
+
+
+def load_mirror_baseline(root: Path) -> set[str]:
+    """已知「镜像版本落后于英文源」的文档（相对 docs/，用正斜杠）。"""
+    path = root / MIRROR_BASELINE_REL
+    if not path.is_file():
+        return set()
+    entries: set[str] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        item = line.strip()
+        if not item or item.startswith("#"):
+            continue
+        entries.add(item.replace("\\", "/"))
+    return entries
+
+
+def check_mirror_parity(root: Path) -> dict[str, object]:
+    """zh-Hans 镜像 frontmatter 版本对齐检查（TC-417）。"""
+    docs = root / "docs"
+    mirror_root = docs / "zh-Hans"
+    errors: list[str] = []
+    warnings: list[str] = []
+    misaligned: list[str] = []
+    ahead = 0
+    checked = 0
+    aligned = 0
+    if not docs.is_dir():
+        return {
+            "checked": 0,
+            "aligned": 0,
+            "misaligned": [],
+            "ahead": 0,
+            "errors": [],
+            "warnings": [],
+        }
+    baseline = load_mirror_baseline(root)
+    used_baseline: set[str] = set()
+    for path in sorted(docs.rglob("*.md")):
+        rel_parts = path.relative_to(docs).parts
+        if EXEMPT_DIR_NAMES & set(rel_parts):
+            continue
+        rel = path.relative_to(docs).as_posix()
+        mirror = mirror_root / rel
+        if not mirror.is_file():
+            warnings.append(f"docs/zh-Hans/{rel}: 缺少中文镜像")
+            continue
+        checked += 1
+        label = f"docs/zh-Hans/{rel}"
+        mirror_text = mirror.read_text(encoding="utf-8")
+        mirror_lines = mirror_text.split("\n")
+        if not mirror_lines or mirror_lines[0].strip() != "---":
+            errors.append(f"{label}: 镜像缺少 frontmatter（首行不是 ---）")
+            continue
+        fields, field_errors = parse_frontmatter(mirror)
+        if field_errors or fields is None:
+            errors.append(f"{label}: 镜像 frontmatter 无法解析（{'; '.join(field_errors)}）")
+            continue
+        missing_fields = [k for k in ("version", "last_reviewed") if k not in fields]
+        if missing_fields:
+            errors.append(
+                f"{label}: 镜像 frontmatter 缺少 {'、'.join(missing_fields)}"
+            )
+            continue
+        source_fields, source_errors = parse_frontmatter(path)
+        if source_errors or source_fields is None:
+            warnings.append(f"docs/{rel}: 英文源 frontmatter 无法解析，跳过镜像比对")
+            continue
+        ev = source_fields.get("version", "")
+        ed = source_fields.get("last_reviewed", "")
+        mv = fields["version"]
+        md = fields["last_reviewed"]
+        if mv == ev and md == ed:
+            aligned += 1
+            continue
+        misaligned.append(rel)
+        mt = _version_tuple(mv)
+        et = _version_tuple(ev)
+        if mt is not None and et is not None and mt > et:
+            ahead += 1
+            errors.append(
+                f"{label}: 镜像 version {mv} 高于英文源 {ev}（镜像只能落后，不能超前）"
+            )
+        elif rel in baseline:
+            used_baseline.add(rel)
+        else:
+            errors.append(
+                f"{label}: 镜像版本 {mv}/{md} 与英文源 {ev}/{ed} 不一致，"
+                "且不在 tests/zh_hans_mirror_baseline.txt 基线中"
+            )
+    stale = sorted(baseline - used_baseline)
+    for rel in stale:
+        warnings.append(
+            f"tests/zh_hans_mirror_baseline.txt: 条目 {rel} 已对齐或已不存在，可移除"
+        )
+    return {
+        "checked": checked,
+        "aligned": aligned,
+        "misaligned": misaligned,
+        "ahead": ahead,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def run(root: Path) -> tuple[bool, list[str], list[str], dict[str, int]]:
     files = controlled_files(root)
     errors: list[str] = []
     docs: dict[Path, dict[str, str]] = {}
@@ -526,6 +645,9 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
     errors.extend(claim_errors)
     deferred, deferred_errors = check_deferred_tracking(root)
     errors.extend(deferred_errors)
+    mirror = check_mirror_parity(root)
+    errors.extend(mirror["errors"])  # type: ignore[arg-type]
+    warnings: list[str] = list(mirror["warnings"])  # type: ignore[arg-type]
 
     stats = {
         "docs": len(files),
@@ -538,8 +660,11 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
         "subdir": subdir_count,
         "claims": claims,
         "deferred": deferred,
+        "mirror_checked": mirror["checked"],
+        "mirror_aligned": mirror["aligned"],
+        "mirror_misaligned": len(mirror["misaligned"]),  # type: ignore[arg-type]
     }
-    return (not errors), errors, stats
+    return (not errors), errors, warnings, stats
 
 
 def _fm(title: str, doc_id: str | None, adr_id: str | None = None) -> str:
@@ -569,6 +694,8 @@ def _build_fixture(root: Path) -> None:
     (root / "docs" / "a.md").write_text(
         _fm("a", "DOC-A") + "见 ADR-0001、BUG-001、INV-01。\n", encoding="utf-8"
     )
+    (root / "docs" / "zh-Hans").mkdir(parents=True)
+    (root / "docs" / "zh-Hans" / "a.md").write_text(_fm("a", "DOC-A"), encoding="utf-8")
     (root / "docs" / "charter.md").write_text(
         _fm("charter", "CHARTER") + "| INV-01 | 不变量样例 |\n", encoding="utf-8"
     )
@@ -704,12 +831,30 @@ def _selftest() -> list[str]:
             "未引用 ADR-0001",
             lambda t: t + "Not in this batch\n",
         ),
+        (
+            "镜像日期不一致且不在基线",
+            "docs/zh-Hans/a.md",
+            "不一致，且不在 tests/zh_hans_mirror_baseline.txt 基线中",
+            lambda t: t.replace("last_reviewed: 2026-11-15", "last_reviewed: 2026-12-01"),
+        ),
+        (
+            "镜像 version 超前英文源",
+            "docs/zh-Hans/a.md",
+            "高于英文源",
+            lambda t: t.replace("version: 0.1", "version: 0.2"),
+        ),
+        (
+            "镜像 frontmatter 缺字段",
+            "docs/zh-Hans/a.md",
+            "缺少 last_reviewed",
+            lambda t: t.replace("last_reviewed: 2026-11-15\n", ""),
+        ),
     ]
 
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / "base"
         _build_fixture(base)
-        ok, errors, _ = run(base)
+        ok, errors, _, _ = run(base)
         if not ok:
             failures.append(f"自检基线应通过，实际报错：{errors}")
 
@@ -718,7 +863,7 @@ def _selftest() -> list[str]:
             shutil.copytree(base, work)
             target = work / rel
             target.write_text(mutate(target.read_text(encoding="utf-8")), encoding="utf-8")
-            ok2, errors2, _ = run(work)
+            ok2, errors2, _, _ = run(work)
             if ok2:
                 failures.append(f"自检未检出：{label}")
             elif not any(needle in e for e in errors2):
@@ -728,9 +873,44 @@ def _selftest() -> list[str]:
         work = Path(tmp) / "case-adr-gap"
         shutil.copytree(base, work)
         (work / "docs" / "adr" / "0001-one.md").unlink()
-        ok3, errors3, _ = run(work)
+        ok3, errors3, _, _ = run(work)
         if ok3 or not any("不连续" in e for e in errors3):
             failures.append(f"自检未检出：ADR 编号缺号（{errors3}）")
+
+        # 中文镜像：落后且列入基线 → 不算错误；超前即使在基线也判错
+        work = Path(tmp) / "case-mirror-baseline"
+        shutil.copytree(base, work)
+        (work / "tests").mkdir(parents=True)
+        (work / "tests" / "zh_hans_mirror_baseline.txt").write_text(
+            "# baseline\na.md\n", encoding="utf-8"
+        )
+        mirror = work / "docs" / "zh-Hans" / "a.md"
+        mirror.write_text(
+            mirror.read_text(encoding="utf-8").replace(
+                "last_reviewed: 2026-11-15", "last_reviewed: 2026-12-01"
+            ),
+            encoding="utf-8",
+        )
+        ok4, errors4, _, _ = run(work)
+        if not ok4:
+            failures.append(f"自检误报：基线内的镜像落后应通过，实际报错：{errors4}")
+        mirror.write_text(
+            mirror.read_text(encoding="utf-8").replace("version: 0.1", "version: 0.2"),
+            encoding="utf-8",
+        )
+        ok5, errors5, _, _ = run(work)
+        if ok5 or not any("高于英文源" in e for e in errors5):
+            failures.append(f"自检未检出：基线内的镜像 version 超前（{errors5}）")
+
+        # 缺少镜像只警告不判错
+        work = Path(tmp) / "case-mirror-missing"
+        shutil.copytree(base, work)
+        (work / "docs" / "zh-Hans" / "a.md").unlink()
+        ok6, errors6, warnings6, _ = run(work)
+        if not ok6:
+            failures.append(f"自检误报：缺少镜像不应判错（{errors6}）")
+        elif not any("缺少中文镜像" in w for w in warnings6):
+            failures.append(f"自检未报告：缺少镜像应给出警告（{warnings6}）")
 
     return failures
 
@@ -748,9 +928,36 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="在临时目录注入错误，验证校验逻辑本身有效",
     )
+    parser.add_argument(
+        "--mirror-parity",
+        action="store_true",
+        help="只跑中文镜像 frontmatter 版本对齐检查（TC-417）",
+    )
     args = parser.parse_args(argv)
 
-    ok, errors, stats = run(args.root)
+    if args.mirror_parity:
+        result = check_mirror_parity(args.root)
+        errors_m = result["errors"]
+        warnings_m = result["warnings"]
+        assert isinstance(errors_m, list) and isinstance(warnings_m, list)
+        print(
+            f"check_mirror_parity: {result['checked']} pairs, "
+            f"{result['aligned']} aligned, "
+            f"{len(result['misaligned'])} behind baseline, "  # type: ignore[arg-type]
+            f"{result['ahead']} ahead"
+        )
+        for warn in warnings_m:
+            print(f"  ! {warn}")
+        if errors_m:
+            print(f"check_mirror_parity: {len(errors_m)} 个问题")
+            for err in errors_m:
+                print(f"  - {err}")
+            return 1
+        return 0
+
+    ok, errors, warnings, stats = run(args.root)
+    for warn in warnings:
+        print(f"  ! {warn}")
     if not ok:
         print(f"check_docs: {len(errors)} 个问题")
         for err in errors:
@@ -761,7 +968,9 @@ def main(argv: list[str] | None = None) -> int:
             f"{stats['links']} links, {stats['refs']} id refs, "
             f"{stats['traced']} requirements traced, "
             f"{stats['adrs']} ADRs, {stats['indexed']} indexed, "
-            f"{stats['deferred']} deferred tracked)"
+            f"{stats['deferred']} deferred tracked, "
+            f"zh-Hans {stats['mirror_aligned']}/{stats['mirror_checked']} aligned, "
+            f"{stats['mirror_misaligned']} behind baseline)"
         )
 
     rc = 0 if ok else 1
@@ -776,7 +985,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {item}")
             rc = 1
         else:
-            print("check_docs selftest: OK (13 类错误均被检出)")
+            print("check_docs selftest: OK (19 类错误均被检出)")
     return rc
 
 

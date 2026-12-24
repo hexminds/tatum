@@ -1977,6 +1977,12 @@ source_of_truth: false
 - **测试条件**：tests/check_docs.py --selftest，只读检查仓库文档并在临时目录构造最小仓库做负例自检；CTest 在找到 Python 解释器时注册，未找到则跳过
 - **可能出现的测试结果**：通过：退出码 0，输出 check_docs OK 与 selftest 4/4；失败：存在 frontmatter、编号、索引或链接问题，或自检未能检出注入的错误（说明校验逻辑失效）
 
+### mirror_parity
+
+- **测试目的**：中文镜像 frontmatter 版本对齐（TC-417 / document-versioning.md §4）：遍历 docs/ 下每份英文受控文档（不含 zh-Hans/ 与 superpowers/），比较其 docs/zh-Hans/ 镜像的 version 与 last_reviewed——两者逐字相同记为 aligned；不一致且 version 不高于英文源时，只有在 tests/zh_hans_mirror_baseline.txt 中登记过的条目才算通过，未登记的判错；镜像 version 高于英文源（数值更大）永远判错，即使在基线中也不例外；缺少镜像只打印警告不判错
+- **测试条件**：tests/check_docs.py --mirror-parity；只读检查仓库文档与基线文件 tests/zh_hans_mirror_baseline.txt，无外部依赖；CTest 在找到 Python 解释器时注册，未找到则跳过
+- **可能出现的测试结果**：通过：退出码 0，输出 check_mirror_parity 摘要（对齐对数 / 落后于基线的对数 / 超前的对数）与缺少镜像的警告行；失败：存在未登记在基线中的版本不一致，或镜像 version 超前英文源，stderr 列出每对文件名与两侧 version/last_reviewed
+
 ### nm_e2e
 
 - **测试目的**：tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）

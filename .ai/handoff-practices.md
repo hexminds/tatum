@@ -55,7 +55,7 @@
 - `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言“加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
 - 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。出处：`docs/external-tools/nasm-bugs.md`、`docs/development-log.md` 搜 BUG-049。
 - 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回 frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，`check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
-- 门禁不查快照数字漂移：新增诊断调用点/指令行/测试后，同一轮必须重测并刷新中英 `development-status.md` 的现状要点、指标表（诊断覆盖率、`insns.dat` 行/形式/助记符、单测检查项数、文档/ID/ADR 计数、Windows SKIP 列表），以及中文镜像文档缺失的段落（`doc_version` 只查版本号，不查镜像内容）。计数来源：`check_docs` 首行、`gen_diag_codes.py --check`、`wc -l tools/insns.dat` 与生成表计数、各 `build-release/tests/unit/Release/test_*.exe` 末行。出处：TC-382、TC-383、`SESSION-20261217-06.md`。
+- 门禁不查快照数字漂移：新增诊断调用点/指令行/测试后，同一轮必须重测并刷新中英 `development-status.md` 的现状要点、指标表（诊断覆盖率、`insns.dat` 行/形式/助记符、单测检查项数、文档/ID/ADR 计数、Windows SKIP 列表），以及中文镜像文档缺失的段落（`doc_version` 只查英文源版本号；镜像 frontmatter 由 `mirror_parity` 查，正文段落仍不查）。计数来源：`check_docs` 首行、`gen_diag_codes.py --check`、`wc -l tools/insns.dat` 与生成表计数、各 `build-release/tests/unit/Release/test_*.exe` 末行。出处：TC-382、TC-383、`SESSION-20261217-06.md`。
 - C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
 - Translating a status-bearing doc: translate narrative only, then diff the status
   column against the source-of-truth table (e.g. `traceability.md` vs
@@ -75,6 +75,12 @@
 - 文档索引漂移高发在 `check_docs.py` 的盲区：它只强制 `docs/` 根目录逐份登记与 `adr/` 索引覆盖，不查 `comparison/`、`process/` 等子目录的清单完整性，也不查索引自述与表格的一致性。审计任何子目录时按「实际文件集 vs 清单链接集」双向做差集最快；起草新 ADR 时必须同步登记 `adr/README.md`，否则门禁会因索引不覆盖而红。出处：ADR-0232 D5、TC-333、提交 `da1f544`。
 - ADR 文件 frontmatter 与 `adr/README.md` 索引的 `status` 列会各自漂移：`ADR-0176` 文件 Proposed / 索引 Accepted，`ADR-0054` 两侧 Proposed 却已落地。判断某 ADR 是否有约束力前必须双向比对两处状态，并以文件 frontmatter 为准、索引为线索。出处：ADR-0232 D3、SESSION-20261212-03。
 - Newly created `.c`/`.h` files are skipped by `python tools/format.py` until staged with `git add` (it scans tracked files), while `.githooks/pre-commit` runs `clang-format --check --staged` on all staged files; always `git add` new C/H files first, run `python tools/format.py`, and re-stage before `git commit`. Source: `AGENTS.md` §9, `docs/c-coding-style.md` §9.
+- 中文镜像版本对齐门禁（TC-417）：`python tests/check_docs.py --mirror-parity`（CTest `mirror_parity`）
+  比对 `docs/zh-Hans/` 镜像与英文源的 `version`/`last_reviewed`。改英文受控文档并升版后，
+  镜像头没同步就判错；本轮不翻译镜像时，把该对路径（相对 `docs/`、正斜杠）加进
+  `tests/zh_hans_mirror_baseline.txt`。镜像升版沿用英文值，逐字复制，绝不单独升版；
+  镜像 `version` 高于英文源永远判错（即使在基线里）；缺镜像只是警告。
+  出处：TC-417、`docs/process/document-versioning.md` §4。
 - 新增 CTest 用例（`add_test`）后必须同步在 `tests/test-cases.cmake` 加一条
   `tatum_case_descr` 说明，否则 `test_docs_sync` 门禁（在 `gen_test_docs.py --check`
   之外多一层 `docs/test-cases.md` 对齐）会红；说明与注册集合双向一致，跑

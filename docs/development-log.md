@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.490
+version: 0.491
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -8525,3 +8525,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `python tools/build.py -c release` exit 0; `ctest --test-dir build/release -j 8` **325/325** passed (2 expected Windows skips `macho64_e2e`, `elf32_e2e`); `tests/check_docs.py`, `tests/doc_version.py --check`, `tests/gen_test_docs.py --check`, `tools/check_context_budget.py` and `tools/gen_ai_index.py` all green.
 - **Docs**: `index.md` (plan registered), `development-status.md` (batch row + next-phase pointer), `development-log.md` (this entry), `.ai/handoff-practices.md` (stale build bullets), `.ai/task-cards/TC-417`–`TC-423`, `.ai/sessions/SESSION-20261224-01.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization); all seven cards are `Draft` and need owner confirmation before any implementation code is written.
+
+## 2026-12-24 TC-417 Batch A align architecture docs and add zh-Hans mirror version gate
+
+- **Scope**: L1 documentation alignment plus a new development-time check (`TC-417`, plan `PLAN-ARCH-REMEDIATION` Batch A, findings F-06/F-09/F-10). No assembler/linker/archiver/`tatum-nm` behaviour, CLI contract, diagnostic text or emitted byte changed (`INV-07`, `INV-08`).
+- **Change**: `high-level-design.md` §1 now states that `INSN_FORMS` is `extern` with one definition in `lang_insn_tables.c` (cross-unit pointer subtraction is safe; the `{evex}` decision stays in `lang_disasm.c` next to the output buffer) and lists `lang_asm` in the `lang_exec` dependency set. `tests/check_docs.py` adds the mirror frontmatter parity check (`--mirror-parity`): every English controlled document with a `docs/zh-Hans/` mirror must carry an equal `version` and `last_reviewed`; a mirror version ahead of the English source is always an error, known-behind pairs are listed in the new `tests/zh_hans_mirror_baseline.txt`, pairs outside the baseline fail, and a missing mirror is a warning only. New CTest case `mirror_parity` registered; selftest extended with mirror mismatch, ahead version, missing field, baseline pass, and missing-mirror warning cases.
+- **Deviations**: the card whitelist omitted `tests/CMakeLists.txt` (needed to register the CTest case) and `tests/zh_hans_mirror_baseline.txt` (named in the card's design proposal); both are part of the card's stated intent. Measured on 2026-12-24: 349 mirrored pairs, 129 aligned, 220 behind baseline, 0 ahead, 5 documents without a mirror.
+- **Verification**: `python tests/check_docs.py --mirror-parity` exit 0; `python tests/check_docs.py --selftest` exit 0 (19 classes detected); Debug and Release build + `ctest` **326/326** (2 expected Windows skips); `gen_test_docs.py --check`, `doc_version.py --check`, `check_context_budget.py` green.
+- **Docs**: `high-level-design.md` 0.48 -> 0.49, `development-status.md` 2.305 -> 2.306, `development-log.md` 0.490 -> 0.491, `test-cases.md` regenerated, `.ai/task-cards/TC-417` (status Confirmed -> completed), `.ai/sessions/SESSION-20261224-02.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).

@@ -2,7 +2,7 @@
 card_id: TC-417
 title: Align architecture documentation with the code and add a zh-Hans mirror version gate
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: [ADR-0053]
@@ -126,23 +126,28 @@ dependency is added (the script uses only the Python 3 standard library, INV-05)
 
 ## Acceptance
 
-- [ ] Red phase: the parity check fails on an injected mismatch before the fix is complete
-- [ ] Green phase: `python tests/check_docs.py§ and `python tests/gen_test_docs.py --check§ pass,
+- [x] Red phase: the parity check fails on an injected mismatch before the fix is complete
+- [x] Green phase: `python tests/check_docs.py§ and `python tests/gen_test_docs.py --check§ pass,
       and the full Debug and Release ctest suites pass
-- [ ] Full verification run per AGENTS.md §2.2 rows "纯文档/注释" and "新增/修改 CTest 用例"
-- [ ] Generated artifacts regenerated and passing their check scripts
-- [ ] Controlled documents bumped and this card did only one +0.1 round
-- [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] Full verification run per AGENTS.md §2.2 rows "纯文档/注释" and "新增/修改 CTest 用例"
+- [x] Generated artifacts regenerated and passing their check scripts
+- [x] Controlled documents bumped and this card did only one +0.1 round
+- [x] Commit message contains a type prefix and a number anchor
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/high-level-design.md§
-- [ ] `docs/development-status.md§
-- [ ] `docs/development-log.md§
-- [ ] `.ai/handoff-practices.md§
-- [ ] `docs/plan/architecture-remediation-plan.md§ (batch A close-out)
+- [x] `docs/high-level-design.md§
+- [x] `docs/development-status.md§
+- [x] `docs/development-log.md§
+- [x] `.ai/handoff-practices.md§
+- [x] `docs/plan/architecture-remediation-plan.md§ (batch A close-out)
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — card is `Draft§; implementation requires owner confirmation.
+- Owner confirmed Batch A (user instruction 2026-12-24 "继续开发") and the card ran as designed.
+- `.ai/handoff-practices.md` F-10 repair had already landed in commit `043d717d`; no further edit was needed there (only the new mirror-gate practical bullet was appended in this batch).
+- `docs/high-level-design.md` §1 corrected both statements (F-06): `INSN_FORMS` is `extern` with one definition in `lang_insn_tables.c`; `lang_asm` added to the `lang_exec` dependency set.
+- `tests/check_docs.py` now carries `--mirror-parity` and `check_mirror_parity()`; the gate ran with a baseline from the start (`tests/zh_hans_mirror_baseline.txt`, 220 entries). Measured 2026-12-24: 349 pairs, 129 aligned, 220 behind baseline, 0 ahead, 5 English docs without a mirror (warnings).
+- CTest case `mirror_parity` registered in `tests/CMakeLists.txt` and described in `tests/test-cases.cmake`; `docs/test-cases.md` regenerated.
+- Deviations: the whitelist omitted `tests/CMakeLists.txt` (required to register the new CTest case) and `tests/zh_hans_mirror_baseline.txt` (named in the design proposal); both were changed as part of the card's stated intent.
