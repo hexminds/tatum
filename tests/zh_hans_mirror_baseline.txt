@@ -222,3 +222,4 @@ process/tdd-policy.md
 roles.md
 security-privacy.md
 testing.md
+operations.md

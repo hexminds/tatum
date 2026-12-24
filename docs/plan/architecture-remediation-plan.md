@@ -1,17 +1,17 @@
 ---
 title: Architecture Review and Remediation Plan
 doc_id: PLAN-ARCH-REMEDIATION
-version: 0.7
-status: Draft
+version: 0.8
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 category: plan
 source_of_truth: false
 ---
 
 # Architecture Review and Remediation Plan
 
-> **Status: Draft, in progress.** Batches A (`TC-417`) through F (`TC-422`) are complete (`status: Done`); Batch G (`TC-423`) remains `status: Draft` and awaits owner confirmation.
+> **Status: Done.** All seven batches — A (`TC-417`) through G (`TC-423`) — are complete (`status: Done`).
 > No implementation code may be written until the owner confirms a card (`status: Confirmed`), per
 > [`AGENTS.md`](../../AGENTS.md) §2.1 (design proposal before coding) and §4 (permission tiers).
 > This batch changes no behaviour, adds no code, and touches no generated artifact.
@@ -234,7 +234,7 @@ Deferred explicitly; see §7.
 | D | [TC-420](../../.ai/task-cards/TC-420-decouple-tatum-nm-from-link.md) | F-04 | L1 | `link_elf.c` split; `tatum-nm` link set — **Done** |
 | E | [TC-421](../../.ai/task-cards/TC-421-share-object-format-codec.md) | F-03 | L1 | Shared format read/write layers — **Done** |
 | F | [TC-422](../../.ai/task-cards/TC-422-split-hotspot-functions.md) | F-05 | L1 | Six function splits — **Done** |
-| G | [TC-423](../../.ai/task-cards/TC-423-split-build-and-test-layout.md) | F-07, F-08 | L1 | Build library split, test file split |
+| G | [TC-423](../../.ai/task-cards/TC-423-split-build-and-test-layout.md) | F-07, F-08 | L1 | Build library split, test file split — **Done** |
 
 All seven cards are internal refactors: no CLI contract, no diagnostic text, no generated artifact and
 no emitted byte may change (INV-07, INV-02, INV-08).

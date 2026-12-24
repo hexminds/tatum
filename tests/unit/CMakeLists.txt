@@ -1,7 +1,17 @@
-foreach(t test_strutil test_lexer test_lang_pool test_lang_lexer test_lang_doc test_lang_parser test_lang_exec test_lang_symbol test_lang_asm test_expr test_macro test_expand test_diag test_directives test_lang_obj test_lang_omf test_lang_disasm test_theme test_lineedit test_console test_exec)
-    add_executable(${t} ${t}.c)
-    target_link_libraries(${t} PRIVATE tatum_core)
-    add_test(NAME ${t} COMMAND ${t})
+# 单元测试 → 分层库映射（TC-423）。列表保持原有注册顺序不变，避免 CTest
+# 用例顺序波动；条目格式为 <test>:<lib>，按测试目标所属模块归到对应分层库：
+# 工具层 tatum_util、汇编流水线 tatum_asm、文本预处理器 tatum_preproc。
+# 例外：test_diag 虽是 diag（util 层）单测，却端到端驱动 tatum_run_stream
+# 上报诊断（tatum_preproc），故归到预处理器层。
+# <test>:<lib> 的冒号形式沿用 gen_test_docs.py 识别 foreach 用例名的约定
+# （取冒号前的名字部分）。
+foreach(t test_strutil:tatum_util test_lexer:tatum_preproc test_lang_pool:tatum_util test_lang_lexer:tatum_asm test_lang_doc:tatum_asm test_lang_parser:tatum_asm test_lang_exec:tatum_asm test_lang_symbol:tatum_asm test_lang_asm_data:tatum_asm test_lang_asm_expr:tatum_asm test_lang_asm_symbol:tatum_asm test_lang_asm_reloc:tatum_asm test_expr:tatum_preproc test_macro:tatum_preproc test_expand:tatum_preproc test_diag:tatum_preproc test_directives:tatum_preproc test_lang_obj:tatum_asm test_lang_omf:tatum_asm test_lang_disasm:tatum_asm test_theme:tatum_util test_lineedit:tatum_util test_console:tatum_util test_exec:tatum_asm)
+    string(REPLACE ":" ";" _parts "${t}")
+    list(GET _parts 0 name)
+    list(GET _parts 1 lib)
+    add_executable(${name} ${name}.c)
+    target_link_libraries(${name} PRIVATE ${lib})
+    add_test(NAME ${name} COMMAND ${name})
 endforeach()
 
 # 链接器单元测试（TC-308）：直接编译 src/link 下的非 main 源文件。
@@ -25,7 +35,7 @@ set(TATUM_LINK_TEST_SOURCES
 foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn test_link_macho test_link_macho_dyn test_link_omf test_link_bin)
     add_executable(${t} ${t}.c ${TATUM_LINK_TEST_SOURCES})
     target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/link)
-    target_link_libraries(${t} PRIVATE tatum_core)
+    target_link_libraries(${t} PRIVATE tatum_util)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
@@ -38,7 +48,7 @@ set(TATUM_AR_TEST_SOURCES
 foreach(t test_ar_lib)
     add_executable(${t} ${t}.c ${TATUM_AR_TEST_SOURCES})
     target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/ar)
-    target_link_libraries(${t} PRIVATE tatum_core)
+    target_link_libraries(${t} PRIVATE tatum_util)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 

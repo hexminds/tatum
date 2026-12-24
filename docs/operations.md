@@ -1,10 +1,10 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.58
+version: 0.59
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 category: quality
 source_of_truth: true
 ---
@@ -168,6 +168,8 @@ Artifacts: `build/<debug|release>/bin/tatum` (`tatum.exe` on Windows), `tatum-db
 ```sh
 python tools/build.py -t tatum-dbg
 ```
+
+**Layered library targets (TC-423)**: the shared code is compiled into three static libraries whose dependency direction is the one-way direction declared in [`docs/high-level-design.md`](./high-level-design.md) §1 — `tatum_util` (leaf: allocator, diagnostics, string/JSON helpers, theme, options, config, console, line editor, pool, the generated CPU/instruction tables and `outfile`), `tatum_asm` (language front end, assembler, encoder, disassembler, interpreter and object writers) and `tatum_preproc` (text preprocessor family: scanner, macro table, expression evaluation, per-dialect directives), linked `tatum_preproc` → `tatum_asm` → `tatum_util`. Each executable links only the layer it needs: `tatum` links `tatum_preproc`, `tatum-dbg` links `tatum_asm`, and `tatum-link` / `tatum-ar` / `tatum-nm` link `tatum_util` only — so a change inside the assembler rebuilds neither the linker, the archiver nor `tatum-nm`. The unit-test programs link the layer their subject belongs to. The split changes no behaviour, no emitted byte and no CLI contract (INV-07, INV-08); it only narrows what a change invalidates.
 
 Build rules (non-negotiable, originally `AGENTS.md` §7):
 

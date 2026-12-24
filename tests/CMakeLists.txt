@@ -1,9 +1,10 @@
-# 覆盖率引导 fuzz（ADR-0105 / TC-145）：本树只产 harness。其余测试都链
-# tatum_core，而核心库只插桩不链 sancov 运行时，注册上去必然链接失败——
-# 所以整份列表在 fuzz 树里直接返回，CTest 里只有 fuzz_short 一条。
+# 覆盖率引导 fuzz（ADR-0105 / TC-145）：本树只产 harness。其余测试都链分层库
+# （tatum_preproc / tatum_asm / tatum_util，见 src/CMakeLists.txt，TC-423），
+# 而核心库只插桩不链 sancov 运行时，注册上去必然链接失败——所以整份列表在
+# fuzz 树里直接返回，CTest 里只有 fuzz_short 一条。
 if(TATUM_FUZZ STREQUAL "ON")
     add_executable(fuzz_tatum fuzz/fuzz_tatum.c)
-    target_link_libraries(fuzz_tatum PRIVATE tatum_core)
+    target_link_libraries(fuzz_tatum PRIVATE tatum_preproc)
     # 与核心库的 `fuzzer-no-link` 配套：本目标额外链 libFuzzer 运行时
     # （它自带 main）。注意不能与 fuzzer-no-link 同时出现在同一命令行。
     # 由 clang-cl 驱动链接（见顶层 CMakeLists 里对 CMAKE_C_LINK_EXECUTABLE

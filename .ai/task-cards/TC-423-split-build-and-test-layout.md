@@ -2,7 +2,7 @@
 card_id: TC-423
 title: Split the tatum_core build library and the two monolithic test files
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: []
@@ -139,4 +139,12 @@ not change the contract.
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — card is `Draft§; implementation requires owner confirmation.
+The owner confirmed the existing Batch G changes for verification and wrap-up.
+The layered libraries and split test programs match the proposal. The build/test wrapper
+completed for Debug and Release with 329 registered tests, zero failures and two expected
+Windows skips in each configuration. The initial run failed `check_docs` because the
+referenced handoff was missing. Creating the handoff and regenerating the indexes resolved it.
+
+The split was already present when this session began. The pre-change output and red-phase
+evidence were not captured by this session. The development log records the earlier work.
+No commit was authorized.

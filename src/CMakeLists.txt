@@ -1,4 +1,10 @@
-add_library(tatum_core STATIC
+# Layered static libraries (TC-423): the build graph mirrors the one-way dependency
+# direction that docs/high-level-design.md §1 declares. tatum_util is the leaf layer;
+# the assembler pipeline sits on it, and the text preprocessor sits on the assembler
+# (preproc → lang_run, see "preproc → {…, lang_run}" in the design doc). A change
+# inside the assembler therefore rebuilds neither the linker, the archiver nor
+# tatum-nm: those link only tatum_util.
+add_library(tatum_util STATIC
     alloc.c
     compat.c
     strutil.c
@@ -10,8 +16,32 @@ add_library(tatum_core STATIC
     lineedit_input.c
     console.c
     quote.c
-    lexer.c
     lang_pool.c
+    lang_cpu_tables.c
+    lang_vocab.c
+    lang_insn_tables.c
+    outfile.c
+)
+target_include_directories(tatum_util PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/include
+)
+# lang_wide_float.c 用 floor()（TC-281）；MSVC 把 math 并入 CRT，GCC/Clang
+# 下静态链接必须显式链 libm，否则 tatum / tatum-dbg 与单测都报符号未定义
+# （BUG-052 / TC-292）。Windows 侧不需要，也不应引入这个依赖。
+if(NOT MSVC)
+    target_link_libraries(tatum_util PUBLIC m)
+endif()
+
+# compat.c 在 Windows 下用 CommandLineToArgvW（shell32）取宽命令行转 UTF-8
+# （ADR-0252）；kernel32 已随 CRT 引入，shell32 需显式链接。
+if(WIN32)
+    target_link_libraries(tatum_util PUBLIC shell32)
+endif()
+
+# 汇编流水线：语言前端、汇编器、编码器、反汇编器、解释器与目标文件写出。
+# 仅依赖 tatum_util；不含文本预处理器（lexer/macro/expr/preproc_*）。
+add_library(tatum_asm STATIC
     lang_lexer.c
     lang_doc.c
     lang_ast.c
@@ -19,9 +49,6 @@ add_library(tatum_core STATIC
     lang_ir.c
     lang_eval.c
     lang_symbol.c
-    lang_cpu_tables.c
-    lang_vocab.c
-    lang_insn_tables.c
     lang_asm.c
     lang_asm_parse.c
     lang_asm_mem.c
@@ -52,7 +79,15 @@ add_library(tatum_core STATIC
     lang_obj_omf.c
     dwarf.c
     codeview.c
-    outfile.c
+    exec.c
+)
+target_link_libraries(tatum_asm PUBLIC tatum_util)
+
+# 文本预处理器族：文法扫描、宏表、表达式求值与各方言的预处理指令。它通过
+# lang_run_text / lang_run_stream 驱动汇编流水线（preproc → lang_run），故
+# 依赖 tatum_asm 而非相反。
+add_library(tatum_preproc STATIC
+    lexer.c
     macro.c
     expr.c
     preproc.c
@@ -67,35 +102,21 @@ add_library(tatum_core STATIC
     preproc_stdmac.c
     preproc_dep.c
     preproc_masm.c
-    exec.c
 )
-target_include_directories(tatum_core PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${PROJECT_SOURCE_DIR}/include
-)
-# lang_wide_float.c 用 floor()（TC-281）；MSVC 把 math 并入 CRT，GCC/Clang
-# 下静态链接必须显式链 libm，否则 tatum / tatum-dbg 与单测都报符号未定义
-# （BUG-052 / TC-292）。Windows 侧不需要，也不应引入这个依赖。
-if(NOT MSVC)
-    target_link_libraries(tatum_core PUBLIC m)
-endif()
-
-# compat.c 在 Windows 下用 CommandLineToArgvW（shell32）取宽命令行转 UTF-8
-# （ADR-0252）；kernel32 已随 CRT 引入，shell32 需显式链接。
-if(WIN32)
-    target_link_libraries(tatum_core PUBLIC shell32)
-endif()
+target_link_libraries(tatum_preproc PUBLIC tatum_asm)
 
 # 覆盖率引导 fuzz（ADR-0105 D5）：核心库只插桩、不链 libFuzzer 运行时——运行时
 # 由 tests/fuzz 的 harness 提供。此树下 tatum / tatum-dbg 不构建：它们链同一个
 # 库却拿不到 sancov 运行时，链接必然失败，留着只会误导。
 if(TATUM_FUZZ STREQUAL "ON")
-    target_compile_options(tatum_core PRIVATE -fsanitize=fuzzer-no-link)
+    target_compile_options(tatum_util PRIVATE -fsanitize=fuzzer-no-link)
+    target_compile_options(tatum_asm PRIVATE -fsanitize=fuzzer-no-link)
+    target_compile_options(tatum_preproc PRIVATE -fsanitize=fuzzer-no-link)
     return()
 endif()
 
 add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c config.c disasm_cmd.c)
-target_link_libraries(tatum PRIVATE tatum_core)
+target_link_libraries(tatum PRIVATE tatum_preproc)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
 # 独立二进制：非 MSVC 平台静态链接；macOS 不支持 -static，保持系统默认。
@@ -114,10 +135,10 @@ set_target_properties(tatum PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
 
 # 交互式汇编前端（ADR-0052）：独立的可执行目标，只管命令态与「A 模式」的
-# 逐行回显；与 tatum 共用 tatum_core 与同一套 GNU 风格选项解析（opts.c），
+# 逐行回显；与 tatum 共用 tatum_asm 与同一套 GNU 风格选项解析（opts.c），
 # 但选项表完全独立——`tatum` 的 CLI 契约不因它而变化（INV-07）。
 add_executable(tatum-dbg dbg.c opts.c)
-target_link_libraries(tatum-dbg PRIVATE tatum_core)
+target_link_libraries(tatum-dbg PRIVATE tatum_asm)
 target_compile_definitions(tatum-dbg PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
 if(NOT MSVC AND NOT APPLE)
@@ -131,7 +152,7 @@ set_target_properties(tatum-dbg PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
 
-# 链接器（ADR-0219 / TC-308）：独立的可执行目标，复用 tatum_core 与 opts.c；
+# 链接器（ADR-0219 / TC-308）：独立的可执行目标，复用 tatum_util 与 opts.c；
 # `tatum` / `tatum-dbg` 的 CLI 与产物不因它而变化（INV-07）。
 add_executable(tatum-link
     link/link_main.c
@@ -152,7 +173,7 @@ add_executable(tatum-link
     link/link_bin.c
     link/link_sha256.c
     opts.c)
-target_link_libraries(tatum-link PRIVATE tatum_core)
+target_link_libraries(tatum-link PRIVATE tatum_util)
 target_compile_definitions(tatum-link PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-link PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/link)
 
@@ -176,7 +197,7 @@ add_executable(tatum-ar
     ar/ar_coff.c
     ar/ar_elf.c
     opts.c)
-target_link_libraries(tatum-ar PRIVATE tatum_core)
+target_link_libraries(tatum-ar PRIVATE tatum_util)
 target_compile_definitions(tatum-ar PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-ar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ar)
 
@@ -202,7 +223,7 @@ add_executable(tatum-nm
     link/link_elf.c
     link/link_image.c
     opts.c)
-target_link_libraries(tatum-nm PRIVATE tatum_core)
+target_link_libraries(tatum-nm PRIVATE tatum_util)
 target_compile_definitions(tatum-nm PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-nm PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/nm

@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.496
+version: 0.497
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 category: history
 source_of_truth: true
 ---
@@ -8480,6 +8480,7 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: none.
 - **Verification**: isolated temp git repo + worktree suite passed all 6 cases (unset → `.githooks`, custom preserved, `-DTATUM_INSTALL_GIT_HOOKS=OFF`, `CI=true`, worktree `.git` file, `setup_hooks.py` all modes); main repo Debug and Release `cmake --build` + `ctest -j 8` passed 324/324 each (2 Windows platform skips `macho64_e2e`, `elf32_e2e`), 0 warnings; `python tools/setup_hooks.py --check` OK; all pre-commit doc/index/budget/format gates green.
 - **Docs**: `operations.md` 0.55 -> 0.56 (`zh-Hans` synced), `development-status.md` 2.299 -> 2.300 (`zh-Hans` header synced), `development-log.md` 0.484 -> 0.485 (`zh-Hans` header synced), `README.md` & `README.zh-Hans.md`, `.ai/` indexes regenerated.
+- **Snapshot slimming**: `docs/development-status.md` had to be trimmed to stay inside the 24 KB context budget, so the closed-history "Next Steps" list was compressed to the currently-active items (the details remain in this log and in the ADRs it cites). The file keeps only facts that are still valid, per its own maintenance rule.
 - **Open**: left uncommitted for user review (no §9 commit authorization).
 
 ## 2026-12-23 TC-413 fix MASM 32/64-bit indirect register call/jmp misparsed as `AS012` (`BUG-061`)
@@ -8580,4 +8581,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: the card named `lang_asm_masm_proc.c`/`lang_asm_masm_hll.c` as a destination for the MASM branches; the split keeps them as static helpers in `lang_asm_directive.c`, because the existing MASM entry points are already the public seam and moving the dispatch would add cross-module prototypes for no review gain. The card's red phase was recorded as the compile of the extracted helpers (MSVC errors for `cli_args.c` member access and a splice boundary in `lang_asm_encode.c`), then green after the fixes.
 - **Verification**: `python tools/build.py -c debug --test` and `-c release --test` both `ctest` **326/326** (2 expected Windows skips); `test_lang_asm` 15075 -> 15205 checks; no new compiler warnings; doc/index/budget/format gates green.
 - **Docs**: `high-level-design.md` 0.52 -> 0.53 (split note), `development-status.md` 2.310 -> 2.311, `development-log.md` 0.495 -> 0.496, `architecture-remediation-plan.md` 0.6 -> 0.7 (Batch F Done), `.ai/task-cards/TC-422` (Draft -> Done), `.ai/sessions/SESSION-20261224-07.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-25 TC-423 Batch G split the build library and the two monolithic test files
+
+- **Scope**: L1 internal refactor (`TC-423`, plan Batch G, findings F-07/F-08; INV-05, INV-07, INV-08). No public API, CLI contract, diagnostic text, exit code or emitted byte change.
+- **Change**: the single `tatum_core` static library (67 translation units) becomes three layered targets in `src/CMakeLists.txt` — `tatum_util` (leaf: allocator, diagnostics, string/JSON helpers, theme, options, config, console, line editor, pool, the generated CPU/instruction tables and `outfile`), `tatum_asm` (language front end, assembler, encoder, disassembler, interpreter, object writers) and `tatum_preproc` (text preprocessor family: scanner, macro table, expression evaluation, per-dialect directives), linked `tatum_preproc` → `tatum_asm` → `tatum_util`. `tatum` links `tatum_preproc`, `tatum-dbg` links `tatum_asm`, and `tatum-link` / `tatum-ar` / `tatum-nm` link `tatum_util` only, so a change inside the assembler no longer invalidates the linker, the archiver or `tatum-nm`. `tests/unit/test_lang_asm.c` (24,630 lines, one program, 15,205 checks) is split by assembler concern into `test_lang_asm_data.c` (628 checks), `test_lang_asm_expr.c` (231), `test_lang_asm_symbol.c` (531) and `test_lang_asm_reloc.c` (13,815), with the shared helpers in the new `tests/unit/test_lang_asm_common.h`; the four programs sum to exactly the 15,205 checks of the original program. `tests/unit_tests.py` becomes a thin entry point over the new `tests/unit_tests/` package; the `unit_python` CTest name and the module's public `main` are unchanged.
+- **Tests**: the split moves existing assertions without changing them; the CTest case list moves from 326 to 329 because `test_lang_asm` is replaced by four named programs (sanctioned by the card's compatibility section). `tests/test-cases.cmake` gained the four descriptions, and every unit-test case's CONDITIONS now names the layer the program links instead of the removed `tatum_core`; `docs/test-cases.md` was regenerated (330 descriptions).
+- **Deviations**: the card planned to move the shared helpers into `tests/unit/test.h`; they live in a dedicated `test_lang_asm_common.h` instead, so the assembler split does not touch the framework header shared by the other 31 unit-test programs. The card's `tests/test-cases.cmake` whitelist covered only target renames, but the CONDITIONS text of every unit-test case still named the removed `tatum_core`, so the library name in all 35 entries was corrected as well (INV-01). `docs/testing.md`, `docs/high-level-design.md` and `tests/zh_hans_mirror_baseline.txt` are outside the card's "Files Allowed to Change" list: the first two are in the card's own "Documents to Sync" list, the third is what keeps the mirror gate green after `docs/operations.md` was version-bumped (the Chinese mirror still lags by one version, recorded in the known-behind baseline). The plan document's frontmatter `status:` was set to `Done`, which `check_docs` rejects; it is now `Accepted` (the body's "Status: Done." wording is unchanged).
+- **Verification**: red phase — the first full `ctest` after the split failed on `check_docs` (illegal frontmatter status) and `mirror_parity` (newly-behind mirror not in the baseline); green phase — `python tools/build.py -c both --test` → Debug and Release `ctest` **329/329** (2 expected Windows skips: `elf32_e2e`, `macho64_e2e`); the four split programs report 628 + 231 + 531 + 13815 = 15,205 checks, identical to the pre-split program; a forced recompile of the four programs produced zero compiler warnings; `tests/gen_test_docs.py --check`, `tests/check_docs.py`, `tests/doc_version.py --check`, `tools/gen_ai_index.py --check` and `tools/check_context_budget.py` green.
+- **Docs**: `operations.md` 0.58 → 0.59 (layered targets), `testing.md` 0.56 → 0.57 (test tree and the four assembler programs), `high-level-design.md` 0.53 → 0.54 (library layering), `development-status.md` 2.311 → 2.312, `development-log.md` 0.496 → 0.497, `architecture-remediation-plan.md` 0.7 → 0.8 (Batch G Done), `.ai/task-cards/TC-423` (Draft → Done), `.ai/sessions/SESSION-20261225-01.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

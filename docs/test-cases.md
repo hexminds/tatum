@@ -1570,55 +1570,73 @@ source_of_truth: false
 ### test_strutil
 
 - **测试目的**：验证 SBuf 动态缓冲（追加/扩容/steal）与字符串辅助函数 str_dup、str_dup_n、str_trim_dup、str_lower_dup 的基本行为与边界
-- **测试条件**：tests/unit/test_strutil.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_strutil.c 编译为独立可执行文件，链接 tatum_util，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，stdout 报告 N checks passed；失败：退出码 1，stderr 打印 FAIL 文件:行号: 条件，表示缓冲或字符串工具回归
 
 ### test_lexer
 
 - **测试目的**：验证预处理器词法：记号种类、空白与列号、单/双/反引号字符串、行/块注释规则（四种默认表示、保留性优先级冲突、跨行、嵌套开关、起始符最长匹配）、注释剥离辅助函数、两字符运算符与前缀记号
-- **测试条件**：tests/unit/test_lexer.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lexer.c 编译为独立可执行文件，链接 tatum_preproc，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示词法规则回归
 
 ### test_lang_lexer
 
 - **测试目的**：验证原生 tatum 方言词法：标识符与数字字面量规则、字符串反斜杠转义、// 与 /* */ 注释、换行与分号语句边界、圆括号/方括号内换行抑制、花括号内不抑制、元语句前缀（默认与自定义）、CRLF、BOM、源位置、多字符运算符与变参后缀、词法错误
-- **测试条件**：tests/unit/test_lang_lexer.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lang_lexer.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示新语言词法规则回归
 
 ### test_lang_parser
 
 - **测试目的**：验证原生 tatum 方言语法：普通语句边界与右花括号规则、#const/#var/赋值、#local、#expr/#macro 形参类别/默认值/变参、#if/#elseif/#else 嵌套、#while/#repeat/#for（列表/范围/step/表达式序列）、#break/#continue/#return、表达式优先级与结合性、调用与零参调用、语法错误诊断与源位置
-- **测试条件**：tests/unit/test_lang_parser.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lang_parser.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示语法解析或诊断位置回归
 
 ### test_lang_exec
 
 - **测试目的**：验证新语言执行器（lex→parse→exec→IR 渲染全路径）：作用域链与块内遮蔽、同作用域重定义报错、int64 运算/回绕/短路/除零/移位/字面量溢出、#var 与赋值、#repeat/#while/#for、#break/#continue/#return 跳出嵌套循环、#expr 默认参数与重定义、defined/is_macro、#macro 四类形参/默认值/变参/stmt 吞剩余记号、宏卫生与形参遮蔽、#local 新鲜名与位置校验、嵌套宏禁止、未定义函数/宏实参错误、max-rep/max-depth 上限
-- **测试条件**：tests/unit/test_lang_exec.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lang_exec.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示执行语义或错误检测回归
 
 ### test_lang_symbol
 
 - **测试目的**：验证汇编符号表：定义/查找、完整名（含点号与双点局部拼写）、大小写敏感、重复定义诊断（错误计数、保留原值）、批量定义的哈希散布
-- **测试条件**：tests/unit/test_lang_symbol.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lang_symbol.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示符号管理回归
 
-### test_lang_asm
+### test_lang_asm_data
 
-- **测试目的**：验证新语言汇编器全路径：db/dw/dd/dq 宽度与小端、float/double IEEE-754 位模式、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、$ 当前位置、align、resb/resw/resd/resq、db 字符串与转义、字符常量、标签/局部标签/标签链/前向引用、重复定义与未定义符号、org、section、cpu 型号与指令集能力、以及 mov/ALU/移位/jmp/jcc/SSE/SSE2/SSE3/SSSE3/SSE4/AVX/AVX2/AVX-512/FMA3/x87/字符串/原子/系统指令的编码（ModRM/SIB/disp/RIP 相对/REX/立即数宽度选择/自动放松）、混合 VEX/EVEX 助记符的逐形式扩展门控（fma、avx512f、avx512vl 三档分别验证，同一汇编在不同 cpu 下期望字节不同）与错误路径
-- **测试条件**：tests/unit/test_lang_asm.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
-- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示指令编码或伪指令行为回归
+- **测试目的**：验证汇编器数据定义与布局：db/dw/dd/dq 宽度与小端、float/double IEEE-754 位模式、引号与转义语义、收窄点、org、section、cpu 型号与 128 位指令集能力掩码、浮点数据伪指令、incbin，以及汇编期设施（times/equ/align/resb/resw/resd/resq）与数据表达力
+- **测试条件**：tests/unit/test_lang_asm_data.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
+- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示数据定义或布局行为回归
+
+### test_lang_asm_expr
+
+- **测试目的**：验证汇编器表达式求值：远指针（段:偏移）符号求值、操作数宽度默认、FIXED n64 模式限定、#assert 的 Tier B/C 断言，以及 format/org/section-size/symbol 等内省内建函数
+- **测试条件**：tests/unit/test_lang_asm_expr.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
+- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示表达式求值行为回归
+
+### test_lang_asm_symbol
+
+- **测试目的**：验证汇编器符号与清单：标签/局部标签/标签链/前向引用、标签名保留字规则、清单输出与符号表、交叉引用（xref）访问分类与规模化、源位置标记、展开链与 %rep 迭代序号、寄存器名解析（寄存器表索引与 16/32 位可用性）、逐语句地址与字节收集、-f bin 的无类型 global，以及 reflect 元数据
+- **测试条件**：tests/unit/test_lang_asm_symbol.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
+- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示符号表、清单或交叉引用行为回归
+
+### test_lang_asm_reloc
+
+- **测试目的**：验证汇编器指令编码与重定位：mov/ALU/移位/jmp/jcc/SSE/SSE2/SSE3/SSSE3/SSE4/AVX/AVX2/AVX-512/FMA3/x87/字符串/原子/系统/80286/8086/APX/XOP/AMX/Key Locker/AES/MMX/F16C 等指令的编码（ModRM/SIB/disp/RIP 相对/REX/REX2/EGPR/立即数宽度选择/自动放松/短形式择优）、混合 VEX/EVEX 助记符的逐形式扩展门控，以及 NASM/MASM/asm86 方言差异与错误路径
+- **测试条件**：tests/unit/test_lang_asm_reloc.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
+- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示指令编码或重定位行为回归
 
 ### test_lang_pool
 
 - **测试目的**：验证前端文本驻留池（ADR-0037）：相同内容返回同一指针的内容去重、长度口径（空串、切片语义、内嵌 NUL 与同前缀串的区分）、8 KiB 分块 arena 的跨块与超块长串、3000 项跨哈希表扩容后早先条目仍可命中、统计接口对 NULL 安全
-- **测试条件**：tests/unit/test_lang_pool.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lang_pool.c 编译为独立可执行文件，链接 tatum_util，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示驻留去重或 arena 分配回归（会连带影响前端所有文本所有权）
 
 ### test_lang_obj
 
 - **测试目的**：验证目标对象中间表示与 elf64 writer：bin writer 节拼接与空输出、global/extern 流程与错误、节属性默认表/显式覆盖/align 合并/属性错误、nobits 不写字节、elf64 最小输出与字节级 golden（header/节表/.rela.*/符号表/字符串表）、数据重定位（db/dw/dd/dq 类型与加数、$ 对节符号、同节差消解）、内存操作数 RIP 相对与 [rel]/[abs] 覆盖、mov r64/r32 立即数重定位、分支 PLT32 与本地短分支松弛、imm8 含符号引用报错
-- **测试条件**：tests/unit/test_lang_obj.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lang_obj.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示对象文件布局或重定位计算回归
 
 ### test_lang_omf
@@ -1630,61 +1648,61 @@ source_of_truth: false
 ### test_theme
 
 - **测试目的**：验证终端配色模块（ADR-0103）：17 个角色默认值完整且精确、角色名与枚举双向映射、扁平 JSONC 主题的接受路径（注释、尾逗号、BOM、空字符串、256 色与 38;2 真彩色）与拒绝路径（未知键、重复键、非法 color、SGR 含字母/反斜杠/首尾或双分号/超长且报出正确行号）、数值键 tab 的接受范围（1..16）与拒绝路径（0、17、写成字符串、重复、半截数字）、theme_print 输出可被自身重新解析且带上 tab，以及显示级分类器对反汇编行与源码行（标签定义、段寄存器后随冒号、数据伪指令、字符串、行注释、语句分隔符、rep 前缀、元前缀、局部标签）的分段角色
-- **测试条件**：tests/unit/test_theme.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；渲染结果经 tmpfile 读回比对
+- **测试条件**：tests/unit/test_theme.c 编译为独立可执行文件，链接 tatum_util，无输入文件与命令行参数，由 CTest 直接执行；渲染结果经 tmpfile 读回比对
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印 got/want 与失败行号，表示角色表、解析器或分类器回归
 
 ### test_lineedit
 
 - **测试目的**：验证 raw-mode 行编辑器（ADR-0104）：历史的环形缓冲/连续去重/空行不入史、东亚宽度表（CJK 与假名记 2 列、组合字符与控制符记 0 列）与非法 UTF-8 的按字节前进、码点边界上的插入/退格/删除/左右移/Home/End、Ctrl-K/U/W 的删到行尾/行首/前一个词、空行 Ctrl-D 报 EOF 而非空行 Ctrl-D 删字、Ctrl-C 报取消、撞缓冲上限置 truncated、粘贴进来的控制符按空格插入、Tab 按显示列推进到下一个制表位（行首落满、行中补齐、宽字符后按列算、le_set_tab_width 的钳位与截断），以及 le_render 的重绘协议（单行「回车 + 提示符 + 文本 + 擦除 + 光标回位」、满行补真换行、宽字符整字折行、多行时按上次行数上移、Ctrl-L 清屏重绘、行首命令字用 command 角色）
-- **测试条件**：tests/unit/test_lineedit.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；平台层（le_term_init/le_read_key）不覆盖，重绘字节流经 tmpfile 读回比对
+- **测试条件**：tests/unit/test_lineedit.c 编译为独立可执行文件，链接 tatum_util，无输入文件与命令行参数，由 CTest 直接执行；平台层（le_term_init/le_read_key）不覆盖，重绘字节流经 tmpfile 读回比对
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印 got/want 与失败行号，表示编辑语义或重绘协议回归（重绘协议是本实现的确定契约，改实现须同步改期望值）
 
 ### test_exec
 
 - **测试目的**：验证 16 位离线执行引擎（ADR-0112 / TC-159）：白名单逐类指令的寄存器、内存与标志语义按 SDM Vol.2 指令页推导，ModRM 的 16 位寻址与 disp8/disp16，CALL/RET 栈行为，HLT 停机；未支持操作码、截断、非 16 位与停机后再单步都必须拒绝且 CPU 快照逐字段不变；寄存器名访问含 AH/SP/FLAGS
-- **测试条件**：tests/unit/test_exec.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数；64 KiB 内存在测试进程内提供，镜像经 exec_load_image 装载
+- **测试条件**：tests/unit/test_exec.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数；64 KiB 内存在测试进程内提供，镜像经 exec_load_image 装载
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号，表示语义、标志或失败路径回滚回归
 
 ### test_console
 
 - **测试目的**：验证控制台代码页对齐（TC-147 / ADR-0252）：Windows 下 stdout/stderr 只对控制台句柄设 _O_U8TEXT，输出代码页前后不变；stdin 是控制台时把输入代码页切到 CP_UTF8，否则保持原值；第一次调用返回 true（尽力而为），之后恒 false；POSIX 上恒为 false
-- **测试条件**：tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；先用 GetConsoleMode 判断 stdin 是否控制台，再按 ADR-0252 的输入/输出契约断言性质
+- **测试条件**：tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_util，无输入文件与命令行参数，由 CTest 直接执行；先用 GetConsoleMode 判断 stdin 是否控制台，再按 ADR-0252 的输入/输出契约断言性质
 - **可能出现的测试结果**：通过：退出码 0，5 项 CHECK 断言全部通过；失败：断言失败并打印失败行号，表示输出代码页被改动、输入代码页未按 stdin 是否控制台取值、首次或重复调用返回值不符，或 POSIX 下返回 true
 
 ### test_lang_disasm
 
 - **测试目的**：验证反汇编器：一张表同时验解码文本与往返（重新汇编出的字节必须与原字节一致），覆盖 FIXED、/o 与 +rd 族、16 位八种寻址、32/64 位 SIB 与无基址、RIP 相对标记、/n /N /s 与立即数、rel8/rel16/条件分支/jcxz 族、MOFFS、远指针、ENTER、x87、3DNow!、MMX、传统 SSE 的 pp=0/1/2/3、字符串族、描述符族、in/out，以及 lock/段/67 前缀与认不出退化成 db；另有整段多语句往返用例抓前缀串味
-- **测试条件**：tests/unit/test_lang_disasm.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_lang_disasm.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印字节、期望文本与实际文本，表示解码或可重编性回归
 
 ### test_expr
 
 - **测试目的**：验证表达式求值器：运算符优先级与结合性、各进制字面量、字符常量，以及除零、溢出、移位等非法运算的错误检测
-- **测试条件**：tests/unit/test_expr.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_expr.c 编译为独立可执行文件，链接 tatum_preproc，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示求值或错误检测回归
 
 ### test_macro
 
 - **测试目的**：验证宏存储的哈希表实现：插入/查找/替换/删除，以及宏名的大小写规则
-- **测试条件**：tests/unit/test_macro.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_macro.c 编译为独立可执行文件，链接 tatum_preproc，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示宏表存储逻辑回归
 
 ### test_expand
 
 - **测试目的**：验证单行宏展开：无参/有参宏调用形态、%N/%0 代入、实参预展开、花括号分组、%xdefine/%assign 的定义时机、i 变体、%undef、%+、%%、未知 %name 透传、自递归保护与别名尾调用、preserve 空白渲染（空宏删除与空白合并、empty-ws 的 keep/drop）
-- **测试条件**：tests/unit/test_expand.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_expand.c 编译为独立可执行文件，链接 tatum_preproc，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示宏展开语义回归
 
 ### test_directives
 
 - **测试目的**：逐指令验证预处理器指令：经内存源驱动 %define/%macro 族、字符串指令、%str/%+、条件与上下文、%include/%pathsearch/%depend、%rep/%exitrep、%error/%warning/%fatal、%dnl；每个用例注释标明所验证的隐藏特性（转义、嵌套配对、命名空间分离、条件栈边界等）
-- **测试条件**：tests/unit/test_directives.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_directives.c 编译为独立可执行文件，链接 tatum_preproc，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示指令语义回归
 
 ### test_diag
 
 - **测试目的**：验证诊断机制：诊断 sink 回调、计数与 diag_reset、嵌套绑定恢复、tatum_run_stream 端到端回调与上下文恢复
-- **测试条件**：tests/unit/test_diag.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
+- **测试条件**：tests/unit/test_diag.c 编译为独立可执行文件，链接 tatum_preproc，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示诊断回调或状态管理回归
 
 ### test_opts
@@ -1702,7 +1720,7 @@ source_of_truth: false
 ### macro_nasm_macros
 
 - **测试目的**：由 NASM 测试套件（BSD-2-Clause）改写的宏/预处理器用例：%imacro、%macro 参数范围/默认值/%0、空实参与 %rotate、%ifmacro/%ifnmacro、%if/%elif/%ifidn、%iftoken/%ifempty、%ifenv、%+ 拼接、%rep/%exitrep、%xdefine 时机、嵌套 %include；以 CTest 标签 macro 独立分类
-- **测试条件**：tests/unit/nasm_macros/test_nasm_macros.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行（可用 ctest -L macro 单独筛选）
+- **测试条件**：tests/unit/nasm_macros/test_nasm_macros.c 编译为独立可执行文件，链接 tatum_preproc，无输入文件与命令行参数，由 CTest 直接执行（可用 ctest -L macro 单独筛选）
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示与 NASM 行为对齐的宏语义回归
 
 ### test_lang_doc
@@ -1714,7 +1732,7 @@ source_of_truth: false
 ### test_link_coff
 
 - **测试目的**：验证 tatum-link 的 COFF AMD64 读取（TC-308 / P25-M3）：手工构造单节目标文件，断言节名/大小、REL32 重定位的偏移与符号名、未定义符号登记，以及机器类型不是 0x8664 时干净失败并报 LK003；覆盖 COMDAT ANY 去重、长符号名的 /offset 与 00000000+offset 两种形式（符号表条目与重定位引用均解析为完整长名）
-- **测试条件**：tests/unit/test_link_coff.c 直接编译 src/link 下的非 main 源文件，链接 tatum_core；输入为内存中构造的 COFF 字节，不依赖外部文件
+- **测试条件**：tests/unit/test_link_coff.c 直接编译 src/link 下的非 main 源文件，链接 tatum_util；输入为内存中构造的 COFF 字节，不依赖外部文件
 - **可能出现的测试结果**：通过：43 项检查全部通过（节、重定位、符号、长名与错误路径）；失败：读取结果或诊断码与期望不符，多为 COFF 布局或符号名解析回归
 
 ### test_link_merge

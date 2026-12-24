@@ -44,6 +44,9 @@
   `clang-format off` does **not** suppress include sorting here; keep `<windows.h>` in an
   earlier include block instead. Source: BUG-060, TC-406.
 
+- 共享库已分层（TC-423）：`tatum_core` 拆成 `tatum_util`（叶子）/ `tatum_asm`（汇编流水线）/ `tatum_preproc`（文本预处理器），可执行文件各链所需的一层。文档与测试描述里若还写 `tatum_core` 就是过期陈述——`tests/check_docs.py` 只查文档门禁，查不到这种静默过期。单元测试目标与库的映射写在 `tests/unit/CMakeLists.txt` 的 `<test>:<lib>` 列表里，`tests/gen_test_docs.py` 认识这种冒号写法（取冒号前的名字）。出处：TC-423、`docs/operations.md` §2。
+- `tests/unit_tests.py` 与同目录的 `tests/unit_tests/` 包同名时，Python 优先导入**包**（`import unit_tests` 命中 `tests/unit_tests/__init__.py`），所以薄入口里的 `from unit_tests import main` 拿到的是包内实现，不是那个薄入口文件。出处：TC-423。
+
 ## 2. 测试与门禁
 
 - 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。
@@ -96,6 +99,10 @@
   the suite red (e.g. `test_console` still checked `GetConsoleOutputCP()` after ADR-0252 moved
   output to `_O_U8TEXT`). Read the ADR and the module header before changing the test. Source:
   ADR-0252 D3, TC-406, BUG-059.
+
+- 计划类文档的 frontmatter `status:` 只能取 Accepted / Archived / Deprecated / Draft；想表达「已做完」写正文里的 "Status: Done."，别把 frontmatter 写成 `Done`——`check_docs` 会判非法值。出处：TC-423、`docs/plan/architecture-remediation-plan.md`。
+- 英文受控文档升版后，其中文镜像立刻变成「落后」：`tests/check_docs.py --mirror-parity` 只接受登记在 `tests/zh_hans_mirror_baseline.txt` 里的落后项（路径相对 `docs/`、POSIX 写法）。翻译滞后是常态，改完英文源要么同步镜像、要么登记基线，否则门禁红。出处：TC-417、TC-423、`AGENTS.md` §1。
+- 拆巨型单测程序时用「检查项总数守恒」当判据：拆分后各程序末行的 `N checks passed` 之和必须等于拆分前那一个程序的总数（TC-423：15205 = 628 + 231 + 531 + 13815）。只看「全绿」抓不到丢用例。出处：TC-423。
 
 ## 3. 指令表与编码器
 
