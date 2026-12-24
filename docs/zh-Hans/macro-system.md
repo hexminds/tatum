@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -13,9 +13,9 @@ source_of_truth: true
 
 ## 1. 范围
 
-本文档描述 `%` 前缀宏预处理器（`--syntax=nasm`）的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
+本文档描述三种按方言区分的宏系统的数据结构与展开语义——`%` 前缀宏预处理器（`--syntax=nasm`，§2–§9）、MASM 文本预处理器（`--syntax=masm` / `--syntax=asm86`，§11）与原生卫生 `#` 宏系统（`--syntax=tatum`，§12）——作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
 
-第 1–9 节只覆盖该预处理器宏系统；其行为与 `src/macro.c`、`src/preproc.c` 的实现一致。自 ADR-0260 起，每个 `--syntax` 方言各自拥有一个宏/展开阶段：`%` 指令系统——§2.1 中的所有 `MK_*` 类型，包括 `%define`/`%idefine` 的 `MK_LAZY`——运行在 `--syntax=nasm` 下（默认：`%` 预处理 → 在内存中汇编；`-E` 只展开；`--no-preprocess` 直接汇编已展开文本）。`--syntax=masm` 与 `--syntax=asm86` 运行 MASM 文本预处理器（`MACRO`/`REPT`/`IF`/`INCLUDE`）。`--syntax=tatum`（默认）不运行 `%` 预处理器：它拒绝 `%define` 之类的 `%` 指令（`AS165`，指向 `#` 指令或 `--syntax=nasm`），改用自身的卫生 `#` 指令宏系统（`#const`、`#var`、`#expr`、`#macro`、`#for`、`#while`、`#repeat`）；其规范性规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)，§10 是它背后的设计记录。
+第 1–9 节只覆盖 `%` 前缀宏预处理器；其行为与 `src/macro.c`、`src/preproc.c` 的实现一致。自 ADR-0260 起，每个 `--syntax` 方言各自拥有一个宏/展开阶段：`%` 指令系统——§2.1 中的所有 `MK_*` 类型，包括 `%define`/`%idefine` 的 `MK_LAZY`——运行在 `--syntax=nasm` 下（默认：`%` 预处理 → 在内存中汇编；`-E` 只展开；`--no-preprocess` 直接汇编已展开文本）。`--syntax=masm` 与 `--syntax=asm86` 运行 MASM 文本预处理器（`MACRO`/`REPT`/`IF`/`INCLUDE`）。`--syntax=tatum`（默认）不运行 `%` 预处理器：它拒绝 `%define` 之类的 `%` 指令（`AS165`，指向 `#` 指令或 `--syntax=nasm`），改用自身的卫生 `#` 指令宏系统（`#const`、`#var`、`#expr`、`#macro`、`#for`、`#while`、`#repeat`）；其规范性规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)，§10 是它背后的设计记录。
 
 ### 1.1 各 `--syntax` 方言的宏机制
 

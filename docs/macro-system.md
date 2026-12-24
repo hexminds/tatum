@@ -1,7 +1,7 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -13,9 +13,9 @@ source_of_truth: true
 
 ## 1. Scope
 
-This document describes the data structures and expansion semantics of the `%`-prefixed macro preprocessor (`--syntax=nasm`) as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
+This document describes the data structures and expansion semantics of the three per-dialect macro systems — the `%`-prefixed macro preprocessor (`--syntax=nasm`, §2–§9), the MASM text preprocessor (`--syntax=masm` / `--syntax=asm86`, §11), and the native hygienic `#` macro system (`--syntax=tatum`, §12) — as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
 
-Sections 1–9 cover only that preprocessor macro system; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. Since ADR-0260 each `--syntax` dialect owns one macro/expansion stage: the `%`-directive system — every `MK_*` kind in §2.1, including `MK_LAZY` from `%define`/`%idefine` — runs under `--syntax=nasm` (default: `%` preprocess → assemble in memory; `-E` expands only; `--no-preprocess` assembles pre-expanded text directly). `--syntax=masm` and `--syntax=asm86` run the MASM text preprocessor (`MACRO`/`REPT`/`IF`/`INCLUDE`). `--syntax=tatum` (the default) does not run the `%` preprocessor: it rejects `%` directives such as `%define` (`AS165`, pointing at `#` directives or `--syntax=nasm`), and instead has its own hygienic `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
+Sections 1–9 cover only the `%`-prefixed macro preprocessor; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. Since ADR-0260 each `--syntax` dialect owns one macro/expansion stage: the `%`-directive system — every `MK_*` kind in §2.1, including `MK_LAZY` from `%define`/`%idefine` — runs under `--syntax=nasm` (default: `%` preprocess → assemble in memory; `-E` expands only; `--no-preprocess` assembles pre-expanded text directly). `--syntax=masm` and `--syntax=asm86` run the MASM text preprocessor (`MACRO`/`REPT`/`IF`/`INCLUDE`). `--syntax=tatum` (the default) does not run the `%` preprocessor: it rejects `%` directives such as `%define` (`AS165`, pointing at `#` directives or `--syntax=nasm`), and instead has its own hygienic `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
 
 ### 1.1 Macro Mechanisms by `--syntax` Dialect
 
