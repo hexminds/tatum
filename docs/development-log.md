@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.492
+version: 0.493
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -8543,4 +8543,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: One existing quirk is preserved bit-for-bit: only `bits 16` checks `halted` before fetch (the old wide path did not). Measurement note: the card's red-phase premise ("new width tests must fail first") does not fit a behaviour-preserving refactor; instead the new tests are characterisation tests plus one red test for BUG-064 (8/248 checks failed on pre-TC-418 `exec.c`, 248/248 pass after), and a temporary 500,000-case / 1.2M-step differential harness compared every CPU field and all 64 KiB of memory against the old implementation (0 mismatches once the BUG-064 store-width call site is corrected).
 - **Verification**: `test_exec` 164 -> 248 checks (new cases: 16-bit 8-bit ADD AH flags, SUB overflow + memory INC/DEC CF preservation, 16-bit ModRM direct/indexed/base, 64/32-bit shared flags, prefix/width semantics incl. 0x67 rejection in all three widths and 0x40 in 16/32/64, 8-bit store single-byte); Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc gates green.
 - **Docs**: `development-status.md` 2.306 -> 2.307, `development-log.md` 0.491 -> 0.492, `architecture-remediation-plan.md` 0.2 -> 0.3 (Batch B Done), `.ai/task-cards/TC-418` (Draft -> Done), `.ai/sessions/SESSION-20261224-03.md`, `.ai/handoff-practices.md`, `.ai/bug-log.md` (BUG-064), `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-24 TC-419 Batch C extract shared register/mnemonic vocabulary into `lang_vocab`
+
+- **Scope**: L1 internal refactor (`TC-419`, plan Batch C, finding F-02; INV-03). No public API removal, CLI contract, diagnostic text or emitted byte change.
+- **Change**: new leaf module `src/lang_vocab.{h,c}` owns the register lookup (`reg_lookup`, binary search on `REGS[]` via `REG_NAME_ORDER`, ADR-0029), `lang_is_register`, `lang_is_segment_register`, `lang_reg_width`, `lang_reg_class`, `lang_reg_id`, `lang_is_mnemonic`, and the source-level name tables (string-instruction, compare/PCLMUL/rename aliases, APX SCC suffixes), moved unchanged from `lang_asm_names.c` and `lang_asm_parse.c`. `lang_asm_names.c` keeps only the statement prefix tables and validation; `lang_asm.h` re-exports the vocabulary through `lang_vocab.h`; `theme.c`, `lang_exec_expr.c` and `lang_exec_macro.c` include `lang_vocab.h` instead of `lang_asm.h`; `lang_vocab.c` is added to `tatum_core` in `src/CMakeLists.txt`.
+- **Deviations**: the card design says `lang_vocab` depends only on `lang_cpu_tables.h` and that the alias tables stay in `lang_asm_names.c`; `lang_is_mnemonic` also needs `insn_db_lookup` (`lang_insn_tables.h`) and the alias parsers, so the leaf includes both generated table headers and owns the alias/string tables (`lang_asm_names.c` keeps the prefix tables). The card whitelist omitted the two unit-test files required by its Test Plan; both are included.
+- **Verification**: pre-change check `grep -l '#include "lang_asm.h"' src/theme.c src/lang_exec_expr.c src/lang_exec_macro.c` returned 3 files, post-change 0; `test_theme` 162 -> 166 checks, `test_lang_exec` 385 -> 539 checks; Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc/index/budget/format gates green.
+- **Docs**: `high-level-design.md` 0.49 -> 0.50 (new `lang_vocab` module entry and dependency line), `development-status.md` 2.307 -> 2.308, `development-log.md` 0.492 -> 0.493, `architecture-remediation-plan.md` 0.3 -> 0.4 (Batch C Done), `.ai/task-cards/TC-419` (Draft -> Done), `.ai/sessions/SESSION-20261224-04.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

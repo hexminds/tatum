@@ -1,6 +1,6 @@
 #include "lang_exec_internal.h"
 
-#include "lang_asm.h"
+#include "lang_vocab.h"
 
 /* lang_exec_macro.c: 宏定义校验/注册、实参绑定、展开帧与回溯。 */
 

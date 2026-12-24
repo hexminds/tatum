@@ -506,6 +506,8 @@
 - **移除选项的错误码以现有分派为准**：`--frontend=lang`/`--assemble` 走未识别选项 `CL011`（rc 2），`-a` 走 `CL011 invalid option -- 'a'`；原生 `-D` 非法名/值走 `CL002`（rc 1）。ADR-0260 文本里引用的 `CL002`/`CL001` 与实现分派不一致时，不得改实现去迁就文案，也別默默改 Accepted ADR：先记录到任务卡「偏离项」并按现有语义落盘。出处：TC-411、`docs/design-frontends.md` §2、`src/diag_codes.def`。
 - **跑最终门禁前先 `tools/format.py`**：本轮的 `cli_run.c`/`lang_exec.c`/`lang_lexer.h`/`preproc.c` 曾因手工 patch 不符合 `.clang-format` 导致 `format.py --check` 失败；在最终构建/ctest 前先跑 `python tools/format.py`，格式变了要重建再跑 ctest（pre-commit 只查暂存文件）。修改/生成文档后记得 `gen_context_map.py` 重生成 `docs/context-map.md`，`doc_version` 会要求它单独升版。出处：TC-411、`docs/operations.md` §2、AGENTS.md §9。
 
+- **`theme.c` 与 `lang_exec_*.c` 只依赖 `lang_vocab.h`，不要再包含 `lang_asm.h`**：寄存器/助记符词汇（`reg_lookup`、`lang_is_*`、`lang_reg_*` 及别名表）在叶模块 `src/lang_vocab.{h,c}`；`lang_asm.h` 只做再导出，`lang_asm_names.c` 只剩语句前缀表与校验。改名字表找 `lang_vocab.c`，改前缀合法性找 `lang_asm_names.c`。出处：TC-419、`docs/high-level-design.md` §1。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

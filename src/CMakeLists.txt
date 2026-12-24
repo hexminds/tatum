@@ -19,6 +19,7 @@ add_library(tatum_core STATIC
     lang_eval.c
     lang_symbol.c
     lang_cpu_tables.c
+    lang_vocab.c
     lang_insn_tables.c
     lang_asm.c
     lang_asm_parse.c

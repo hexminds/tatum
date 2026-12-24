@@ -327,6 +327,32 @@ static void classify_source_line(void) {
     CHECK_STR(out, "\x1b[33m.loop\x1b[0m:");
 }
 
+/* TC-419: the vocabulary leaf module keeps the same syntax-highlight roles
+ * for registers, segment registers and mnemonics (including source-level
+ * alias mnemonics) as before the move. */
+static void classify_vocab_names(void) {
+    TatumTheme t;
+    char       out[2048];
+
+    theme_defaults(&t);
+
+    /* Segment register followed by ':' stays a register, not a label. */
+    render(&t, TATUM_TEXT_SOURCE, "fs:", out, sizeof out);
+    CHECK_STR(out, "\x1b[36mfs\x1b[0m:");
+
+    /* A register name after a mnemonic is classified as a register. */
+    render(&t, TATUM_TEXT_SOURCE, "mov rax, r8", out, sizeof out);
+    CHECK_STR(out, "\x1b[1;94mmov\x1b[0m \x1b[36mrax\x1b[0m, \x1b[36mr8\x1b[0m");
+
+    /* Alias mnemonics are still classified as mnemonics at statement start. */
+    render(&t, TATUM_TEXT_SOURCE, "movsxb rax, [rbx]", out, sizeof out);
+    CHECK_STR(out, "\x1b[1;94mmovsxb\x1b[0m \x1b[36mrax\x1b[0m, "
+                   "[\x1b[36mrbx\x1b[0m]");
+    render(&t, TATUM_TEXT_SOURCE, "vfmadd312ps xmm0, xmm1, xmm2", out, sizeof out);
+    CHECK_STR(out, "\x1b[1;94mvfmadd312ps\x1b[0m \x1b[36mxmm0\x1b[0m, "
+                   "\x1b[36mxmm1\x1b[0m, \x1b[36mxmm2\x1b[0m");
+}
+
 static void classify_disasm_comment_suffix(void) {
     TatumTheme t;
     char       out[1024];
@@ -415,6 +441,7 @@ static void run_tests(void) {
     print_output_can_be_reparsed();
     classify_disasm_line();
     classify_source_line();
+    classify_vocab_names();
     classify_disasm_comment_suffix();
     disabled_path_writes_plain_text();
     primitive_is_noop_when_disabled();

@@ -15,6 +15,7 @@
 #include "lang_ir.h"
 #include "lang_obj.h"
 #include "lang_pool.h"
+#include "lang_vocab.h"
 #include "strutil.h"
 
 #include <stdbool.h>
@@ -114,30 +115,9 @@ void lang_asm_spans_free(LangAsmSpans *spans);
 bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj);
 
-/* 只读名字判定（ADR-0103 D6 / TC-142）：供显示层的配色分类器复用汇编器
- * 已有的 REGS 与 insns.dat，避免出现第二份名字表。
- *
- * 大小写不敏感；只回答「这个名字是不是寄存器/助记符」，不检查 CPU 能力、
- * 不产生诊断、不影响任何编码结果。名字表由 tools/regs.dat 与
- * tools/insns.dat 生成，新增指令时两者自动同步。 */
-bool lang_is_register(const char *name);
-bool lang_is_mnemonic(const char *name);
-/* Segment-register name check (ADR-0243 D2): es/cs/ss/ds/fs/gs per REGS[].
- * Read-only, case-insensitive, no CPU check, no diagnostics. */
-bool lang_is_segment_register(const char *name);
-
-/* ADR-0250 D1: read-only register metadata for assembly-time introspection.
- * All values come from the generated REGS[] table via reg_lookup(); there is
- * no second name table. Return 0 when `name` is not a register.
- *
- *   lang_reg_width(name)  byte width (RegDef.width), 0 for special registers
- *   lang_reg_class(name)  1 GPR / 2 vector / 3 x87-MMX / 4 mask / 5 segment /
- *                         6 control-debug-test-tile, 0 for non-registers
- *   lang_reg_id(name)     stable id (code plus a class discriminator) for
- *                         comparing two spellings of the same register
- */
-int lang_reg_width(const char *name);
-int lang_reg_class(const char *name);
-int64_t lang_reg_id(const char *name);
+/* The register/mnemonic vocabulary (lang_is_register, lang_is_mnemonic,
+ * lang_is_segment_register, lang_reg_width, lang_reg_class, lang_reg_id)
+ * lives in lang_vocab.h (TC-419) and is re-exported here so existing
+ * assembler-header consumers keep compiling. */
 
 #endif /* TATUM_LANG_ASM_H */

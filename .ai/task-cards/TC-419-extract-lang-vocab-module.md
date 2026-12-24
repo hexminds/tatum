@@ -2,7 +2,7 @@
 card_id: TC-419
 title: Extract the register and mnemonic vocabulary into a leaf module so theme and lang_exec stop depending on lang_asm
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: [ADR-0029]
@@ -121,21 +121,46 @@ local refactor without contract change). The vocabulary tables themselves stay g
 
 ## Acceptance
 
-- [ ] Red phase: the new tests were seen failing (record command + failure count)
-- [ ] Green phase: the module tests and the full Debug and Release ctest suites green
-- [ ] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
-- [ ] Generated artifacts regenerated and passing their check scripts (not applicable — no generator
+- [x] Red phase (deviation: include-graph check, see Deviations): the new tests were seen failing (record command + failure count)
+- [x] Green phase: the module tests and the full Debug and Release ctest suites green
+- [x] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
+- [x] Generated artifacts regenerated and passing their check scripts (not applicable — no generator
       input changed; the gate still runs and must pass unchanged)
-- [ ] Controlled documents bumped and this card did only one +0.1 round
+- [x] Controlled documents bumped and this card did only one +0.1 round
 - [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/high-level-design.md§
-- [ ] `docs/development-status.md§
-- [ ] `docs/development-log.md§
+- [x] `docs/high-level-design.md§
+- [x] `docs/development-status.md§
+- [x] `docs/development-log.md§
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — card is `Draft§; implementation requires owner confirmation.
+Owner instruction "继续" confirmed the card (Draft -> Done).
+
+### Changes
+
+- New `src/lang_vocab.h` and `src/lang_vocab.c`: `reg_lookup` (moved from `lang_asm_parse.c`, binary search on `REGS[]` via `REG_NAME_ORDER`, ADR-0029), `lang_is_register`, `lang_is_segment_register`, `lang_reg_width`, `lang_reg_class`, `lang_reg_id`, `lang_is_mnemonic`, and the source-level mnemonic name tables (string instructions, compare/PCLMUL/rename aliases, APX SCC suffixes), moved unchanged from `lang_asm_names.c`.
+- `src/lang_asm_names.c`: keeps only the statement prefix tables and `validate_prefix`/`prefix_*` functions.
+- `src/lang_asm_parse.c`: `reg_name_cmp`/`reg_lookup` removed.
+- `src/lang_asm_internal.h`: moved types and prototypes dropped; `lang_asm.h` includes and re-exports `lang_vocab.h`.
+- `src/theme.c`, `src/lang_exec_expr.c`, `src/lang_exec_macro.c`: include `lang_vocab.h` instead of `lang_asm.h`.
+- `src/CMakeLists.txt`: `lang_vocab.c` added to `tatum_core`.
+- `tests/unit/test_theme.c`: new `classify_vocab_names` (segment register, register, alias mnemonics), 162 -> 166 checks.
+- `tests/unit/test_lang_exec.c`: new `run_vocab_boundary_tests` (macro-argument classification and name predicates), 385 -> 539 checks.
+- `docs/high-level-design.md` 0.49 -> 0.50: new `lang_vocab` module entry; dependency line updated.
+
+### Deviations
+
+- The design proposal says `lang_vocab` depends only on `lang_cpu_tables.h` and that the alias tables stay in `lang_asm_names.c`. `lang_is_mnemonic` also calls `insn_db_lookup` (`lang_insn_tables.h`) and the alias parsers, so the leaf includes both generated table headers and owns the alias/string tables; `lang_asm_names.c` keeps the prefix tables only. This keeps a true downward leaf instead of a symbol dependency back on the assembler.
+- Red phase: the card planned "new test fails to compile before the module exists", but the tests added to `test_theme.c` and `test_lang_exec.c` call public behavior that already exists before the move. Red evidence used instead: `grep -l '#include "lang_asm.h"' src/theme.c src/lang_exec_expr.c src/lang_exec_macro.c` returned 3 files before and 0 after (include-graph inversion gone).
+- Whitelist: the card omitted `tests/unit/test_theme.c` and `tests/unit/test_lang_exec.c` required by its own Test Plan; both were changed.
+
+### Verification
+
+- Debug and Release build + `ctest` **326/326** (2 expected Windows skips `macho64_e2e`, `elf32_e2e`).
+- `test_theme` 166 checks, `test_lang_exec` 539 checks.
+- Doc gates: `check_docs.py --selftest`, `check_docs.py --mirror-parity`, `gen_test_docs.py --check`, `doc_version.py --check`, `check_context_budget.py`, `gen_ai_index.py --check`, `format.py --check` all pass.
+- No generated table or data file changed; `check_insn_tables.py` not applicable (no generator input touched).

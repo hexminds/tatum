@@ -1,7 +1,7 @@
 #include "lang_exec_internal.h"
 
-#include "lang_asm.h"
 #include "lang_cpu_tables.h"
+#include "lang_vocab.h"
 #include "outfile.h"
 
 /* lang_exec_expr.c: 表达式求值、特殊形式与 #expr 调用。 */

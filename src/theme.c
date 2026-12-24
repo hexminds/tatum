@@ -9,8 +9,8 @@
 #include "theme.h"
 
 #include "compat.h"
-#include "jsonc.h"    /* 扁平 JSONC 扫描原语（TC-266，与 config.c 共用） */
-#include "lang_asm.h" /* lang_is_register / lang_is_mnemonic：复用汇编器已有表 */
+#include "jsonc.h"      /* 扁平 JSONC 扫描原语（TC-266，与 config.c 共用） */
+#include "lang_vocab.h" /* lang_is_register / lang_is_mnemonic: shared name tables (TC-419) */
 
 #include <ctype.h>
 #include <stdarg.h>

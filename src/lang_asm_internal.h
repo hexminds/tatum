@@ -700,65 +700,8 @@ typedef struct {
  * 字符串指令与串前缀
  * ================================================================ */
 
-/* cond 表示该指令与 repe/repne（F3/F2）搭配，否则只与 rep（F3）搭配。
- * movsd/cmpsd 与 SSE 指令同名：仅无操作数形式按字符串指令处理。 */
-typedef struct {
-    const char *mn;
-    int width;
-    unsigned char opc;
-    bool cond;
-} StrInsnDef;
-
-typedef struct {
-    const char *tok;
-    int imm;
-    unsigned flags;
-} CmpPredToken;
-
-typedef struct {
-    const char *base; /* 基础助记符，如 "vcmpps" */
-    const char *imm;  /* 静态 imm8 十进制串 */
-    bool vex;         /* VEX 族：3 操作数，也接受省略中位的 2 操作数 */
-    bool k_only;      /* 只接受 k 目标（EVEX）形式（ADR-0191） */
-} InsnAlias;
-
-/* PCLMULQDQ 的等价别名（ADR-0121）：SDM 把它们定义成基础指令加一个
- * 固定 imm8——首段 `lq`/`hq` 选 bit0、次段选 bit4，因此
- * `lqlq`=00h、`hqlq`=01h、`lqhq`=10h、`hqhq`=11h。名字形状固定、
- * 没有类型后缀，用 8 项静态表登记比前缀解析更直白。 */
-typedef struct {
-    const char *mn;   /* 别名原文，如 "pclmulhqhqdq" */
-    const char *base; /* 基础助记符 */
-    const char *imm;  /* 固定 imm8 十进制串 */
-    bool vex;
-} PclmulAlias;
-
-/* TC-227 / ADR-0167：NASM 的源码层别名。
- *   宽度固定：movsxb/movsxw/movzxb/movzxw —— 改写为基础指令，并把**源**
- *             操作数固定为 8/16 位（内存源可省略宽度词，等价 `byte`/`word`）。
- *   纯改名：  salx→shlx、vbcstnebf16ps→vbcstnebf162ps —— 操作数与字节全同。
- * TC-278 追加两类纯改名：
- *   FMA 置换：vfmadd123ps→vfmadd213ps 一类（123/312/321 是 AMD 记法，
- *             操作数顺序不重排，NASM 实测与基础名逐字节相同）。
- *   杂项：    brkpt/int01/int03、ud2a/ud2b、vldqqu、vmovqq{a,u}、
- *             vmovntqq（vldqqu 的基础名是 vlddqu，不是 vmovdqu）。
- *             VEX 旧名还要求向量操作数恰为 256 位（NASM 的旧名只收
- *             ymm），由 RenameAlias.vec_w 在分派前校验。
- * 与 cmp/pclmul 别名一样只在源码层接受，反汇编仍输出基础助记符。 */
-typedef struct {
-    const char *alias;
-    const char *base;
-    int src_w; /* 0=纯改名；1/2=固定源操作数宽度（字节） */
-    int vec_w; /* 0=不限宽度；16/32=向量操作数必须为该字节宽度 */
-} RenameAlias;
-
-/* APX SCC 条件后缀（ADR-0196）：ccmp/ctest 的助记符把条件码写在
- * 后缀里，SCC 值按 NASM `x86/insns.pl` 的 scc 表。`p/np/pe/po` 不在
- * SCC 集合内；t/f 分别占 0xA/0xB（与 Jcc 的 p/np 不同）。裸名等同 f。 */
-typedef struct {
-    const char *suf;
-    int scc;
-} SccSuffix;
+/* String-instruction, alias and SCC suffix types are defined in
+ * src/lang_vocab.h (TC-419), which this header includes via lang_asm.h. */
 
 /* 语句级前缀：rep/lock 一族，以及段前缀（ADR-0013）。
  * 段前缀只对「无显式操作数 + 段可超越」的指令开放，见 validate_prefix。 */
@@ -928,7 +871,6 @@ bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start, int line, 
                     Slice **out, size_t *out_n);
 bool merge_local_refs(Asm *a, const LangTok *v, size_t n, const LangTok **out, size_t *out_n,
                       bool *owned);
-const RegDef *reg_lookup(const char *name);
 bool reg_is_gpr(const RegDef *r);
 RefAccess op_access(const Asm *a, const Operand *op);
 void operand_free(Operand *op);
@@ -1010,15 +952,8 @@ bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int reg_field, 
                        const char *mn, int line, int col);
 
 /* ---- lang_asm_names.c ---- */
-const StrInsnDef *string_lookup(const char *mn);
-bool cmp_alias_parse(const char *mn, InsnAlias *out);
-bool int_cmp_alias_parse(const char *mn, InsnAlias *out);
-bool pclmul_alias_parse(const char *mn, InsnAlias *out);
-const RenameAlias *rename_alias_lookup(const char *mn);
-int ccmp_alias_scc(const char *mn);
-const char *ccmp_base_mnemonic(const char *mn);
-bool lang_is_register(const char *name);
-bool lang_is_mnemonic(const char *name);
+/* The register/mnemonic name tables moved to src/lang_vocab.c (TC-419); the
+ * prefix functions below stay assembler-specific. */
 bool prefix_kind(const char *mn, PrefixKind *out);
 bool is_seg_prefix(PrefixKind pfx);
 const char *prefix_name(PrefixKind pfx);

@@ -329,45 +329,6 @@ static const RegDef ST_REGS[8] = {
     {"st(6)", 6, 0, false, false}, {"st(7)", 7, 0, false, false},
 };
 
-/* 寄存器名比较：ASCII 大小写折叠（ADR-0029 D2）。二分要求严格弱序，
- * 而 strcasecmp 的折叠跟随 locale，不能作为排序依据；regs.dat 的名字
- * 由生成器校验为小写字母数字，生成的 REG_NAME_ORDER 按同一序排列。 */
-static int reg_name_cmp(const char *a, const char *b) {
-    for (;;) {
-        unsigned char ca = (unsigned char)*a++;
-        unsigned char cb = (unsigned char)*b++;
-        ca = (unsigned char)(ca >= 'A' && ca <= 'Z' ? ca - 'A' + 'a' : ca);
-        cb = (unsigned char)(cb >= 'A' && cb <= 'Z' ? cb - 'A' + 'a' : cb);
-        if (ca != cb) {
-            return ca < cb ? -1 : 1;
-        }
-        if (!ca) {
-            return 0;
-        }
-    }
-}
-
-/* 在 REG_NAME_ORDER 上二分查找（ADR-0029 D1）：REGS[] 保持声明序供
- * 读者按 regs.dat 对照，名字查找不扫描它。 */
-const RegDef *reg_lookup(const char *name) {
-    size_t lo = 0;
-    size_t hi = sizeof REG_NAME_ORDER / sizeof REG_NAME_ORDER[0];
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        const RegDef *r = &REGS[REG_NAME_ORDER[mid]];
-        int c = reg_name_cmp(r->name, name);
-        if (c == 0) {
-            return r;
-        }
-        if (c < 0) {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    return NULL;
-}
-
 /* 通用寄存器：宽度 1/2/4/8。xmm（16）、ymm（32）与 st（0）不是地址寄存器。
  * 段寄存器（es/cs/ss/ds）宽度同为 2，但编码域独立，必须按 sreg 标志排除。 */
 bool reg_is_gpr(const RegDef *r) { return r && r->width >= 1 && r->width <= 8 && !r->sreg; }

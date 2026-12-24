@@ -465,6 +465,31 @@ static void run_operand_category_tests(void) {
                    "EX032", 1, 38, "'v' cannot be substituted as tokens");
 }
 
+/* TC-419: the vocabulary leaf module keeps the same macro-argument
+ * classification and name predicates for registers, segment registers and
+ * mnemonics (including source-level alias mnemonics). */
+static void run_vocab_boundary_tests(void) {
+    exec_ok("#macro cls(x: tokens) {\n"
+            "    #const r = is_reg(x)\n"
+            "    #const m = is_mem(x)\n"
+            "    #const i = is_imm(x)\n"
+            "    db r, m, i\n"
+            "}\n"
+            "cls(rax)\n"
+            "cls(fs:[bx])\n"
+            "cls(vfmadd312ps)\n",
+            "db 1 , 0 , 0\n"
+            "db 0 , 1 , 0\n"
+            "db 0 , 0 , 1\n");
+
+    exec_ok("#const a = is_reg(movsxb)\n"
+            "#const b = is_mnemonic(movsxb)\n"
+            "#const c = is_segment_register(fs)\n"
+            "#const d = is_segment_register(rax)\n"
+            "db a, b, c, d\n",
+            "db 0 , 1 , 1 , 0\n");
+}
+
 /* TC-400 / ADR-0250 D1: Tier A expansion-time introspection builtins.
  * Expected values come from tools/regs.dat (width/code/flags), tools/cpus.dat
  * feature keys, and ADR-0080 D2 call-site semantics for source position. */
@@ -1174,6 +1199,9 @@ static void run_tests(void) {
 
     /* ADR-0250 D1 / TC-400 Tier A expansion-time introspection */
     run_tier_a_introspection_tests();
+
+    /* TC-419 shared vocabulary leaf classification */
+    run_vocab_boundary_tests();
 
     /* ADR-0261 D2/D3 / 编译期字符串值与运算符 */
     run_comptime_string_tests();
