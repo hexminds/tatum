@@ -1,0 +1,152 @@
+#include "nm_internal.h"
+
+#include "alloc.h"
+#include "compat.h"
+#include "diag.h"
+#include "link_internal.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* nm_elf.c：ELF64/ELF32 重定位目标文件的符号表列印（ADR-0262 / TC-416）。
+ *
+ * 复用 src/link/link_elf.c 的读路径：置 emit_debug 打开 .symtab 登记，
+ * link_elf_load_file 填充 LinkImage.dbg_syms（保留真实符号名与 st_size），
+ * 本文件只做类型映射、过滤、排序与打印。 */
+
+enum { ELFCLASS32 = 1, ELFCLASS64 = 2 };
+
+/* 打印用符号快照；name 借用 img->dbg_syms，img 释放前有效。 */
+typedef struct {
+    const char *name;
+    int sec; /* >=0 输出节；-1 未定义；-2 绝对 */
+    uint64_t addr;
+    int bind; /* 0 局部、1 全局、2 弱 */
+    uint64_t size;
+    char type;
+    bool defined;
+} NmSym;
+
+/* ADR-0262 D4：绑定 × 节类 → GNU nm 兼容字母。 */
+static char nm_type_for(const LinkImage *img, const LinkDbgSym *s) {
+    if (s->sec == -1) {
+        return 'U';
+    }
+    if (s->sec == -2) {
+        return s->bind == 0 ? 'a' : 'A';
+    }
+    char base;
+    const char *name = img->secs[s->sec].name;
+    if (strcmp(name, ".text") == 0) {
+        base = 'T';
+    } else if (strcmp(name, ".data") == 0) {
+        base = 'D';
+    } else if (strcmp(name, ".bss") == 0) {
+        base = 'B';
+    } else if (strcmp(name, ".rodata") == 0) {
+        base = 'R';
+    } else {
+        return '?';
+    }
+    if (s->bind == 2) {
+        return base == 'T' ? 'W' : 'V'; /* 弱函数 / 弱对象 */
+    }
+    if (s->bind == 0) {
+        return (char)(base + ('a' - 'A'));
+    }
+    return base;
+}
+
+static int nm_cmp_name(const void *a, const void *b) {
+    const NmSym *x = (const NmSym *)a;
+    const NmSym *y = (const NmSym *)b;
+    return strcmp(x->name, y->name);
+}
+
+static int nm_cmp_addr(const void *a, const void *b) {
+    const NmSym *x = (const NmSym *)a;
+    const NmSym *y = (const NmSym *)b;
+    if (x->defined != y->defined) {
+        return x->defined ? -1 : 1; /* 已定义在前，未定义殿后 */
+    }
+    if (x->defined && x->addr != y->addr) {
+        return x->addr < y->addr ? -1 : 1;
+    }
+    return strcmp(x->name, y->name);
+}
+
+static void nm_print_sym(const NmSym *s, const NmOpts *opts, unsigned width) {
+    if (s->defined) {
+        printf("%0*llx", (int)width, (unsigned long long)s->addr);
+    } else {
+        printf("%*s", (int)width, "");
+    }
+    if (opts->print_size && s->defined) {
+        printf(" %0*llx", (int)width, (unsigned long long)s->size);
+    }
+    printf(" %c %s\n", s->type, s->name);
+}
+
+bool nm_elf_list(const char *path, const NmOpts *opts) {
+    FILE *f = fopen_utf8(path, "rb");
+    if (!f) {
+        diag_error_c("NM002", path, 0, "cannot open input file");
+        return false;
+    }
+
+    unsigned char hdr[5];
+    size_t rd = fread(hdr, 1, sizeof hdr, f);
+    fclose(f);
+
+    if (rd < 5 || hdr[0] != 0x7F || hdr[1] != 'E' || hdr[2] != 'L' || hdr[3] != 'F') {
+        diag_error_c("NM003", path, 0, "not an ELF object file");
+        return false;
+    }
+    if (hdr[4] != ELFCLASS64 && hdr[4] != ELFCLASS32) {
+        diag_error_c("NM004", path, 0, "unsupported ELF class");
+        return false;
+    }
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    /* 打开 .symtab 登记：link_elf.c 仅在此模式下保留真实符号名与 st_size。 */
+    img.emit_debug = true;
+
+    if (!link_elf_load_file(path, &img)) {
+        link_image_free(&img);
+        return false;
+    }
+
+    unsigned width = img.bits == 64 ? 16 : 8;
+
+    NmSym *syms = (NmSym *)tatum_xmalloc(sizeof *syms * img.n_dbg_syms);
+    size_t n = 0;
+    for (size_t i = 0; i < img.n_dbg_syms; i++) {
+        const LinkDbgSym *d = &img.dbg_syms[i];
+        if (opts->extern_only && d->bind == 0) {
+            continue;
+        }
+        if (opts->undefined_only && d->sec != -1) {
+            continue;
+        }
+        NmSym *s = &syms[n++];
+        s->name = d->name;
+        s->sec = d->sec;
+        s->addr = d->off;
+        s->bind = d->bind;
+        s->size = d->size;
+        s->type = nm_type_for(&img, d);
+        s->defined = d->sec != -1;
+    }
+
+    qsort(syms, n, sizeof *syms, opts->numeric_sort ? nm_cmp_addr : nm_cmp_name);
+
+    for (size_t i = 0; i < n; i++) {
+        nm_print_sym(&syms[i], opts, width);
+    }
+
+    free(syms);
+    link_image_free(&img);
+    return true;
+}

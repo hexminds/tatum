@@ -200,6 +200,16 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(bin_e2e PROPERTIES TIMEOUT 120)
 
+    # tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262）：用 tatum -f elf64
+    # 汇编夹具后由 tatum-nm 列印符号表，逐字节比对 GNU nm 兼容布局与 -n/-g/
+    # -u/-S 旗标子集，并断言缺失输入的退出码 1 + stderr 诊断。
+    add_test(NAME nm_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/nm/nm_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --nm $<TARGET_FILE:tatum-nm>)
+    set_tests_properties(nm_e2e PROPERTIES TIMEOUT 120)
+
     # MASM 方言预处理器端到端（TC-328 / ADR-0231 B3）：8 个正例逐字节比对
     # 手工推导的产物（宏/默认值/VARARG/LOCAL/`&`/条件/重复块/文本等价/
     # INCLUDE），8 个负例断言 AS286–AS288。

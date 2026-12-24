@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 415 张：Confirmed 220、Done 136、Completed 57、Complete 1、Draft 1。
+> 收录 415 张：Confirmed 221、Done 136、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（220）
+### Confirmed（221）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -230,6 +230,7 @@
 | TC-402 | Emit opt-in label-range metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
+| TC-416 | Implement `tatum-nm` Phase 1 — ELF64/ELF32 object symbol-table listing | L3 | 2026-12-24 | [TC-416-tatum-nm-elf-symbols.md](TC-416-tatum-nm-elf-symbols.md) |
 
 ### Done（136）
 
@@ -439,9 +440,3 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
-
-### Draft（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-416 | Implement `tatum-nm` Phase 1 — ELF64/ELF32 object symbol-table listing | L3 | 2026-12-24 | [TC-416-tatum-nm-elf-symbols.md](TC-416-tatum-nm-elf-symbols.md) |

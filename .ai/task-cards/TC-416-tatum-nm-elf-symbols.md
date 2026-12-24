@@ -2,7 +2,7 @@
 card_id: TC-416
 title: Implement `tatum-nm` Phase 1 — ELF64/ELF32 object symbol-table listing
 level: L3
-status: Draft
+status: Confirmed
 owner: funnyddq
 created: 2026-12-24
 related_adr: [ADR-0262]

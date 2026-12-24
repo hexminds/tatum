@@ -187,3 +187,30 @@ set_target_properties(tatum-ar PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
+
+# 符号检查工具（ADR-0262 / TC-416）：独立的只读可执行目标，复用
+# link_elf.c 读路径列印 ELF64/ELF32 重定位目标文件的符号表；
+# `tatum`/`tatum-dbg`/`tatum-link`/`tatum-ar` 不受影响（INV-07）。
+add_executable(tatum-nm
+    nm/nm_main.c
+    nm/nm_elf.c
+    link/link_elf.c
+    link/link_merge.c
+    link/link_pe.c
+    opts.c)
+target_link_libraries(tatum-nm PRIVATE tatum_core)
+target_compile_definitions(tatum-nm PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
+target_include_directories(tatum-nm PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/nm
+    ${CMAKE_CURRENT_SOURCE_DIR}/link)
+
+if(NOT MSVC AND NOT APPLE)
+    target_link_options(tatum-nm PRIVATE -static)
+endif()
+
+set_target_properties(tatum-nm PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
