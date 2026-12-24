@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.489
+version: 0.490
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -8517,3 +8517,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: TDD Red (`nm_e2e` registered, `tatum-nm` target absent → ctest failed) → Green (all five modes byte-compared plus missing-file and non-ELF error paths); Debug/Release `cmake --build` + `ctest -j 8` **325/325** each (2 expected Windows skips), 0 new warnings; `tools/format.py --check` and all doc/index/budget gates green; diagnostics 606 codes / 1667/1667 call sites (100%).
 - **Docs**: `development-status.md` 2.303 -> 2.304 (`zh-Hans` header synced), `development-log.md` 0.488 -> 0.489 (`zh-Hans` header synced), `design-object-files.md` 0.32 -> 0.33 (`zh-Hans` header synced), `design-frontends.md` 0.3 -> 0.4 (`zh-Hans` header synced), `.ai/task-cards/TC-416-tatum-nm-elf-symbols.md`, `.ai/` indexes regenerated.
 - **Open**: code/tests committed in `8ab45355`; this controlled-document sync left uncommitted for user review (no §9 commit authorization).
+## 2026-12-24 TC-417–TC-423 architecture review, remediation plan and task cards
+
+- **Scope**: L1 documentation and planning batch — no implementation code, no emitted byte, no CLI contract, no public API change (`INV-07`, `INV-08`). Read-only architecture review of the whole tree (149 C files, 85,987 lines) followed by a formalised plan.
+- **Change**: new `docs/plan/architecture-remediation-plan.md` (findings F-01–F-11: two interpreters maintained side by side in `src/exec.c`; three dependency inversions — `theme` and `lang_exec` including `lang_asm.h`; object-format knowledge duplicated across `link`/`ar`/`lang_obj` — 238 duplicated 8-line blocks over 39 files; `tatum-nm` linking `link_pe.c` and `link_merge.c`; six functions of 477–658 lines; two controlled-document statements that no longer match the code; one `tatum_core` static library for all five executables; `tests/unit/test_lang_asm.c` at 24,593 lines and `tests/unit_tests.py` at 6,766 lines; no zh-Hans mirror version gate — measured 217 of 349 mirrored pairs misaligned; a stale derived index; and the deferred public `TatumOptions` grouping). Seven task cards `TC-417`–`TC-423` at `status: Draft`, each carrying a complete design proposal (AGENTS.md §2.1). Repaired the two statements the review found stale: the `INSN_FORMS` per-compilation-unit copy rationale in `high-level-design.md` (the table is `extern const`, defined once) and the pre-TC-415 build layout in `.ai/handoff-practices.md`.
+- **Deviations**: the plan is written in English as the source of truth and the Chinese mirror is not updated in this batch (framework-stage policy, AGENTS.md §1); the mirror-parity gate (TC-417 / F-09) is designed in two steps — report mode first, then a baseline file — because 217 pairs are already misaligned and a hard gate would fail the tree on day one; F-11 (public `TatumOptions` grouping) is deferred rather than carded because it is L2 and no consumer links the library yet.
+- **Verification**: `python tools/build.py -c release` exit 0; `ctest --test-dir build/release -j 8` **325/325** passed (2 expected Windows skips `macho64_e2e`, `elf32_e2e`); `tests/check_docs.py`, `tests/doc_version.py --check`, `tests/gen_test_docs.py --check`, `tools/check_context_budget.py` and `tools/gen_ai_index.py` all green.
+- **Docs**: `index.md` (plan registered), `development-status.md` (batch row + next-phase pointer), `development-log.md` (this entry), `.ai/handoff-practices.md` (stale build bullets), `.ai/task-cards/TC-417`–`TC-423`, `.ai/sessions/SESSION-20261224-01.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization); all seven cards are `Draft` and need owner confirmation before any implementation code is written.

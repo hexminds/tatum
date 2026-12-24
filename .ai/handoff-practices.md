@@ -8,11 +8,11 @@
 
 - 启动先量上下文：`python tools/check_context_budget.py --boot`；超 20,000 token
   先报告用户，不自行删文档瘦身。出处：`docs/process/ai-workflow.md` §2.1。
-- 构建入口 `tools/build.sh -c debug|release|both --test -j 6 < /dev/null`。
-  只有仓库根一棵 VS 多配置树，产物在 `build/bin/<Config>/`，单测在
-  `build/tests/unit/<Config>/`（不是 `build/<Config>/`）。`ctest` 必须带
-  `-C <Config>` 且 `< /dev/null`（否则 tatum 继承终端 stdin 永久等待）；
-  漏 `-C` 全报 `Not Run`，不是回归。出处：`docs/operations.md` §2。
+- 构建入口 `python tools/build.py -c release`（或 `-c debug|both --test`），Ninja 单配置树：
+  `debug` → `build/debug/`、`release` → `build/release/`，产物在 `build/<config>/bin/`
+  （单测在 `build/<config>/tests/unit/`）。跑测试用 `ctest --test-dir build/<config>`，
+  **不要**加 `-C <Config>`——Ninja 下该参数无效（多配置生成器才需要）；交互式 shell 里
+  ctest 需 `< /dev/null`（否则 tatum 继承终端 stdin 永久等待）。出处：`docs/operations.md` §1.6、TC-415。
 - 宿主注入的大小写重复代理变量会让 MSBuild 复制环境块时报 `MSB6001`、
   全部 CL 调用失败。构建前用 Bash `env -u HTTPS_PROXY -u https_proxy -u
   HTTP_PROXY -u http_proxy -u ALL_PROXY -u all_proxy ...` 清除；只 unsets
@@ -235,10 +235,10 @@
   不要按“length 就是 size”解码。出处：ADR-0223 D11、TC-315。
 - **唯一组时公共符号的 frame 由组成员身份自动决定**：`.common` 加入唯一组后，公共符号引用仍是外部目标 + `FRAME=5`，链接器 frame=target 分支因 `target_sec` 在组内而取组基址；不要为此改 FIXUPP 或 writer。判据：组成员数比 GRPDEF 多 1、16 位偏移 = `.common.rva + 节内偏移 - 组基址`、`SEG` = 组基址/16。出处：ADR-0223 D12、`link_omf.c`、TC-316。
 - **给 `LangObjSym` 加字段后必须在 `lang_obj_add_sym` 里显式清零**：它用 realloc 扩容，新槽不归零；漏清零会让新字段是垃圾，例如把普通外部符号误判成 common。出处：`lang_obj.c`、TC-315。
-- **多配置树里 `build/bin/tatum.exe` 可能是旧 Release**：验证要用
-  `build/bin/<Config>/tatum.exe`（单测在 `build/tests/unit/<Config>/`），
+- **每棵配置树里的 `build/<config>/bin/tatum.exe` 可能不是本次链接的产物**：
+  验证要用本次构建对应的那一棵（单测在 `build/<config>/tests/unit/`），
   否则会看到已修好的解析错误（如 `PA006`）复现。出处：`operations.md`
-  §2、TC-315。
+  §1.6、TC-315、TC-415。
 
 - **16 位可运行夹具必须保证 call/ret 配对**：`call`（近）只压 IP，必须配 `ret`；只有 `call far` 才配 `retf`。错配时 `retf` 从栈上取到垃圾 CS，DOS 下直接跑飞/卡死，而结构 Golden 仍可能全绿。出处：`.ai/bug-log.md` BUG-053、`tests/link/fixtures/omf16_common*.asm`。
 
