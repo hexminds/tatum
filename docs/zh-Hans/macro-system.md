@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -19,7 +19,7 @@ source_of_truth: true
 
 ### 1.1 各 `--syntax` 方言的宏机制
 
-每个方言各拥有唯一的宏/展开阶段，下表是快速对照。第 2–9 节是 `%` 方言的规范性参考，[`syntax-v0.1.md`](syntax-v0.1.md) §4–§5 是 `#` 方言的规范性参考，[`design-frontends.md`](design-frontends.md) §2.4 记录了 MASM 文本预处理器。
+每个方言各拥有唯一的宏/展开阶段，下表是快速对照。第 2–9 节是 `%` 方言的规范性参考，[`syntax-v0.1.md`](syntax-v0.1.md) §4–§5 是 `#` 方言的规范性参考，[`design-frontends.md`](design-frontends.md) §2.4 记录了 MASM 文本预处理器；下文 §11、§12 是本文档对 MASM 与 `#` 系统的规范摘要。
 
 | `--syntax` | 宏定义 | 调用 | 形参 | 重复 | 局部标号 | 文本替换 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ load(rax, 1)                // mov rax, 1
 load(rax, [rbp - 8])        // mov rax, [rbp - 8]
 ```
 
-`#const`/`#var` 在展开期绑定值，`#expr` 在调用处求值，`#macro` 替换语句。内省内建（`defined()`、`is_macro()`、`is_reg()` 等）见 [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2；§10 是其设计记录。
+`#const`/`#var` 在展开期绑定值，`#expr` 在调用处求值，`#macro` 替换语句。内省内建（`defined()`、`is_macro()`、`is_reg()` 等）见 [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2；§12 是其规范摘要，§10 是设计记录。
 
 #### 1.1.2 `--syntax=nasm`——`%` 文本预处理器
 
@@ -100,7 +100,7 @@ start:
 end start
 ```
 
-`&` 把形参与相邻文本拼接（`mov &reg&x, v`），`!` 转义下一个字符，`<>` 中的文本按字面处理（其中的逗号不拆分实参）。文本等价用 `EQU`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`。
+`&` 把形参与相邻文本拼接（`mov &reg&x, v`），`!` 转义下一个字符，`<>` 中的文本按字面处理（其中的逗号不拆分实参）。文本等价用 `EQU`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`；§11 是完整规范。
 
 ## 2. 数据结构
 
@@ -1141,3 +1141,204 @@ call_helper()          // 执行时 helper 已存在，展开成功
 | `%%name`、`%local` | 显式 `#local`（块作用域） |
 | `%rotate`、`%00`、`%?` 等 | 未纳入，TBD（`%?` 族在 `%` 方言已按 §3.8 落地） |
 | 字符串宏指令 | 未纳入，TBD |
+
+## 11. MASM 文本预处理器（`--syntax=masm` / `--syntax=asm86`）
+
+`--syntax=masm` 与 `--syntax=asm86` 共用同一个文本预处理器（ADR-0260 D5）。它在词法/解析之前对整行源码做**文本替换**：形参按名字（大小写不敏感）代入，`&` 在紧邻形参时是连接符，`!` 转义下一个字符，`<>` 中的文本按字面处理（其中的逗号不拆分实参）。由于 `&` 在记号层与 `AND` 同形，本模块以**行文本**为输入，先做代入，再把结果交回正常的词法/渲染路径；宏体与重复体仍以原文行数组保存，与 NASM 侧一致。
+
+### 11.1 数据结构
+
+MASM 预处理器状态与 NASM `%` 预处理器状态相互独立（二者不合并：形参模型、默认值语法、`LOCAL` 语义与 `&` 拼接都不同——ADR-0231 §3 已否决「改写成 `%macro` 再交给 NASM 预处理器」）。
+
+| 结构 | 字段 | 用途 |
+| --- | --- | --- |
+| `MasmParam` | `name`、`def`、`req`、`vararg` | 一个形参：声明拼写、默认值文本（已剥 `<>`）、`:REQ`、`:VARARG` |
+| `MasmDef` | `name`（小写键）、`decl`、`params`、`lines`、`ln`、`n_lines`、`def_file`、`def_line` | 一个宏定义：宏体按原文行保存，带逐行源位置 |
+| `MasmBind` | `name`、`val` | 一条绑定：形参、循环变量或 `LOCAL` 名 → 代入文本 |
+| `MasmFrame` | `prev`、`kind`（`MF_MACRO`/`MF_LOOP`）、`binds`、`id`、`exiting` | 一个展开帧；`exiting` 由 `EXITM` 置位 |
+| `MasmNum` | `name`、`v`、`known` | `EQU`/`=`/`SIZESTR`/`INSTR` 产生的数值常量；`known` = 本层可求值 |
+| `MasmState` | `defs`、`nums`、`conds`、`frame`、`serial` | 整体状态；`serial` 为 `LOCAL` 唯一名编号 |
+
+文本等价（`name EQU <text>`、`name TEXTEQU <text>`）刻意复用 NASM 的 `pp->macros` 中 `MK_LAZY` 条目，使普通行能经既有 `pp_expand()` 路径自动展开它们。条件栈（`conds`）与 NASM 侧同形状，但独立存放。
+
+### 11.2 宏定义与调用
+
+```asm
+name MACRO [p1[:REQ][:=<default>]], ... ENDM
+```
+
+- `name MACRO ...` ... `ENDM` 定义一个宏；名字键以小写存储（大小写不敏感）。
+- 形参可带 `:REQ`（实参必填）或 `:=<default>`（缺省时用默认值）。`p:VARARG` 只允许作为**最后一个**形参，吸收剩余全部实参。
+- 调用形式为语句位置的 `name arg1, arg2, ...`；调用前可带标签（`lbl: name args`），标签会被保留。
+
+```asm
+.model small
+.code
+sum MACRO a:=<7>, b:=<8>
+    mov ax, a
+    add ax, b
+ENDM
+
+start:
+    sum          ; mov ax, 7 / add ax, 8
+    sum 1, 2     ; mov ax, 1 / add ax, 2
+end start
+```
+
+### 11.3 形参代入
+
+- 代入**按名字**且大小写不敏感：宏体中形参标识符的每次出现都被替换为其实参文本。
+- 紧邻形参的 `&` 做连接：`mov &reg&x, v` 在 `reg` = `a` 时变成 `mov ax, v`。
+- `!` 转义下一个字符，抑制其特殊含义。
+- `<>` 中的文本按字面处理：其中的逗号不拆分实参，也不被递归展开为文本等价。
+
+### 11.4 `LOCAL` 与 `EXITM`
+
+```asm
+load_pair MACRO a:=<7>, b:=<8>
+    LOCAL skip
+    mov ax, a
+    mov bx, b
+    jmp skip
+    inc ax          ; 永不执行
+skip:
+ENDM
+```
+
+- `LOCAL a, b` 为每次调用生成唯一标号 `@@L<number>_<name>`（`?` 在 Tatum 词法中是数值前缀，不能作局部名）。编号随 `MasmState.serial` 递增，因此同一宏的两次调用得到不同标号。
+- `EXITM` 立即结束所属宏或重复块（置位帧的 `exiting` 标志）。
+
+### 11.5 重复块
+
+```asm
+REPT n          ; 或 REPEAT n
+IRP var,<a,b>
+IRPC var,<abc>
+WHILE expr
+ENDM
+```
+
+- `REPT n`/`REPEAT n` 执行宏体 `n` 次。
+- `IRP var,<a,b>` 让 `var` 遍历逗号分隔的字面列表；`IRPC var,<abc>` 让 `var` 遍历每个字符。
+- `WHILE expr` 每轮重估条件；其迭代上限与 `--max-rep` 共用。
+
+```asm
+start:
+    REPT 3
+    nop                 ; nop x3
+    ENDM
+    IRP r,<ax,bx>
+    inc r               ; inc ax / inc bx
+    ENDM
+    IRPC c,<12>
+    push c              ; push 1 / push 2
+    ENDM
+end start
+```
+
+### 11.6 条件汇编
+
+```asm
+IF expr / IFE expr / IFDEF name / IFNDEF name / IFB arg / IFNB arg / IFIDN a,b / IFIDNI a,b
+ELSE / ELSEIF ... / ENDIF
+```
+
+- `IF`/`IFE` 取常量表达式（`IFE` 在表达式为零时为真）；`IFDEF`/`IFNDEF` 判断某符号（`EQU`/`=`/文本等价/宏）是否已在本层登记；`IFB`/`IFNB` 判断实参空/非空；`IFIDN`/`IFIDNI` 比较两段文本（大小写敏感/不敏感）。
+- `ELSEIF` 族与 `ENDIF` 可任意嵌套；条件块不得跨文件。
+
+条件表达式支持 `+ - * / MOD SHL SHR`、关系运算 `EQ NE LT LE GT GE`（真 = `-1`）与 `NOT AND OR XOR`；字面量支持 `0FFh`/`1010b`/`777o`/`10d` 及 `0x` 前缀。
+
+```asm
+VER = 2
+start:
+    IF VER GE 2
+    mov ax, 1
+    ELSE
+    mov ax, 2
+    ENDIF
+    IFDEF VER
+    mov bx, 3
+    ENDIF
+    IFE VER - 2
+    mov cx, 4
+    ENDIF
+end start
+```
+
+### 11.7 文本等价
+
+- `name EQU <text>` 与 `name TEXTEQU <text>` 记录文本替换；裸实参会先展开文本等价，`<>` 中的不会。
+- `CATSTR a, b` 拼接实参文本；`SUBSTR`、`SIZESTR`、`INSTR` 分别求子串、字节长度与 1 起始位置（不存在时为 0）。
+
+```asm
+a TEXTEQU <1>
+b TEXTEQU <2>
+c CATSTR a, b        ; c -> "12"
+n SIZESTR <abcd>     ; n -> 4
+```
+
+### 11.8 包含与工具
+
+- `INCLUDE file`、`INCLUDE <file>`、`INCLUDE "file"` —— 搜索顺序与 `%include` 相同。
+- `PURGE name[, ...]` 删除宏与等价。
+- `.ERR` 族——`.ERR`/`.ERRE`/`.ERRNZ`/`.ERRDEF`/`.ERRNDEF`/`.ERRB`/`.ERRNB`/`.ERRIDN`/`.ERRIDNI`/`.ERR1`/`.ERR2`——条件性报告 `AS286`，消息取自源码。
+
+### 11.9 诊断与已知缺口
+
+- `AS287` 覆盖 `MACRO`/`ENDM`/`REPT`/`IF` 的配对、签名与位置错误（缺少必填实参、实参过多、宏/重复/条件未闭合、孤立 `ENDM`）。
+- `AS288` 报告条件表达式非常量。
+- `AS286` 由 `.ERR` 族触发。
+
+已知缺口：`%` 展开运算符、`IFDEF` 看不到代码标签（MASM 只在汇编遍才知道标签）、`OPTION` 语义，以及 HLL 条目（`.IF`/`.WHILE`/`.REPEAT` 语法糖）——后两者仍报告 `AS282`。
+
+## 12. 原生 `tatum` `#` 宏系统（`--syntax=tatum`）
+
+`--syntax=tatum`（默认）方言**不运行文本预处理器**：它拥有自己的卫生 `#` 指令宏系统，词法化并解析整个文件、执行元语句，产出**语句 IR** 直接交给汇编器——没有文本中间层。规范性语法参考见 [`syntax-v0.1.md`](syntax-v0.1.md)；§10 是设计记录。本节按与 `%`、MASM 相同的结构概括其展开语义。
+
+### 12.1 定义
+
+- `#const NAME = expr` —— 定义期求值，存为 int64，不可赋值。
+- `#expr NAME(p: value, ...) = expr` —— 每次调用处求值；定义体用 `=`（不用 `{}`）；结果作为整体参与外层宏层表达式。
+- `#macro NAME(p, ...) { ... }` —— `{}` 内是语句序列；调用为 `NAME(args)`；默认允许递归。
+- `#var NAME = expr` —— 可变绑定，用 `name = expr` 赋值；每个展开帧拥有独立实例。
+- `#local a, b` —— 宏体内部的静态声明，定义期处理；每次展开生成新名 `..@<展开号>.<name>`（用于以文本形式输出的标号）。
+- `#import "lib.ttm" as alias` —— 把另一文件加载为隔离的编译期模块；其顶层 `#const`/`#expr`/`#macro` 以 `alias::NAME` 导出。
+
+### 12.2 形参类别
+
+形参写作 `name` 或 `name: class`；未标注 = `tokens`。标注是**调用处契约**，在调用处校验并按类别代入：
+
+| 类别 | 调用处检查 | 代入 |
+| --- | --- | --- |
+| `tokens`（默认） | 无 | 原样代入记号序列 |
+| `ident` | 恰好一个标识符 | 使用调用处传入的名字，不改名 |
+| `value` | 一个表达式 | 调用处求值，按值使用 |
+| `stmt` | 恰好一条语句 | 按语句结构代入 |
+| `reg` / `mem` / `imm` | 形状检查（寄存器 / 带括号内存 / 无括号无逗号） | 原样代入，检查后同 `tokens` |
+
+默认值写作 `name[: class] = <tokens>`，须连续位于列表末尾，其后只能跟变参 `name...`（变参既不能带类别也不能带默认值）。操作数类别 `reg`/`mem`/`imm` 仅限宏使用（用在 `#expr` 形参上报 `PA026`）；形状不符在调用语句报 `EX064`/`EX065`/`EX066`。
+
+### 12.3 控制流
+
+- `#if (cond) { ... } #elseif (cond) { ... } #else { ... }` —— 条件必须加括号且为 `value` 表达式；`defined()`/`is_macro()` 取代 `#ifdef`/`#ifndef` 族。
+- `#while (cond) { ... }`、`#repeat (n) { ... }`、`#for (x in seq) { ... }` —— `seq` 是列表字面量 `[a, b, c]`、范围 `a..b`（左闭右开，可选 `step n`）或按顶层逗号拆分的 `tokens` 形参。
+- `#break`/`#continue` 结束或进入最内层循环的下一轮；`#return` 无值返回当前宏。
+
+### 12.4 卫生与名字解析
+
+- 形参是卫生的：宏体内对它的引用不会捕获调用处的同名符号。
+- 宏展开帧的父作用域是全局作用域：宏体能读全局 `#const`/`#var`/`#expr`/宏，但看不到调用处块的局部绑定。
+- 编译期名字（宏、`#const`、`#expr`）在**执行期**对当前全局环境解析——后定义可见，且支持互递归。
+- 未声明的标识符保持字面，可有意定义全局标号。
+
+### 12.5 上限与诊断
+
+| 项 | 默认 | 配置键 |
+| --- | --- | --- |
+| 宏展开深度 | 256 | `max-depth` |
+| `#include` / `#import` 嵌套 | 64 | `max-include` |
+| 单循环迭代数 | 1,000,000 | `max-rep` |
+
+- 诊断带稳定错误码（渲染为 `file:line:column: error[EX015]: ...`），并带宏展开链作为 note；错误数上限为 `--max-errors`（默认 20）。
+- 超过 `max-depth` 报错，消息须包含调用链（`gen_table -> gen_table -> ...`）。
+

@@ -1,7 +1,7 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -19,7 +19,7 @@ Sections 1–9 cover only that preprocessor macro system; its behavior matches t
 
 ### 1.1 Macro Mechanisms by `--syntax` Dialect
 
-Each dialect owns exactly one macro/expansion stage; the table below is a quick map. Sections 2–9 are the normative reference for the `%` dialect, [`syntax-v0.1.md`](syntax-v0.1.md) §4–§5 for the `#` dialect, and [`design-frontends.md`](design-frontends.md) §2.4 for the MASM text preprocessor.
+Each dialect owns exactly one macro/expansion stage; the table below is a quick map. Sections 2–9 are the normative reference for the `%` dialect, [`syntax-v0.1.md`](syntax-v0.1.md) §4–§5 for the `#` dialect, and [`design-frontends.md`](design-frontends.md) §2.4 for the MASM text preprocessor; §11 and §12 below are this document's spec summaries for the MASM and `#` systems.
 
 | `--syntax` | Macro definition | Call | Parameters | Repetition | Local labels | Text substitution |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ load(rax, 1)                // mov rax, 1
 load(rax, [rbp - 8])        // mov rax, [rbp - 8]
 ```
 
-`#const`/`#var` bind values at expansion time, `#expr` evaluates at the call site, and `#macro` substitutes statements. Introspection builtins (`defined()`, `is_macro()`, `is_reg()` …) are listed in [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2; §10 below is the design record.
+`#const`/`#var` bind values at expansion time, `#expr` evaluates at the call site, and `#macro` substitutes statements. Introspection builtins (`defined()`, `is_macro()`, `is_reg()` …) are listed in [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2; §12 below summarizes the spec and §10 is the design record.
 
 #### 1.1.2 `--syntax=nasm` — `%` text preprocessor
 
@@ -100,7 +100,7 @@ start:
 end start
 ```
 
-`&` concatenates a formal with adjacent text (`mov &reg&x, v`), `!` escapes the next character, and `<>` takes text literally (commas inside do not split arguments). Textual equivalence uses `EQU`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`.
+`&` concatenates a formal with adjacent text (`mov &reg&x, v`), `!` escapes the next character, and `<>` takes text literally (commas inside do not split arguments). Textual equivalence uses `EQU`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`; §11 below is the full spec.
 
 ## 2. Data Structures
 
@@ -1147,3 +1147,204 @@ Conclusion: zero-argument `#expr` and `#macro` calls are written uniformly as `N
 | `%%name`, `%local` | Explicit `#local` (block scope) |
 | `%rotate`, `%00`, `%?` etc. | Not included, TBD (`%?` family is already implemented for the `%` dialect per §3.8) |
 | String macro directives | Not included, TBD |
+
+## 11. MASM Text Preprocessor (`--syntax=masm` / `--syntax=asm86`)
+
+`--syntax=masm` and `--syntax=asm86` share one text preprocessor (ADR-0260 D5). It performs **textual substitution** on whole source lines before lexing and parsing: a formal is substituted by name (case-insensitive), `&` is a concatenation operator when adjacent to a formal, `!` escapes the next character, and `<>` takes text literally (commas inside do not split arguments). Because `&` is ambiguous with `AND` at the token level, this module consumes **line text**, substitutes, then hands the result back to the normal lexical/render path; macro and repeat bodies are stored as raw line arrays, exactly like the NASM side.
+
+### 11.1 Data Structures
+
+The MASM preprocessor state is independent of the NASM `%` preprocessor state (they are not unified: the formal-parameter model, default syntax, `LOCAL` semantics, and `&` concatenation all differ — ADR-0231 §3 rejected "rewrite to `%macro` and feed the NASM preprocessor").
+
+| Structure | Fields | Purpose |
+| --- | --- | --- |
+| `MasmParam` | `name`, `def`, `req`, `vararg` | One formal: declaration spelling, default text (`<>` stripped), `:REQ`, `:VARARG` |
+| `MasmDef` | `name` (lowercase key), `decl`, `params`, `lines`, `ln`, `n_lines`, `def_file`, `def_line` | One macro: the body as raw lines with per-line source positions |
+| `MasmBind` | `name`, `val` | One binding: a formal, loop variable, or `LOCAL` name → substitution text |
+| `MasmFrame` | `prev`, `kind` (`MF_MACRO`/`MF_LOOP`), `binds`, `id`, `exiting` | One expansion frame; `exiting` is set by `EXITM` |
+| `MasmNum` | `name`, `v`, `known` | Numeric constant from `EQU`/`=`/`SIZESTR`/`INSTR`; `known` = evaluable at this layer |
+| `MasmState` | `defs`, `nums`, `conds`, `frame`, `serial` | The whole state; `serial` sequences `LOCAL` unique names |
+
+Textual equivalences (`name EQU <text>`, `name TEXTEQU <text>`) deliberately reuse the NASM `pp->macros` `MK_LAZY` entries, so ordinary lines auto-expand them through the existing `pp_expand()` path. The conditional stack (`conds`) has the same shape as the NASM side but is stored separately.
+
+### 11.2 Macro Definition and Call
+
+```asm
+name MACRO [p1[:REQ][:=<default>]], ... ENDM
+```
+
+- `name MACRO ...` ... `ENDM` defines a macro; the name key is stored lowercase (case-insensitive).
+- A formal may carry `:REQ` (argument required) or `:=<default>` (used when the argument is omitted). `p:VARARG` is allowed only as the **last** formal and absorbs all remaining arguments.
+- Invocation is `name arg1, arg2, ...` in statement position; a label may precede the call (`lbl: name args`) and is preserved.
+
+```asm
+.model small
+.code
+sum MACRO a:=<7>, b:=<8>
+    mov ax, a
+    add ax, b
+ENDM
+
+start:
+    sum          ; mov ax, 7 / add ax, 8
+    sum 1, 2     ; mov ax, 1 / add ax, 2
+end start
+```
+
+### 11.3 Formal Substitution
+
+- Substitution is **by name** and case-insensitive: every occurrence of a formal identifier in the body is replaced by its argument text.
+- `&` adjacent to a formal concatenates: `mov &reg&x, v` with `reg` = `a` becomes `mov ax, v`.
+- `!` escapes the next character, suppressing its special meaning.
+- Text in `<>` is taken literally: commas inside do not split arguments, and the text is not recursively expanded as a textual equivalence.
+
+### 11.4 `LOCAL` and `EXITM`
+
+```asm
+load_pair MACRO a:=<7>, b:=<8>
+    LOCAL skip
+    mov ax, a
+    mov bx, b
+    jmp skip
+    inc ax          ; never reached
+skip:
+ENDM
+```
+
+- `LOCAL a, b` generates a unique label `@@L<number>_<name>` per invocation (`?` is a numeric prefix in Tatum lexing and cannot be a local name). The number advances with `MasmState.serial`, so two calls of the same macro get distinct labels.
+- `EXITM` immediately ends the owning macro or repeat block (sets the frame's `exiting` flag).
+
+### 11.5 Repeat Blocks
+
+```asm
+REPT n          ; or REPEAT n
+IRP var,<a,b>
+IRPC var,<abc>
+WHILE expr
+ENDM
+```
+
+- `REPT n`/`REPEAT n` executes the body `n` times.
+- `IRP var,<a,b>` iterates `var` over the comma-separated literal list; `IRPC var,<abc>` iterates `var` over each character.
+- `WHILE expr` reevaluates the condition each round; its iteration limit is shared with `--max-rep`.
+
+```asm
+start:
+    REPT 3
+    nop                 ; nop x3
+    ENDM
+    IRP r,<ax,bx>
+    inc r               ; inc ax / inc bx
+    ENDM
+    IRPC c,<12>
+    push c              ; push 1 / push 2
+    ENDM
+end start
+```
+
+### 11.6 Conditional Assembly
+
+```asm
+IF expr / IFE expr / IFDEF name / IFNDEF name / IFB arg / IFNB arg / IFIDN a,b / IFIDNI a,b
+ELSE / ELSEIF ... / ENDIF
+```
+
+- `IF`/`IFE` take constant expressions (`IFE` is true when the expression is zero); `IFDEF`/`IFNDEF` test whether a symbol (`EQU`/`=`/textual equivalence/macro) is recorded at this layer; `IFB`/`IFNB` test blank/non-blank arguments; `IFIDN`/`IFIDNI` compare two texts (case-sensitive / case-insensitive).
+- The `ELSEIF` family and `ENDIF` nest arbitrarily; a conditional block may not span files.
+
+Conditional expressions support `+ - * / MOD SHL SHR`, relations `EQ NE LT LE GT GE` (true = `-1`), and `NOT AND OR XOR`; literals support `0FFh`/`1010b`/`777o`/`10d` and the `0x` prefix.
+
+```asm
+VER = 2
+start:
+    IF VER GE 2
+    mov ax, 1
+    ELSE
+    mov ax, 2
+    ENDIF
+    IFDEF VER
+    mov bx, 3
+    ENDIF
+    IFE VER - 2
+    mov cx, 4
+    ENDIF
+end start
+```
+
+### 11.7 Textual Equivalence
+
+- `name EQU <text>` and `name TEXTEQU <text>` record textual substitutions; bare arguments expand textual equivalences first, those in `<>` do not.
+- `CATSTR a, b` concatenates the text of its arguments; `SUBSTR`, `SIZESTR`, and `INSTR` derive a substring, the byte length, and the 1-based position (0 when absent).
+
+```asm
+a TEXTEQU <1>
+b TEXTEQU <2>
+c CATSTR a, b        ; c -> "12"
+n SIZESTR <abcd>     ; n -> 4
+```
+
+### 11.8 Inclusion and Utilities
+
+- `INCLUDE file`, `INCLUDE <file>`, `INCLUDE "file"` — same search order as `%include`.
+- `PURGE name[, ...]` deletes macros and equivalences.
+- The `.ERR` family — `.ERR`/`.ERRE`/`.ERRNZ`/`.ERRDEF`/`.ERRNDEF`/`.ERRB`/`.ERRNB`/`.ERRIDN`/`.ERRIDNI`/`.ERR1`/`.ERR2` — reports `AS286` conditionally, with the message taken from source.
+
+### 11.9 Diagnostics and Known Gaps
+
+- `AS287` covers `MACRO`/`ENDM`/`REPT`/`IF` pairing, signature, and position errors (missing required argument, too many arguments, unterminated macro/repeat/conditional, orphan `ENDM`).
+- `AS288` reports a conditional expression that is not constant.
+- `AS286` is raised by the `.ERR` family.
+
+Known gaps: the `%` expansion operator, `IFDEF` cannot see code labels (MASM only knows labels in the assembly pass), `OPTION` semantics, and HLL items (`.IF`/`.WHILE`/`.REPEAT` sugar) — the last two still report `AS282`.
+
+## 12. Native `tatum` `#` Macro System (`--syntax=tatum`)
+
+The `--syntax=tatum` (default) dialect runs **no text preprocessor**: it has its own hygienic `#`-directive macro system that lexes and parses the whole file, executes meta-statements, and emits **statement IR** consumed directly by the assembler — there is no textual intermediate layer. The normative syntax reference is [`syntax-v0.1.md`](syntax-v0.1.md); §10 is the design record. This section summarizes the expansion semantics in the same shape as the `%` and MASM sections.
+
+### 12.1 Definitions
+
+- `#const NAME = expr` — evaluated at definition time, stored as an int64, not assignable.
+- `#expr NAME(p: value, ...) = expr` — evaluated at every call site; the body uses `=` (not `{}`); the result participates in the surrounding macro-layer expression as a whole.
+- `#macro NAME(p, ...) { ... }` — the `{}` contains a statement sequence; invocation is `NAME(args)`; recursion is allowed by default.
+- `#var NAME = expr` — a mutable binding, assigned with `name = expr`; each expansion frame owns an independent instance.
+- `#local a, b` — a static declaration inside a macro body, processed at definition time; produces a fresh name `..@<expansion-number>.<name>` per expansion (for labels emitted as text).
+- `#import "lib.ttm" as alias` — loads another file as an isolated compile-time module; its top-scope `#const`/`#expr`/`#macro` are exported under `alias::NAME`.
+
+### 12.2 Parameter Categories
+
+Formals are written `name` or `name: class`; unannotated = `tokens`. The annotation is an **invocation-site contract**, checked at the call site and substituted per category:
+
+| Category | Invocation-site check | Substitution |
+| --- | --- | --- |
+| `tokens` (default) | none | verbatim token sequence |
+| `ident` | exactly one identifier | the passed name, no renaming |
+| `value` | one expression | evaluated at the call site, used by value |
+| `stmt` | exactly one statement | substituted by statement structure |
+| `reg` / `mem` / `imm` | shape check (register / bracketed memory / non-bracketed, non-comma) | verbatim, like `tokens` after the check |
+
+Defaults are written `name[: class] = <tokens>`, contiguous at the end and followed only by a variadic `name...` (which may carry neither a category nor a default). The operand categories `reg`/`mem`/`imm` are macro-only (rejected on `#expr` parameters with `PA026`); wrong shapes report `EX064`/`EX065`/`EX066`.
+
+### 12.3 Control Flow
+
+- `#if (cond) { ... } #elseif (cond) { ... } #else { ... }` — conditions must be parenthesized and are `value` expressions; `defined()`/`is_macro()` replace the `#ifdef`/`#ifndef` family.
+- `#while (cond) { ... }`, `#repeat (n) { ... }`, `#for (x in seq) { ... }` — `seq` is a list literal `[a, b, c]`, a range `a..b` (left-closed, right-open, optional `step n`), or a `tokens` parameter split at top-level commas.
+- `#break`/`#continue` end or advance the innermost loop; `#return` returns from the current macro with no value.
+
+### 12.4 Hygiene and Name Resolution
+
+- Formal parameters are hygienic: body references do not capture same-name symbols at the call site.
+- The parent scope of a macro expansion frame is the global scope: the body reads global `#const`/`#var`/`#expr`/macros but cannot see the call site's local block bindings.
+- Compile-time names (macros, `#const`, `#expr`) resolve **at execution time** against the current global environment — later definitions are visible, and mutual recursion works.
+- Undeclared identifiers stay literal and may intentionally define global labels.
+
+### 12.5 Limits and Diagnostics
+
+| Item | Default | Config key |
+| --- | --- | --- |
+| Macro expansion depth | 256 | `max-depth` |
+| `#include` / `#import` nesting | 64 | `max-include` |
+| Iterations per loop | 1,000,000 | `max-rep` |
+
+- Diagnostics carry stable codes (rendered `file:line:column: error[EX015]: ...`) with the macro expansion chain as notes; the error-count limit is `--max-errors` (default 20).
+- Exceeding `max-depth` reports an error whose message includes the call chain (`gen_table -> gen_table -> ...`).
+
