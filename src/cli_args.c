@@ -458,467 +458,482 @@ void cli_args_init(CliArgs *a) {
     a->emit_doc = -1;
 }
 
-int cli_parse_args(CliArgs *a, int argc, char **argv) {
-    OptParser parser;
-    opt_parser_init(&parser, argc, argv, OPTIONS, (int)(sizeof OPTIONS / sizeof OPTIONS[0]));
-
-    OptResult r;
-    for (;;) {
-        OptEvent ev = opt_next(&parser, &r);
-        if (ev == OPT_END) {
-            break;
+/* -f/--format 的取值解析。返回 -1 表示继续，2 表示已报错退出。 */
+static int cli_apply_format(CliArgs *a, const char *arg) {
+    static const struct {
+        const char *name;
+        int format;
+    } formats[] = {
+        {"bin", TATUM_FORMAT_BIN},         {"elf64", TATUM_FORMAT_ELF64},
+        {"win64", TATUM_FORMAT_WIN64},     {"macho64", TATUM_FORMAT_MACHO64},
+        {"elf32", TATUM_FORMAT_ELF32},     {"win32", TATUM_FORMAT_WIN32},
+        {"macho32", TATUM_FORMAT_MACHO32}, {"omf", TATUM_FORMAT_OMF},
+    };
+    for (size_t i = 0; i < sizeof formats / sizeof formats[0]; i++) {
+        if (strcmp(arg, formats[i].name) == 0) {
+            a->format = formats[i].format;
+            return -1;
         }
-        if (ev == OPT_ERROR) {
-            diag_tool_error_c("CL011", "%s", r.error);
+    }
+    diag_tool_error_c("CL001",
+                      "invalid format '%s' (expected 'bin', 'elf64', 'win64', "
+                      "'macho64', 'elf32', 'win32', 'macho32' or 'omf')",
+                      arg);
+    usage(stderr);
+    return 2;
+}
+
+static int cli_apply_long(CliArgs *a, const OptResult *r);
+
+/* 分发带规范短选项字符的选项。返回 -1 表示继续，0/2 表示立即退出。 */
+static int cli_apply_short(CliArgs *a, const OptResult *r) {
+    switch (r->opt) {
+    case 'o':
+        if (a->output) {
+            diag_tool_error_c("CL005", "duplicate output option");
             usage(stderr);
             return 2;
         }
-        if (ev == OPT_OPERAND) {
-            if (a->input) {
-                diag_tool_error_c("CL009", "multiple input files given");
-                usage(stderr);
-                return 2;
-            }
-            a->input = r.operand;
-            continue;
+        a->output = r->arg;
+        break;
+    case 'g':
+        a->debug_info = true;
+        break;
+    case 'W':
+    case 'w': {
+        char bad[160];
+        if (!parse_warn_value(r->arg, &a->warn_cli, a->suppress_cli, &a->n_suppress_cli, bad,
+                              sizeof bad)) {
+            report_warn_error(bad);
+            usage(stderr);
+            return 2;
         }
+        break;
+    }
+    case 'f':
+        return cli_apply_format(a, r->arg);
+    case 'O':
+        /* 只记原始取值，校验放到选项扫描之后：重复出现时最后生效，
+         * 与 NASM 一致（ADR-0091 D3）。 */
+        a->opt_level_arg = r->arg;
+        break;
+    case 'I':
+        push_str(&a->incdirs, &a->n_incdirs, r->arg);
+        break;
+    case 'D':
+        push_str(&a->defines, &a->n_defines, r->arg);
+        break;
+    case 'p':
+        if (strlen(r->arg) != 1 || !config_prefix_char_ok(r->arg[0])) {
+            diag_tool_error_c("CL002", "invalid prefix character '%s'", r->arg);
+            usage(stderr);
+            return 2;
+        }
+        a->prefix = r->arg[0];
+        break;
+    case 'M':
+        a->dependencies = true;
+        break;
+    case 'E':
+        a->preprocess_only = true;
+        break;
+    case 'l':
+        if (a->list_file) {
+            diag_tool_error_c("CL005", "duplicate list option");
+            usage(stderr);
+            return 2;
+        }
+        a->list_file = r->arg;
+        break;
+    case 'h':
+        /* 帮助立即生效，不再校验其后的参数 */
+        usage(stdout);
+        return 0;
+    case 'V':
+        /* 版本立即生效，不再校验其后的参数 */
+        printf("tatum " TATUM_VERSION "\n");
+        return 0;
+    default:
+        return cli_apply_long(a, r);
+    }
+    return -1;
+}
 
-        /* OPT_OPTION：按规范短选项字符分发（纯长选项为 'line-markers'） */
-        switch (r.opt) {
-        case 'o':
-            if (a->output) {
-                diag_tool_error_c("CL005", "duplicate output option");
-                usage(stderr);
-                return 2;
-            }
-            a->output = r.arg;
-            break;
-        case 'g':
-            a->debug_info = true;
-            break;
-        case 'W':
-        case 'w': {
-            char bad[160];
-            if (!parse_warn_value(r.arg, &a->warn_cli, a->suppress_cli, &a->n_suppress_cli, bad,
-                                  sizeof bad)) {
-                report_warn_error(bad);
-                usage(stderr);
-                return 2;
-            }
-            break;
+/* 源文本与预处理相关的长选项：--config、--comment*、--whitespace、--empty-ws、
+ * 各上限、--suppress、--show-suppressed、--no-preprocess。
+ * 返回 1 表示已处理，0 表示不属于本组，2 表示已报错退出。 */
+static int cli_long_source_option(CliArgs *a, const OptResult *r) {
+    if (strcmp(r->name, "show-suppressed") == 0) {
+        a->show_suppressed = true;
+        return 1;
+    }
+    if (strcmp(r->name, "no-preprocess") == 0) {
+        a->no_preprocess = true;
+        return 1;
+    }
+    if (strcmp(r->name, "config") == 0) {
+        a->config_path = r->arg;
+        return 1;
+    }
+    if (strcmp(r->name, "no-config") == 0) {
+        a->no_config = true;
+        return 1;
+    }
+    if (strcmp(r->name, "comment") == 0) {
+        if (strlen(r->arg) != 1 || !config_comment_char_ok(r->arg[0])) {
+            diag_tool_error_c("CL002", "invalid comment character '%s'", r->arg);
+            usage(stderr);
+            return 2;
         }
-        case 'f':
-            if (strcmp(r.arg, "bin") == 0) {
-                a->format = TATUM_FORMAT_BIN;
-            } else if (strcmp(r.arg, "elf64") == 0) {
-                a->format = TATUM_FORMAT_ELF64;
-            } else if (strcmp(r.arg, "win64") == 0) {
-                a->format = TATUM_FORMAT_WIN64;
-            } else if (strcmp(r.arg, "macho64") == 0) {
-                a->format = TATUM_FORMAT_MACHO64;
-            } else if (strcmp(r.arg, "elf32") == 0) {
-                a->format = TATUM_FORMAT_ELF32;
-            } else if (strcmp(r.arg, "win32") == 0) {
-                a->format = TATUM_FORMAT_WIN32;
-            } else if (strcmp(r.arg, "macho32") == 0) {
-                a->format = TATUM_FORMAT_MACHO32;
-            } else if (strcmp(r.arg, "omf") == 0) {
-                a->format = TATUM_FORMAT_OMF;
-            } else {
-                diag_tool_error_c("CL001",
-                                  "invalid format '%s' (expected 'bin', 'elf64', 'win64', "
-                                  "'macho64', 'elf32', 'win32', 'macho32' or 'omf')",
-                                  r.arg);
-                usage(stderr);
-                return 2;
-            }
-            break;
-        case 'O':
-            /* 只记原始取值，校验放到选项扫描之后：重复出现时最后生效，
-             * 与 NASM 一致（ADR-0091 D3）。 */
-            a->opt_level_arg = r.arg;
-            break;
-        case 'I':
-            push_str(&a->incdirs, &a->n_incdirs, r.arg);
-            break;
-        case 'D':
-            push_str(&a->defines, &a->n_defines, r.arg);
-            break;
-        case 'p':
-            if (strlen(r.arg) != 1 || !config_prefix_char_ok(r.arg[0])) {
-                diag_tool_error_c("CL002", "invalid prefix character '%s'", r.arg);
-                usage(stderr);
-                return 2;
-            }
-            a->prefix = r.arg[0];
-            break;
-        case 'M':
-            a->dependencies = true;
-            break;
-        case 'E':
-            a->preprocess_only = true;
-            break;
-        case 'l':
-            if (a->list_file) {
-                diag_tool_error_c("CL005", "duplicate list option");
-                usage(stderr);
-                return 2;
-            }
-            a->list_file = r.arg;
-            break;
-        case 'h':
-            /* 帮助立即生效，不再校验其后的参数 */
-            usage(stdout);
-            return 0;
-        case 'V':
-            /* 版本立即生效，不再校验其后的参数 */
-            printf("tatum " TATUM_VERSION "\n");
-            return 0;
-        default:
-            if (r.name && strcmp(r.name, "show-suppressed") == 0) {
-                a->show_suppressed = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "line-markers") == 0) {
-                a->line_markers = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "emit-asm") == 0) {
-                a->emit_asm = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "dump-tokens") == 0) {
-                a->dump_tokens = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "emit-doc") == 0) {
-                if (strcmp(r.arg, "html") == 0) {
-                    a->emit_doc = TATUM_DOC_HTML;
-                } else if (strcmp(r.arg, "markdown") == 0) {
-                    a->emit_doc = TATUM_DOC_MARKDOWN;
-                } else if (strcmp(r.arg, "json") == 0) {
-                    a->emit_doc = TATUM_DOC_JSON;
-                } else {
-                    diag_tool_error_c("CL001",
-                                      "invalid doc format '%s' (expected html, markdown or json)",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "no-preprocess") == 0) {
-                a->no_preprocess = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "config") == 0) {
-                a->config_path = r.arg;
-                break;
-            }
-            if (r.name && strcmp(r.name, "no-config") == 0) {
-                a->no_config = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "comment") == 0) {
-                if (strlen(r.arg) != 1 || !config_comment_char_ok(r.arg[0])) {
-                    diag_tool_error_c("CL002", "invalid comment character '%s'", r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                a->comment = r.arg[0];
-                break;
-            }
-            if (r.name && strcmp(r.name, "comment-priority") == 0) {
-                if (strcmp(r.arg, "keep") == 0) {
-                    a->comment_keep_priority = 1;
-                } else if (strcmp(r.arg, "discard") == 0) {
-                    a->comment_keep_priority = 0;
-                } else {
-                    diag_tool_error_c(
-                        "CL001", "invalid comment priority '%s' (expected 'keep' or 'discard')",
-                        r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "comment-nesting") == 0) {
-                if (strcmp(r.arg, "on") == 0) {
-                    a->comment_nesting = 1;
-                } else if (strcmp(r.arg, "off") == 0) {
-                    a->comment_nesting = 0;
-                } else {
-                    diag_tool_error_c("CL001",
-                                      "invalid comment nesting mode '%s' (expected 'on' or 'off')",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "whitespace") == 0) {
-                if (strcmp(r.arg, "normalize") == 0) {
-                    a->whitespace_preserve = 0;
-                } else if (strcmp(r.arg, "preserve") == 0) {
-                    a->whitespace_preserve = 1;
-                } else {
-                    diag_tool_error_c(
-                        "CL001",
-                        "invalid whitespace mode '%s' (expected 'normalize' or 'preserve')", r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "empty-ws") == 0) {
-                if (strcmp(r.arg, "keep") == 0) {
-                    a->empty_ws_drop = 0;
-                } else if (strcmp(r.arg, "drop") == 0) {
-                    a->empty_ws_drop = 1;
-                } else {
-                    diag_tool_error_c(
-                        "CL001", "invalid empty whitespace mode '%s' (expected 'keep' or 'drop')",
-                        r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "max-depth") == 0) {
-                if (!parse_limit(r.arg, &a->max_depth)) {
-                    diag_tool_error_c("CL003", "invalid max-depth '%s' (expected 1..%d)", r.arg,
-                                      CLI_LIMIT_MAX);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "max-include") == 0) {
-                if (!parse_limit(r.arg, &a->max_include)) {
-                    diag_tool_error_c("CL003", "invalid max-include '%s' (expected 1..%d)", r.arg,
-                                      CLI_LIMIT_MAX);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "max-rep") == 0) {
-                if (!parse_limit(r.arg, &a->max_rep)) {
-                    diag_tool_error_c("CL003", "invalid max-rep '%s' (expected 1..%d)", r.arg,
-                                      CLI_LIMIT_MAX);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "read-buffer") == 0) {
-                int n = -1;
-                if (!parse_limit_allow_zero(r.arg, &n) || n > (int)TATUM_MAX_READ_BUFFER) {
-                    diag_tool_error_c("CL003", "invalid read-buffer '%s' (expected 0..%u)", r.arg,
-                                      TATUM_MAX_READ_BUFFER);
-                    usage(stderr);
-                    return 2;
-                }
-                a->read_buffer = n;
-                break;
-            }
-            if (r.name && strcmp(r.name, "max-errors") == 0) {
-                /* 0 = 不限制（映射为 -1），其余 1..CLI_LIMIT_MAX（ADR-0039 D6） */
-                int v = 0;
-                if (!parse_limit_allow_zero(r.arg, &v)) {
-                    diag_tool_error_c("CL003", "invalid max-errors '%s' (expected 0..%d)", r.arg,
-                                      CLI_LIMIT_MAX);
-                    usage(stderr);
-                    return 2;
-                }
-                a->max_errors = (v == 0) ? -1 : v;
-                break;
-            }
-            if (r.name && strcmp(r.name, "suppress") == 0) {
-                char bad[16];
-                DiagSuppressStatus st = parse_suppress_value(r.arg, a->suppress_cli,
-                                                             &a->n_suppress_cli, bad, sizeof bad);
-                if (st != DIAG_SUPPRESS_OK) {
-                    report_suppress_error(st, bad);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "branch-relax") == 0) {
-                if (strcmp(r.arg, "auto") == 0) {
-                    a->branch_relax = TATUM_BRANCH_RELAX_AUTO;
-                } else if (strcmp(r.arg, "none") == 0) {
-                    a->branch_relax = TATUM_BRANCH_RELAX_NONE;
-                } else {
-                    diag_tool_error_c(
-                        "CL001", "invalid branch relaxation mode '%s' (expected 'auto' or 'none')",
-                        r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "number-overflow") == 0) {
-                if (strcmp(r.arg, "error") == 0) {
-                    a->number_overflow = TATUM_NUMBER_OVERFLOW_ERROR;
-                } else if (strcmp(r.arg, "warn") == 0) {
-                    a->number_overflow = TATUM_NUMBER_OVERFLOW_WARN;
-                } else {
-                    diag_tool_error_c(
-                        "CL001", "invalid number overflow mode '%s' (expected 'error' or 'warn')",
-                        r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "syntax") == 0) {
-                if (strcmp(r.arg, "tatum") == 0) {
-                    a->syntax = TATUM_SYNTAX_TATUM;
-                } else if (strcmp(r.arg, "nasm") == 0) {
-                    a->syntax = TATUM_SYNTAX_NASM;
-                } else if (strcmp(r.arg, "asm86") == 0) {
-                    a->syntax = TATUM_SYNTAX_ASM86;
-                } else if (strcmp(r.arg, "masm") == 0) {
-                    a->syntax = TATUM_SYNTAX_MASM;
-                } else {
-                    diag_tool_error_c("CL001",
-                                      "invalid syntax '%s' "
-                                      "(expected 'tatum', 'nasm', 'asm86' or "
-                                      "'masm')",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "compat") == 0) {
-                if (strcmp(r.arg, "none") == 0) {
-                    a->compat = TATUM_COMPAT_NONE;
-                } else if (strcmp(r.arg, "asm86") == 0) {
-                    a->compat = TATUM_COMPAT_ASM86;
-                } else if (strcmp(r.arg, "asm86-v2") == 0) {
-                    a->compat = TATUM_COMPAT_ASM86_V2;
-                } else {
-                    diag_tool_error_c("CL001",
-                                      "invalid compat '%s' "
-                                      "(expected 'none', 'asm86' or "
-                                      "'asm86-v2')",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "rom-size") == 0) {
-                char *end = NULL;
-                errno = 0;
-                unsigned long long v = strtoull(r.arg, &end, 0);
-                if (!end || *end != '\0' || errno != 0 || v == 0) {
-                    diag_tool_error_c("CL004",
-                                      "invalid --rom-size '%s' "
-                                      "(expected a positive power of two)",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                a->rom_size = v;
-                break;
-            }
-            if (r.name && strcmp(r.name, "rom-fill") == 0) {
-                char *end = NULL;
-                errno = 0;
-                long v = strtol(r.arg, &end, 0);
-                if (!end || *end != '\0' || errno != 0 || v < 0 || v > 255) {
-                    diag_tool_error_c("CL004",
-                                      "invalid --rom-fill '%s' "
-                                      "(expected 0..255)",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                a->rom_fill = (int)v;
-                break;
-            }
-            if (r.name && strcmp(r.name, "rom-checksum") == 0) {
-                a->rom_checksum = 1;
-                break;
-            }
-            if (r.name && strcmp(r.name, "show-config") == 0) {
-                if (strcmp(r.arg, "default") == 0) {
-                    a->show_config = 1;
-                } else if (strcmp(r.arg, "actual") == 0) {
-                    a->show_config = 2;
-                } else {
-                    diag_tool_error_c(
-                        "CL001", "invalid show-config mode '%s' (expected 'default' or 'actual')",
-                        r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                break;
-            }
-            if (r.name && strcmp(r.name, "color") == 0) {
-                int m = theme_mode_from_name(r.arg);
-                if (m < 0) {
-                    diag_tool_error_c(
-                        "CL001",
-                        "invalid --color value '%s' (expected 'auto', 'always' or 'never')", r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                a->color_mode = m;
-                a->color_given = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "theme") == 0) {
-                a->theme_path = r.arg;
-                break;
-            }
-            if (r.name && strcmp(r.name, "no-theme") == 0) {
-                a->no_theme = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "show-colors") == 0) {
-                a->show_colors = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "disasm") == 0) {
-                a->disasm = true;
-                break;
-            }
-            if (r.name && strcmp(r.name, "disasm-bits") == 0) {
-                char *end = NULL;
-                long v = strtol(r.arg, &end, 10);
-                if (!end || *end != '\0' || (v != 16 && v != 32 && v != 64)) {
-                    diag_tool_error_c("CL001", "invalid --disasm-bits '%s' (expected 16, 32 or 64)",
-                                      r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                a->disasm_bits = (int)v;
-                break;
-            }
-            if (r.name && strcmp(r.name, "base") == 0) {
-                char *end = NULL;
-                errno = 0;
-                unsigned long long v = strtoull(r.arg, &end, 0);
-                if (!end || *end != '\0' || errno != 0) {
-                    diag_tool_error_c(
-                        "CL004", "invalid --base '%s' (expected an address such as 0x100)", r.arg);
-                    usage(stderr);
-                    return 2;
-                }
-                a->disasm_base = (uint64_t)v;
-                break;
-            }
-            diag_tool_error_c("CL014", "internal error: unhandled option '%s'",
-                              r.name ? r.name : "");
+        a->comment = r->arg[0];
+        return 1;
+    }
+    if (strcmp(r->name, "comment-priority") == 0) {
+        if (strcmp(r->arg, "keep") == 0) {
+            a->comment_keep_priority = 1;
+        } else if (strcmp(r->arg, "discard") == 0) {
+            a->comment_keep_priority = 0;
+        } else {
+            diag_tool_error_c(
+                "CL001", "invalid comment priority '%s' (expected 'keep' or 'discard')", r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "comment-nesting") == 0) {
+        if (strcmp(r->arg, "on") == 0) {
+            a->comment_nesting = 1;
+        } else if (strcmp(r->arg, "off") == 0) {
+            a->comment_nesting = 0;
+        } else {
+            diag_tool_error_c("CL001", "invalid comment nesting mode '%s' (expected 'on' or 'off')",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "whitespace") == 0) {
+        if (strcmp(r->arg, "normalize") == 0) {
+            a->whitespace_preserve = 0;
+        } else if (strcmp(r->arg, "preserve") == 0) {
+            a->whitespace_preserve = 1;
+        } else {
+            diag_tool_error_c("CL001",
+                              "invalid whitespace mode '%s' (expected 'normalize' or 'preserve')",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "empty-ws") == 0) {
+        if (strcmp(r->arg, "keep") == 0) {
+            a->empty_ws_drop = 0;
+        } else if (strcmp(r->arg, "drop") == 0) {
+            a->empty_ws_drop = 1;
+        } else {
+            diag_tool_error_c(
+                "CL001", "invalid empty whitespace mode '%s' (expected 'keep' or 'drop')", r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "max-depth") == 0) {
+        if (!parse_limit(r->arg, &a->max_depth)) {
+            diag_tool_error_c("CL003", "invalid max-depth '%s' (expected 1..%d)", r->arg,
+                              CLI_LIMIT_MAX);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "max-include") == 0) {
+        if (!parse_limit(r->arg, &a->max_include)) {
+            diag_tool_error_c("CL003", "invalid max-include '%s' (expected 1..%d)", r->arg,
+                              CLI_LIMIT_MAX);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "max-rep") == 0) {
+        if (!parse_limit(r->arg, &a->max_rep)) {
+            diag_tool_error_c("CL003", "invalid max-rep '%s' (expected 1..%d)", r->arg,
+                              CLI_LIMIT_MAX);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "read-buffer") == 0) {
+        int n = -1;
+        if (!parse_limit_allow_zero(r->arg, &n) || n > (int)TATUM_MAX_READ_BUFFER) {
+            diag_tool_error_c("CL003", "invalid read-buffer '%s' (expected 0..%u)", r->arg,
+                              TATUM_MAX_READ_BUFFER);
+            usage(stderr);
+            return 2;
+        }
+        a->read_buffer = n;
+        return 1;
+    }
+    if (strcmp(r->name, "max-errors") == 0) {
+        /* 0 = 不限制（映射为 -1），其余 1..CLI_LIMIT_MAX（ADR-0039 D6） */
+        int v = 0;
+        if (!parse_limit_allow_zero(r->arg, &v)) {
+            diag_tool_error_c("CL003", "invalid max-errors '%s' (expected 0..%d)", r->arg,
+                              CLI_LIMIT_MAX);
+            usage(stderr);
+            return 2;
+        }
+        a->max_errors = (v == 0) ? -1 : v;
+        return 1;
+    }
+    if (strcmp(r->name, "suppress") == 0) {
+        char bad[16];
+        DiagSuppressStatus st =
+            parse_suppress_value(r->arg, a->suppress_cli, &a->n_suppress_cli, bad, sizeof bad);
+        if (st != DIAG_SUPPRESS_OK) {
+            report_suppress_error(st, bad);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* 语言模式与 ROM 相关的长选项：--syntax、--compat、--branch-relax、
+ * --number-overflow、--rom-size、--rom-fill、--rom-checksum。
+ * 返回 1 表示已处理，0 表示不属于本组，2 表示已报错退出。 */
+static int cli_long_mode_option(CliArgs *a, const OptResult *r) {
+    if (strcmp(r->name, "rom-checksum") == 0) {
+        a->rom_checksum = 1;
+        return 1;
+    }
+    if (strcmp(r->name, "branch-relax") == 0) {
+        if (strcmp(r->arg, "auto") == 0) {
+            a->branch_relax = TATUM_BRANCH_RELAX_AUTO;
+        } else if (strcmp(r->arg, "none") == 0) {
+            a->branch_relax = TATUM_BRANCH_RELAX_NONE;
+        } else {
+            diag_tool_error_c(
+                "CL001", "invalid branch relaxation mode '%s' (expected 'auto' or 'none')", r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "number-overflow") == 0) {
+        if (strcmp(r->arg, "error") == 0) {
+            a->number_overflow = TATUM_NUMBER_OVERFLOW_ERROR;
+        } else if (strcmp(r->arg, "warn") == 0) {
+            a->number_overflow = TATUM_NUMBER_OVERFLOW_WARN;
+        } else {
+            diag_tool_error_c(
+                "CL001", "invalid number overflow mode '%s' (expected 'error' or 'warn')", r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "syntax") == 0) {
+        if (strcmp(r->arg, "tatum") == 0) {
+            a->syntax = TATUM_SYNTAX_TATUM;
+        } else if (strcmp(r->arg, "nasm") == 0) {
+            a->syntax = TATUM_SYNTAX_NASM;
+        } else if (strcmp(r->arg, "asm86") == 0) {
+            a->syntax = TATUM_SYNTAX_ASM86;
+        } else if (strcmp(r->arg, "masm") == 0) {
+            a->syntax = TATUM_SYNTAX_MASM;
+        } else {
+            diag_tool_error_c("CL001",
+                              "invalid syntax '%s' "
+                              "(expected 'tatum', 'nasm', 'asm86' or "
+                              "'masm')",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "compat") == 0) {
+        if (strcmp(r->arg, "none") == 0) {
+            a->compat = TATUM_COMPAT_NONE;
+        } else if (strcmp(r->arg, "asm86") == 0) {
+            a->compat = TATUM_COMPAT_ASM86;
+        } else if (strcmp(r->arg, "asm86-v2") == 0) {
+            a->compat = TATUM_COMPAT_ASM86_V2;
+        } else {
+            diag_tool_error_c("CL001",
+                              "invalid compat '%s' "
+                              "(expected 'none', 'asm86' or "
+                              "'asm86-v2')",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "rom-size") == 0) {
+        char *end = NULL;
+        errno = 0;
+        unsigned long long v = strtoull(r->arg, &end, 0);
+        if (!end || *end != '\0' || errno != 0 || v == 0) {
+            diag_tool_error_c("CL004",
+                              "invalid --rom-size '%s' "
+                              "(expected a positive power of two)",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        a->rom_size = v;
+        return 1;
+    }
+    if (strcmp(r->name, "rom-fill") == 0) {
+        char *end = NULL;
+        errno = 0;
+        long v = strtol(r->arg, &end, 0);
+        if (!end || *end != '\0' || errno != 0 || v < 0 || v > 255) {
+            diag_tool_error_c("CL004",
+                              "invalid --rom-fill '%s' "
+                              "(expected 0..255)",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        a->rom_fill = (int)v;
+        return 1;
+    }
+    return 0;
+}
+
+/* 输出与模式相关的长选项：--line-markers、--emit-asm、--dump-tokens、--emit-doc、
+ * --show-config、--color、--theme、--no-theme、--show-colors、--disasm、
+ * --disasm-bits、--base。返回 1 表示已处理，0 表示不属于本组，2 表示已报错退出。 */
+static int cli_long_output_option(CliArgs *a, const OptResult *r) {
+    if (strcmp(r->name, "show-colors") == 0) {
+        a->show_colors = true;
+        return 1;
+    }
+    if (strcmp(r->name, "line-markers") == 0) {
+        a->line_markers = true;
+        return 1;
+    }
+    if (strcmp(r->name, "emit-asm") == 0) {
+        a->emit_asm = true;
+        return 1;
+    }
+    if (strcmp(r->name, "dump-tokens") == 0) {
+        a->dump_tokens = true;
+        return 1;
+    }
+    if (strcmp(r->name, "emit-doc") == 0) {
+        if (strcmp(r->arg, "html") == 0) {
+            a->emit_doc = TATUM_DOC_HTML;
+        } else if (strcmp(r->arg, "markdown") == 0) {
+            a->emit_doc = TATUM_DOC_MARKDOWN;
+        } else if (strcmp(r->arg, "json") == 0) {
+            a->emit_doc = TATUM_DOC_JSON;
+        } else {
+            diag_tool_error_c("CL001", "invalid doc format '%s' (expected html, markdown or json)",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "show-config") == 0) {
+        if (strcmp(r->arg, "default") == 0) {
+            a->show_config = 1;
+        } else if (strcmp(r->arg, "actual") == 0) {
+            a->show_config = 2;
+        } else {
+            diag_tool_error_c(
+                "CL001", "invalid show-config mode '%s' (expected 'default' or 'actual')", r->arg);
+            usage(stderr);
+            return 2;
+        }
+        return 1;
+    }
+    if (strcmp(r->name, "color") == 0) {
+        int m = theme_mode_from_name(r->arg);
+        if (m < 0) {
+            diag_tool_error_c("CL001",
+                              "invalid --color value '%s' (expected 'auto', 'always' or 'never')",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        a->color_mode = m;
+        a->color_given = true;
+        return 1;
+    }
+    if (strcmp(r->name, "theme") == 0) {
+        a->theme_path = r->arg;
+        return 1;
+    }
+    if (strcmp(r->name, "no-theme") == 0) {
+        a->no_theme = true;
+        return 1;
+    }
+    if (strcmp(r->name, "disasm") == 0) {
+        a->disasm = true;
+        return 1;
+    }
+    if (strcmp(r->name, "disasm-bits") == 0) {
+        char *end = NULL;
+        long v = strtol(r->arg, &end, 10);
+        if (!end || *end != '\0' || (v != 16 && v != 32 && v != 64)) {
+            diag_tool_error_c("CL001", "invalid --disasm-bits '%s' (expected 16, 32 or 64)",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        a->disasm_bits = (int)v;
+        return 1;
+    }
+    if (strcmp(r->name, "base") == 0) {
+        char *end = NULL;
+        errno = 0;
+        unsigned long long v = strtoull(r->arg, &end, 0);
+        if (!end || *end != '\0' || errno != 0) {
+            diag_tool_error_c("CL004", "invalid --base '%s' (expected an address such as 0x100)",
+                              r->arg);
+            usage(stderr);
+            return 2;
+        }
+        a->disasm_base = (uint64_t)v;
+        return 1;
+    }
+    return 0;
+}
+
+/* 长选项分发。返回 -1 表示继续，2 表示已报错退出。 */
+static int cli_apply_long(CliArgs *a, const OptResult *r) {
+    if (r->name) {
+        int st = cli_long_source_option(a, r);
+        if (st == 0) {
+            st = cli_long_mode_option(a, r);
+        }
+        if (st == 0) {
+            st = cli_long_output_option(a, r);
+        }
+        if (st == 1) {
+            return -1;
+        }
+        if (st == 2) {
             return 2;
         }
     }
+    diag_tool_error_c("CL014", "internal error: unhandled option '%s'", r->name ? r->name : "");
+    return 2;
+}
 
+/* 选项扫描后的取值校验与互斥检查。返回 -1 表示通过，2 表示已报错退出。 */
+static int cli_validate_args(CliArgs *a) {
     /* -O<level>：三档编码择优（ADR-0213）。0 = NASM -O0、1 = NASM -O1，
      * 2 及以上 = 默认的全择优档（与不带 -O 逐字节相同）。只把「取值非法」
      * 当 CL022；三档都接受，重复出现最后生效。 */
@@ -977,4 +992,38 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
     }
 
     return -1;
+}
+
+int cli_parse_args(CliArgs *a, int argc, char **argv) {
+    OptParser parser;
+    opt_parser_init(&parser, argc, argv, OPTIONS, (int)(sizeof OPTIONS / sizeof OPTIONS[0]));
+
+    OptResult r;
+    for (;;) {
+        OptEvent ev = opt_next(&parser, &r);
+        if (ev == OPT_END) {
+            break;
+        }
+        if (ev == OPT_ERROR) {
+            diag_tool_error_c("CL011", "%s", r.error);
+            usage(stderr);
+            return 2;
+        }
+        if (ev == OPT_OPERAND) {
+            if (a->input) {
+                diag_tool_error_c("CL009", "multiple input files given");
+                usage(stderr);
+                return 2;
+            }
+            a->input = r.operand;
+            continue;
+        }
+
+        int st = cli_apply_short(a, &r);
+        if (st >= 0) {
+            return st;
+        }
+    }
+
+    return cli_validate_args(a);
 }

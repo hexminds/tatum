@@ -430,15 +430,10 @@ int label_name_operand_word(const char *name) {
 
 static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n, Operand *op);
 
-static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
-    memset(op, 0, sizeof *op);
-    if (n == 0) {
-        diag_error_c_at("AS053", a->file, 0, 0, "missing operand");
-        return false;
-    }
-    op->line = v[0].line;
-    op->col = v[0].col;
-
+/* 操作数前导：迭代修饰符（far/short/near/宽度/strict）、ASM86 的 `PTR` 与
+ * 16 位远分支改写、段超越前缀，以及 `far`/`strict` 的早期拒绝。
+ * 返回 1 表示操作数已完成，0 表示继续，-1 表示已报错；`*pi` 为剩余起点。 */
+static int parse_operand_prefix(Asm *a, const LangTok *v, size_t n, Operand *op, size_t *pi) {
     size_t i = 0;
     /* 操作数修饰符：`far` 与宽度/strict 前缀可任意顺序出现在操作数前
      * （`far dword [bx]` 与 `dword far [bx]` 等价）。`far` 的合法性由
@@ -479,7 +474,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 diag_error_c_at("AS054", a->file, v[i].line, v[i].col,
                                 "'strict' must be followed by byte/word/dword/"
                                 "qword");
-                return false;
+                return -1;
             }
             op->strict = true;
             op->width = w;
@@ -503,7 +498,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (i >= n) {
         diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
                         "size prefix requires a memory operand");
-        return false;
+        return -1;
     }
     /* 段超越前缀：`es:[bx]`（段寄存器写在方括号外）。只允许段寄存器
      * + 紧跟的内存操作数，整条指令最多一个（发射前统一校验）。 */
@@ -511,7 +506,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         const RegDef *sr = reg_lookup(v[i].text);
         if (sr && sr->sreg) {
             if (!apply_seg_override(a, op, sr, v[i].line, v[i].col)) {
-                return false;
+                return -1;
             }
             i += 2;
             if (i >= n || !is_punct(&v[i], "[")) {
@@ -521,7 +516,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                     /* `seg:[...]`、`seg:sym[reg]`、`seg:sym` 都是内存
                      * 操作数（ADR-0162 D2）。 */
                     if (is_punct(&v[i], "[")) {
-                        return parse_mem(a, v + i, n - i, op);
+                        return parse_mem(a, v + i, n - i, op) ? 1 : -1;
                     }
                     if (v[i].kind == LANG_TOK_IDENT && i + 1 < n && is_punct(&v[i + 1], "[")) {
                         LangTok *tmp = (LangTok *)xmalloc((n - i + 1) * sizeof *tmp);
@@ -538,11 +533,11 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                         if (!op->width && !a->asm86_no_width) {
                             op->width = asm86_width_find(a, v[i].text);
                         }
-                        return okm;
+                        return okm ? 1 : -1;
                     }
                     LangExpr *e = NULL;
                     if (!asm_parse_expr(a, v + i, n - i, &e)) {
-                        return false;
+                        return -1;
                     }
                     op->kind = OP_MEM;
                     op->scale = 1;
@@ -551,11 +546,11 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                     if (!op->width && !a->asm86_no_width) {
                         op->width = asm86_width_of_expr(a, e);
                     }
-                    return true;
+                    return 1;
                 }
                 diag_error_c_at("AS057", a->file, v[i - 2].line, v[i - 2].col,
                                 "segment override requires a memory operand");
-                return false;
+                return -1;
             }
         }
     }
@@ -567,14 +562,22 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             diag_error_c_at("AS058", a->file, v[i].line, v[i].col,
                             "'far' requires a memory operand or a "
                             "<segment>:<offset> pointer");
-            return false;
+            return -1;
         }
     }
     if (op->strict && is_punct(&v[i], "[")) {
         diag_error_c_at("AS059", a->file, v[i].line, v[i].col,
                         "'strict' requires an immediate operand");
-        return false;
+        return -1;
     }
+    *pi = i;
+    return 0;
+}
+
+/* 内存形态的操作数：MASM 的 `(type PTR [mem]).field`、ASM86 的 `symbol[reg]`
+ * 与方括号地址。返回 1 表示操作数已完成，0 表示不是内存形态，-1 表示报错。 */
+static int parse_operand_mem(Asm *a, const LangTok *v, size_t n, Operand *op, size_t *pi) {
+    size_t i = *pi;
     /* MASM 显式类型指针的成员访问 `(type PTR [mem]).field`（TC-379 /
      * ADR-0239）：等价于 `[mem+field_offset]`。记号形状固定为
      * `( IDENT PTR [ ... ] ) . IDENT`，把 `(type PTR` 与 `).field` 剥掉，
@@ -593,7 +596,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         if (!mt) {
             diag_error_c_at("AS012", a->file, v[i + 1].line, v[i + 1].col, "undefined type '%s'",
                             tname);
-            return false;
+            return -1;
         }
         /* 找匹配的 `]`，再要求紧跟 `)` `.` IDENT。 */
         size_t close = i + 3; /* 从 '[' 开始计深度 */
@@ -612,9 +615,9 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             !is_punct(&v[close + 1], ")")) {
             diag_error_c_at("PA007", a->file, v[i].line, v[i].col,
                             "expected '(type PTR [mem]).field'");
-            return false;
+            return -1;
         }
-        /* 字段名：`IDENT ".y"`（词合并后）或 `PUNCT "."` + `IDENT "y"`。 */
+        /* 字段名：`IDENT \".y\"`（词合并后）或 `PUNCT \".\"` + `IDENT \"y\"`。 */
         const char *fname = NULL;
         int fline = v[close + 1].line;
         int fcol = v[close + 1].col;
@@ -631,13 +634,13 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         if (!fname || !*fname) {
             diag_error_c_at("PA007", a->file, v[i].line, v[i].col,
                             "expected '(type PTR [mem]).field'");
-            return false;
+            return -1;
         }
         const MasmField *f = masm_field_find(a, mt, fname);
         if (!f) {
             diag_error_c_at("AS282", a->file, fline, fcol, "type '%s' has no field '%s'", tname,
                             fname);
-            return false;
+            return -1;
         }
         /* 构造 `[ mem... + offset ]`（i+3 是 '['，close 是 ']'）。 */
         size_t inner = close - (i + 4); /* 方括号内记号数 */
@@ -666,7 +669,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         m++;
         bool okm = parse_mem(a, tmp, m, op);
         free(tmp);
-        return okm;
+        return okm ? 1 : -1;
     }
     /* ASM86 的 `symbol[reg]`（MASM 把符号写在方括号外）：等价于
      * `[symbol+reg]`。插入一个顶层 `+` 再交给通用地址解析（ADR-0162）。 */
@@ -685,12 +688,12 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             op->width = asm86_width_find(a, v[i].text);
         }
         free(tmp);
-        return okm;
+        return okm ? 1 : -1;
     }
     if (is_punct(&v[i], "[")) {
         /* ASM86 允许方括号后继续加减（`CS:[DI]+1`）：整段交给地址解析。 */
         if (a->asm86) {
-            return parse_mem(a, v + i, n - i, op);
+            return parse_mem(a, v + i, n - i, op) ? 1 : -1;
         }
         size_t close = n;
         int depth = 0;
@@ -707,46 +710,30 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
         if (close == n) {
             diag_error_c_at("AS060", a->file, v[i].line, v[i].col, "unterminated memory operand");
-            return false;
+            return -1;
         }
         if (!parse_mem(a, v + i + 1, close - i - 1, op)) {
-            return false;
+            return -1;
         }
         i = close + 1;
         if (!parse_decorators(a, v, &i, n, op)) {
-            return false;
+            return -1;
         }
         if (i != n) {
             diag_error_c_at("AS061", a->file, v[i].line, v[i].col,
                             "unexpected token after memory operand");
-            return false;
+            return -1;
         }
-        return true;
+        return 1;
     }
-    /* 默认方言的宽度前缀本来只接内存操作数；ADR-0215 D4 对存在 STK
-     * 形式的助记符（`push imm`）放开立即数，语义是操作数尺寸。寄存器
-     * 操作数带前缀仍拒绝。 */
-    if (op->width && !op->strict && !a->nasm && !a->asm86) {
-        bool reglike = i < n && v[i].kind == LANG_TOK_IDENT &&
-                       (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text) != NULL);
-        if (!a->imm_w_stk || reglike) {
-            diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
-                            "size prefix requires a memory operand");
-            return false;
-        }
-    }
-    if (op->decl_w && v[i].kind == LANG_TOK_IDENT &&
-        (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text))) {
-        diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
-                        "size prefix requires a memory or immediate operand");
-        return false;
-    }
-    if (op->strict && v[i].kind == LANG_TOK_IDENT &&
-        (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text))) {
-        diag_error_c_at("AS059", a->file, v[i].line, v[i].col,
-                        "'strict' requires an immediate operand");
-        return false;
-    }
+    *pi = i;
+    return 0;
+}
+
+/* 形如表达式的寄存器/分支/栈寄存器操作数：ASM86 直接分支目标、x87 栈
+ * 寄存器与通用/向量寄存器（含尾随装饰符）。
+ * 返回 1 表示操作数已完成，0 表示不是这些形态，-1 表示报错。 */
+static int parse_operand_reg(Asm *a, const LangTok *v, size_t n, size_t i, Operand *op) {
     /* ASM86/MASM direct branch: treat bare identifiers as branch labels rather
      * than non-GPR registers (e.g. PCBIOS label K1 vs AVX-512 k1), except when
      * the single operand is a valid indirect-branch GPR for the current bits
@@ -755,11 +742,11 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         !(i + 1 == n && asm86_indirect_jump_reg(a->bits, v[i].text))) {
         LangExpr *e = NULL;
         if (!asm_parse_expr(a, v + i, n - i, &e)) {
-            return false;
+            return -1;
         }
         op->kind = OP_IMM;
         op->imm = e;
-        return true;
+        return 1;
     }
     /* x87 栈寄存器：`st` 与 `st(0)` 等价（索引由括号给出），
      * `st0`..`st7` 是反汇编文本的写法（ADR-0031 D4）。 */
@@ -772,18 +759,18 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 diag_error_c_at("AS062", a->file, v[i].line, v[i].col,
                                 "invalid x87 register; expected st, st(0) to "
                                 "st(7), or st0 to st7");
-                return false;
+                return -1;
             }
             if (!lang_parse_int(v[i + 2].text, &iv) || iv < 0 || iv > 7) {
                 diag_error_c_at("AS063", a->file, v[i + 2].line, v[i + 2].col,
                                 "x87 stack register index must be 0..7");
-                return false;
+                return -1;
             }
             idx = (int)iv;
         }
         op->kind = OP_ST;
         op->st = idx;
-        return true;
+        return 1;
     }
     if (v[i].kind == LANG_TOK_IDENT) {
         const RegDef *r = reg_lookup(v[i].text);
@@ -792,16 +779,22 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             op->reg = r;
             i++;
             if (!parse_decorators(a, v, &i, n, op)) {
-                return false;
+                return -1;
             }
             if (i != n) {
                 diag_error_c_at("AS064", a->file, v[i].line, v[i].col,
                                 "unexpected token after register operand");
-                return false;
+                return -1;
             }
-            return true;
+            return 1;
         }
     }
+    return 0;
+}
+
+/* 远指针操作数：`<seg>:<offset>` 与 OMF 的 `far <sym>`，以及 far 的收尾
+ * 拒绝。返回 1 表示操作数已完成，0 表示不是远指针，-1 表示报错。 */
+static int parse_operand_farptr(Asm *a, const LangTok *v, size_t n, size_t i, Operand *op) {
     /* 远指针立即数：<seg>:<offset>。**段必须是常量，偏移可以是常量表达式**
      * （含符号，求值为绝对地址——与 moffs/[disp] 同口径，ADR-0027 D1/D2）。
      * 段侧拒绝符号：标签的值是地址、段基是选择子，两者差一个 /16 的折算，
@@ -827,20 +820,20 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             if (a->bits == 64) {
                 diag_error_c_at("AS065", a->file, v[colon].line, v[colon].col,
                                 "far pointer is not available in 64-bit mode");
-                return false;
+                return -1;
             }
             if (colon == i || colon + 1 >= n) {
                 diag_error_c_at("AS066", a->file, v[colon].line, v[colon].col,
                                 "far pointer requires '<segment>:<offset>'");
-                return false;
+                return -1;
             }
             LangExpr *se = NULL, *oe = NULL;
             if (!asm_parse_expr(a, v + i, colon - i, &se)) {
-                return false;
+                return -1;
             }
             if (!asm_parse_expr(a, v + colon + 1, n - colon - 1, &oe)) {
                 lang_expr_free(se);
-                return false;
+                return -1;
             }
             if (expr_has_symbol(a, se)) {
                 diag_error_c_at("AS067", a->file, v[colon].line, v[colon].col,
@@ -849,12 +842,12 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                                 "not a segment selector");
                 lang_expr_free(se);
                 lang_expr_free(oe);
-                return false;
+                return -1;
             }
             op->kind = OP_FARPTR;
             op->fp_seg = se;
             op->fp_off = oe;
-            return true;
+            return 1;
         }
     }
     /* `far <sym>`（ADR-0229）：只有 OMF 有远指针重定位，段取自符号。
@@ -864,17 +857,17 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             diag_error_c_at("AS058", a->file, v[i].line, v[i].col,
                             "'far' with a relocatable symbol cannot take a "
                             "size prefix");
-            return false;
+            return -1;
         }
         LangExpr *oe = NULL;
         if (!asm_parse_expr(a, v + i, n - i, &oe)) {
-            return false;
+            return -1;
         }
         if (expr_has_symbol(a, oe)) {
             op->kind = OP_FARPTR;
             op->fp_seg = NULL; /* 段取自 fp_off 指向的符号 */
             op->fp_off = oe;
-            return true;
+            return 1;
         }
         lang_expr_free(oe);
     }
@@ -882,8 +875,14 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         diag_error_c_at("AS058", a->file, v[0].line, v[0].col,
                         "'far' requires a memory operand or a "
                         "<segment>:<offset> pointer");
-        return false;
+        return -1;
     }
+    return 0;
+}
+
+/* 立即数形态的收尾：MASM 的 `[frame var]`、ASM86 的裸数据符号（按内存）
+ * 与普通立即数表达式。 */
+static bool parse_operand_imm(Asm *a, const LangTok *v, size_t n, size_t i, Operand *op) {
     LangExpr *e = NULL;
     if (!asm_parse_expr(a, v + i, n - i, &e)) {
         return false;
@@ -946,6 +945,71 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     op->kind = OP_IMM;
     op->imm = e;
     return true;
+}
+
+static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
+    memset(op, 0, sizeof *op);
+    if (n == 0) {
+        diag_error_c_at("AS053", a->file, 0, 0, "missing operand");
+        return false;
+    }
+    op->line = v[0].line;
+    op->col = v[0].col;
+
+    size_t i = 0;
+    int st = parse_operand_prefix(a, v, n, op, &i);
+    if (st < 0) {
+        return false;
+    }
+    if (st > 0) {
+        return true;
+    }
+    st = parse_operand_mem(a, v, n, op, &i);
+    if (st < 0) {
+        return false;
+    }
+    if (st > 0) {
+        return true;
+    }
+    /* 默认方言的宽度前缀本来只接内存操作数；ADR-0215 D4 对存在 STK
+     * 形式的助记符（`push imm`）放开立即数，语义是操作数尺寸。寄存器
+     * 操作数带前缀仍拒绝。 */
+    if (op->width && !op->strict && !a->nasm && !a->asm86) {
+        bool reglike = i < n && v[i].kind == LANG_TOK_IDENT &&
+                       (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text) != NULL);
+        if (!a->imm_w_stk || reglike) {
+            diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
+                            "size prefix requires a memory operand");
+            return false;
+        }
+    }
+    if (op->decl_w && v[i].kind == LANG_TOK_IDENT &&
+        (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text))) {
+        diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
+                        "size prefix requires a memory or immediate operand");
+        return false;
+    }
+    if (op->strict && v[i].kind == LANG_TOK_IDENT &&
+        (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text))) {
+        diag_error_c_at("AS059", a->file, v[i].line, v[i].col,
+                        "'strict' requires an immediate operand");
+        return false;
+    }
+    st = parse_operand_reg(a, v, n, i, op);
+    if (st < 0) {
+        return false;
+    }
+    if (st > 0) {
+        return true;
+    }
+    st = parse_operand_farptr(a, v, n, i, op);
+    if (st < 0) {
+        return false;
+    }
+    if (st > 0) {
+        return true;
+    }
+    return parse_operand_imm(a, v, n, i, op);
 }
 
 /* 解析 {k1}..{k7}{z} 装饰符（EVEX 形式生效，匹配阶段限制）。

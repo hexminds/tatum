@@ -512,6 +512,315 @@ bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     return ok;
 }
 
+/* 把地址记号按顶层 + / - 切成项。返回 false 表示已报 AS035。 */
+static bool mem_split_terms(Asm *a, const LangTok *v, size_t n, Term *terms, size_t *nt_out) {
+    size_t nt = 0, ts = 0;
+    int sign = 1, depth = 0;
+
+    for (size_t k = 0; k <= n; k++) {
+        if (k == n) {
+            if (k > ts) {
+                terms[nt].start = ts;
+                terms[nt].len = k - ts;
+                terms[nt].sign = sign;
+                nt++;
+            } else {
+                diag_error_c_at("AS035", a->file, v[0].line, v[0].col, "incomplete memory operand");
+                return false;
+            }
+            break;
+        }
+        if (is_punct(&v[k], "(") || is_punct(&v[k], "[")) {
+            depth++;
+            continue;
+        }
+        if (is_punct(&v[k], ")") || is_punct(&v[k], "]")) {
+            if (depth > 0) {
+                depth--;
+            }
+            continue;
+        }
+        if (depth == 0 && k > ts && (is_punct(&v[k], "+") || is_punct(&v[k], "-"))) {
+            terms[nt].start = ts;
+            terms[nt].len = k - ts;
+            terms[nt].sign = sign;
+            nt++;
+            sign = is_punct(&v[k], "-") ? -1 : 1;
+            ts = k + 1;
+        }
+    }
+    *nt_out = nt;
+    return true;
+}
+
+/* 把一个地址寄存器项写入操作数：判定 VSIB、段寄存器、地址尺寸、比例与
+ * base/index 位置。返回 false 表示已报错。`scaled_base` 记录 NASM 下显式
+ * 乘 1 的基址，供收尾互换使用。 */
+static bool mem_apply_reg_term(Asm *a, const LangTok *tv, const RegDef *r, bool has_scale,
+                               int scale, int sign, Operand *op, const RegDef **scaled_base) {
+    if (sign < 0) {
+        diag_error_c_at("AS037", a->file, tv[0].line, tv[0].col,
+                        "address register cannot be negated");
+        return false;
+    }
+    /* VSIB：向量寄存器只能作变址（含无基址形式 [xmm2]），不能作
+     * 基址；也不受"地址寄存器必须 64 位"与"rsp/r12 不能作变址"
+     * 两条约束限制——那两条是 GPR 的 SIB 约束（NASM 同此行为，
+     * `[rax+xmm4]` 合法）。 */
+    if (r->width == 16 || r->width == 32 || r->width == 64) {
+        if (op->index) {
+            diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
+                            "too many registers in memory operand");
+            return false;
+        }
+        op->index = r;
+        op->vsib = true;
+        if (has_scale) {
+            op->scale = scale;
+        }
+        return true;
+    }
+    /* 段寄存器不是地址寄存器：本仓没有 [es:...] 之外的形式。 */
+    if (r->sreg) {
+        diag_error_c_at("AS039", a->file, tv[0].line, tv[0].col,
+                        "segment registers cannot be used as address "
+                        "registers");
+        return false;
+    }
+    /* 地址尺寸由操作数决定（ADR-0023 D1）。16 位与 32 位模式都能
+     * 用 16 位或 32 位地址寄存器（跨尺寸由 0x67 表达），64 位模式
+     * 只能用 32 或 64 位（长模式没有 16 位寻址）。16 位寻址只有
+     * bx/bp/si/di 四者，组合受 ModRM 的 8 种 rm 编码约束
+     * （SDM 表 2-2），没有比例变址；32 位寻址是任意 GPR 加 SIB。 */
+    if (a->bits == 64) {
+        if (r->width == 2) {
+            diag_error_c_at("AS040", a->file, tv[0].line, tv[0].col,
+                            "16-bit addressing is not available in "
+                            "64-bit mode");
+            return false;
+        }
+        if (r->width != 4 && r->width != 8) {
+            diag_error_c_at("AS041", a->file, tv[0].line, tv[0].col,
+                            "address register must be a 32- or 64-bit "
+                            "general register");
+            return false;
+        }
+    } else {
+        if (r->width == 8) {
+            diag_error_c_at("AS042", a->file, tv[0].line, tv[0].col,
+                            "64-bit address register is not available "
+                            "in %d-bit mode",
+                            a->bits);
+            return false;
+        }
+        if (r->width == 2) {
+            int c3 = r->code & 7;
+            if (c3 != 3 && c3 != 5 && c3 != 6 && c3 != 7) {
+                diag_error_c_at("AS043", a->file, tv[0].line, tv[0].col,
+                                "address register must be bx, bp, si "
+                                "or di in 16-bit mode");
+                return false;
+            }
+            if (has_scale && scale != 1) {
+                diag_error_c_at("AS044", a->file, tv[0].line, tv[0].col,
+                                "scaled index is not available in 16-bit "
+                                "addressing");
+                return false;
+            }
+            has_scale = false;
+        } else if (r->width == 4) {
+            if (a->bits == 16 && r->code >= 8) {
+                /* 16 位模式没有 REX，r8d..r15d 编不出来。 */
+                diag_error_c_at("AS045", a->file, tv[0].line, tv[0].col,
+                                "register '%s' is not available in "
+                                "16-bit mode",
+                                r->name);
+                return false;
+            }
+        } else {
+            diag_error_c_at("AS046", a->file, tv[0].line, tv[0].col,
+                            "address register must be a 16- or 32-bit "
+                            "general register in %d-bit mode",
+                            a->bits);
+            return false;
+        }
+    }
+    if (has_scale) {
+        /* index 字段只有 3 位、值 4 表示「无变址」，故 esp/rsp
+         * 不能作变址；r12 是 12 号（REX.X 给第 4 位），合法——
+         * 判据只能是 code == 4，不能写成 (code & 7) == 4。 */
+        if (r->code == 4) {
+            diag_error_c_at("AS047", a->file, tv[0].line, tv[0].col,
+                            "rsp/r12 cannot be an index register");
+            return false;
+        }
+        if (op->index) {
+            diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
+                            "too many registers in memory operand");
+            return false;
+        }
+        if (scale == 1 && !op->base) {
+            /* [reg*1] 与 [reg] 同义：按基址编，省掉 SIB + disp32
+             * （NASM 同此）。否则 base=101 无基址形式还要拖一个
+             * disp32，白长 5 字节。显式乘过比例的记下来，若后面
+             * 还有第二个寄存器，NASM 会把基址位让给它。 */
+            op->base = r;
+            if (a->nasm) {
+                *scaled_base = r;
+            }
+        } else if (!op->base && (scale == 2 || scale == 3 || scale == 5 || scale == 9)) {
+            /* [reg*s]（s∈{2,3,5,9}）≡ [reg + reg*(s-1)]：base 与
+             * index 取同一寄存器、比例降到 s-1（1/2/4/8，正是 SIB
+             * 能直接表达的四个值），于是省掉「无基址 + disp32」的
+             * 4 字节（ADR-0032 D2）。r12 仍合法：SIB 的 index 字段
+             * 4 在 REX.X=1 时才表示 r12，build_rex 会按 code>=8 发
+             * X；rsp/esp 已在上面按 code==4 拦掉。 */
+            op->base = r;
+            op->index = r;
+            op->scale = scale - 1;
+        } else if (op->base && (scale == 3 || scale == 5 || scale == 9)) {
+            /* 有基址时 3/5/9 表达不了（一个 base + 一个带比例
+             * index 加起来最多是「base + 2/4/8×index」）。 */
+            diag_error_c_at("AS048", a->file, tv[0].line, tv[0].col,
+                            "address scale %d cannot be encoded with a "
+                            "base register (only 1, 2, 4, 8)",
+                            scale);
+            return false;
+        } else {
+            op->index = r;
+            op->scale = scale;
+        }
+    } else if (!op->base) {
+        op->base = r;
+    } else if (!op->index) {
+        op->index = r;
+    } else {
+        diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
+                        "too many registers in memory operand");
+        return false;
+    }
+    return true;
+}
+
+/* 收尾：NASM 的 base/index 互换、地址尺寸一致性、16 位组合校验、位移表达式
+ * 解析与隐式 RIP-relative 判定。返回 false 表示已报错。 */
+static bool mem_finish(Asm *a, Operand *op, LangTok *dt, size_t dn, const RegDef *scaled_base,
+                       int nconst) {
+    /* NASM 的 base/index 互换（`asm/assemble.c` 的 "swap if hints say so"）：
+     * 显式乘过 1 的寄存器不作基址，两个寄存器都在、比例是 1 时把它换到
+     * 变址位。`[eax*1 + esi]` 因此编成 base=esi、index=eax（`8A 14 06`），
+     * 与 NASM 逐字节相同。语义等价，但不换就与 NASM 差两字节。 */
+    if (a->nasm && scaled_base && op->index && op->base == scaled_base && !op->vsib &&
+        op->scale == 1 && op->index->width == scaled_base->width) {
+        const RegDef *sw = op->base;
+        op->base = op->index;
+        op->index = sw;
+    }
+
+    /* EAH_SUMMED 之后 NASM 不再按源序取基址：`asm/parser.c: parse_mref`
+     * 遍历按类型排好序的表达式向量，第一个无比例的 GPR 当基址。位移里有
+     * 两个以上常量项时 hint 被置成 SUMMED（`asm/eval.c` 的 add_vectors），
+     * 于是 `[esi + (ecx - 16) + 0x400]` 编成 base=ecx、index=esi——不按这条
+     * 走就跟 NASM 差一个 SIB 字节。
+     *
+     * 取哪个作基址由**寄存器名**定：实测 NASM 3.02 取名字字典序小的那个
+     * （`[rbx+r9]` → base=r9，`[r10+r8]` → base=r10，`[esi+edi]` → base=edi），
+     * 与编码号、与 regs.dat 的枚举顺序都不一致——regs.dat 本身是字母序，
+     * 所以 64 位下「按枚举序」看起来也对，换到 32 位就错。esp/rsp 例外：
+     * 它作不了变址，恒当基址（下面的专用分支）。 */
+    if (a->nasm && nconst >= 2 && op->base && op->index && !op->vsib && op->scale == 1 &&
+        !scaled_base && op->base->width == op->index->width &&
+        strcmp(op->base->name, op->index->name) > 0) {
+        const RegDef *sw = op->base;
+        op->base = op->index;
+        op->index = sw;
+    }
+
+    /* 一条 ModRM 只有一种地址尺寸：16 位与 32 位地址寄存器不能混用
+     * （[bx+eax] 在 NASM 是 impossible combination of address sizes）。 */
+    if (op->base && op->index && !op->vsib && op->base->width != op->index->width) {
+        diag_error_c_at("AS049", a->file, op->line, op->col,
+                        "address registers in a memory operand must have the "
+                        "same size");
+        lang_expr_free(op->disp);
+        op->disp = NULL;
+        return false;
+    }
+
+    /* SIB 的 index 字段表示「无变址」时值是 4，所以 esp/rsp 作不了变址；
+     * 但 [eax+esp]、[rax+rsp] 是自然写法，把它们换到 base 位即可
+     * （[eax+esp] → base=esp、index=eax，与 NASM 一致）。 */
+    if (op->base && op->index && !op->vsib && op->index->code == 4) {
+        if (op->base->code == 4) {
+            diag_error_c_at("AS050", a->file, op->line, op->col,
+                            "esp/rsp cannot appear twice in a memory operand");
+            lang_expr_free(op->disp);
+            op->disp = NULL;
+            return false;
+        }
+        const RegDef *swap_r = op->base;
+        op->base = op->index;
+        op->index = swap_r;
+    }
+
+    /* 16 位寻址的寄存器组合校验（SDM 表 2-2 的 8 种 rm 形态之外一律拒绝）。 */
+    if (op->base && op->index && op->base->width == 2) {
+        int c0 = op->base->code & 7;
+        int c1 = op->index->code & 7;
+        if (c0 > c1) {
+            int t = c0;
+            c0 = c1;
+            c1 = t;
+        }
+        bool ok_pair = (c0 == 3 && (c1 == 6 || c1 == 7)) || (c0 == 5 && (c1 == 6 || c1 == 7));
+        if (!ok_pair) {
+            diag_error_c_at("AS051", a->file, op->line, op->col,
+                            "invalid 16-bit address combination; use one of bx, "
+                            "bp, si, di, bx+si, bx+di, bp+si, bp+di");
+            lang_expr_free(op->disp);
+            op->disp = NULL;
+            return false;
+        }
+    }
+
+    if (dn > 0) {
+        LangExpr *e = NULL;
+        if (!asm_parse_expr(a, dt, dn, &e)) {
+            return false;
+        }
+        op->disp = e;
+        op->disp_has_symbol = expr_has_symbol(a, e);
+    }
+    /* 无基址/变址 + 位移含符号的默认寻址。**只有 bits 64 有 RIP-relative**
+     * （ADR-0048 D3）：32 位下 `[sym]` 始终是绝对 disp32。对象格式原本
+     * 默认 RIP-relative；NASM 方言显式 `default abs` 关掉它，`default rel`
+     * 则让 flat binary 也走相对（ADR-0083 D3）。未声明时保持原口径。 */
+    bool obj_rel = lang_fmt_is_obj(a->format) && a->bits == 64;
+    bool nasm_rel = a->nasm && a->bits == 64 && a->default_mode == 1;
+    bool nasm_abs = a->nasm && a->default_mode == 0;
+    /* `wrt ..gotpc` 强制隐式绝对（ADR-0090 D3）：NASM 的隐式默认就是 abs
+     * （`-w+implicit-abs-deprecated` 只是警告），而 tatum 对象格式默认
+     * rip-relative。带修饰的裸 `[sym]` 必须与 NASM 同形，否则连操作码都
+     * 不同；显式 `default rel` 仍尊重用户的相对意图（走 GOTPCREL）。 */
+    bool wrt_abs = op->disp && expr_has_wrt(op->disp) && !nasm_rel;
+    if (!op->base && !op->index && op->disp_has_symbol && !wrt_abs &&
+        (nasm_rel || (obj_rel && !nasm_abs))) {
+        op->rip_rel = true;
+    } else if (!a->nasm && lang_fmt_is_obj(a->format) && (op->base || op->index) &&
+               op->disp_has_symbol) {
+        /* D8：带寄存器的符号位移不支持。nasm 方言下这条路放开——NASM 在
+         * 这里发绝对 disp32 + R_X86_64_32S（32 位格式映射成 R_386_32），
+         * 与 `[reg + sym + idx*scale]` 的编码一致（ADR-0074 D8）。 */
+        diag_error_c_at("AS052", a->file, op->line, op->col,
+                        "symbol displacement with a base or index register is "
+                        "not supported");
+        lang_expr_free(op->disp);
+        op->disp = NULL;
+        return false;
+    }
+    return true;
+}
+
 static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (n == 0) {
         diag_error_c_at("AS028", a->file, op->line, op->col, "empty memory operand");
@@ -600,41 +909,10 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     }
 
     Term *terms = (Term *)xmalloc((n + 1) * sizeof *terms);
-    size_t nt = 0, ts = 0;
-    int sign = 1, depth = 0;
-
-    for (size_t k = 0; k <= n; k++) {
-        if (k == n) {
-            if (k > ts) {
-                terms[nt].start = ts;
-                terms[nt].len = k - ts;
-                terms[nt].sign = sign;
-                nt++;
-            } else {
-                diag_error_c_at("AS035", a->file, v[0].line, v[0].col, "incomplete memory operand");
-                free(terms);
-                return false;
-            }
-            break;
-        }
-        if (is_punct(&v[k], "(") || is_punct(&v[k], "[")) {
-            depth++;
-            continue;
-        }
-        if (is_punct(&v[k], ")") || is_punct(&v[k], "]")) {
-            if (depth > 0) {
-                depth--;
-            }
-            continue;
-        }
-        if (depth == 0 && k > ts && (is_punct(&v[k], "+") || is_punct(&v[k], "-"))) {
-            terms[nt].start = ts;
-            terms[nt].len = k - ts;
-            terms[nt].sign = sign;
-            nt++;
-            sign = is_punct(&v[k], "-") ? -1 : 1;
-            ts = k + 1;
-        }
+    size_t nt = 0;
+    if (!mem_split_terms(a, v, n, terms, &nt)) {
+        free(terms);
+        return false;
     }
 
     LangTok *dt = (LangTok *)xmalloc((2 * n + 2) * sizeof *dt);
@@ -718,171 +996,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
 
         if (is_reg) {
-            if (terms[t].sign < 0) {
-                diag_error_c_at("AS037", a->file, tv[0].line, tv[0].col,
-                                "address register cannot be negated");
-                free(dt);
-                free(terms);
-                return false;
-            }
-            /* VSIB：向量寄存器只能作变址（含无基址形式 [xmm2]），不能作
-             * 基址；也不受"地址寄存器必须 64 位"与"rsp/r12 不能作变址"
-             * 两条约束限制——那两条是 GPR 的 SIB 约束（NASM 同此行为，
-             * `[rax+xmm4]` 合法）。 */
-            if (r->width == 16 || r->width == 32 || r->width == 64) {
-                if (op->index) {
-                    diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
-                                    "too many registers in memory operand");
-                    free(dt);
-                    free(terms);
-                    return false;
-                }
-                op->index = r;
-                op->vsib = true;
-                if (has_scale) {
-                    op->scale = scale;
-                }
-                continue;
-            }
-            /* 段寄存器不是地址寄存器：本仓没有 [es:...] 之外的形式。 */
-            if (r->sreg) {
-                diag_error_c_at("AS039", a->file, tv[0].line, tv[0].col,
-                                "segment registers cannot be used as address "
-                                "registers");
-                free(dt);
-                free(terms);
-                return false;
-            }
-            /* 地址尺寸由操作数决定（ADR-0023 D1）。16 位与 32 位模式都能
-             * 用 16 位或 32 位地址寄存器（跨尺寸由 0x67 表达），64 位模式
-             * 只能用 32 或 64 位（长模式没有 16 位寻址）。16 位寻址只有
-             * bx/bp/si/di 四者，组合受 ModRM 的 8 种 rm 编码约束
-             * （SDM 表 2-2），没有比例变址；32 位寻址是任意 GPR 加 SIB。 */
-            if (a->bits == 64) {
-                if (r->width == 2) {
-                    diag_error_c_at("AS040", a->file, tv[0].line, tv[0].col,
-                                    "16-bit addressing is not available in "
-                                    "64-bit mode");
-                    free(dt);
-                    free(terms);
-                    return false;
-                }
-                if (r->width != 4 && r->width != 8) {
-                    diag_error_c_at("AS041", a->file, tv[0].line, tv[0].col,
-                                    "address register must be a 32- or 64-bit "
-                                    "general register");
-                    free(dt);
-                    free(terms);
-                    return false;
-                }
-            } else {
-                if (r->width == 8) {
-                    diag_error_c_at("AS042", a->file, tv[0].line, tv[0].col,
-                                    "64-bit address register is not available "
-                                    "in %d-bit mode",
-                                    a->bits);
-                    free(dt);
-                    free(terms);
-                    return false;
-                }
-                if (r->width == 2) {
-                    int c3 = r->code & 7;
-                    if (c3 != 3 && c3 != 5 && c3 != 6 && c3 != 7) {
-                        diag_error_c_at("AS043", a->file, tv[0].line, tv[0].col,
-                                        "address register must be bx, bp, si "
-                                        "or di in 16-bit mode");
-                        free(dt);
-                        free(terms);
-                        return false;
-                    }
-                    if (has_scale && scale != 1) {
-                        diag_error_c_at("AS044", a->file, tv[0].line, tv[0].col,
-                                        "scaled index is not available in 16-bit "
-                                        "addressing");
-                        free(dt);
-                        free(terms);
-                        return false;
-                    }
-                    has_scale = false;
-                } else if (r->width == 4) {
-                    if (a->bits == 16 && r->code >= 8) {
-                        /* 16 位模式没有 REX，r8d..r15d 编不出来。 */
-                        diag_error_c_at("AS045", a->file, tv[0].line, tv[0].col,
-                                        "register '%s' is not available in "
-                                        "16-bit mode",
-                                        r->name);
-                        free(dt);
-                        free(terms);
-                        return false;
-                    }
-                } else {
-                    diag_error_c_at("AS046", a->file, tv[0].line, tv[0].col,
-                                    "address register must be a 16- or 32-bit "
-                                    "general register in %d-bit mode",
-                                    a->bits);
-                    free(dt);
-                    free(terms);
-                    return false;
-                }
-            }
-            if (has_scale) {
-                /* index 字段只有 3 位、值 4 表示「无变址」，故 esp/rsp
-                 * 不能作变址；r12 是 12 号（REX.X 给第 4 位），合法——
-                 * 判据只能是 code == 4，不能写成 (code & 7) == 4。 */
-                if (r->code == 4) {
-                    diag_error_c_at("AS047", a->file, tv[0].line, tv[0].col,
-                                    "rsp/r12 cannot be an index register");
-                    free(dt);
-                    free(terms);
-                    return false;
-                }
-                if (op->index) {
-                    diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
-                                    "too many registers in memory operand");
-                    free(dt);
-                    free(terms);
-                    return false;
-                }
-                if (scale == 1 && !op->base) {
-                    /* [reg*1] 与 [reg] 同义：按基址编，省掉 SIB + disp32
-                     * （NASM 同此）。否则 base=101 无基址形式还要拖一个
-                     * disp32，白长 5 字节。显式乘过比例的记下来，若后面
-                     * 还有第二个寄存器，NASM 会把基址位让给它。 */
-                    op->base = r;
-                    if (a->nasm) {
-                        scaled_base = r;
-                    }
-                } else if (!op->base && (scale == 2 || scale == 3 || scale == 5 || scale == 9)) {
-                    /* [reg*s]（s∈{2,3,5,9}）≡ [reg + reg*(s-1)]：base 与
-                     * index 取同一寄存器、比例降到 s-1（1/2/4/8，正是 SIB
-                     * 能直接表达的四个值），于是省掉「无基址 + disp32」的
-                     * 4 字节（ADR-0032 D2）。r12 仍合法：SIB 的 index 字段
-                     * 4 在 REX.X=1 时才表示 r12，build_rex 会按 code>=8 发
-                     * X；rsp/esp 已在上面按 code==4 拦掉。 */
-                    op->base = r;
-                    op->index = r;
-                    op->scale = scale - 1;
-                } else if (op->base && (scale == 3 || scale == 5 || scale == 9)) {
-                    /* 有基址时 3/5/9 表达不了（一个 base + 一个带比例
-                     * index 加起来最多是「base + 2/4/8×index」）。 */
-                    diag_error_c_at("AS048", a->file, tv[0].line, tv[0].col,
-                                    "address scale %d cannot be encoded with a "
-                                    "base register (only 1, 2, 4, 8)",
-                                    scale);
-                    free(dt);
-                    free(terms);
-                    return false;
-                } else {
-                    op->index = r;
-                    op->scale = scale;
-                }
-            } else if (!op->base) {
-                op->base = r;
-            } else if (!op->index) {
-                op->index = r;
-            } else {
-                diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
-                                "too many registers in memory operand");
+            if (!mem_apply_reg_term(a, tv, r, has_scale, scale, terms[t].sign, op, &scaled_base)) {
                 free(dt);
                 free(terms);
                 return false;
@@ -917,129 +1031,8 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
     }
 
-    /* NASM 的 base/index 互换（`asm/assemble.c` 的 "swap if hints say so"）：
-     * 显式乘过 1 的寄存器不作基址，两个寄存器都在、比例是 1 时把它换到
-     * 变址位。`[eax*1 + esi]` 因此编成 base=esi、index=eax（`8A 14 06`），
-     * 与 NASM 逐字节相同。语义等价，但不换就与 NASM 差两字节。 */
-    if (a->nasm && scaled_base && op->index && op->base == scaled_base && !op->vsib &&
-        op->scale == 1 && op->index->width == scaled_base->width) {
-        const RegDef *sw = op->base;
-        op->base = op->index;
-        op->index = sw;
-    }
-
-    /* EAH_SUMMED 之后 NASM 不再按源序取基址：`asm/parser.c: parse_mref`
-     * 遍历按类型排好序的表达式向量，第一个无比例的 GPR 当基址。位移里有
-     * 两个以上常量项时 hint 被置成 SUMMED（`asm/eval.c` 的 add_vectors），
-     * 于是 `[esi + (ecx - 16) + 0x400]` 编成 base=ecx、index=esi——不按这条
-     * 走就跟 NASM 差一个 SIB 字节。
-     *
-     * 取哪个作基址由**寄存器名**定：实测 NASM 3.02 取名字字典序小的那个
-     * （`[rbx+r9]` → base=r9，`[r10+r8]` → base=r10，`[esi+edi]` → base=edi），
-     * 与编码号、与 regs.dat 的枚举顺序都不一致——regs.dat 本身是字母序，
-     * 所以 64 位下「按枚举序」看起来也对，换到 32 位就错。esp/rsp 例外：
-     * 它作不了变址，恒当基址（下面的专用分支）。 */
-    if (a->nasm && nconst >= 2 && op->base && op->index && !op->vsib && op->scale == 1 &&
-        !scaled_base && op->base->width == op->index->width &&
-        strcmp(op->base->name, op->index->name) > 0) {
-        const RegDef *sw = op->base;
-        op->base = op->index;
-        op->index = sw;
-    }
-
-    /* 一条 ModRM 只有一种地址尺寸：16 位与 32 位地址寄存器不能混用
-     * （[bx+eax] 在 NASM 是 impossible combination of address sizes）。 */
-    if (op->base && op->index && !op->vsib && op->base->width != op->index->width) {
-        diag_error_c_at("AS049", a->file, op->line, op->col,
-                        "address registers in a memory operand must have the "
-                        "same size");
-        lang_expr_free(op->disp);
-        op->disp = NULL;
-        free(dt);
-        free(terms);
-        return false;
-    }
-
-    /* SIB 的 index 字段表示「无变址」时值是 4，所以 esp/rsp 作不了变址；
-     * 但 [eax+esp]、[rax+rsp] 是自然写法，把它们换到 base 位即可
-     * （[eax+esp] → base=esp、index=eax，与 NASM 一致）。 */
-    if (op->base && op->index && !op->vsib && op->index->code == 4) {
-        if (op->base->code == 4) {
-            diag_error_c_at("AS050", a->file, op->line, op->col,
-                            "esp/rsp cannot appear twice in a memory operand");
-            lang_expr_free(op->disp);
-            op->disp = NULL;
-            free(dt);
-            free(terms);
-            return false;
-        }
-        const RegDef *swap_r = op->base;
-        op->base = op->index;
-        op->index = swap_r;
-    }
-
-    /* 16 位寻址的寄存器组合校验（SDM 表 2-2 的 8 种 rm 形态之外一律拒绝）。 */
-    if (op->base && op->index && op->base->width == 2) {
-        int c0 = op->base->code & 7;
-        int c1 = op->index->code & 7;
-        if (c0 > c1) {
-            int t = c0;
-            c0 = c1;
-            c1 = t;
-        }
-        bool ok_pair = (c0 == 3 && (c1 == 6 || c1 == 7)) || (c0 == 5 && (c1 == 6 || c1 == 7));
-        if (!ok_pair) {
-            diag_error_c_at("AS051", a->file, op->line, op->col,
-                            "invalid 16-bit address combination; use one of bx, "
-                            "bp, si, di, bx+si, bx+di, bp+si, bp+di");
-            lang_expr_free(op->disp);
-            op->disp = NULL;
-            free(dt);
-            free(terms);
-            return false;
-        }
-    }
-
-    if (dn > 0) {
-        LangExpr *e = NULL;
-        if (!asm_parse_expr(a, dt, dn, &e)) {
-            free(dt);
-            free(terms);
-            return false;
-        }
-        op->disp = e;
-        op->disp_has_symbol = expr_has_symbol(a, e);
-    }
-    /* 无基址/变址 + 位移含符号的默认寻址。**只有 bits 64 有 RIP-relative**
-     * （ADR-0048 D3）：32 位下 `[sym]` 始终是绝对 disp32。对象格式原本
-     * 默认 RIP-relative；NASM 方言显式 `default abs` 关掉它，`default rel`
-     * 则让 flat binary 也走相对（ADR-0083 D3）。未声明时保持原口径。 */
-    bool obj_rel = lang_fmt_is_obj(a->format) && a->bits == 64;
-    bool nasm_rel = a->nasm && a->bits == 64 && a->default_mode == 1;
-    bool nasm_abs = a->nasm && a->default_mode == 0;
-    /* `wrt ..gotpc` 强制隐式绝对（ADR-0090 D3）：NASM 的隐式默认就是 abs
-     * （`-w+implicit-abs-deprecated` 只是警告），而 tatum 对象格式默认
-     * rip-relative。带修饰的裸 `[sym]` 必须与 NASM 同形，否则连操作码都
-     * 不同；显式 `default rel` 仍尊重用户的相对意图（走 GOTPCREL）。 */
-    bool wrt_abs = op->disp && expr_has_wrt(op->disp) && !nasm_rel;
-    if (!op->base && !op->index && op->disp_has_symbol && !wrt_abs &&
-        (nasm_rel || (obj_rel && !nasm_abs))) {
-        op->rip_rel = true;
-    } else if (!a->nasm && lang_fmt_is_obj(a->format) && (op->base || op->index) &&
-               op->disp_has_symbol) {
-        /* D8：带寄存器的符号位移不支持。nasm 方言下这条路放开——NASM 在
-         * 这里发绝对 disp32 + R_X86_64_32S（32 位格式映射成 R_386_32），
-         * 与 `[reg + sym + idx*scale]` 的编码一致（ADR-0074 D8）。 */
-        diag_error_c_at("AS052", a->file, op->line, op->col,
-                        "symbol displacement with a base or index register is "
-                        "not supported");
-        lang_expr_free(op->disp);
-        op->disp = NULL;
-        free(dt);
-        free(terms);
-        return false;
-    }
+    bool ok = mem_finish(a, op, dt, dn, scaled_base, nconst);
     free(dt);
     free(terms);
-    return true;
+    return ok;
 }

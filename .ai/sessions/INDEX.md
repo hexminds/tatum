@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 409 份：当前 238 份，归档 171 份。
+> 收录 410 份：当前 239 份，归档 171 份。
 
-### 2026-12（238 份）
+### 2026-12（239 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-24 | `SESSION-20261224-07` | Session 2026-12-24-07 — Batch F (TC-422): split the six hotspot functions | [SESSION-20261224-07.md](SESSION-20261224-07.md) |
 | 2026-12-24 | `SESSION-20261224-06` | Session 2026-12-24-06 — Batch E (TC-421): share object-format primitives in `src/objfmt` | [SESSION-20261224-06.md](SESSION-20261224-06.md) |
 | 2026-12-24 | `SESSION-20261224-05` | Session 2026-12-24-05 — Batch D (TC-420): decouple tatum-nm from linker policy and PE writer | [SESSION-20261224-05.md](SESSION-20261224-05.md) |
 | 2026-12-24 | `SESSION-20261224-04` | Session 2026-12-24-04 — Batch C (TC-419): extract the shared vocabulary leaf module | [SESSION-20261224-04.md](SESSION-20261224-04.md) |

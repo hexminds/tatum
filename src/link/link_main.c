@@ -429,11 +429,43 @@ static bool parse_u64(const char *s, uint64_t *out) {
     return true;
 }
 
-static int link_main_run(int argc, char **argv) {
-    Diag d;
-    diag_init(&d, NULL, NULL);
-    Diag *prev = diag_bind(&d);
+/* 命令行选项与默认值（TC-422：从 link_main_run 拆出的选项载体）。 */
+typedef struct {
+    StrList inputs;
+    StrList libs;
+    StrList paths;
+    StrList section_first;
+    const char *output;
+    const char *entry;
+    uint64_t image_base;
+    uint64_t lma_base;
+    uint16_t subsystem;
+    const char *dynamic_linker;
+    bool image_base_given;
+    bool lma_base_given;
+    bool subsystem_given;
+    bool dynamic_linker_given;
+    bool binary_output;
+    bool emit_debug;
+} LinkCli;
 
+static void link_cli_init(LinkCli *o) {
+    memset(o, 0, sizeof *o);
+    o->image_base = 0x140000000ull;
+    o->subsystem = 3;
+    o->dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
+}
+
+static void link_cli_free(LinkCli *o) {
+    strlist_free(&o->inputs);
+    strlist_free(&o->libs);
+    strlist_free(&o->paths);
+    strlist_free(&o->section_first);
+}
+
+/* 解析命令行。返回 0 = 继续，3 = 已输出帮助/版本（调用方按成功退出），
+ * 2 = 用法错误。 */
+static int link_cli_parse(LinkCli *o, int argc, char **argv) {
     static const OptSpec specs[] = {
         {"output", 'o', true},      {"entry", 'e', true},        {"library", 'l', true},
         {"libpath", 'L', true},     {"subsystem", 0, true},      {"image-base", 0, true},
@@ -441,20 +473,6 @@ static int link_main_run(int argc, char **argv) {
         {"section-first", 0, true}, {"emit-symtab", 'g', false}, {"help", 'h', false},
         {"version", 0, false},
     };
-    StrList inputs = {0}, libs = {0}, paths = {0}, section_first = {0};
-    const char *output = NULL;
-    const char *entry = NULL;
-    uint64_t image_base = 0x140000000ull;
-    bool image_base_given = false;
-    uint64_t lma_base = 0;
-    bool lma_base_given = false;
-    uint16_t subsystem = 3;
-    bool subsystem_given = false;
-    const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
-    bool dynamic_linker_given = false;
-    bool binary_output = false;
-    bool emit_debug = false;
-    bool usage_error = false;
 
     OptParser p;
     opt_parser_init(&p, argc, argv, specs, (int)(sizeof specs / sizeof specs[0]));
@@ -466,621 +484,667 @@ static int link_main_run(int argc, char **argv) {
         }
         if (ev == OPT_ERROR) {
             diag_error_c("LK009", "tatum-link", 0, "%s", r.error ? r.error : "bad option");
-            usage_error = true;
-            break;
+            return 2;
         }
         if (ev == OPT_OPERAND) {
-            strlist_add(&inputs, r.operand);
+            strlist_add(&o->inputs, r.operand);
             continue;
         }
         const char *name = r.name ? r.name : "";
         if (strcmp(name, "help") == 0) {
             usage();
-            strlist_free(&inputs);
-            strlist_free(&libs);
-            strlist_free(&paths);
-            diag_unbind(prev);
-            return 0;
+            return 3;
         }
         if (strcmp(name, "version") == 0) {
             printf("tatum-link %s\n", TATUM_VERSION);
-            strlist_free(&inputs);
-            strlist_free(&libs);
-            strlist_free(&paths);
-            diag_unbind(prev);
-            return 0;
+            return 3;
         }
         if (strcmp(name, "output") == 0) {
-            output = r.arg;
+            o->output = r.arg;
         } else if (strcmp(name, "entry") == 0) {
-            entry = r.arg;
+            o->entry = r.arg;
         } else if (strcmp(name, "library") == 0) {
-            strlist_add(&libs, r.arg);
+            strlist_add(&o->libs, r.arg);
         } else if (strcmp(name, "libpath") == 0) {
-            strlist_add(&paths, r.arg);
+            strlist_add(&o->paths, r.arg);
         } else if (strcmp(name, "subsystem") == 0) {
-            subsystem_given = true;
+            o->subsystem_given = true;
             if (strcmp(r.arg, "console") == 0) {
-                subsystem = 3;
+                o->subsystem = 3;
             } else if (strcmp(r.arg, "windows") == 0) {
-                subsystem = 2;
+                o->subsystem = 2;
             } else {
                 diag_error_c("LK009", "tatum-link", 0, "unknown subsystem '%s'", r.arg);
-                usage_error = true;
-                break;
+                return 2;
             }
         } else if (strcmp(name, "image-base") == 0) {
-            if (!parse_u64(r.arg, &image_base)) {
+            if (!parse_u64(r.arg, &o->image_base)) {
                 diag_error_c("LK009", "tatum-link", 0, "invalid image base '%s'", r.arg);
-                usage_error = true;
-                break;
+                return 2;
             }
-            image_base_given = true;
+            o->image_base_given = true;
         } else if (strcmp(name, "lma-base") == 0) {
-            if (!parse_u64(r.arg, &lma_base)) {
+            if (!parse_u64(r.arg, &o->lma_base)) {
                 diag_error_c("LK009", "tatum-link", 0, "invalid LMA base '%s'", r.arg);
-                usage_error = true;
-                break;
+                return 2;
             }
-            lma_base_given = true;
+            o->lma_base_given = true;
         } else if (strcmp(name, "dynamic-linker") == 0) {
-            dynamic_linker = r.arg;
-            dynamic_linker_given = true;
+            o->dynamic_linker = r.arg;
+            o->dynamic_linker_given = true;
         } else if (strcmp(name, "oformat") == 0) {
             if (strcmp(r.arg, "binary") != 0) {
                 diag_error_c("LK009", "tatum-link", 0, "unknown output format '%s'", r.arg);
-                usage_error = true;
-                break;
+                return 2;
             }
-            binary_output = true;
+            o->binary_output = true;
         } else if (strcmp(name, "section-first") == 0) {
-            strlist_add(&section_first, r.arg);
+            strlist_add(&o->section_first, r.arg);
         } else if (strcmp(name, "emit-symtab") == 0) {
-            emit_debug = true;
+            o->emit_debug = true;
         }
     }
+    return 0;
+}
 
-    if (!usage_error) {
-        if (!output) {
-            diag_error_c("LK009", "tatum-link", 0, "missing -o output");
-            usage_error = true;
-        } else if (!entry && !binary_output) {
-            diag_error_c("LK009", "tatum-link", 0, "missing -e entry symbol");
-            usage_error = true;
-        } else if (inputs.n == 0) {
-            diag_error_c("LK001", "tatum-link", 0, "no input object files");
-            usage_error = true;
-        }
+/* 校验选项组合并补出格式相关的默认值。返回 0 = 继续，1 = 输入混合，
+ * 2 = 用法错误；`*fmt_out`/`*bits_out` 来自第一个输入。 */
+static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) {
+    bool usage_error = false;
+    if (!o->output) {
+        diag_error_c("LK009", "tatum-link", 0, "missing -o output");
+        usage_error = true;
+    } else if (!o->entry && !o->binary_output) {
+        diag_error_c("LK009", "tatum-link", 0, "missing -e entry symbol");
+        usage_error = true;
+    } else if (o->inputs.n == 0) {
+        diag_error_c("LK001", "tatum-link", 0, "no input object files");
+        usage_error = true;
+    }
+    if (usage_error) {
+        return 2;
     }
 
-    int rc = usage_error ? 2 : 0;
+    InputFmt fmt = sniff_format(o->inputs.items[0]);
+    unsigned bits = sniff_bits(o->inputs.items[0]);
+    *fmt_out = fmt;
+    *bits_out = bits;
     bool mixed = false;
-    InputFmt fmt = FMT_COFF;
-    unsigned bits = 0;
-    if (!usage_error) {
-        fmt = sniff_format(inputs.items[0]);
-        bits = sniff_bits(inputs.items[0]);
-        for (size_t i = 1; i < inputs.n; i++) {
-            if (sniff_format(inputs.items[i]) != fmt) {
-                diag_error_c("LK013", "tatum-link", 0,
-                             "cannot mix COFF, ELF, Mach-O and OMF object files");
-                mixed = true;
-                rc = 1;
-                break;
-            }
-        }
-        if (!mixed && fmt == FMT_ELF && subsystem_given) {
-            diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && fmt == FMT_MACHO && subsystem_given) {
-            diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && fmt == FMT_MACHO && dynamic_linker_given) {
-            diag_error_c("LK009", "tatum-link", 0, "--dynamic-linker is only valid for ELF output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && fmt != FMT_ELF && lma_base_given) {
-            diag_error_c("LK009", "tatum-link", 0, "--lma-base is only valid for ELF output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && fmt == FMT_ELF && lma_base_given && libs.n > 0) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--lma-base is only valid for static ELF output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && emit_debug && fmt != FMT_ELF) {
-            diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is only valid for ELF output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && emit_debug && fmt == FMT_ELF && bits != 64) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--emit-symtab is only valid for 64-bit ELF output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && emit_debug && libs.n > 0) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--emit-symtab is only valid for static ELF output");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && emit_debug && binary_output) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--emit-symtab is not valid with --oformat=binary");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && fmt == FMT_OMF) {
-            if (dynamic_linker_given || (bits == 16 && (subsystem_given || image_base_given))) {
-                diag_error_c("LK009", "tatum-link", 0,
-                             "OMF output does not accept --subsystem, "
-                             "--dynamic-linker or --image-base");
-                usage_error = true;
-                rc = 2;
-            } else if (bits == 32 && has_com_suffix(output)) {
-                diag_error_c("LK009", "tatum-link", 0, ".com output is only valid for 16-bit OMF");
-                usage_error = true;
-                rc = 2;
-            }
-        }
-        if (!mixed && !usage_error && !binary_output && section_first.n > 0) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--section-first is only valid for --oformat=binary");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && binary_output && (fmt == FMT_MACHO || fmt == FMT_OMF)) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--oformat=binary accepts only ELF and COFF objects");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && binary_output && libs.n > 0) {
-            diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept -l libraries");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && binary_output && dynamic_linker_given) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--oformat=binary does not accept --dynamic-linker");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && binary_output && subsystem_given) {
-            diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept --subsystem");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && binary_output && lma_base_given) {
-            diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept --lma-base");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && !image_base_given) {
-            if (binary_output) {
-                image_base = 0;
-            } else if (fmt == FMT_COFF) {
-                image_base = bits == 32 ? 0x400000 : 0x140000000ull;
-            } else if (fmt == FMT_ELF) {
-                image_base = bits == 32 ? 0x08048000 : 0x400000;
-            } else if (fmt == FMT_OMF) {
-                image_base = 0x400000;
-            } else {
-                image_base = bits == 32 ? 0x1000 : 0x100000000ull;
-            }
-        }
-        if (!mixed && !usage_error && !binary_output && fmt == FMT_ELF && bits == 32 &&
-            !dynamic_linker_given) {
-            dynamic_linker = "/lib/ld-linux.so.2";
-        }
-        if (!mixed && !usage_error && !binary_output && (fmt == FMT_COFF || fmt == FMT_OMF) &&
-            bits == 32 && image_base > 0xFFFFFFFFull) {
-            diag_error_c("LK009", "tatum-link", 0, "PE32 image base must fit in 32 bits");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && !binary_output && fmt == FMT_ELF &&
-            (image_base & 0xFFF) != 0) {
-            diag_error_c("LK009", "tatum-link", 0, "ELF image base must be 4 KiB aligned");
-            usage_error = true;
-            rc = 2;
-        }
-        if (!mixed && !usage_error && fmt == FMT_MACHO &&
-            ((image_base & 0xFFF) != 0 || image_base < 0x1000)) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "Mach-O image base must be nonzero and 4 KiB aligned");
-            usage_error = true;
-            rc = 2;
+    for (size_t i = 1; i < o->inputs.n; i++) {
+        if (sniff_format(o->inputs.items[i]) != fmt) {
+            diag_error_c("LK013", "tatum-link", 0,
+                         "cannot mix COFF, ELF, Mach-O and OMF object files");
+            mixed = true;
+            break;
         }
     }
-    if (!usage_error && !mixed) {
-        LinkImage img;
-        link_image_init(&img, image_base);
-        if (lma_base_given) {
-            img.lma_base = lma_base;
-            img.has_lma = true;
+    if (mixed) {
+        return 1;
+    }
+    if (fmt == FMT_ELF && o->subsystem_given) {
+        diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
+        usage_error = true;
+    }
+    if (fmt == FMT_MACHO && o->subsystem_given) {
+        diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
+        usage_error = true;
+    }
+    if (fmt == FMT_MACHO && o->dynamic_linker_given) {
+        diag_error_c("LK009", "tatum-link", 0, "--dynamic-linker is only valid for ELF output");
+        usage_error = true;
+    }
+    if (fmt != FMT_ELF && o->lma_base_given) {
+        diag_error_c("LK009", "tatum-link", 0, "--lma-base is only valid for ELF output");
+        usage_error = true;
+    }
+    if (fmt == FMT_ELF && o->lma_base_given && o->libs.n > 0) {
+        diag_error_c("LK009", "tatum-link", 0, "--lma-base is only valid for static ELF output");
+        usage_error = true;
+    }
+    if (o->emit_debug && fmt != FMT_ELF) {
+        diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is only valid for ELF output");
+        usage_error = true;
+    }
+    if (o->emit_debug && fmt == FMT_ELF && bits != 64) {
+        diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is only valid for 64-bit ELF output");
+        usage_error = true;
+    }
+    if (o->emit_debug && o->libs.n > 0) {
+        diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is only valid for static ELF output");
+        usage_error = true;
+    }
+    if (o->emit_debug && o->binary_output) {
+        diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is not valid with --oformat=binary");
+        usage_error = true;
+    }
+    if (fmt == FMT_OMF) {
+        if (o->dynamic_linker_given ||
+            (bits == 16 && (o->subsystem_given || o->image_base_given))) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "OMF output does not accept --subsystem, "
+                         "--dynamic-linker or --image-base");
+            usage_error = true;
+        } else if (bits == 32 && has_com_suffix(o->output)) {
+            diag_error_c("LK009", "tatum-link", 0, ".com output is only valid for 16-bit OMF");
+            usage_error = true;
         }
-        if (emit_debug) {
-            img.emit_debug = true;
-        }
-        if (binary_output && section_first.n > 0) {
-            img.n_section_first = section_first.n;
-            img.section_first = (char **)tatum_xmalloc(section_first.n * sizeof *img.section_first);
-            for (size_t i = 0; i < section_first.n; i++) {
-                img.section_first[i] = str_dup(section_first.items[i]);
-            }
-        }
-        bool ok = true;
-        if (binary_output && fmt == FMT_ELF) {
-            for (size_t i = 0; ok && i < inputs.n; i++) {
-                ok = link_elf_load_file(inputs.items[i], &img);
-            }
-            if (ok) {
-                ok = link_elf_imports_resolve(&img, NULL, 0);
-            }
-            if (ok) {
-                ok = link_bin_layout(&img, entry);
-            }
-            if (ok) {
-                ok = link_elf_relocs_apply(&img);
-            }
-            if (ok) {
-                ok = link_bin_write_file(&img, output);
-            }
-        } else if (binary_output) {
-            for (size_t i = 0; ok && i < inputs.n; i++) {
-                ok = link_coff_load_file(inputs.items[i], &img);
-            }
-            if (ok) {
-                ok = link_imports_resolve(&img, NULL, 0);
-            }
-            if (ok) {
-                ok = link_bin_layout(&img, entry);
-            }
-            if (ok) {
-                ok = link_relocs_apply(&img);
-            }
-            if (ok) {
-                ok = link_bin_write_file(&img, output);
-            }
-        } else if (fmt == FMT_OMF && bits == 32) {
-            for (size_t i = 0; ok && i < inputs.n; i++) {
-                ok = link_omf_load_file(inputs.items[i], &img);
-            }
-            LinkLib *olibs = NULL;
-            size_t n_olibs = 0;
-            LinkDll *dlls = NULL;
-            size_t n_dlls = 0;
-            if (ok && libs.n > 0) {
-                olibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *olibs);
-                memset(olibs, 0, libs.n * sizeof *olibs);
-                dlls = (LinkDll *)tatum_xmalloc(libs.n * sizeof *dlls);
-                memset(dlls, 0, libs.n * sizeof *dlls);
-                for (size_t i = 0; ok && i < libs.n; i++) {
-                    if (has_dll_suffix(libs.items[i])) {
-                        char *path = resolve_dll(&paths, libs.items[i]);
-                        if (!path) {
-                            diag_error_c("LK006", libs.items[i], 0, "cannot find import DLL");
-                            ok = false;
-                            break;
-                        }
-                        const char *bn = base_name(path);
-                        char *dllname = str_dup(bn);
-                        if (!has_dll_suffix(dllname)) {
-                            char *with = join3(dllname, ".dll", "");
-                            free(dllname);
-                            dllname = with;
-                        }
-                        ok = link_dll_load_file(path, dllname, &dlls[n_dlls]);
-                        free(dllname);
-                        free(path);
-                        if (ok) {
-                            n_dlls++;
-                        } else {
-                            link_dll_free(&dlls[n_dlls]);
-                        }
-                    } else {
-                        char *path = resolve_omf_lib(&paths, libs.items[i]);
-                        if (!path) {
-                            diag_error_c("LK029", libs.items[i], 0, "cannot find static library");
-                            ok = false;
-                            break;
-                        }
-                        ok = link_lib_load_file(path, &olibs[n_olibs]);
-                        free(path);
-                        if (ok) {
-                            n_olibs++;
-                        } else {
-                            link_lib_free(&olibs[n_olibs]);
-                        }
-                    }
-                }
-            }
-            if (ok) {
-                ok = link_lib_resolve_omf(&img, olibs, n_olibs);
-            }
-            if (ok) {
-                ok = link_omf32_alloc_commons(&img, "tatum-link");
-            }
-            if (ok) {
-                ok = link_imports_resolve(&img, dlls, n_dlls);
-            }
-            if (ok) {
-                ok = link_layout(&img, entry);
-            }
-            if (ok) {
-                ok = link_import_fixup(&img);
-            }
-            if (ok) {
-                ok = link_relocs_apply(&img);
-            }
-            if (ok) {
-                ok = link_pe_write_file(&img, subsystem, output);
-            }
-            for (size_t i = 0; i < n_olibs; i++) {
-                link_lib_free(&olibs[i]);
-            }
-            free(olibs);
-            for (size_t i = 0; i < n_dlls; i++) {
-                link_dll_free(&dlls[i]);
-            }
-            free(dlls);
-        } else if (fmt == FMT_OMF) {
-            bool com = has_com_suffix(output);
-            for (size_t i = 0; ok && i < inputs.n; i++) {
-                ok = link_omf_load_file(inputs.items[i], &img);
-            }
-            LinkLib *olibs = NULL;
-            size_t n_olibs = 0;
-            if (ok && libs.n > 0) {
-                olibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *olibs);
-                memset(olibs, 0, libs.n * sizeof *olibs);
-                for (size_t i = 0; ok && i < libs.n; i++) {
-                    char *path = resolve_omf_lib(&paths, libs.items[i]);
-                    if (!path) {
-                        diag_error_c("LK029", libs.items[i], 0, "cannot find static library");
-                        ok = false;
-                        break;
-                    }
-                    ok = link_lib_load_file(path, &olibs[n_olibs]);
-                    free(path);
-                    if (ok) {
-                        n_olibs++;
-                    } else {
-                        link_lib_free(&olibs[n_olibs]);
-                    }
-                }
-            }
-            if (ok) {
-                ok = link_lib_resolve_omf(&img, olibs, n_olibs);
-            }
-            if (ok) {
-                ok = link_omf_layout(&img, entry, com);
-            }
-            if (ok) {
-                ok = link_omf_relocs_apply(&img, com);
-            }
-            if (ok) {
-                ok = link_mz_write_file(&img, com, output);
-            }
-            for (size_t i = 0; i < n_olibs; i++) {
-                link_lib_free(&olibs[i]);
-            }
-            free(olibs);
+    }
+    if (!usage_error && !o->binary_output && o->section_first.n > 0) {
+        diag_error_c("LK009", "tatum-link", 0,
+                     "--section-first is only valid for --oformat=binary");
+        usage_error = true;
+    }
+    if (!usage_error && o->binary_output && (fmt == FMT_MACHO || fmt == FMT_OMF)) {
+        diag_error_c("LK009", "tatum-link", 0,
+                     "--oformat=binary accepts only ELF and COFF objects");
+        usage_error = true;
+    }
+    if (!usage_error && o->binary_output && o->libs.n > 0) {
+        diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept -l libraries");
+        usage_error = true;
+    }
+    if (!usage_error && o->binary_output && o->dynamic_linker_given) {
+        diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept --dynamic-linker");
+        usage_error = true;
+    }
+    if (!usage_error && o->binary_output && o->subsystem_given) {
+        diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept --subsystem");
+        usage_error = true;
+    }
+    if (!usage_error && o->binary_output && o->lma_base_given) {
+        diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept --lma-base");
+        usage_error = true;
+    }
+    if (!usage_error && !o->image_base_given) {
+        if (o->binary_output) {
+            o->image_base = 0;
+        } else if (fmt == FMT_COFF) {
+            o->image_base = bits == 32 ? 0x400000 : 0x140000000ull;
         } else if (fmt == FMT_ELF) {
-            for (size_t i = 0; ok && i < inputs.n; i++) {
-                ok = link_elf_load_file(inputs.items[i], &img);
-            }
-            LinkElfLib *elibs = NULL;
-            size_t n_elibs = 0;
-            LinkLib *alibs = NULL;
-            size_t n_alibs = 0;
-            if (ok && libs.n > 0) {
-                elibs = (LinkElfLib *)tatum_xmalloc(libs.n * sizeof *elibs);
-                memset(elibs, 0, libs.n * sizeof *elibs);
-                alibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *alibs);
-                memset(alibs, 0, libs.n * sizeof *alibs);
-                for (size_t i = 0; ok && i < libs.n; i++) {
-                    char *path = resolve_elf_lib(&paths, libs.items[i], img.bits);
-                    if (path) {
-                        const char *bn = base_name(path);
-                        ok = link_elf_lib_load_file(path, bn, &elibs[n_elibs]);
-                        free(path);
-                        if (ok) {
-                            n_elibs++;
-                        } else {
-                            link_elf_lib_free(&elibs[n_elibs]);
-                        }
-                        continue;
-                    }
-                    char *apath =
-                        img.bits == 64 ? resolve_elf_archive(&paths, libs.items[i]) : NULL;
-                    if (apath) {
-                        ok = link_lib_load_file(apath, &alibs[n_alibs]);
-                        free(apath);
-                        if (ok) {
-                            n_alibs++;
-                        } else {
-                            link_lib_free(&alibs[n_alibs]);
-                        }
-                        continue;
-                    }
-                    diag_error_c("LK014", libs.items[i], 0,
-                                 "cannot find shared object or static archive");
+            o->image_base = bits == 32 ? 0x08048000 : 0x400000;
+        } else if (fmt == FMT_OMF) {
+            o->image_base = 0x400000;
+        } else {
+            o->image_base = bits == 32 ? 0x1000 : 0x100000000ull;
+        }
+    }
+    if (!usage_error && !o->binary_output && fmt == FMT_ELF && bits == 32 &&
+        !o->dynamic_linker_given) {
+        o->dynamic_linker = "/lib/ld-linux.so.2";
+    }
+    if (!usage_error && !o->binary_output && (fmt == FMT_COFF || fmt == FMT_OMF) && bits == 32 &&
+        o->image_base > 0xFFFFFFFFull) {
+        diag_error_c("LK009", "tatum-link", 0, "PE32 image base must fit in 32 bits");
+        usage_error = true;
+    }
+    if (!usage_error && !o->binary_output && fmt == FMT_ELF && (o->image_base & 0xFFF) != 0) {
+        diag_error_c("LK009", "tatum-link", 0, "ELF image base must be 4 KiB aligned");
+        usage_error = true;
+    }
+    if (!usage_error && fmt == FMT_MACHO &&
+        ((o->image_base & 0xFFF) != 0 || o->image_base < 0x1000)) {
+        diag_error_c("LK009", "tatum-link", 0,
+                     "Mach-O image base must be nonzero and 4 KiB aligned");
+        usage_error = true;
+    }
+    return usage_error ? 2 : 0;
+}
+
+/* 按选项初始化 LinkImage（LMA、调试节与 --section-first）。 */
+static void link_prepare_image(LinkCli *o, LinkImage *img) {
+    link_image_init(img, o->image_base);
+    if (o->lma_base_given) {
+        img->lma_base = o->lma_base;
+        img->has_lma = true;
+    }
+    if (o->emit_debug) {
+        img->emit_debug = true;
+    }
+    if (o->binary_output && o->section_first.n > 0) {
+        img->n_section_first = o->section_first.n;
+        img->section_first =
+            (char **)tatum_xmalloc(o->section_first.n * sizeof *img->section_first);
+        for (size_t i = 0; i < o->section_first.n; i++) {
+            img->section_first[i] = str_dup(o->section_first.items[i]);
+        }
+    }
+}
+
+/* --oformat=binary + ELF 输入。 */
+static bool link_run_bin_elf(LinkCli *o, LinkImage *img) {
+    bool ok = true;
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = link_elf_load_file(o->inputs.items[i], img);
+    }
+    if (ok) {
+        ok = link_elf_imports_resolve(img, NULL, 0);
+    }
+    if (ok) {
+        ok = link_bin_layout(img, o->entry);
+    }
+    if (ok) {
+        ok = link_elf_relocs_apply(img);
+    }
+    if (ok) {
+        ok = link_bin_write_file(img, o->output);
+    }
+    return ok;
+}
+
+/* --oformat=binary + COFF 输入。 */
+static bool link_run_bin_coff(LinkCli *o, LinkImage *img) {
+    bool ok = true;
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = link_coff_load_file(o->inputs.items[i], img);
+    }
+    if (ok) {
+        ok = link_imports_resolve(img, NULL, 0);
+    }
+    if (ok) {
+        ok = link_bin_layout(img, o->entry);
+    }
+    if (ok) {
+        ok = link_relocs_apply(img);
+    }
+    if (ok) {
+        ok = link_bin_write_file(img, o->output);
+    }
+    return ok;
+}
+
+/* 32 位 OMF 输入 → PE32。 */
+static bool link_run_omf32(LinkCli *o, LinkImage *img) {
+    bool ok = true;
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = link_omf_load_file(o->inputs.items[i], img);
+    }
+    LinkLib *olibs = NULL;
+    size_t n_olibs = 0;
+    LinkDll *dlls = NULL;
+    size_t n_dlls = 0;
+    if (ok && o->libs.n > 0) {
+        olibs = (LinkLib *)tatum_xmalloc(o->libs.n * sizeof *olibs);
+        memset(olibs, 0, o->libs.n * sizeof *olibs);
+        dlls = (LinkDll *)tatum_xmalloc(o->libs.n * sizeof *dlls);
+        memset(dlls, 0, o->libs.n * sizeof *dlls);
+        for (size_t i = 0; ok && i < o->libs.n; i++) {
+            if (has_dll_suffix(o->libs.items[i])) {
+                char *path = resolve_dll(&o->paths, o->libs.items[i]);
+                if (!path) {
+                    diag_error_c("LK006", o->libs.items[i], 0, "cannot find import DLL");
                     ok = false;
                     break;
                 }
-            }
-            if (ok) {
-                ok = link_lib_resolve_elf(&img, alibs, n_alibs);
-            }
-            if (ok) {
-                ok = link_elf_imports_resolve(&img, elibs, n_elibs);
-            }
-            if (ok) {
-                ok = link_elf_layout(&img, entry, dynamic_linker);
-            }
-            if (ok) {
-                ok = link_elf_fixup(&img);
-            }
-            if (ok) {
-                ok = link_elf_relocs_apply(&img);
-            }
-            if (ok) {
-                ok = link_elf_write_file(&img, output);
-            }
-            for (size_t i = 0; i < n_elibs; i++) {
-                link_elf_lib_free(&elibs[i]);
-            }
-            free(elibs);
-            for (size_t i = 0; i < n_alibs; i++) {
-                link_lib_free(&alibs[i]);
-            }
-            free(alibs);
-        } else if (fmt == FMT_MACHO) {
-            for (size_t i = 0; ok && i < inputs.n; i++) {
-                ok = link_macho_load_file(inputs.items[i], &img);
-            }
-            LinkMachLib *mlibs = NULL;
-            size_t n_mlibs = 0;
-            if (ok && libs.n > 0) {
-                mlibs = (LinkMachLib *)tatum_xmalloc(libs.n * sizeof *mlibs);
-                memset(mlibs, 0, libs.n * sizeof *mlibs);
-                for (size_t i = 0; ok && i < libs.n; i++) {
-                    char *path = resolve_macho_lib(&paths, libs.items[i]);
-                    if (!path) {
-                        diag_error_c("LK019", libs.items[i], 0, "cannot find dynamic library");
-                        ok = false;
-                        break;
-                    }
-                    ok = link_macho_lib_load_file(path, path, &mlibs[n_mlibs]);
-                    free(path);
-                    if (ok) {
-                        n_mlibs++;
-                    } else {
-                        link_macho_lib_free(&mlibs[n_mlibs]);
-                    }
-                }
-            }
-            if (ok) {
-                ok = link_macho_imports_resolve(&img, mlibs, n_mlibs);
-            }
-            if (ok) {
-                ok = link_macho_layout(&img, entry);
-            }
-            if (ok) {
-                ok = link_macho_fixup(&img);
-            }
-            if (ok) {
-                ok = link_macho_relocs_apply(&img);
-            }
-            if (ok) {
-                ok = link_macho_write_file(&img, output);
-            }
-            for (size_t i = 0; i < n_mlibs; i++) {
-                link_macho_lib_free(&mlibs[i]);
-            }
-            free(mlibs);
-        } else {
-            for (size_t i = 0; ok && i < inputs.n; i++) {
-                ok = link_coff_load_file(inputs.items[i], &img);
-            }
-
-            LinkLib *clibs = NULL;
-            size_t n_clibs = 0;
-            LinkDll *dlls = NULL;
-            size_t n_dlls = 0;
-            if (ok && libs.n > 0) {
-                clibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *clibs);
-                memset(clibs, 0, libs.n * sizeof *clibs);
-                dlls = (LinkDll *)tatum_xmalloc(libs.n * sizeof *dlls);
-                memset(dlls, 0, libs.n * sizeof *dlls);
-                for (size_t i = 0; ok && i < libs.n; i++) {
-                    char *libpath = has_dll_suffix(libs.items[i])
-                                        ? NULL
-                                        : resolve_omf_lib(&paths, libs.items[i]);
-                    if (libpath) {
-                        ok = link_lib_load_file(libpath, &clibs[n_clibs]);
-                        free(libpath);
-                        if (ok) {
-                            n_clibs++;
-                        } else {
-                            link_lib_free(&clibs[n_clibs]);
-                        }
-                        continue;
-                    }
-                    if (has_lib_suffix(libs.items[i])) {
-                        diag_error_c("LK029", libs.items[i], 0, "cannot find static library");
-                        ok = false;
-                        break;
-                    }
-                    char *path = resolve_dll(&paths, libs.items[i]);
-                    if (!path) {
-                        diag_error_c("LK006", libs.items[i], 0, "cannot find import DLL");
-                        ok = false;
-                        break;
-                    }
-                    const char *bn = base_name(path);
-                    char *dllname = str_dup(bn);
-                    if (!has_dll_suffix(dllname)) {
-                        char *with = join3(dllname, ".dll", "");
-                        free(dllname);
-                        dllname = with;
-                    }
-                    ok = link_dll_load_file(path, dllname, &dlls[n_dlls]);
+                const char *bn = base_name(path);
+                char *dllname = str_dup(bn);
+                if (!has_dll_suffix(dllname)) {
+                    char *with = join3(dllname, ".dll", "");
                     free(dllname);
-                    free(path);
-                    if (ok) {
-                        n_dlls++;
-                    } else {
-                        link_dll_free(&dlls[n_dlls]);
-                    }
+                    dllname = with;
+                }
+                ok = link_dll_load_file(path, dllname, &dlls[n_dlls]);
+                free(dllname);
+                free(path);
+                if (ok) {
+                    n_dlls++;
+                } else {
+                    link_dll_free(&dlls[n_dlls]);
+                }
+            } else {
+                char *path = resolve_omf_lib(&o->paths, o->libs.items[i]);
+                if (!path) {
+                    diag_error_c("LK029", o->libs.items[i], 0, "cannot find static library");
+                    ok = false;
+                    break;
+                }
+                ok = link_lib_load_file(path, &olibs[n_olibs]);
+                free(path);
+                if (ok) {
+                    n_olibs++;
+                } else {
+                    link_lib_free(&olibs[n_olibs]);
                 }
             }
-
-            if (ok) {
-                ok = link_lib_resolve_coff(&img, clibs, n_clibs);
-            }
-            if (ok) {
-                ok = link_imports_resolve(&img, dlls, n_dlls);
-            }
-            if (ok) {
-                ok = link_layout(&img, entry);
-            }
-            if (ok) {
-                ok = link_import_fixup(&img);
-            }
-            if (ok) {
-                ok = link_relocs_apply(&img);
-            }
-            if (ok) {
-                ok = link_pe_write_file(&img, subsystem, output);
-            }
-            for (size_t i = 0; i < n_clibs; i++) {
-                link_lib_free(&clibs[i]);
-            }
-            free(clibs);
-            for (size_t i = 0; i < n_dlls; i++) {
-                link_dll_free(&dlls[i]);
-            }
-            free(dlls);
         }
-        link_image_free(&img);
-        rc = ok ? 0 : 1;
+    }
+    if (ok) {
+        ok = link_lib_resolve_omf(img, olibs, n_olibs);
+    }
+    if (ok) {
+        ok = link_omf32_alloc_commons(img, "tatum-link");
+    }
+    if (ok) {
+        ok = link_imports_resolve(img, dlls, n_dlls);
+    }
+    if (ok) {
+        ok = link_layout(img, o->entry);
+    }
+    if (ok) {
+        ok = link_import_fixup(img);
+    }
+    if (ok) {
+        ok = link_relocs_apply(img);
+    }
+    if (ok) {
+        ok = link_pe_write_file(img, o->subsystem, o->output);
+    }
+    for (size_t i = 0; i < n_olibs; i++) {
+        link_lib_free(&olibs[i]);
+    }
+    free(olibs);
+    for (size_t i = 0; i < n_dlls; i++) {
+        link_dll_free(&dlls[i]);
+    }
+    free(dlls);
+    return ok;
+}
+
+/* 16 位 OMF 输入 → MZ EXE / .COM。 */
+static bool link_run_omf16(LinkCli *o, LinkImage *img) {
+    bool ok = true;
+    bool com = has_com_suffix(o->output);
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = link_omf_load_file(o->inputs.items[i], img);
+    }
+    LinkLib *olibs = NULL;
+    size_t n_olibs = 0;
+    if (ok && o->libs.n > 0) {
+        olibs = (LinkLib *)tatum_xmalloc(o->libs.n * sizeof *olibs);
+        memset(olibs, 0, o->libs.n * sizeof *olibs);
+        for (size_t i = 0; ok && i < o->libs.n; i++) {
+            char *path = resolve_omf_lib(&o->paths, o->libs.items[i]);
+            if (!path) {
+                diag_error_c("LK029", o->libs.items[i], 0, "cannot find static library");
+                ok = false;
+                break;
+            }
+            ok = link_lib_load_file(path, &olibs[n_olibs]);
+            free(path);
+            if (ok) {
+                n_olibs++;
+            } else {
+                link_lib_free(&olibs[n_olibs]);
+            }
+        }
+    }
+    if (ok) {
+        ok = link_lib_resolve_omf(img, olibs, n_olibs);
+    }
+    if (ok) {
+        ok = link_omf_layout(img, o->entry, com);
+    }
+    if (ok) {
+        ok = link_omf_relocs_apply(img, com);
+    }
+    if (ok) {
+        ok = link_mz_write_file(img, com, o->output);
+    }
+    for (size_t i = 0; i < n_olibs; i++) {
+        link_lib_free(&olibs[i]);
+    }
+    free(olibs);
+    return ok;
+}
+
+/* ELF 输入 → ELF 可执行文件。 */
+static bool link_run_elf(LinkCli *o, LinkImage *img) {
+    bool ok = true;
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = link_elf_load_file(o->inputs.items[i], img);
+    }
+    LinkElfLib *elibs = NULL;
+    size_t n_elibs = 0;
+    LinkLib *alibs = NULL;
+    size_t n_alibs = 0;
+    if (ok && o->libs.n > 0) {
+        elibs = (LinkElfLib *)tatum_xmalloc(o->libs.n * sizeof *elibs);
+        memset(elibs, 0, o->libs.n * sizeof *elibs);
+        alibs = (LinkLib *)tatum_xmalloc(o->libs.n * sizeof *alibs);
+        memset(alibs, 0, o->libs.n * sizeof *alibs);
+        for (size_t i = 0; ok && i < o->libs.n; i++) {
+            char *path = resolve_elf_lib(&o->paths, o->libs.items[i], img->bits);
+            if (path) {
+                const char *bn = base_name(path);
+                ok = link_elf_lib_load_file(path, bn, &elibs[n_elibs]);
+                free(path);
+                if (ok) {
+                    n_elibs++;
+                } else {
+                    link_elf_lib_free(&elibs[n_elibs]);
+                }
+                continue;
+            }
+            char *apath = img->bits == 64 ? resolve_elf_archive(&o->paths, o->libs.items[i]) : NULL;
+            if (apath) {
+                ok = link_lib_load_file(apath, &alibs[n_alibs]);
+                free(apath);
+                if (ok) {
+                    n_alibs++;
+                } else {
+                    link_lib_free(&alibs[n_alibs]);
+                }
+                continue;
+            }
+            diag_error_c("LK014", o->libs.items[i], 0,
+                         "cannot find shared object or static archive");
+            ok = false;
+            break;
+        }
+    }
+    if (ok) {
+        ok = link_lib_resolve_elf(img, alibs, n_alibs);
+    }
+    if (ok) {
+        ok = link_elf_imports_resolve(img, elibs, n_elibs);
+    }
+    if (ok) {
+        ok = link_elf_layout(img, o->entry, o->dynamic_linker);
+    }
+    if (ok) {
+        ok = link_elf_fixup(img);
+    }
+    if (ok) {
+        ok = link_elf_relocs_apply(img);
+    }
+    if (ok) {
+        ok = link_elf_write_file(img, o->output);
+    }
+    for (size_t i = 0; i < n_elibs; i++) {
+        link_elf_lib_free(&elibs[i]);
+    }
+    free(elibs);
+    for (size_t i = 0; i < n_alibs; i++) {
+        link_lib_free(&alibs[i]);
+    }
+    free(alibs);
+    return ok;
+}
+
+/* Mach-O 输入 → Mach-O 可执行文件。 */
+static bool link_run_macho(LinkCli *o, LinkImage *img) {
+    bool ok = true;
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = link_macho_load_file(o->inputs.items[i], img);
+    }
+    LinkMachLib *mlibs = NULL;
+    size_t n_mlibs = 0;
+    if (ok && o->libs.n > 0) {
+        mlibs = (LinkMachLib *)tatum_xmalloc(o->libs.n * sizeof *mlibs);
+        memset(mlibs, 0, o->libs.n * sizeof *mlibs);
+        for (size_t i = 0; ok && i < o->libs.n; i++) {
+            char *path = resolve_macho_lib(&o->paths, o->libs.items[i]);
+            if (!path) {
+                diag_error_c("LK019", o->libs.items[i], 0, "cannot find dynamic library");
+                ok = false;
+                break;
+            }
+            ok = link_macho_lib_load_file(path, path, &mlibs[n_mlibs]);
+            free(path);
+            if (ok) {
+                n_mlibs++;
+            } else {
+                link_macho_lib_free(&mlibs[n_mlibs]);
+            }
+        }
+    }
+    if (ok) {
+        ok = link_macho_imports_resolve(img, mlibs, n_mlibs);
+    }
+    if (ok) {
+        ok = link_macho_layout(img, o->entry);
+    }
+    if (ok) {
+        ok = link_macho_fixup(img);
+    }
+    if (ok) {
+        ok = link_macho_relocs_apply(img);
+    }
+    if (ok) {
+        ok = link_macho_write_file(img, o->output);
+    }
+    for (size_t i = 0; i < n_mlibs; i++) {
+        link_macho_lib_free(&mlibs[i]);
+    }
+    free(mlibs);
+    return ok;
+}
+
+/* COFF 输入 → PE。 */
+static bool link_run_pe(LinkCli *o, LinkImage *img) {
+    bool ok = true;
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = link_coff_load_file(o->inputs.items[i], img);
     }
 
-    strlist_free(&inputs);
-    strlist_free(&libs);
-    strlist_free(&paths);
-    strlist_free(&section_first);
+    LinkLib *clibs = NULL;
+    size_t n_clibs = 0;
+    LinkDll *dlls = NULL;
+    size_t n_dlls = 0;
+    if (ok && o->libs.n > 0) {
+        clibs = (LinkLib *)tatum_xmalloc(o->libs.n * sizeof *clibs);
+        memset(clibs, 0, o->libs.n * sizeof *clibs);
+        dlls = (LinkDll *)tatum_xmalloc(o->libs.n * sizeof *dlls);
+        memset(dlls, 0, o->libs.n * sizeof *dlls);
+        for (size_t i = 0; ok && i < o->libs.n; i++) {
+            char *libpath = has_dll_suffix(o->libs.items[i])
+                                ? NULL
+                                : resolve_omf_lib(&o->paths, o->libs.items[i]);
+            if (libpath) {
+                ok = link_lib_load_file(libpath, &clibs[n_clibs]);
+                free(libpath);
+                if (ok) {
+                    n_clibs++;
+                } else {
+                    link_lib_free(&clibs[n_clibs]);
+                }
+                continue;
+            }
+            if (has_lib_suffix(o->libs.items[i])) {
+                diag_error_c("LK029", o->libs.items[i], 0, "cannot find static library");
+                ok = false;
+                break;
+            }
+            char *path = resolve_dll(&o->paths, o->libs.items[i]);
+            if (!path) {
+                diag_error_c("LK006", o->libs.items[i], 0, "cannot find import DLL");
+                ok = false;
+                break;
+            }
+            const char *bn = base_name(path);
+            char *dllname = str_dup(bn);
+            if (!has_dll_suffix(dllname)) {
+                char *with = join3(dllname, ".dll", "");
+                free(dllname);
+                dllname = with;
+            }
+            ok = link_dll_load_file(path, dllname, &dlls[n_dlls]);
+            free(dllname);
+            free(path);
+            if (ok) {
+                n_dlls++;
+            } else {
+                link_dll_free(&dlls[n_dlls]);
+            }
+        }
+    }
+
+    if (ok) {
+        ok = link_lib_resolve_coff(img, clibs, n_clibs);
+    }
+    if (ok) {
+        ok = link_imports_resolve(img, dlls, n_dlls);
+    }
+    if (ok) {
+        ok = link_layout(img, o->entry);
+    }
+    if (ok) {
+        ok = link_import_fixup(img);
+    }
+    if (ok) {
+        ok = link_relocs_apply(img);
+    }
+    if (ok) {
+        ok = link_pe_write_file(img, o->subsystem, o->output);
+    }
+    for (size_t i = 0; i < n_clibs; i++) {
+        link_lib_free(&clibs[i]);
+    }
+    free(clibs);
+    for (size_t i = 0; i < n_dlls; i++) {
+        link_dll_free(&dlls[i]);
+    }
+    free(dlls);
+    return ok;
+}
+
+/* 按输入格式分发到对应的链接流水线。 */
+static bool link_dispatch(LinkCli *o, LinkImage *img, InputFmt fmt, unsigned bits) {
+    if (o->binary_output && fmt == FMT_ELF) {
+        return link_run_bin_elf(o, img);
+    }
+    if (o->binary_output) {
+        return link_run_bin_coff(o, img);
+    }
+    if (fmt == FMT_OMF && bits == 32) {
+        return link_run_omf32(o, img);
+    }
+    if (fmt == FMT_OMF) {
+        return link_run_omf16(o, img);
+    }
+    if (fmt == FMT_ELF) {
+        return link_run_elf(o, img);
+    }
+    if (fmt == FMT_MACHO) {
+        return link_run_macho(o, img);
+    }
+    return link_run_pe(o, img);
+}
+
+static int link_main_run(int argc, char **argv) {
+    Diag d;
+    diag_init(&d, NULL, NULL);
+    Diag *prev = diag_bind(&d);
+
+    LinkCli o;
+    link_cli_init(&o);
+    int rc = link_cli_parse(&o, argc, argv);
+    InputFmt fmt = FMT_COFF;
+    unsigned bits = 0;
+    if (rc == 0) {
+        rc = link_cli_validate(&o, &fmt, &bits);
+    }
+    if (rc == 0) {
+        LinkImage img;
+        link_prepare_image(&o, &img);
+        bool ok = link_dispatch(&o, &img, fmt, bits);
+        link_image_free(&img);
+        rc = ok ? 0 : 1;
+    } else if (rc == 3) {
+        /* 帮助/版本已打印：按成功退出。 */
+        rc = 0;
+    }
+
+    link_cli_free(&o);
     if (rc == 0 && diag_error_count() > 0) {
         rc = 1;
     }

@@ -394,32 +394,12 @@ static int stk_decl_w(const Asm *a, const Operand *iop) {
 /* 通用寄存器形式：宽度由操作数共享推导。宽度 2 发射 0x66（N66 形式
  * 除外），宽度 8 发射 REX.W；D64（push/pop 等默认 64 位形式）不发射
  * REX.W，并在缺少显式宽度时按 64 位处理。 */
-static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f, OperandList *ol,
-                          int gw, int line, int col) {
-    int imm_idx = -1, rm_idx = -1, reg_idx = -1, opc_idx = -1;
-    int last = (int)f->nops - 1;
-
-    if (f->imm) {
-        imm_idx = (int)f->nops - 1;
-        last--;
-    }
-    /* 末尾的 cl（shld/shrd 的 0F A5/0F AD）与立即数一样不进 ModRM：
-     * 它是寄存器源，但编码上没有字段——生成器的 /s 校验早就按
-     * 「跳过 imm/cl」定下 reg_idx 契约（gen_insn_tables.py），发射端
-     * 必须一致，否则 /s 会把 cl 当成 reg 字段（code=1）编出错的 ModRM。 */
-    while (last >= 0 && op_is_trailing_fixed(f->ops[last])) {
-        last--;
-    }
-    if (f->modrm == 1) { /* /r */
-        reg_idx = 0;
-        rm_idx = last;
-    } else if (f->modrm == 3) { /* /s */
-        rm_idx = 0;
-        reg_idx = last;
-    } else if (f->modrm == 2) { /* /N：rm 恒为第一操作数 */
-        rm_idx = 0;
-    }
-
+/* 推导通用寄存器形式的操作数宽度（gw / 段寄存器回填 / 固定寄存器 /
+ * 远内存模式 / 栈操作数声明 / D16 / D64 / iz）并做模式与能力校验。
+ * 返回 false 表示已报错。 */
+static bool emit_gpr_resolve_width(Asm *a, const InsnDef *d, const InsnForm *f,
+                                   const OperandList *ol, int gw, int imm_idx, int reg_idx,
+                                   int rm_idx, int line, int col, int *width_out) {
     int width = gw;
     /* `8C` 的寄存器目的宽度由 r/m 侧决定，段寄存器只「回填、不覆盖」共享
      * 宽度（`OPK_SREG` 在 gw 已有时不写 2）。共享宽度最终由段寄存器给出 2 时
@@ -569,69 +549,85 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f, 
                         "32-bit operand of '%s' requires 80386 or later", d->mn);
         return false;
     }
+    *width_out = width;
+    return true;
+}
 
-    /* elf64：mov r64, sym 强制 movabs（REX.W+B8+rd+imm64），
-     * 不用 C7 imm32sx；两趟长度一致（10 字节）。内存目的操作数不满足
-     * “r64” 条件，落到下方立即数符号检查（D7 报错）。 */
-    if (lang_fmt_is_obj(a->format) && f->imm == 7 && width == 8 && ol->ops[0].kind == OP_REG &&
-        strcasecmp(d->mn, "mov") == 0 && !ol->ops[imm_idx].strict &&
-        ol->ops[imm_idx].kind == OP_IMM && expr_has_symbol(a, ol->ops[imm_idx].imm)) {
-        const RegDef *r = ol->ops[0].reg;
-        /* ADR-0180 D2：REX2 只换前缀，B8+rd 与 8 字节字段/重定位不变。
-         * payload 的 W=1（写 64 位目的），B3/B4 取寄存器号 bit3/bit4。 */
-        if (a->enc_rex2 || r->code >= 16) {
-            if (!f->r2ok) {
-                diag_error_c_at("AS269", a->file, line, col,
-                                "register use requires an APX REX2 form of '%s'", d->mn);
-                return false;
-            }
-            unsigned payload = 0x08;
-            if (r->code & 8) {
-                payload |= 0x01;
-            }
-            if (r->code & 16) {
-                payload |= 0x10;
-            }
-            put8(b, 0xD5);
-            put8(b, payload);
-        } else {
-            put8(b, (unsigned)(0x48 | ((r->code & 8) ? 1 : 0)));
-        }
-        put8(b, (unsigned)(0xB8 | (r->code & 7)));
-        if (a->pass == 2) {
-            int64_t field = 0;
-            bool has_reloc = false;
-            const char *name = NULL;
-            const char *wrt = NULL;
-            int sec_idx = -1;
-            if (!eval_write(a, ol->ops[imm_idx].imm, &field, &has_reloc, &name, &sec_idx,
-                            REF_ACC_ADDR, false, &wrt, NULL)) {
-                return false;
-            }
-            uint32_t rtype = LANG_R_X86_64_64;
-            int64_t raddend = field;
-            if (wrt) {
-                /* 64 位字段口径（ADR-0092 D2–D5）：`..gotpc`/`..plt` 只有
-                 * 32 位字段语义，在此一律拒绝；`..gotoff`/`..got`/`..sym`
-                 * 走 8 字节重定位。 */
-                if (!wrt_field(a, wrt, false, 8, false, field, 0, &rtype, &field, &raddend,
-                               ol->ops[imm_idx].line, ol->ops[imm_idx].col)) {
-                    return false;
-                }
-            }
-            if (has_reloc) {
-                if (!reloc_add(a, a->cur, (uint32_t)(a->secs[a->cur].bytes.len + b->len), rtype,
-                               name, sec_idx, raddend, line, col)) {
-                    return false;
-                }
-            }
-            put_le(b, (uint64_t)field, 8);
-        } else {
-            put_le(b, 0, 8);
-        }
+/* elf64：mov r64, sym 强制 movabs（REX.W+B8+rd+imm64），不用 C7 imm32sx；
+ * 两趟长度一致（10 字节）。命中时写出整条指令并置 *handled。 */
+static bool emit_gpr_movabs_symbol(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f,
+                                   OperandList *ol, int imm_idx, int width, int line, int col,
+                                   bool *handled) {
+    *handled = false;
+    /* 内存目的操作数不满足“r64” 条件，落到下方立即数符号检查（D7 报错）。 */
+    if (!(lang_fmt_is_obj(a->format) && f->imm == 7 && width == 8 && ol->ops[0].kind == OP_REG &&
+          strcasecmp(d->mn, "mov") == 0 && !ol->ops[imm_idx].strict &&
+          ol->ops[imm_idx].kind == OP_IMM && expr_has_symbol(a, ol->ops[imm_idx].imm))) {
         return true;
     }
+    const RegDef *r = ol->ops[0].reg;
+    /* ADR-0180 D2：REX2 只换前缀，B8+rd 与 8 字节字段/重定位不变。
+     * payload 的 W=1（写 64 位目的），B3/B4 取寄存器号 bit3/bit4。 */
+    if (a->enc_rex2 || r->code >= 16) {
+        if (!f->r2ok) {
+            diag_error_c_at("AS269", a->file, line, col,
+                            "register use requires an APX REX2 form of '%s'", d->mn);
+            return false;
+        }
+        unsigned payload = 0x08;
+        if (r->code & 8) {
+            payload |= 0x01;
+        }
+        if (r->code & 16) {
+            payload |= 0x10;
+        }
+        put8(b, 0xD5);
+        put8(b, payload);
+    } else {
+        put8(b, (unsigned)(0x48 | ((r->code & 8) ? 1 : 0)));
+    }
+    put8(b, (unsigned)(0xB8 | (r->code & 7)));
+    if (a->pass == 2) {
+        int64_t field = 0;
+        bool has_reloc = false;
+        const char *name = NULL;
+        const char *wrt = NULL;
+        int sec_idx = -1;
+        if (!eval_write(a, ol->ops[imm_idx].imm, &field, &has_reloc, &name, &sec_idx, REF_ACC_ADDR,
+                        false, &wrt, NULL)) {
+            return false;
+        }
+        uint32_t rtype = LANG_R_X86_64_64;
+        int64_t raddend = field;
+        if (wrt) {
+            /* 64 位字段口径（ADR-0092 D2–D5）：`..gotpc`/`..plt` 只有
+             * 32 位字段语义，在此一律拒绝；`..gotoff`/`..got`/`..sym`
+             * 走 8 字节重定位。 */
+            if (!wrt_field(a, wrt, false, 8, false, field, 0, &rtype, &field, &raddend,
+                           ol->ops[imm_idx].line, ol->ops[imm_idx].col)) {
+                return false;
+            }
+        }
+        if (has_reloc) {
+            if (!reloc_add(a, a->cur, (uint32_t)(a->secs[a->cur].bytes.len + b->len), rtype, name,
+                           sec_idx, raddend, line, col)) {
+                return false;
+            }
+        }
+        put_le(b, (uint64_t)field, 8);
+    } else {
+        put_le(b, 0, 8);
+    }
+    *handled = true;
+    return true;
+}
 
+/* 选择 ModRM 的 reg/rm 字段、分析内存操作数、做 REX/REX2 校验并发射
+ * 66/REX2/REX/0F/操作码/ModRM。 */
+static bool emit_gpr_prefix_opcode(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f,
+                                   OperandList *ol, int width, int reg_idx, int rm_idx, int line,
+                                   int col) {
+    int opc_idx = -1;
     int reg_field = 0;
     const Operand *rmop = NULL;
     if (f->modrm == 1 || f->modrm == 3) {
@@ -782,167 +778,219 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f, 
             return false;
         }
     }
+    return true;
+}
 
+/* 发射立即数字段：符号立即数按宽度写重定位，常量按 f->imm 种类做值域
+ * 检查后写入。n1（隐式 1）没有立即数字节。 */
+static bool emit_gpr_immediate(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f,
+                               OperandList *ol, int width, int imm_idx) {
     /* n1（隐式 1）：末尾操作数已经参与匹配与可选性判定，但它没有
      * 立即数字节——D0/D1 的操作码本身就是「移位 1 位」。 */
-    if (f->imm && f->imm != IMM_N1) {
-        const Operand *iop = &ol->ops[imm_idx];
-        bool sym_imm =
-            lang_fmt_is_obj(a->format) && iop->kind == OP_IMM && expr_has_symbol(a, iop->imm);
-        if (sym_imm) {
-            /* 仅 mov r64（B8 io）与 mov r32（B8 id）允许符号立即数，
-             * 产生绝对重定位；其余指令一律拒绝（D7）。 */
-            bool is_mov = strcasecmp(d->mn, "mov") == 0 || strcasecmp(d->mn, "movabs") == 0;
-            /* 16 位 OMF 的 `mov r16, sym` 走 B8 iw，产生 16 位绝对重定位
-             * （ADR-0223 D2）；64/32 位维持既有形式。 */
-            bool allowed = is_mov && ((width == 8 && f->imm == 8) || (width == 4 && f->imm == 5) ||
-                                      (width == 2 && f->imm == 4));
-            if (!allowed) {
-                diag_error_c_at("AS199", a->file, iop->line, iop->col,
-                                "symbol reference is not allowed in the "
-                                "immediate operand of '%s'",
-                                d->mn);
+    if (!f->imm || f->imm == IMM_N1) {
+        return true;
+    }
+    const Operand *iop = &ol->ops[imm_idx];
+    bool sym_imm =
+        lang_fmt_is_obj(a->format) && iop->kind == OP_IMM && expr_has_symbol(a, iop->imm);
+    if (sym_imm) {
+        /* 仅 mov r64（B8 io）与 mov r32（B8 id）允许符号立即数，
+         * 产生绝对重定位；其余指令一律拒绝（D7）。 */
+        bool is_mov = strcasecmp(d->mn, "mov") == 0 || strcasecmp(d->mn, "movabs") == 0;
+        /* 16 位 OMF 的 `mov r16, sym` 走 B8 iw，产生 16 位绝对重定位
+         * （ADR-0223 D2）；64/32 位维持既有形式。 */
+        bool allowed = is_mov && ((width == 8 && f->imm == 8) || (width == 4 && f->imm == 5) ||
+                                  (width == 2 && f->imm == 4));
+        if (!allowed) {
+            diag_error_c_at("AS199", a->file, iop->line, iop->col,
+                            "symbol reference is not allowed in the "
+                            "immediate operand of '%s'",
+                            d->mn);
+            return false;
+        }
+        int len = width;
+        if (a->pass == 2) {
+            int64_t field = 0;
+            bool has_reloc = false;
+            const char *name = NULL;
+            const char *wrt = NULL;
+            int sec_idx = -1;
+            uint32_t hint = 0;
+            if (!eval_write(a, iop->imm, &field, &has_reloc, &name, &sec_idx, REF_ACC_ADDR, false,
+                            &wrt, &hint)) {
                 return false;
             }
-            int len = width;
-            if (a->pass == 2) {
-                int64_t field = 0;
-                bool has_reloc = false;
-                const char *name = NULL;
-                const char *wrt = NULL;
-                int sec_idx = -1;
-                uint32_t hint = 0;
-                if (!eval_write(a, iop->imm, &field, &has_reloc, &name, &sec_idx, REF_ACC_ADDR,
-                                false, &wrt, &hint)) {
+            uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
+            if (has_reloc && wrt) {
+                /* `wrt` 立即数（ADR-0090 D3、ADR-0092 D2–D6）：宽度由
+                 * 指令形式决定，合法性统一交给 wrt_field。 */
+                uint32_t type = 0;
+                int64_t addend = 0;
+                if (!wrt_field(a, wrt, false, width, false, field, off, &type, &field, &addend,
+                               iop->line, iop->col)) {
                     return false;
                 }
-                uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
-                if (has_reloc && wrt) {
-                    /* `wrt` 立即数（ADR-0090 D3、ADR-0092 D2–D6）：宽度由
-                     * 指令形式决定，合法性统一交给 wrt_field。 */
-                    uint32_t type = 0;
-                    int64_t addend = 0;
-                    if (!wrt_field(a, wrt, false, width, false, field, off, &type, &field, &addend,
-                                   iop->line, iop->col)) {
+                if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend, iop->line, iop->col)) {
+                    return false;
+                }
+            } else if (has_reloc) {
+                /* 段基址修正：16 位字段用 LOC=2，32 位节的 4 字节
+                 * 字段用 LOC=13（ADR-0223 D7、ADR-0230）。 */
+                if (hint == LANG_R_SEG16 || hint == LANG_R_SEG32) {
+                    uint32_t seg_type;
+                    if (width == 2) {
+                        seg_type = LANG_R_SEG16;
+                    } else if (width == 4 && hint == LANG_R_SEG32) {
+                        seg_type = LANG_R_SEG32;
+                    } else {
+                        diag_error_c_at("AS020", a->file, iop->line, iop->col,
+                                        "'SEG' requires a 16-bit field "
+                                        "(or a 32-bit field in a 32-bit "
+                                        "segment)");
                         return false;
                     }
-                    if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend, iop->line,
+                    if (!reloc_add(a, a->cur, off, seg_type, name, sec_idx, 0, iop->line,
                                    iop->col)) {
                         return false;
                     }
-                } else if (has_reloc) {
-                    /* 段基址修正：16 位字段用 LOC=2，32 位节的 4 字节
-                     * 字段用 LOC=13（ADR-0223 D7、ADR-0230）。 */
-                    if (hint == LANG_R_SEG16 || hint == LANG_R_SEG32) {
-                        uint32_t seg_type;
-                        if (width == 2) {
-                            seg_type = LANG_R_SEG16;
-                        } else if (width == 4 && hint == LANG_R_SEG32) {
-                            seg_type = LANG_R_SEG32;
-                        } else {
-                            diag_error_c_at("AS020", a->file, iop->line, iop->col,
-                                            "'SEG' requires a 16-bit field "
-                                            "(or a 32-bit field in a 32-bit "
-                                            "segment)");
-                            return false;
-                        }
-                        if (!reloc_add(a, a->cur, off, seg_type, name, sec_idx, 0, iop->line,
-                                       iop->col)) {
-                            return false;
-                        }
-                    } else if (!reloc_add(a, a->cur, off, reloc_type_for_width(width), name,
-                                          sec_idx, field, iop->line, iop->col)) {
-                        return false;
-                    }
-                } else if (!check_value(a, field, width * 8, false, iop->line, iop->col, d->mn)) {
-                    /* 同节差消解为常量：与纯常量路径一样保持值域检查 */
+                } else if (!reloc_add(a, a->cur, off, reloc_type_for_width(width), name, sec_idx,
+                                      field, iop->line, iop->col)) {
                     return false;
                 }
-                put_le(b, (uint64_t)field, (unsigned)len);
-            } else {
-                put_le(b, 0, (unsigned)len);
-            }
-            return true;
-        }
-        int64_t v;
-        if (!eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR)) {
-            return false;
-        }
-        /* 与 insn_imm_selectable 的 ADR-0031 D2 判据同源：64 位操作数的
-         * 32 位立即数字段是符号扩展写入的，值必须能从 int32 往返。含符号
-         * 引用的立即数在匹配阶段不判（值未知），由这里兜底。 */
-        if (width == 8 && (f->imm == 5 || f->imm == 6 || f->imm == 7) && (int64_t)(int32_t)v != v) {
-            diag_error_c_at("AS200", a->file, iop->line, iop->col,
-                            "value %" PRId64 " out of range for '%s': a 64-bit operand takes a "
-                            "sign-extended 32-bit immediate",
-                            v, d->mn);
-            return false;
-        }
-        int len = 0, bits = 0;
-        bool sgn = false;
-        bool skip_check = false;
-        switch (f->imm) {
-        case 1: /* ib */
-            len = 1;
-            bits = 8;
-            break;
-        case 2: /* ibu：1 字节且非负（移位计数） */
-            len = 1;
-            bits = 8;
-            if (a->pass == 2 && v < 0) {
-                diag_error_c_at("AS201", a->file, iop->line, iop->col,
-                                "shift count %" PRId64 " out of range", v);
+            } else if (!check_value(a, field, width * 8, false, iop->line, iop->col, d->mn)) {
+                /* 同节差消解为常量：与纯常量路径一样保持值域检查 */
                 return false;
             }
-            break;
-        case 3: /* ibs：符号扩展 imm8 短形式（83 /N、6A、6B） */
-            len = 1;
-            /* 值域不是 -128..127，而是「imm8 符号扩展可还原」（ADR-0025
-             * D2）；判据与 insn_imm_selectable 同源，两趟结论一致。 */
-            if (!imm8_ext_fits(v, imm_target_width(a, width))) {
-                diag_error_c_at("AS023", a->file, iop->line, iop->col,
-                                "value %" PRId64 " out of range for %s", v, d->mn);
-                return false;
-            }
-            skip_check = true;
-            break;
-        case 4: /* iw */
-            len = 2;
-            bits = 16;
-            break;
-        case 5: /* id */
-            len = 4;
-            bits = 32;
-            break;
-        case 6: /* is：有符号 32 位 */
-            len = 4;
-            bits = 32;
-            sgn = true;
-            break;
-        case 7: /* iz：随操作数宽度（16 位或 32 位） */
-            len = width == 2 ? 2 : 4;
-            bits = width == 2 ? 16 : (width == 8 ? 32 : width * 8);
-            /* 按位模式写入的字段：`0xFFFFFFFF` 与 `-1` 是同一串字节，
-             * 长模式的 `68 imm32` 同样如此（ADR-0025 D3）。原先只有
-             * width == 8 时放宽，`push 0x80000000` 因此被拒。 */
-            sgn = false;
-            break;
-        case IMM_IDZ: /* idz：32 位字段、零扩展写入 32 位目的寄存器 */
-            len = 4;
-            bits = 32;
-            sgn = false;
-            break;
-        default: /* io：操作数宽度（1/2/4/8 字节） */
-            len = width;
-            bits = width * 8;
-            break;
+            put_le(b, (uint64_t)field, (unsigned)len);
+        } else {
+            put_le(b, 0, (unsigned)len);
         }
-        if (!skip_check && !check_value(a, v, bits, sgn, iop->line, iop->col, d->mn)) {
-            return false;
-        }
-        put_le(b, (uint64_t)v, (unsigned)len);
+        return true;
     }
+    int64_t v;
+    if (!eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR)) {
+        return false;
+    }
+    /* 与 insn_imm_selectable 的 ADR-0031 D2 判据同源：64 位操作数的
+     * 32 位立即数字段是符号扩展写入的，值必须能从 int32 往返。含符号
+     * 引用的立即数在匹配阶段不判（值未知），由这里兜底。 */
+    if (width == 8 && (f->imm == 5 || f->imm == 6 || f->imm == 7) && (int64_t)(int32_t)v != v) {
+        diag_error_c_at("AS200", a->file, iop->line, iop->col,
+                        "value %" PRId64 " out of range for '%s': a 64-bit operand takes a "
+                        "sign-extended 32-bit immediate",
+                        v, d->mn);
+        return false;
+    }
+    int len = 0, bits = 0;
+    bool sgn = false;
+    bool skip_check = false;
+    switch (f->imm) {
+    case 1: /* ib */
+        len = 1;
+        bits = 8;
+        break;
+    case 2: /* ibu：1 字节且非负（移位计数） */
+        len = 1;
+        bits = 8;
+        if (a->pass == 2 && v < 0) {
+            diag_error_c_at("AS201", a->file, iop->line, iop->col,
+                            "shift count %" PRId64 " out of range", v);
+            return false;
+        }
+        break;
+    case 3: /* ibs：符号扩展 imm8 短形式（83 /N、6A、6B） */
+        len = 1;
+        /* 值域不是 -128..127，而是「imm8 符号扩展可还原」（ADR-0025
+         * D2）；判据与 insn_imm_selectable 同源，两趟结论一致。 */
+        if (!imm8_ext_fits(v, imm_target_width(a, width))) {
+            diag_error_c_at("AS023", a->file, iop->line, iop->col,
+                            "value %" PRId64 " out of range for %s", v, d->mn);
+            return false;
+        }
+        skip_check = true;
+        break;
+    case 4: /* iw */
+        len = 2;
+        bits = 16;
+        break;
+    case 5: /* id */
+        len = 4;
+        bits = 32;
+        break;
+    case 6: /* is：有符号 32 位 */
+        len = 4;
+        bits = 32;
+        sgn = true;
+        break;
+    case 7: /* iz：随操作数宽度（16 位或 32 位） */
+        len = width == 2 ? 2 : 4;
+        bits = width == 2 ? 16 : (width == 8 ? 32 : width * 8);
+        /* 按位模式写入的字段：`0xFFFFFFFF` 与 `-1` 是同一串字节，
+         * 长模式的 `68 imm32` 同样如此（ADR-0025 D3）。原先只有
+         * width == 8 时放宽，`push 0x80000000` 因此被拒。 */
+        sgn = false;
+        break;
+    case IMM_IDZ: /* idz：32 位字段、零扩展写入 32 位目的寄存器 */
+        len = 4;
+        bits = 32;
+        sgn = false;
+        break;
+    default: /* io：操作数宽度（1/2/4/8 字节） */
+        len = width;
+        bits = width * 8;
+        break;
+    }
+    if (!skip_check && !check_value(a, v, bits, sgn, iop->line, iop->col, d->mn)) {
+        return false;
+    }
+    put_le(b, (uint64_t)v, (unsigned)len);
     return true;
+}
+
+/* 通用寄存器形式：宽度由操作数共享推导。宽度 2 发射 0x66（N66 形式
+ * 除外），宽度 8 发射 REX.W；D64（push/pop 等默认 64 位形式）不发射
+ * REX.W，并在缺少显式宽度时按 64 位处理。 */
+static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f, OperandList *ol,
+                          int gw, int line, int col) {
+    int imm_idx = -1, rm_idx = -1, reg_idx = -1;
+    int last = (int)f->nops - 1;
+
+    if (f->imm) {
+        imm_idx = (int)f->nops - 1;
+        last--;
+    }
+    /* 末尾的 cl（shld/shrd 的 0F A5/0F AD）与立即数一样不进 ModRM：
+     * 它是寄存器源，但编码上没有字段——生成器的 /s 校验早就按
+     * 「跳过 imm/cl」定下 reg_idx 契约（gen_insn_tables.py），发射端
+     * 必须一致，否则 /s 会把 cl 当成 reg 字段（code=1）编出错的 ModRM。 */
+    while (last >= 0 && op_is_trailing_fixed(f->ops[last])) {
+        last--;
+    }
+    if (f->modrm == 1) { /* /r */
+        reg_idx = 0;
+        rm_idx = last;
+    } else if (f->modrm == 3) { /* /s */
+        rm_idx = 0;
+        reg_idx = last;
+    } else if (f->modrm == 2) { /* /N：rm 恒为第一操作数 */
+        rm_idx = 0;
+    }
+
+    int width = 0;
+    if (!emit_gpr_resolve_width(a, d, f, ol, gw, imm_idx, reg_idx, rm_idx, line, col, &width)) {
+        return false;
+    }
+    bool handled = false;
+    if (!emit_gpr_movabs_symbol(a, b, d, f, ol, imm_idx, width, line, col, &handled)) {
+        return false;
+    }
+    if (handled) {
+        return true;
+    }
+    if (!emit_gpr_prefix_opcode(a, b, d, f, ol, width, reg_idx, rm_idx, line, col)) {
+        return false;
+    }
+    return emit_gpr_immediate(a, b, d, f, ol, width, imm_idx);
 }
 
 static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f, const InsnDef *d, OperandList *ol,

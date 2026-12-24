@@ -512,6 +512,8 @@
 
 - **共享字节序/OMF 解码原语只在 `src/objfmt/objfmt.{h,c}`**：`link_image.c` 的 `link_rd*`/`link_wr*` 只是转调 `objfmt_rd*`/`objfmt_wr*`；`ar_omf.c`/`link_omf.c` 的 OMF 变长索引与 COMDEF communal 长度解码都返回 `OBJFMT_OK`/`OBJFMT_TRUNCATED`/`OBJFMT_INVALID`，由调用方保留各自的诊断码与文案（`AR002`/`LK024`），共享层不引入 diag。`lang_obj_*` 写小端走 `objfmt_put_u8/16/32/64`，新文件加入 `tatum_core` 即可，单测经 `tatum_core` 自动可见。出处：TC-421、`docs/high-level-design.md` §1。
 
+- **改这六个入口只动对应 unit 的静态助手**：`asm86_stmt`（`lang_asm_directive.c`，按方言族分发）、`link_main_run`（`link/link_main.c`，`LinkCli` + 每格式一个 runner）、`cli_parse_args`（`cli_args.c`，短/长选项族 + 收尾校验）、`parse_operand`（`lang_asm_parse.c`，前缀/内存/寄存器/远指针/立即数）、`parse_mem_flat`（`lang_asm_mem.c`，切项/寄存器项/收尾）、`emit_gpr_form`（`lang_asm_encode.c`，宽度/movabs/前缀操作码/立即数）。助手用 `1 = 已完成 / 0 = 不匹配 / -1 = 已报错` 三态返回；改分派顺序等价于改方言优先级，属 L2。出处：TC-422、`docs/high-level-design.md` §1。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

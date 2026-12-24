@@ -25164,6 +25164,44 @@ static void run_tests(void) {
                           "cannot repeat 'reflect'");
     }
 
+    /* ---------------- TC-422: dialect precedence of asm86_stmt --------- */
+    {
+        const unsigned char want_mov[] = {0xB8, 0x05, 0x00};
+        const unsigned char want_imm[] = {0xB8, 0x01, 0x00};
+        LangAsmOptions ao = {0};
+        LangAsmOptions mo = {0};
+        LangAsmOptions to = {0};
+        LangAsmOptions no = {0};
+        ao.asm86 = 1;
+        mo.masm = 1;
+        no.nasm = 1;
+        /* The shared named-directive path (EQU + operand) gives the same
+         * bytes in asm86 and masm; a plain immediate gives the same bytes in
+         * all four dialects. */
+        asm_ok_opt("bits 16\nX EQU 5\nmov ax, X\n", &ao, want_mov, sizeof want_mov);
+        asm_ok_opt("bits 16\nX EQU 5\nmov ax, X\n", &mo, want_mov, sizeof want_mov);
+        asm_ok_opt("bits 16\nmov ax, 1\n", &to, want_imm, sizeof want_imm);
+        asm_ok_opt("bits 16\nmov ax, 1\n", &ao, want_imm, sizeof want_imm);
+        asm_ok_opt("bits 16\nmov ax, 1\n", &mo, want_imm, sizeof want_imm);
+        asm_ok_opt("bits 16\nmov ax, 1\n", &no, want_imm, sizeof want_imm);
+        /* MASM's `name = expr` stays MASM-only: asm86 rejects it at the
+         * statement parser, not through the MASM assignment helper. */
+        asm_fail_code_pos_opt("bits 16\nX = 5\nmov ax, X\n", &ao, "EX046", 2, 1,
+                              "assignment to undefined name 'X'");
+        /* `.model` is accepted only by MASM; tatum, asm86 and nasm reject the
+         * same token at the same position. */
+        asm_ok_opt("bits 16\n.model small\n", &mo, NULL, 0);
+        asm_fail_code_pos_opt("bits 16\n.model small\n", &to, "AS165", 2, 1,
+                              "expected label");
+        asm_fail_code_pos_opt("bits 16\n.model small\n", &ao, "AS165", 2, 1,
+                              "expected label");
+        asm_fail_code_pos_opt("bits 16\n.model small\n", &no, "AS165", 2, 1,
+                              "expected label");
+        /* A MASM construct rejected by MASM itself too (`.fardata?`). */
+        asm_fail_code_pos_opt("bits 16\n.model small\n.fardata?\n", &mo, "AS282", 3, 9,
+                              "'.FARDATA?' is not supported");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

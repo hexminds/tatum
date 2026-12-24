@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.495
+version: 0.496
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -8570,4 +8570,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: the card planned to move the `lang_obj` `put_u*` functions out of `lang_obj_elf.c` and to remove the ELF/COFF/Mach-O record helpers wholesale; this batch moves the `put_u*` implementation into `objfmt` and rewires the link/ar/lang_obj calls, but leaves format-specific record layout and the `codeview`/`dwarf` static writers in place (not in the card whitelist). The card's byte-for-byte comparison against pre-refactor binaries was not captured before the edit; instead the existing unit and end-to-end tests that assert exact emitted bytes for OMF, COFF, ELF, Mach-O and archives all pass unchanged.
 - **Verification**: red phase: `python tools/build.py -c debug -t test_link_omf` failed to compile with "无法打开包括文件: objfmt/objfmt.h" after the shared-primitive boundary cases were added; green phase: `test_link_omf` 601 -> 626 checks, `test_ar_lib` 159 -> 165 checks, Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc/index/budget/format gates green.
 - **Docs**: `high-level-design.md` 0.51 -> 0.52 (new `objfmt` module entry; `lang_obj`/`ar` notes), `development-status.md` 2.309 -> 2.310, `development-log.md` 0.494 -> 0.495, `architecture-remediation-plan.md` 0.5 -> 0.6 (Batch E Done), `.ai/task-cards/TC-421` (Draft -> Done), `.ai/sessions/SESSION-20261224-06.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-24 TC-422 Batch F split the six oversized functions
+
+- **Scope**: L1 internal refactor (`TC-422`, plan Batch F, finding F-05; INV-01). No public API, CLI contract, diagnostic text, exit code or emitted byte change.
+- **Change**: each of the six functions keeps its control flow and delegates to named static helpers inside its own unit. `asm86_stmt` (`lang_asm_directive.c`) now has a shared prelude plus `asm86_stmt_name_dir` (type/proc/segment-directive groups), `asm86_masm_segment_word`, `asm86_masm_directive_word`, `asm86_stmt_common` and the STRUCT-body helper. `link_main_run` (`link/link_main.c`) gains a `LinkCli` option carrier with `link_cli_parse`, `link_cli_validate` and one runner per pipeline (`link_run_bin_elf`, `link_run_bin_coff`, `link_run_omf32`, `link_run_omf16`, `link_run_elf`, `link_run_macho`, `link_run_pe`) behind `link_dispatch`. `cli_parse_args` (`cli_args.c`) splits into `cli_apply_short`, `cli_apply_long` with three option-family helpers, and `cli_validate_args`. `parse_operand` (`lang_asm_parse.c`) splits into prefix, memory, register, far-pointer and immediate helpers. `parse_mem_flat` (`lang_asm_mem.c`) splits into term splitting, register-term application and finish helpers. `emit_gpr_form` (`lang_asm_encode.c`) splits into width resolution, movabs-symbol, prefix/opcode and immediate helpers.
+- **Tests**: new characterisation block "dialect precedence of asm86_stmt" in `tests/unit/test_lang_asm.c` pins the same bytes for `mov ax, 1` in tatum/asm86/masm/nasm, `EQU` in asm86 and masm, the MASM-only `name = expr` rejection in asm86 (EX046 at 2:1), `.model` rejection at 2:1 in the three non-MASM dialects, and `.fardata?` rejection (AS282 at 3:9) in masm.
+- **Deviations**: the card named `lang_asm_masm_proc.c`/`lang_asm_masm_hll.c` as a destination for the MASM branches; the split keeps them as static helpers in `lang_asm_directive.c`, because the existing MASM entry points are already the public seam and moving the dispatch would add cross-module prototypes for no review gain. The card's red phase was recorded as the compile of the extracted helpers (MSVC errors for `cli_args.c` member access and a splice boundary in `lang_asm_encode.c`), then green after the fixes.
+- **Verification**: `python tools/build.py -c debug --test` and `-c release --test` both `ctest` **326/326** (2 expected Windows skips); `test_lang_asm` 15075 -> 15205 checks; no new compiler warnings; doc/index/budget/format gates green.
+- **Docs**: `high-level-design.md` 0.52 -> 0.53 (split note), `development-status.md` 2.310 -> 2.311, `development-log.md` 0.495 -> 0.496, `architecture-remediation-plan.md` 0.6 -> 0.7 (Batch F Done), `.ai/task-cards/TC-422` (Draft -> Done), `.ai/sessions/SESSION-20261224-07.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

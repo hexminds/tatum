@@ -1,7 +1,7 @@
 ---
 title: Architecture Review and Remediation Plan
 doc_id: PLAN-ARCH-REMEDIATION
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -11,7 +11,7 @@ source_of_truth: false
 
 # Architecture Review and Remediation Plan
 
-> **Status: Draft, in progress.** Batches A (`TC-417`), B (`TC-418`), C (`TC-419`), D (`TC-420`) and E (`TC-421`) are complete (`status: Done`); Batches F–G (`TC-422`–`TC-423`) remain `status: Draft` and await owner confirmation.
+> **Status: Draft, in progress.** Batches A (`TC-417`) through F (`TC-422`) are complete (`status: Done`); Batch G (`TC-423`) remains `status: Draft` and awaits owner confirmation.
 > No implementation code may be written until the owner confirms a card (`status: Confirmed`), per
 > [`AGENTS.md`](../../AGENTS.md) §2.1 (design proposal before coding) and §4 (permission tiers).
 > This batch changes no behaviour, adds no code, and touches no generated artifact.
@@ -233,7 +233,7 @@ Deferred explicitly; see §7.
 | C | [TC-419](../../.ai/task-cards/TC-419-extract-lang-vocab-module.md) | F-02 | L1 | New `src/lang_vocab` leaf module — **Done** |
 | D | [TC-420](../../.ai/task-cards/TC-420-decouple-tatum-nm-from-link.md) | F-04 | L1 | `link_elf.c` split; `tatum-nm` link set — **Done** |
 | E | [TC-421](../../.ai/task-cards/TC-421-share-object-format-codec.md) | F-03 | L1 | Shared format read/write layers — **Done** |
-| F | [TC-422](../../.ai/task-cards/TC-422-split-hotspot-functions.md) | F-05 | L1 | Six function splits |
+| F | [TC-422](../../.ai/task-cards/TC-422-split-hotspot-functions.md) | F-05 | L1 | Six function splits — **Done** |
 | G | [TC-423](../../.ai/task-cards/TC-423-split-build-and-test-layout.md) | F-07, F-08 | L1 | Build library split, test file split |
 
 All seven cards are internal refactors: no CLI contract, no diagnostic text, no generated artifact and

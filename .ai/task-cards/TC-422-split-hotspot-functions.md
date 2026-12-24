@@ -2,7 +2,7 @@
 card_id: TC-422
 title: Split the six oversized functions that dominate review load
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: []
@@ -110,20 +110,46 @@ L1 — internal implementation detail; no contract of any kind changes. Judgment
 
 ## Acceptance
 
-- [ ] Red phase: the new tests were seen failing (record command + failure count)
-- [ ] Green phase: the module tests and the full Debug and Release ctest suites green
-- [ ] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
-- [ ] Generated artifacts regenerated and passing their check scripts
-- [ ] Controlled documents bumped and this card did only one +0.1 round
-- [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] Red phase: the new tests were seen failing (record command + failure count)
+- [x] Green phase: the module tests and the full Debug and Release ctest suites green
+- [x] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
+- [x] Generated artifacts regenerated and passing their check scripts
+- [x] Controlled documents bumped and this card did only one +0.1 round
+- [x] Commit message contains a type prefix and a number anchor
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/high-level-design.md§
-- [ ] `docs/development-status.md§
-- [ ] `docs/development-log.md§
+- [x] `docs/high-level-design.md§
+- [x] `docs/development-status.md§
+- [x] `docs/development-log.md§
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — card is `Draft§; implementation requires owner confirmation.
+Done (2026-12-24).
+
+- **Actual changes**: all six functions keep their control flow and delegate to named static helpers.
+  `asm86_stmt` now has a shared prelude plus `asm86_stmt_name_dir` (type / proc / segment-directive
+  groups), `asm86_masm_segment_word`, `asm86_masm_directive_word`, `asm86_stmt_common` and the
+  STRUCT-body helper. `link_main_run` gains a `LinkCli` carrier with `link_cli_parse`,
+  `link_cli_validate` and one runner per pipeline behind `link_dispatch`. `cli_parse_args` splits
+  into `cli_apply_short`, `cli_apply_long` (three option-family helpers) and `cli_validate_args`.
+  `parse_operand` splits into prefix / memory / register / far-pointer / immediate helpers.
+  `parse_mem_flat` splits into term splitting, register-term application and finish helpers.
+  `emit_gpr_form` splits into width resolution, movabs-symbol, prefix/opcode and immediate helpers.
+- **Tests**: the dialect-precedence characterisation block is in `tests/unit/test_lang_asm.c`
+  (same bytes for `mov ax, 1` in all four dialects, `EQU` in asm86 and masm, MASM-only
+  `name = expr` rejected in asm86 with `EX046` at 2:1, `.model` rejected at 2:1 in
+  tatum/asm86/nasm, `.fardata?` rejected in masm with `AS282` at 3:9); `test_lang_asm`
+  15075 -> 15205 checks.
+- **Deviations**: the MASM branches stay as static helpers in `lang_asm_directive.c` instead of
+  moving to `lang_asm_masm_proc.c` / `lang_asm_masm_hll.c`; the existing MASM entry points are
+  already the public seam and moving the dispatch would add cross-module prototypes for no review
+  gain. No generated artifact changed.
+- **Red phase**: the extracted helpers' first compile failed (MSVC errors on `r.arg`/`r.name` in
+  `cli_args.c` and a splice boundary in `lang_asm_encode.c`); after the fixes the same commands
+  were green.
+- **Verification**: `python tools/build.py -c debug --test` and `-c release --test` both
+  `ctest` **326/326** (2 expected Windows skips `macho64_e2e`, `elf32_e2e`); no new compiler
+  warnings; `check_docs.py`, `gen_test_docs.py --check`, `doc_version.py --check`,
+  `check_context_budget.py`, `gen_ai_index.py --check` and `format.py --check` green.
