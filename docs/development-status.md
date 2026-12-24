@@ -1,29 +1,30 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.303
+version: 2.304
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: overview
 source_of_truth: true
 ---
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-23**. This file is a **snapshot of current state** and keeps only facts that are still valid; it is rewritten in full after each batch completes. The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never read whole**; locate with `grep -n '^## '`); for document navigation see [`context-map.md`](./context-map.md); the document map is maintained only by [`index.md`](./index.md).
+> **Snapshot date: 2026-12-24**. This file is a **snapshot of current state** and keeps only facts that are still valid; it is rewritten in full after each batch completes. The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never read whole**; locate with `grep -n '^## '`); for document navigation see [`context-map.md`](./context-map.md); the document map is maintained only by [`index.md`](./index.md).
 >
 > **Session-start reading (P0)**: **first run** `python tools/check_context_budget.py --boot` (estimates loaded tokens; exit code 1 above 20,000 — if over the limit, report the number to the user first) → all of this file → the latest record under `.ai/sessions/` (check [`INDEX.md`](../.ai/sessions/INDEX.md) first) → use `context-map.md` to locate task-relevant sections → read only 1–3 sections. Never read whole: `development-log.md`, `adr/README.md`, `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, and any generated artifact (for `adr/README.md`, read only the §3 master table to locate entries; digests live in `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete
+## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete; `tatum-nm` Phase 1 delivered (TC-416 / ADR-0262)
 
-- **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/ `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20 coverage/audit; P23–P25 `matum` self-hosting (TC-369, TC-371–TC-381; P24 M7 deferred); P26-M1 bare-metal ELF (TC-382 / ADR-0240); P27-M1–M5 `lang` frontend (TC-384–TC-388 / ADR-0241–0243; M4 closed by ADR-0244); P28-M1–M5 `sysretq`, boundary symbols, flat binary, ELF64 `.symtab`/DWARF, ELF64 `.a` (TC-390–TC-394 / ADR-0245–0248); P29-M1–M3 cross-repo receipts, downstream-consumption guard, gap-intake protocol (TC-395–TC-397). Also: `tatum-link`/ `tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
+- **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/ `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20 coverage/audit; P23–P25 `matum` self-hosting (TC-369, TC-371–TC-381; P24 M7 deferred); P26-M1 bare-metal ELF (TC-382 / ADR-0240); P27-M1–M5 `lang` frontend (TC-384–TC-388 / ADR-0241–0243; M4 closed by ADR-0244); P28-M1–M5 `sysretq`, boundary symbols, flat binary, ELF64 `.symtab`/DWARF, ELF64 `.a` (TC-390–TC-394 / ADR-0245–0248); P29-M1–M3 cross-repo receipts, downstream-consumption guard, gap-intake protocol (TC-395–TC-397). Also: `tatum-link`/ `tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225), `tatum-nm` Phase 1 (TC-416 / ADR-0262).
 - **Not started**: none in P28; P26-M2 was folded into P28-M3 (ADR-0240 §5 trigger, now complete); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
 - **Deferred**: the `o16`/`o32` prefix-modifies-instruction work stays deferred (ADR-0168 §4); the `o64` standalone prefix was delivered by TC-398 / ADR-0249 (2026-12-18), replacing the temporary `sysretq` alias and restoring the SDM-only naming rule.
-- **Next phase**: None committed — P29 (M1–M3, `TC-395`–`TC-397`) is complete; next active item: `matum` gap intake via §3.3.
+- **Next phase**: None committed — P29 (M1–M3, `TC-395`–`TC-397`) is complete; next active items: `tatum-nm` Phase 2 (`.a` traversal and remaining flags) and `matum` gap intake via §3.3.
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-24 | TC-416 / ADR-0262 | `tatum-nm` Phase 1 (L3): fifth toolchain component — read-only ELF64/ELF32 `.o` symbol-table listing reusing the `link_elf.c` read path (thin type-map/filter/sort/print layer in `src/nm/`); `-S`/`-g`/`-u`/`-n` flags, GNU `nm`-compatible type letters (ADR-0262 §D4), `NM001`–`NM004`; `nm_e2e` golden test; Debug/Release ctest 325/325 |
 | 2026-12-23 | TC-415 | Unify cross-platform Ninja `CMakePresets.json` (`debug`→`build/debug`, `release`→`build/release`) and flat `${CMAKE_BINARY_DIR}/bin` output for all four deliverables (cross-repo handoff from `matum`); `python tools/build.py` & `unit_tests.py` updated; `build-release/` removed; Debug/Release ctest 324/324; `call rax` win64 exit 0 |
 | 2026-12-23 | TC-414 | Fix `BUG-062`/`BUG-063` (L0): restrict MASM 8-bit `NOT` truncation to `bits == 16` (`and rax, NOT 7` → `48 83 E0 F8`); fix 64-bit MASM `PROC`/`LOCAL`/`USES` (`rbp`, 8-byte slots, REX.W prologue/epilogue, REX.B `r8`–`r15`); `unit_python` 503; Debug/Release ctest 324/324 |
 | 2026-12-23 | TC-413 | Fix `BUG-061` (L0): `--syntax=masm` 32/64-bit `call`/`jmp <gpr>` misreported as `AS012` — `asm86_indirect_jump_reg(bits, name)` now queries `reg_lookup()` filtered by mode width (preserving 16-bit `asm86` `K1` labels); `unit_python` 501; Debug/Release ctest 324/324 |
@@ -47,8 +48,8 @@ source_of_truth: true
 - **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch assessment concluded that none of the three categories should migrate for now (`design-insn-tables.md` §5).
 - **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with the `0x66` bit order), see `syntax-v0.1.md` §9.6.
 - **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding decorator permissions, are all verified against the SDM; 13 encoding specifications including VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
-- **Dialects and modes**: one pipeline bound to `--syntax` (ADR-0260): `tatum` (default; `#` hygiene + assembler/disassembler), `nasm` (`%` text preprocessor), `masm` and `asm86` (shared MASM text preprocessor); `-E` stops after expansion and `--no-preprocess` assembles pre-expanded text; `--frontend`/`-a`/`--assemble` are removed. Native `tatum` doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **597 codes with 1646/1646 call sites (100%) carrying a code**, a hard gate.
-- **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`, `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d` delete, `t`/`x`).
+- **Dialects and modes**: one pipeline bound to `--syntax` (ADR-0260): `tatum` (default; `#` hygiene + assembler/disassembler), `nasm` (`%` text preprocessor), `masm` and `asm86` (shared MASM text preprocessor); `-E` stops after expansion and `--no-preprocess` assembles pre-expanded text; `--frontend`/`-a`/`--assemble` are removed. Native `tatum` doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **606 codes with 1667/1667 call sites (100%) carrying a code**, a hard gate.
+- **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`, `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), `tatum-ar` (archiving: `r` create/merge, `d` delete, `t`/`x`), and `tatum-nm` (read-only ELF64/ELF32 `.o` symbol listing, `-S`/`-g`/`-u`/`-n`).
 
 ## Next Steps (recommended order)
 
@@ -77,18 +78,18 @@ source_of_truth: true
 | Test-environment dependencies | **Linux (Ubuntu 26.04.1 / GCC 15.2.0, measured 2026-12-05)**: Debug/Release full builds have zero errors and CTest is **288/288** in each; 9 NASM/iced cross-checks previously SKIPped for missing dependencies and all Passed once the NASM path/source and iced-x86 were supplied; `lexer_dfa_diff` SKIPs 77 because the user's PATH has no Node (Passed with Node), while `unit_python` / `insn_tables_gen` all Passed. **Windows**: Node v22.23.4 is installed and `lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` all recently **Passed** (SKIP 77 is only the no-Node fallback and did not trigger here); `lexer_diff/corpus.json` containing no `\r` is the intended contract of `diff_lexer_dfa.py` (LF enforced by `.gitattributes`, CRLF normalized before comparison), not a gap. The website demo's 10 interactive examples are now auto-regressed by the CTest `web_demo_smoke` (SKIP 77 when Node < 22 or no browser), so there are no genuine manual items left | Fully automated (SKIP 77 when dependencies are missing) |
 | File hygiene | On 2026-12-03, trailing newlines were added to 12 tracked text files (the 4 trailing spaces at the end of `script.js` were stripped as well); 3 are intentionally left alone: `tests/fuzz/corpus/disasm-evex.bin` (binary corpus governed by a byte contract), `docs/adr/0159-amx.md`, and `.ai/sessions/archive/2026-11/SESSION-20261121-02.md` (frozen history; adding a newline would trigger a meaningless version bump). Other clones still on CRLF just need one fresh checkout | Closed |
 
-## Key Numbers (2026-12-23, all values measured by command)
+## Key Numbers (2026-12-24, all values measured by command)
 
 | Metric | Value |
 | --- | --- |
 | `insns.dat` | 4947 lines; 4243 forms; 1873 mnemonics; 115 capability keys |
 | Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
-| CTest | **324** registered; Debug/Release full `ctest` **324/324** (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`); `web_demo_smoke` passes under `-j 8`, TC-399; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
-| Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
+| CTest | **325** registered; Debug/Release full `ctest` **325/325** (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`); `web_demo_smoke` passes under `-j 8`, TC-399; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
+| Executables | 5: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` |
 | Unit tests | 32: `test_lang_asm` **15075**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 419, `test_directives` 1572, `test_lang_exec` **385**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 5, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 43, `test_link_pe` 177, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` **159**, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` **503** cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **597**; coverage **1646/1646 (100%)**, a hard gate; `error` cannot be suppressed |
-| Controlled docs / ID references / ADRs | 350 / 7235 / 261 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Diagnostic error codes | **606**; coverage **1667/1667 (100%)**, a hard gate; `error` cannot be suppressed |
+| Controlled docs / ID references / ADRs | 351 / 7285 / 262 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 106 FR + 8 NFR (all have rows in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
 | Lexer differential corpus | 107 cases (`tests/lexer_diff/corpus.json`) |
 | Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |

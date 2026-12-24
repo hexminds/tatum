@@ -1,10 +1,10 @@
 ---
 title: 输出、CLI 与方言
 doc_id: DESIGN-FRONTENDS
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: design
 source_of_truth: true
 ---
@@ -285,4 +285,3 @@ MASM 预处理构造的错误归三个码：`AS287`（`MACRO`/`ENDM`/`REPT`/`IF`
 far 模型与对象格式）统一报 `AS282`，带源位置。
 `--compat=asm86|asm86-v2` 与
 `--rom-size/--rom-fill/--rom-checksum` 对 `masm` 同样可用。
-

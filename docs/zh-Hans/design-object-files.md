@@ -1,10 +1,10 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: design
 source_of_truth: true
 ---

@@ -1,10 +1,10 @@
 ---
 title: Output, CLI and Dialects
 doc_id: DESIGN-FRONTENDS
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: design
 source_of_truth: true
 ---
@@ -287,3 +287,22 @@ Constructs outside the whitelist (
 `GROUP`/`DGROUP` pseudo-ops, far models, and object formats) uniformly report `AS282` with source position.
 `--compat=asm86|asm86-v2` and `--rom-size/--rom-fill/--rom-checksum` also work for
 `masm`.
+
+## 3. tatum-nm symbol inspector CLI (ADR-0262 / TC-416)
+
+`tatum-nm` is a standalone, read-only symbol inspector — the fifth toolchain component — that lists the symbol table of an existing ELF64/ELF32 relocatable object file (`.o`). Its CLI, output, and exit-code contract is public and covered by INV-07 (Phase 1 flags only; `.a` traversal and further flags are later batches, ADR-0262 §D2).
+
+```text
+Usage: tatum-nm [options] <file>...
+  -S, --print-size        add a size column
+  -g, --extern-only       global/external symbols only
+  -u, --undefined-only    undefined symbols only
+  -n, --numeric-sort      sort by address
+  -h, --help              show this help
+      --version           show version
+```
+
+- **Options** (ADR-0262 §D3): `-S`/`--print-size` appends a size column, `-g`/`--extern-only` keeps only global/weak symbols (binding 1/2), `-u`/`--undefined-only` keeps only undefined symbols, `-n`/`--numeric-sort` orders by ascending address with undefined symbols last (the default is by name, byte-wise). `-h`/`--help` and `--version` print to stdout and exit 0 without reading inputs; multiple input files are listed in command-line order.
+- **Output**: `<address> [<size>] <type> <name>`, one symbol per line, to stdout (binary mode on Windows so LF is not rewritten to CRLF). Address and size are zero-padded hexadecimal, 16 digits for ELF64 and 8 for ELF32; undefined symbols print a blank (space-aligned) address and omit the size column under `-S`.
+- **Type letters** (ADR-0262 §D4): `T`/`t` text, `D`/`d` data, `B`/`b` bss, `R`/`r` read-only data, `A`/`a` absolute, `U` undefined, `W`/`V` weak, `?` unsupported — local binding lowers the letter, global keeps it uppercase, weak is `W` for `.text` and `V` otherwise.
+- **Diagnostics and exit codes**: `NM001` usage errors (bad option or no input file; exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1); success exits 0. Diagnostics go to stderr with the `NM` prefix and the offending path where applicable.

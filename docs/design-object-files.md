@@ -1,10 +1,10 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: design
 source_of_truth: true
 ---
@@ -408,3 +408,11 @@ The same source is fed to all three formats and compared structurally with NASM'
 - **Boundary symbols**: `__tatum_symtab_start`, `__tatum_symtab_end`, `__tatum_strtab_start` and `__tatum_strtab_end` extend the ADR-0245 `PROVIDE` set and resolve to final VMAs in static ELF64, static PE32+ and `--oformat=binary`; a missing section yields a zero-length range at 0 and a user definition wins.
 - **Output order and names**: `.text → .rodata/.rdata → .tatum.symtab → .tatum.strtab → .data → .bss` in ELF64 (`k_order`), PE32+ (`build_order`) and flat binary (`bin_collect`). Both sections are read-only (`SHF_ALLOC` in ELF64; `0x40000040` in PE32+). PE section headers keep only 8 bytes of a name, so both appear as `.tatum.s`; consumers locate them through the boundary symbols.
 - **Verification**: `tests/unit/test_lang_asm.c` (records, relocations, dedup, local labels, `AS289`–`AS294`, `AS242`), `tests/unit/test_link_bin.c` / `tests/unit/test_link_merge.c` (order, merge offsets, boundary symbols, `LK008`), and `tests/link/bin_e2e.py` / `elf64_e2e.py` / `pe64_e2e.py` (two-object links in all three formats, dynamic-ELF rejection, malformed input).
+
+## 13. Symbol inspection (`tatum-nm` Phase 1, ADR-0262 / TC-416)
+
+- **Scope**: a fifth standalone, read-only toolchain component `tatum-nm` that lists the symbol table of an already-produced ELF64/ELF32 relocatable object file (`.o`) to stdout. Phase 1 covers single/multiple `.o` inputs and the `-S`/`-g`/`-u`/`-n` flag subset; archive (`.a`) traversal and COFF/Mach-O/OMF inputs are later batches (ADR-0262 §D2). No new ELF parser is written: `src/nm/nm_elf.c` reuses the existing `link_elf.c` read path (`link_elf_load_file` with `emit_debug = true`, which registers `.symtab` symbols under their real names and `st_size`) and adds only a thin type-map/filter/sort/print layer above it.
+- **Type letters** (ADR-0262 §D4): the binding × section-class mapping derives GNU `nm`-compatible letters — `T`/`t` text, `D`/`d` data, `B`/`b` bss, `R`/`r` read-only data, `A`/`a` absolute, `U` undefined, `W` weak function (weak `.text`), `V` weak object (weak `.data`/`.bss`/`.rodata`), `?` for any unsupported section. Local binding lowers the letter, global keeps it uppercase, weak selects `W`/`V` by section class; undefined (`sec == -1`) is always `U`, absolute (`sec == -2`) is `A`/`a`.
+- **Output layout**: `<address> [<size>] <type> <name>`, one symbol per line; the size column appears only with `-S`. Address and size are zero-padded hexadecimal, 16 digits for ELF64 and 8 for ELF32. Undefined symbols print a space-aligned blank address and omit the size column under `-S`; defined symbols print `st_size` as the size (zero for tatum-emitted objects). `-g` keeps only global/weak symbols, `-u` keeps only undefined symbols. Default order is by name (byte-wise `strcmp`); `-n` orders by ascending address with undefined symbols last.
+- **Diagnostics and exit codes** (INV-07): the listing goes to stdout (binary mode on Windows so `\n` is not rewritten to `\r\n`), diagnostics go to stderr with the `NM` prefix — `NM001` usage/option errors (exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1). Exit code `0` on success, `1` on a runtime/unsupported-file error, `2` on a usage error.
+- **Verification**: `tests/nm/nm_e2e.py` assembles `tests/nm/fixtures/nm_basic.asm` in place with `tatum -f elf64` and byte-compares the `tatum-nm` output for the default/`-n`/`-g`/`-u`/`-S` modes, plus the nonzero-exit paths (missing file, non-ELF input).

@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 415 张：Confirmed 221、Done 136、Completed 57、Complete 1。
+> 收录 415 张：Confirmed 220、Done 137、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（221）
+### Confirmed（220）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -230,9 +230,8 @@
 | TC-402 | Emit opt-in label-range metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
-| TC-416 | Implement `tatum-nm` Phase 1 — ELF64/ELF32 object symbol-table listing | L3 | 2026-12-24 | [TC-416-tatum-nm-elf-symbols.md](TC-416-tatum-nm-elf-symbols.md) |
 
-### Done（136）
+### Done（137）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -372,6 +371,7 @@
 | TC-413 | Fix MASM 32/64-bit indirect register call/jmp misparsed as AS012 (BUG-061) | L0 | 2026-12-23 | [TC-413-masm-indirect-branch-reg.md](TC-413-masm-indirect-branch-reg.md) |
 | TC-414 | Fix MASM 64-bit unary NOT truncation (BUG-062) and PROC/LOCAL/USES frame generation (BUG-063) | L0 | 2026-12-23 | [TC-414-masm-64bit-not-and-proc-frame.md](TC-414-masm-64bit-not-and-proc-frame.md) |
 | TC-415 | Unify cross-platform Ninja CMake presets and flat bin/ output | L1 | 2026-12-23 | [TC-415-unify-cmake-presets.md](TC-415-unify-cmake-presets.md) |
+| TC-416 | Implement `tatum-nm` Phase 1 — ELF64/ELF32 object symbol-table listing | L3 | 2026-12-24 | [TC-416-tatum-nm-elf-symbols.md](TC-416-tatum-nm-elf-symbols.md) |
 
 ### Completed（57）
 

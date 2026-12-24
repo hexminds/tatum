@@ -2,7 +2,7 @@
 card_id: TC-416
 title: Implement `tatum-nm` Phase 1 — ELF64/ELF32 object symbol-table listing
 level: L3
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: [ADR-0262]
@@ -73,21 +73,23 @@ at ADR level; this card carries the implementation.
 
 ## Acceptance
 
-- [ ] Red phase: tests written first and seen failing
-- [ ] Green phase: relevant tests green after implementation
-- [ ] Full verification run per AGENTS.md §2.2 "CLI 选项/诊断/退出码" row
-- [ ] Generated artifacts regenerated and passing their check scripts
-- [ ] Controlled documents bumped (one +0.1 round)
-- [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] Red phase: tests written first and seen failing
+- [x] Green phase: relevant tests green after implementation
+- [x] Full verification run per AGENTS.md §2.2 "CLI 选项/诊断/退出码" row
+- [x] Generated artifacts regenerated and passing their check scripts
+- [x] Controlled documents bumped (one +0.1 round)
+- [x] Commit message contains a type prefix and a number anchor
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/development-status.md`
-- [ ] `docs/development-log.md`
-- [ ] `docs/design-object-files.md` (symbol-inspection section)
-- [ ] `docs/design-frontends.md` (CLI contract)
+- [x] `docs/development-status.md`
+- [x] `docs/development-log.md`
+- [x] `docs/design-object-files.md` (symbol-inspection section)
+- [x] `docs/design-frontends.md` (CLI contract)
 
 ## Actual Changes / Deviations (fill in when done)
 
-<none yet>
+- **Implemented**: `src/nm/nm_internal.h` (new, `NmOpts` + `nm_elf_list()`), `src/nm/nm_main.c` (CLI entry: `-S -g -u -n`, `-h`/`--version`, binary stdout, exit-code dispatch), `src/nm/nm_elf.c` (reuses `link_elf_load_file` with `emit_debug = true`, type-map/filter/sort/print layer); `src/CMakeLists.txt` adds the `tatum-nm` target linking `tatum_core` plus `link_elf.c`/`link_merge.c`/`link_pe.c`; `src/diag_codes.def` + `tests/gen_diag_codes.py` add `NM001`–`NM004`; `tests/nm/nm_e2e.py` + `tests/nm/fixtures/nm_basic.asm` registered in `tests/test-cases.cmake`.
+- **Deviations from proposal**: the proposed `src/nm/nm_print.c` renderer TU was folded into `nm_elf.c` (Phase 1 is ELF-only; the shared renderer is deferred to the batch that adds COFF/Mach-O/OMF). Size column uses `st_size` directly (always 0 for tatum-emitted objects) rather than adjacent-offset differences, consistent with `nm -S`-style output.
+- **Verification**: TDD Red (`nm_e2e` registered, `tatum-nm` absent → ctest failed) → Green; Debug/Release `cmake --build` + `ctest -j 8` **325/325** each (2 Windows skips), 0 new warnings; diagnostics 606 codes / 1667/1667 call sites (100%); commit `8ab45355` (`feat(nm): TC-416 implement tatum-nm ELF symbol-table listing`).

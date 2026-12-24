@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.488
+version: 0.489
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 category: history
 source_of_truth: true
 ---
@@ -8508,3 +8508,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `python tools/build.py -c both --test` passed **324/324** on both `debug` and `release` (2 expected Windows skips `macho64_e2e`, `elf32_e2e`); confirmed flat `build/debug/bin/` and `build/release/bin/` layout with no `<Config>/` subdirectory; `build/release/bin/tatum.exe --syntax=masm -f win64` assembled `call rax` / `call qword ptr [rax]` / `jmp rax` with exit code `0`.
 - **Docs**: `operations.md` 0.57 -> 0.58 (`zh-Hans` synced), `development-status.md` 2.302 -> 2.303 (`zh-Hans` header synced), `development-log.md` 0.487 -> 0.488 (`zh-Hans` header synced), `.ai/task-cards/TC-415-unify-cmake-presets.md`, `.ai/sessions/SESSION-20261223-05.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-24 TC-416 implement `tatum-nm` Phase 1 ELF64/ELF32 object symbol-table listing
+
+- **Scope**: L3 new toolchain component (`.ai/task-cards/TC-416-tatum-nm-elf-symbols.md`, ADR-0262): new `src/nm/` module (`nm_internal.h`, `nm_main.c`, `nm_elf.c`), the `tatum-nm` target in `src/CMakeLists.txt` (links `tatum_core` plus `link_elf.c`/`link_merge.c`/`link_pe.c` from `src/link/`), `NM001`–`NM004` in `src/diag_codes.def` + `tests/gen_diag_codes.py`, and `tests/nm/nm_e2e.py` + `tests/nm/fixtures/nm_basic.asm` registered in `tests/test-cases.cmake`. No assembler/linker/archiver byte, CLI, or public API change.
+- **Change**: `tatum-nm [options] <file>...` lists the symbol table of existing ELF64/ELF32 relocatable objects to stdout with `-S` (size column), `-g` (global/weak only), `-u` (undefined only), `-n` (numeric sort), and `-h`/`--version`. Reuses `link_elf_load_file` with `emit_debug = true` to fill `LinkImage.dbg_syms` and adds a thin type-map/filter/sort/print layer. Type letters follow ADR-0262 §D4 (`T/t D/d B/b R/r A/a U W V ?`); address/size are zero-padded 16-digit (ELF64) / 8-digit (ELF32) hex, undefined symbols print a blank address and omit the size column under `-S`; size is `st_size` directly. Windows stdout switched to binary mode so LF is not rewritten to CRLF. Exit codes 0/1/2 with `NM`-prefixed diagnostics on stderr (`NM001` usage, `NM002` open, `NM003` not-ELF, `NM004` ELF class).
+- **Deviations**: the design's separate renderer TU was folded into `nm_elf.c` (single source file for Phase 1, ELF-only); size uses `st_size` (always 0 for tatum-emitted objects) instead of adjacent-offset differences (only relevant once non-tatum objects or archives are in scope).
+- **Verification**: TDD Red (`nm_e2e` registered, `tatum-nm` target absent → ctest failed) → Green (all five modes byte-compared plus missing-file and non-ELF error paths); Debug/Release `cmake --build` + `ctest -j 8` **325/325** each (2 expected Windows skips), 0 new warnings; `tools/format.py --check` and all doc/index/budget gates green; diagnostics 606 codes / 1667/1667 call sites (100%).
+- **Docs**: `development-status.md` 2.303 -> 2.304 (`zh-Hans` header synced), `development-log.md` 0.488 -> 0.489 (`zh-Hans` header synced), `design-object-files.md` 0.32 -> 0.33 (`zh-Hans` header synced), `design-frontends.md` 0.3 -> 0.4 (`zh-Hans` header synced), `.ai/task-cards/TC-416-tatum-nm-elf-symbols.md`, `.ai/` indexes regenerated.
+- **Open**: code/tests committed in `8ab45355`; this controlled-document sync left uncommitted for user review (no §9 commit authorization).
