@@ -1,0 +1,215 @@
+---
+title: tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
+doc_id: REF-LINK
+version: 0.1
+status: Draft
+owner: funnyddq
+last_reviewed: 2026-12-24
+source_of_truth: false
+---
+
+# tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
+
+> `tatum-link` is the cross-linker: on any host it reads relocatable objects produced by `tatum -f` and emits executables or flat images. COFF `win64`/`win32` → PE32+/PE32; ELF `elf64`/`elf32` → Linux x86-64/x86 `ET_EXEC`; Mach-O `macho64`/`macho32` → macOS `MH_EXECUTE`; 16-bit OMF → DOS MZ EXE or `.COM`, 32-bit OMF → PE32. The authoritative design is [design-linker.md](../design-linker.md).
+
+## 1. Usage and options
+
+```text
+tatum-link [options] object...
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-o <file>` | Output executable (required) |
+| `-e <symbol>` | Entry symbol (required unless `--oformat=binary`) |
+| `-l <name>` | Library: DLL / shared object / static `.lib` (repeatable) |
+| `-L <dir>` | Library search directory (repeatable) |
+| `--subsystem <name>` | `console` (default) or `windows` — PE output only |
+| `--image-base <address>` | Base address (per-format defaults below) |
+| `--lma-base <address>` | ELF static only: physical load address (`PT_LOAD p_paddr`); defaults to `--image-base` |
+| `--dynamic-linker <path>` | ELF interpreter path |
+| `--oformat <fmt>` | Output format; only `binary` (flat raw image) |
+| `--section-first <name>` | Place a section first, keeping its name (repeatable, binary output only) |
+| `-g`, `--emit-symtab` | Emit `.debug_*` sections and `.symtab`/`.strtab` (static 64-bit ELF output only) |
+| `-h`, `--help` | Print usage and exit 0 |
+| `--version` | Print version and exit 0 |
+
+`-l`, `-L` and `--section-first` are repeatable. The input format and bit width are **sniffed from the first object's magic bytes** — there is no `-f`/`--format` option; the object files determine the target.
+
+## 2. Input → output matrix
+
+| Input objects (`tatum -f`) | Output | Default image base |
+| --- | --- | --- |
+| `win64` (COFF AMD64) | PE32+ | `0x140000000` |
+| `win32` (COFF I386) | PE32 | `0x400000` |
+| `elf64` | ELF64 x86-64 `ET_EXEC` | `0x400000` |
+| `elf32` | ELF32 x86 `ET_EXEC` | `0x08048000` |
+| `macho64` | Mach-O 64 `MH_EXECUTE` | `0x100000000` |
+| `macho32` | Mach-O 32 `MH_EXECUTE` | `0x1000` |
+| `omf` (16-bit) | DOS MZ EXE, or `.COM` if `-o` ends in `.com` | `0x400000` |
+| `omf` (32-bit) | PE32 | `0x400000` |
+
+Formats must not be mixed within one link (`LK013`), nor 16/32/64-bit objects mixed (`LK023`). `--oformat=binary` accepts only ELF and COFF objects and sets the image base to `0`.
+
+## 3. Options in detail
+
+### 3.1 Entry and output
+
+- `-o` is mandatory (`LK009` otherwise). `-e` is mandatory except for `--oformat=binary`, where the entry is optional (a flat image needs no entry point); `-e <symbol>` must name a defined symbol (`LK010` if missing or undefined).
+- For PE, the entry is written as the RVA; for ELF/Mach-O, `vaddr = image_base + file_off`.
+
+### 3.2 `-l` — libraries
+
+The meaning of `-l <name>` depends on the target format:
+
+- **PE (COFF/32-bit OMF)**: a DLL import. `-l kernel32` searches `-L` directories, then `%SystemRoot%\System32`, then the current directory, accepting `kernel32` or `kernel32.dll`; undefined symbols resolve against the export table, generating ILT/IAT and `FF 25` jump stubs. Forwarded exports are only string-validated.
+- **ELF**: a shared object, falling back to a static archive. A name resolves to `name`, `lib<name>.so`, `lib<name>.so.6`, `lib<name>.so.1` in the `-L` directories and the standard `/lib64`/`/usr/lib`… set; a static archive tries `lib<name>.a`/`<name>.a`. Only function symbols are imported via `.plt`/`.got.plt` (data and TLS imports report `LK017`).
+- **Mach-O**: a dylib. `-l system` (also `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`; other names try `<name>.dylib`, `lib<name>.dylib`, `lib<name>.B.dylib` in `/usr/lib` etc.
+- **16-bit OMF**: a static Microsoft Library (`.lib`), whose OMF members are pulled on demand. 32-bit OMF accepts a `.lib` (static) when the name has no `.dll` suffix, or a DLL import when it does.
+
+`-L <dir>` prepends a search directory (repeatable, searched in order).
+
+### 3.3 `--subsystem`, `--image-base`, `--lma-base`, `--dynamic-linker`
+
+- `--subsystem console|windows` sets the PE subsystem (`3`/`2`); default `console`. Valid only for PE output (`LK009` for ELF/Mach-O/OMF).
+- `--image-base <address>` overrides the default base (table above). PE32 bases must fit in 32 bits; ELF and Mach-O bases must be 4 KiB-aligned (Mach-O also nonzero) — otherwise `LK009`.
+- `--lma-base <address>` sets the ELF `PT_LOAD p_paddr` for static output; defaults to `--image-base`. Valid only for static ELF (`LK009` if dynamic or non-ELF).
+- `--dynamic-linker <path>` sets the ELF interpreter; defaults to `/lib64/ld-linux-x86-64.so.2` (64-bit) or `/lib/ld-linux.so.2` (32-bit). ELF output only.
+
+### 3.4 `--oformat=binary` and `--section-first`
+
+- `--oformat binary` emits a flat raw image (no headers), from ELF or COFF objects only, image base `0`.
+- `--section-first <name>` (repeatable) places the named section first and keeps its name; binary output only. Invalid elsewhere (`LK009`).
+- `binary` output does not accept `-l`, `--subsystem`, `--lma-base`, `--dynamic-linker` or `--emit-symtab` (`LK009`).
+
+### 3.5 `-g` / `--emit-symtab`
+
+- Emits `.debug_*` sections and `.symtab`/`.strtab` in the output. Static 64-bit ELF output only — rejected for 32-bit, dynamic, non-ELF or `binary` output (`LK009`).
+
+## 4. Examples
+
+ELF64 static executable:
+
+```asm
+; prog.asm
+bits 64
+global _start
+section .text
+_start:
+  mov eax, 60
+  mov edi, 42
+  syscall
+```
+
+```sh
+tatum -f elf64 -o prog.o prog.asm
+tatum-link -o prog -e _start prog.o
+```
+
+ELF64 linked against libc, with an explicit interpreter:
+
+```sh
+tatum-link -o prog -e main -l c -dynamic-linker /lib64/ld-linux-x86-64.so.2 main.o
+```
+
+ELF static with a separate physical load address and a symbol table:
+
+```sh
+tatum-link -o prog -e _start --lma-base 0x100000 -g prog.o
+```
+
+PE64 console program importing a system API:
+
+```sh
+tatum -f win64 -o main.obj main.asm
+tatum-link -o app.exe -e main -l kernel32 --subsystem console main.obj
+```
+
+PE32 GUI program:
+
+```sh
+tatum-link -o app.exe -e main --subsystem windows main.obj
+```
+
+Mach-O executable:
+
+```sh
+tatum -f macho64 -o main.o main.asm
+tatum-link -o main -e _main -l system main.o
+```
+
+16-bit OMF → `.COM` and MZ EXE:
+
+```sh
+tatum -f omf -o main.o main.asm
+tatum-link -o prog.com -e start main.o      # .com suffix → COM image
+tatum-link -o prog.exe -e start main.o      # otherwise MZ EXE
+```
+
+Flat binary image with a controlled section order:
+
+```sh
+tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
+```
+
+## 5. Exit codes and diagnostics
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Runtime failure (unreadable object, undefined symbol, unsupported relocation, write failure, …) |
+| `2` | Usage error (invalid option, invalid option combination, missing `-o`/`-e`/inputs) |
+
+Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
+
+| Code | Meaning |
+| --- | --- |
+| `LK001` | No input object files |
+| `LK002` | Object cannot be read or is not valid COFF |
+| `LK003` | COFF machine is neither AMD64 nor I386 |
+| `LK004` | Duplicate symbol definition |
+| `LK005` | Undefined symbol (not in objects, import DLL or static library) |
+| `LK006` | Import DLL cannot be opened or is not PE |
+| `LK007` | DLL export table corrupt, or a forward target cannot be resolved |
+| `LK008` | Unsupported relocation/section characteristic, or address out of range |
+| `LK009` | Invalid command-line option or combination |
+| `LK010` | Entry symbol not found or undefined |
+| `LK011` | Output cannot be opened or written |
+| `LK012` | Object is not a valid ELF64/ELF32 x86 `ET_REL` |
+| `LK013` | COFF and ELF objects mixed in one link |
+| `LK014` | ELF `-l` library not found (neither a shared object nor a static archive) or not a valid ELF shared object |
+| `LK015` | Required export not found in a loaded ELF shared library |
+| `LK016` | Unsupported ELF relocation type (GOT family etc.) |
+| `LK017` | Data/TLS symbol import (dynamic linking imports functions only) |
+| `LK018` | Object is not a valid Mach-O 64/32 x86 `MH_OBJECT` |
+| `LK019` | Mach-O dylib cannot be opened or is not a valid Mach-O 64 x86-64 dylib |
+| `LK020` | Required export not found in a loaded Mach-O dylib |
+| `LK021` | Unsupported Mach-O relocation type or invalid relocation field |
+| `LK022` | Mach-O layout, dyld bind info or ad-hoc signature construction failed |
+| `LK023` | 16/32-bit or 32/64-bit objects mixed in one link |
+| `LK024` | OMF record corrupt (length, checksum or index out of range) |
+| `LK025` | Unsupported OMF record or attribute |
+| `LK026` | Unsupported FIXUPP form, or a cross-segment near reference |
+| `LK027` | MZ/COM/OMF layout failure (segment, entry or stack out of range) |
+| `LK028` | `.COM` constraint violated (multiple segments, or entry past 64 KiB) |
+| `LK029` | Static library cannot be opened or is not a valid archive |
+| `LK030` | Static library member does not match the target format |
+
+## 6. Known limitations
+
+- No archive-library **production** (that is `tatum-ar`); the linker only reads.
+- No debug info beyond `-g`'s `.symtab`/`.strtab`, no exception/unwind tables, no incremental linking, no ASLR.
+- PE: no ordinal imports, no delay loading; Mach-O: no lazy binding, no chained fixups, no arm64.
+- 16-bit OMF: no far commons, no 4 GByte segments, no DOS-extender output; 32-bit OMF: no `LOC=11` 48-bit pointers, no 16-bit sections in 32-bit modules.
+- ELF/Mach-O dynamic linking imports **functions only**; data and TLS symbol imports report `LK017`.
+- The `--subsystem windows` GUI setting changes the header only; it does not provide a WinMain entry or any CRT startup.
+
+## 7. References
+
+- [design-linker.md — Tatum Linker Design](../design-linker.md)
+- [ADR-0219 — linker introduction](../adr/0219-linker-introduction.md)
+- [ADR-0220 — ELF64 linking](../adr/0220-elf64-linking.md)
+- [ADR-0221 — Mach-O 64 linking](../adr/0221-macho64-linking.md)
+- [ADR-0222 — 32-bit linking](../adr/0222-32bit-linking.md)
+- [ADR-0223 — OMF DOS linking](../adr/0223-omf-dos-linking.md)
+- [diagnostics.md](../diagnostics.md)

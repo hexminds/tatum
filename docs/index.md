@@ -2,7 +2,7 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.69
+version: 0.70
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -185,6 +185,9 @@ The single source of truth for test strategy is [`testing.md`](./testing.md); th
 | `tools/bench/` | Benchmarks | Assembly, disassembly, memory and preprocessing benchmarks | manual, not in CTest |
 | `tools/um/` | Manual validation | User-manual example checks | manual |
 | [`reference/tatum-dbg.md`](./reference/tatum-dbg.md) | Tool manual | `tatum-dbg` startup options, command table, echo and rollback, dumps, exit codes, known limits (decisions in ADR-0052) | Draft |
+| [`reference/tatum-nm.md`](./reference/tatum-nm.md) | Tool manual | `tatum-nm` options, type-letter mapping, output format, sorting, examples, exit codes, known limits (decisions in ADR-0262) | Draft |
+| [`reference/tatum-link.md`](./reference/tatum-link.md) | Tool manual | `tatum-link` options, input→output matrix, library resolution, examples, exit codes, known limits (design in `design-linker.md`) | Draft |
+| [`reference/tatum-ar.md`](./reference/tatum-ar.md) | Tool manual | `tatum-ar` subcommands `r`/`q`/`s`/`d`/`t`/`x`, archive layout, examples, exit codes, known limits (decisions in ADR-0226/0227/0254) | Draft |
 
 > Forensic tools `tools/probes/`, `tools/e2e/`, `tools/bios-port/` are grouped in §1.5, not repeated here.
 
