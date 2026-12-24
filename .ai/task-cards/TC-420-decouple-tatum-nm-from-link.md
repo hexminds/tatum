@@ -2,7 +2,7 @@
 card_id: TC-420
 title: Decouple tatum-nm from the linker write path by splitting the ELF object reader
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-24
 related_adr: [ADR-0262]
@@ -98,20 +98,43 @@ not change the contract.
 
 ## Acceptance
 
-- [ ] Red phase: the new assertion was seen failing (record command + failure count)
-- [ ] Green phase: `nm_e2e§ green and the full Debug and Release ctest suites green
-- [ ] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
-- [ ] Generated artifacts regenerated and passing their check scripts
-- [ ] Controlled documents bumped and this card did only one +0.1 round
+- [x] Red phase: the new assertion was seen failing (record command + failure count)
+- [x] Green phase: `nm_e2e§ green and the full Debug and Release ctest suites green
+- [x] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
+- [x] Generated artifacts regenerated and passing their check scripts
+- [x] Controlled documents bumped and this card did only one +0.1 round
 - [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/high-level-design.md§
-- [ ] `docs/development-status.md§
-- [ ] `docs/development-log.md§
+- [x] `docs/high-level-design.md§
+- [x] `docs/development-status.md§
+- [x] `docs/development-log.md§
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — card is `Draft§; implementation requires owner confirmation.
+Owner instruction "继续" confirmed the card (Draft -> Done).
+
+### Changes
+
+- New `src/link/link_image.c`: shared object-image primitives moved out of `link_merge.c` (image init/free, section find-or-add/append, symbol find/add/local_name, debug-symbol and relocation recording, boundary-name helper) plus the little-endian `link_rd16/32/64`/`link_wr16/32/64` helpers moved out of `link_pe.c`.
+- `src/link/link_merge.c`: keeps merge policy only (boundary symbol resolution, reflect metadata merge, common symbols, OMF groups).
+- `src/link/link_pe.c`: only the PE writer and layout remain.
+- `src/CMakeLists.txt`: `tatum-link` adds `link/link_image.c`; `tatum-nm` compiles `nm/nm_main.c`, `nm/nm_elf.c`, `link/link_elf.c`, `link/link_image.c`, `opts.c` — `link/link_merge.c` and `link/link_pe.c` removed.
+- `tests/unit/CMakeLists.txt`: link unit tests include `link_image.c`.
+- `tests/nm/nm_e2e.py`: `check_nm_link_set()` asserts the `tatum-nm` target block in `src/CMakeLists.txt` has no `link/link_pe.c` or `link/link_merge.c` and keeps `link/link_elf.c`.
+- `docs/high-level-design.md` 0.50 -> 0.51: `link` entry updated, new `nm` entry, diagram line and dependency line.
+
+### Deviations
+
+- The design proposed splitting `link_elf.c` itself. The reader's only dependencies outside `link_elf.c` were `link_merge.c` image primitives and `link_pe.c` little-endian helpers, so extracting those into the shared `link_image.c` decouples `tatum-nm` without rewriting the ELF parser and without a second reader.
+- Whitelist additions: `src/link/link_merge.c`, `src/link/link_pe.c`, `src/link/link_image.c` (new), `tests/unit/CMakeLists.txt`, `tests/nm/nm_e2e.py` (the card's Test Plan names `nm_e2e`).
+
+### Verification
+
+- Red: `python tests/nm/nm_e2e.py --tatum build/debug/bin/tatum.exe --nm build/debug/bin/tatum-nm.exe` returned exit 1, "nm_e2e: tatum-nm target still compiles link/link_pe.c".
+- Green: same command prints `nm_e2e: OK` (all five output modes byte-exact; missing-file exit 1 path unchanged).
+- Debug and Release build + `ctest` **326/326** (2 expected Windows skips `macho64_e2e`, `elf32_e2e`).
+- Doc gates: `check_docs.py --selftest`, `check_docs.py --mirror-parity`, `gen_test_docs.py --check`, `doc_version.py --check`, `check_context_budget.py`, `gen_ai_index.py --check`, `format.py --check`.
+- No generated artifact changed; no output byte changed.

@@ -508,6 +508,8 @@
 
 - **`theme.c` 与 `lang_exec_*.c` 只依赖 `lang_vocab.h`，不要再包含 `lang_asm.h`**：寄存器/助记符词汇（`reg_lookup`、`lang_is_*`、`lang_reg_*` 及别名表）在叶模块 `src/lang_vocab.{h,c}`；`lang_asm.h` 只做再导出，`lang_asm_names.c` 只剩语句前缀表与校验。改名字表找 `lang_vocab.c`，改前缀合法性找 `lang_asm_names.c`。出处：TC-419、`docs/high-level-design.md` §1。
 
+- **`tatum-nm` 的编译单元清单受 `nm_e2e` 断言约束**：目标只链 `link_elf.c` + `link_image.c`（共享对象镜像原语与小端读写），不链 `link_merge.c`（合并策略）与 `link_pe.c`（PE 写出）。改 `tatum-nm` 依赖或移动 `link_rd*/link_wr*/link_sym_add` 等原语时，改 `src/link/link_image.c` 并同步 `tests/nm/nm_e2e.py` 的构建图断言。出处：TC-420、`src/CMakeLists.txt`、`docs/high-level-design.md` §1。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

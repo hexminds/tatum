@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.493
+version: 0.494
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-24
@@ -8552,4 +8552,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Deviations**: the card design says `lang_vocab` depends only on `lang_cpu_tables.h` and that the alias tables stay in `lang_asm_names.c`; `lang_is_mnemonic` also needs `insn_db_lookup` (`lang_insn_tables.h`) and the alias parsers, so the leaf includes both generated table headers and owns the alias/string tables (`lang_asm_names.c` keeps the prefix tables). The card whitelist omitted the two unit-test files required by its Test Plan; both are included.
 - **Verification**: pre-change check `grep -l '#include "lang_asm.h"' src/theme.c src/lang_exec_expr.c src/lang_exec_macro.c` returned 3 files, post-change 0; `test_theme` 162 -> 166 checks, `test_lang_exec` 385 -> 539 checks; Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc/index/budget/format gates green.
 - **Docs**: `high-level-design.md` 0.49 -> 0.50 (new `lang_vocab` module entry and dependency line), `development-status.md` 2.307 -> 2.308, `development-log.md` 0.492 -> 0.493, `architecture-remediation-plan.md` 0.3 -> 0.4 (Batch C Done), `.ai/task-cards/TC-419` (Draft -> Done), `.ai/sessions/SESSION-20261224-04.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-24 TC-420 Batch D decouple `tatum-nm` from the linker merge policy and PE writer
+
+- **Scope**: L1 internal build/module split (`TC-420`, plan Batch D, finding F-04; INV-07). `tatum-nm` CLI, stdout, stderr diagnostics and exit codes stay byte-identical; no linker output byte changes.
+- **Change**: new `src/link/link_image.c` holds the shared object-image primitives extracted from `link_merge.c` (image lifetime, section/symbol/debug-symbol/relocation registration, boundary-name helper) and the little-endian `link_rd*`/`link_wr*` helpers extracted from `link_pe.c`; `link_merge.c` keeps merge policy only (boundary symbol resolution, reflect metadata merge, common symbols, OMF groups). `tatum-nm` target now compiles `nm/nm_main.c`, `nm/nm_elf.c`, `link/link_elf.c`, `link/link_image.c` and `opts.c` — no `link_merge.c`, no `link_pe.c`; `tatum-link` and the link unit tests include `link_image.c` as well. `tests/nm/nm_e2e.py` adds `check_nm_link_set()` asserting the target source list.
+- **Deviations**: the card design planned to split `link_elf.c` itself; the ELF reader in fact only needed the image primitives and little-endian helpers from `link_merge.c`/`link_pe.c`, so extracting those into the shared `link_image.c` decouples `tatum-nm` with no parser rewrite (no duplicated reader). Whitelist additions: `src/link/link_merge.c`, `src/link/link_pe.c`, `src/link/link_image.c` (new), `tests/unit/CMakeLists.txt`, `tests/nm/nm_e2e.py`.
+- **Verification**: red `python tests/nm/nm_e2e.py --tatum build/debug/bin/tatum.exe --nm build/debug/bin/tatum-nm.exe` returned exit 1 with "tatum-nm target still compiles link/link_pe.c"; after the split it prints `nm_e2e: OK`; Debug and Release build + `ctest` **326/326** (2 expected Windows skips); doc/index/budget/format gates green.
+- **Docs**: `high-level-design.md` 0.50 -> 0.51 (`link`/`nm` module entries and dependency line), `development-status.md` 2.308 -> 2.309, `development-log.md` 0.493 -> 0.494, `architecture-remediation-plan.md` 0.4 -> 0.5 (Batch D Done), `.ai/task-cards/TC-420` (Draft -> Done), `.ai/sessions/SESSION-20261224-05.md`, `.ai/handoff-practices.md`, `.ai/` indexes regenerated.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

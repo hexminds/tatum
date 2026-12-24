@@ -59,6 +59,31 @@ def expect(rows, with_size=False):
     return "\n".join(out) + "\n"
 
 
+def check_nm_link_set(root):
+    """TC-420 build-graph assertion: the tatum-nm target must compile the
+    ELF reader and the shared image primitives only; it must not pull in the
+    linker merge policy or the PE writer."""
+    cmake = root / "src" / "CMakeLists.txt"
+    if not cmake.is_file():
+        print("nm_e2e: cannot find src/CMakeLists.txt for the link-set check")
+        return False
+    text = cmake.read_text(encoding="utf-8")
+    start = text.find("add_executable(tatum-nm")
+    if start < 0:
+        print("nm_e2e: tatum-nm target not found in src/CMakeLists.txt")
+        return False
+    end = text.find(")", start)
+    block = text[start:end]
+    for forbidden in ("link/link_pe.c", "link/link_merge.c"):
+        if forbidden in block:
+            print("nm_e2e: tatum-nm target still compiles %s" % forbidden)
+            return False
+    if "link/link_elf.c" not in block:
+        print("nm_e2e: tatum-nm target no longer compiles link/link_elf.c")
+        return False
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tatum", required=True)
@@ -70,6 +95,8 @@ def main():
         return SKIP
 
     here = Path(__file__).resolve().parent
+    if not check_nm_link_set(here.parents[1]):
+        return 1
     asm = here / "fixtures" / "nm_basic.asm"
     if not asm.is_file():
         print("nm_e2e: 找不到夹具")

@@ -8,28 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-uint16_t link_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)(p[1] << 8)); }
-uint32_t link_rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-uint64_t link_rd64(const uint8_t *p) {
-    return (uint64_t)link_rd32(p) | ((uint64_t)link_rd32(p + 4) << 32);
-}
-void link_wr16(uint8_t *p, uint16_t v) {
-    p[0] = (uint8_t)(v & 0xFF);
-    p[1] = (uint8_t)(v >> 8);
-}
-void link_wr32(uint8_t *p, uint32_t v) {
-    p[0] = (uint8_t)(v & 0xFF);
-    p[1] = (uint8_t)((v >> 8) & 0xFF);
-    p[2] = (uint8_t)((v >> 16) & 0xFF);
-    p[3] = (uint8_t)((v >> 24) & 0xFF);
-}
-void link_wr64(uint8_t *p, uint64_t v) {
-    link_wr32(p, (uint32_t)v);
-    link_wr32(p + 4, (uint32_t)(v >> 32));
-}
-
 static size_t build_order(const LinkImage *img, size_t *order) {
     static const char *fixed[] = {".text", ".rdata", ".tatum.symtab", ".tatum.strtab",
                                   ".data", ".bss",   ".idata"};

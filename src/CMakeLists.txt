@@ -135,6 +135,7 @@ set_target_properties(tatum-dbg PROPERTIES
 add_executable(tatum-link
     link/link_main.c
     link/link_coff.c
+    link/link_image.c
     link/link_merge.c
     link/link_import.c
     link/link_pe.c
@@ -191,13 +192,14 @@ set_target_properties(tatum-ar PROPERTIES
 
 # 符号检查工具（ADR-0262 / TC-416）：独立的只读可执行目标，复用
 # link_elf.c 读路径列印 ELF64/ELF32 重定位目标文件的符号表；
+# 只链共享对象镜像原语（link_image.c），不链链接策略 link_merge.c 与
+# PE 写出 link_pe.c（TC-420）。
 # `tatum`/`tatum-dbg`/`tatum-link`/`tatum-ar` 不受影响（INV-07）。
 add_executable(tatum-nm
     nm/nm_main.c
     nm/nm_elf.c
     link/link_elf.c
-    link/link_merge.c
-    link/link_pe.c
+    link/link_image.c
     opts.c)
 target_link_libraries(tatum-nm PRIVATE tatum_core)
 target_compile_definitions(tatum-nm PRIVATE TATUM_VERSION="${PROJECT_VERSION}")

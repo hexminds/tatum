@@ -7,6 +7,7 @@ endforeach()
 # 链接器单元测试（TC-308）：直接编译 src/link 下的非 main 源文件。
 set(TATUM_LINK_TEST_SOURCES
     ${PROJECT_SOURCE_DIR}/src/link/link_coff.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_image.c
     ${PROJECT_SOURCE_DIR}/src/link/link_merge.c
     ${PROJECT_SOURCE_DIR}/src/link/link_import.c
     ${PROJECT_SOURCE_DIR}/src/link/link_pe.c
