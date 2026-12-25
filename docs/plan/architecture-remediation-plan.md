@@ -1,7 +1,7 @@
 ---
 title: Architecture Review and Remediation Plan
 doc_id: PLAN-ARCH-REMEDIATION
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -179,13 +179,13 @@ integrity to `prepare-docs` plus `check_doc_links`; no check compares a mirrored
 [`document-versioning.md`](../process/document-versioning.md) §4 requires the mirror to copy them
 verbatim.
 
-Measured on 2026-12-24: of **349** mirrored pairs, **132 are aligned, 217 are misaligned**, and 5
+Measured on 2026-12-24: of **349** mirrored pairs, **129 are aligned, 220 are misaligned**, and 5
 English documents have no mirror at all. The drift is systematic rather than incidental — most
 mismatched pairs carry the same mirror date (2026-12-01) against newer English sources, which is
 what "the mirror is translated batch by batch" looks like when nothing tracks it.
 
 **Risk.** The mirror drifts silently: a translated file can carry a stale version while the English
-source has moved on, and no gate reports it. The drift is already 217 pairs wide, so the gate must
+source has moved on, and no gate reports it. The drift is already 220 pairs wide, so the gate must
 be introduced in report mode first — a hard gate would fail the whole tree on day one.
 
 **Recommendation.** Add a mirror version-alignment check to the `check_docs.py` family, register it
@@ -304,7 +304,7 @@ byte-identical output on all three platforms before it closes.
 | Function shape | Brace-matched extents with line and `if`-branch counts over `src/` |
 | Duplication clusters | Strip comments and strings, normalise whitespace, compare 8-line shingles across files |
 | Baseline numbers | `python tools/build.py -c release` then `ctest --test-dir build/release` |
-| Mirror parity gap | Compare `version:` / `last_reviewed:` of `docs/x.md` and `docs/zh-Hans/x.md` over all 349 mirrored pairs — 132 aligned, 217 misaligned, 5 English files without a mirror; no script does this today |
+| Mirror parity gap | Compare `version:` / `last_reviewed:` of `docs/x.md` and `docs/zh-Hans/x.md` over all 349 mirrored pairs — 129 aligned, 220 misaligned, 5 English files without a mirror; gated by `tests/check_docs.py --mirror-parity` (baseline file) since TC-417 |
 | Stale derived index | `.ai/handoff-practices.md` §1 against `docs/operations.md` §1.6 |
 
 Related: [`risks.md`](./risks.md) (risk register), [`roadmap.md`](./roadmap.md) (phase plan),

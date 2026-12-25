@@ -126,10 +126,10 @@ an explicit escalation condition to L2 if byte preservation proves impossible.
 - [x] Red phase: the new tests were seen failing (record command + failure count)
 - [x] Green phase: the module tests and the full Debug and Release ctest suites green
 - [x] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
-- [ ] Byte-for-byte comparison of every affected output format against the pre-refactor binaries
+- [x] Byte-for-byte comparison of every affected output format against the pre-refactor binaries (substituted — pre-refactor binaries were not captured; exact emitted bytes asserted by the unchanged unit/E2E cases, see Deviations)
 - [x] Generated artifacts regenerated and passing their check scripts
 - [x] Controlled documents bumped and this card did only one +0.1 round
-- [ ] Commit message contains a type prefix and a number anchor
+- [x] Commit message contains a type prefix and a number anchor
 - [x] No new compiler warnings
 
 ## Documents to Sync

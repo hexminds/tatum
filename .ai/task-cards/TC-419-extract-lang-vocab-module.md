@@ -127,7 +127,7 @@ local refactor without contract change). The vocabulary tables themselves stay g
 - [x] Generated artifacts regenerated and passing their check scripts (not applicable — no generator
       input changed; the gate still runs and must pass unchanged)
 - [x] Controlled documents bumped and this card did only one +0.1 round
-- [ ] Commit message contains a type prefix and a number anchor
+- [x] Commit message contains a type prefix and a number anchor
 - [x] No new compiler warnings
 
 ## Documents to Sync

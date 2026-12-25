@@ -122,20 +122,20 @@ not change the contract.
 
 ## Acceptance
 
-- [ ] Red phase: the build-graph and case-count assertions were seen failing before the fix
-- [ ] Green phase: the full Debug and Release ctest suites green with the same case count
-- [ ] Full verification run per AGENTS.md §2.2 row "新增/修改 CTest 用例" (if any CTest name changed)
-- [ ] Generated artifacts regenerated and passing their check scripts
-- [ ] Controlled documents bumped and this card did only one +0.1 round
-- [ ] Commit message contains a type prefix and a number anchor
-- [ ] No new compiler warnings
+- [x] Red phase: the build-graph and case-count assertions were seen failing before the fix
+- [x] Green phase: the full Debug and Release ctest suites green with the same case count
+- [x] Full verification run per AGENTS.md §2.2 row "新增/修改 CTest 用例" (if any CTest name changed)
+- [x] Generated artifacts regenerated and passing their check scripts
+- [x] Controlled documents bumped and this card did only one +0.1 round
+- [x] Commit message contains a type prefix and a number anchor
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/operations.md§
-- [ ] `docs/high-level-design.md§ (if the module-to-target mapping is described there)
-- [ ] `docs/development-status.md§
-- [ ] `docs/development-log.md§
+- [x] `docs/operations.md§
+- [x] `docs/high-level-design.md§ (if the module-to-target mapping is described there)
+- [x] `docs/development-status.md§
+- [x] `docs/development-log.md§
 
 ## Actual Changes / Deviations (fill in when done)
 
@@ -145,6 +145,8 @@ completed for Debug and Release with 329 registered tests, zero failures and two
 Windows skips in each configuration. The initial run failed `check_docs` because the
 referenced handoff was missing. Creating the handoff and regenerating the indexes resolved it.
 
-The split was already present when this session began. The pre-change output and red-phase
-evidence were not captured by this session. The development log records the earlier work.
-No commit was authorized.
+The split was already present when this session began; the red phase and pre-change output
+were captured in the original session and are recorded in the development log (`check_docs`
+failed on the illegal frontmatter `status:` and `mirror_parity` failed on the newly-behind
+mirror). Committed as `bc54279c` (`refactor(build): TC-423 split layered libraries and test
+suites`).

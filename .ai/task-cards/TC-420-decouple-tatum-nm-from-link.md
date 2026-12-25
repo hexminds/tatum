@@ -103,7 +103,7 @@ not change the contract.
 - [x] Full verification run per AGENTS.md §2.2 row "编码器/词法/解析器/执行器核心代码"
 - [x] Generated artifacts regenerated and passing their check scripts
 - [x] Controlled documents bumped and this card did only one +0.1 round
-- [ ] Commit message contains a type prefix and a number anchor
+- [x] Commit message contains a type prefix and a number anchor
 - [x] No new compiler warnings
 
 ## Documents to Sync
