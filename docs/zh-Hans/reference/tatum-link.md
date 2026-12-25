@@ -1,0 +1,221 @@
+---
+title: tatum-link 命令手册（PE32+/PE32、ELF64/ELF32、Mach-O、OMF/MZ 链接器）
+doc_id: REF-LINK
+version: 0.2
+status: Draft
+owner: funnyddq
+last_reviewed: 2026-12-25
+source_of_truth: false
+---
+
+# tatum-link 命令手册（PE32+/PE32、ELF64/ELF32、Mach-O、OMF/MZ 链接器）
+
+> `tatum-link` 是跨链接器：在任何宿主上读取 `tatum -f` 产出的可重定位对象，并发出可执行文件或扁平映像。COFF `win64`/`win32` → PE32+/PE32；ELF `elf64`/`elf32` → Linux x86-64/x86 `ET_EXEC`；Mach-O `macho64`/`macho32` → macOS `MH_EXECUTE`；16 位 OMF → DOS MZ EXE 或 `.COM`，32 位 OMF → PE32。权威设计见 [design-linker.md](../design-linker.md)。
+
+## 1. 用法与选项
+
+```text
+tatum-link [options] object...
+```
+
+| 选项 | 含义 |
+| --- | --- |
+| `--target=kex` | 从 AMD64 COFF 对象发出静态 KEX v2 可执行文件。要求 `--image-base` 与 `-e`。 |
+| `-o <file>` | 输出可执行文件（必需） |
+| `-e <symbol>` | 入口符号（除非 `--oformat=binary`，否则必需） |
+| `-l <name>` | 库：DLL / 共享对象 / 静态 `.lib`（可重复） |
+| `-L <dir>` | 库搜索目录（可重复） |
+| `--subsystem <name>` | `console`（默认）或 `windows` —— 仅 PE 输出 |
+| `--image-base <address>` | 基址（各格式默认值见下表） |
+| `--lma-base <address>` | 仅 ELF 静态：物理加载地址（`PT_LOAD p_paddr`）；默认等于 `--image-base` |
+| `--dynamic-linker <path>` | ELF 解释器路径 |
+| `--oformat <fmt>` | 输出格式；仅 `binary`（扁平原始映像） |
+| `--section-first <name>` | 把某节放最前并保留其名字（可重复，仅 binary 输出） |
+| `-g`、`--emit-symtab` | 发出 `.debug_*` 节与 `.symtab`/`.strtab`（仅静态 64 位 ELF 输出） |
+| `-h`、`--help` | 打印用法并退出 0 |
+| `--version` | 打印版本并退出 0 |
+
+`-l`、`-L` 与 `--section-first` 可重复。输入格式与位宽**从第一个对象的魔数嗅探**——没有 `-f`/`--format` 选项；对象文件决定目标。
+
+## 2. 输入 → 输出矩阵
+
+| 输入对象（`tatum -f`） | 输出 | 默认映像基址 |
+| --- | --- | --- |
+| `win64`（COFF AMD64） | PE32+ | `0x140000000` |
+| `win32`（COFF I386） | PE32 | `0x400000` |
+| `elf64` | ELF64 x86-64 `ET_EXEC` | `0x400000` |
+| `elf32` | ELF32 x86 `ET_EXEC` | `0x08048000` |
+| `macho64` | Mach-O 64 `MH_EXECUTE` | `0x100000000` |
+| `macho32` | Mach-O 32 `MH_EXECUTE` | `0x1000` |
+| `omf`（16 位） | DOS MZ EXE，若 `-o` 以 `.com` 结尾则为 `.COM` | `0x400000` |
+| `omf`（32 位） | PE32 | `0x400000` |
+
+一次链接内不得混用格式（`LK013`），也不得混用 16/32/64 位对象（`LK023`）。`--oformat=binary` 只接受 ELF 与 COFF 对象，并把映像基址设为 `0`。
+
+## 3. 选项详解
+
+### 3.1 入口与输出
+
+- `-o` 必需（否则 `LK009`）。`-e` 除 `--oformat=binary` 外必需（扁平映像无需入口点）；`-e <symbol>` 必须指向一个已定义符号（缺失或未定义则 `LK010`）。
+- PE 的入口写为 RVA；ELF/Mach-O 为 `vaddr = image_base + file_off`。
+
+### 3.2 `-l` — 库
+
+`-l <name>` 的含义取决于目标格式：
+
+- **PE（COFF/32 位 OMF）**：DLL 导入。`-l kernel32` 依次搜索 `-L` 目录、`%SystemRoot%\System32`、当前目录，接受 `kernel32` 或 `kernel32.dll`；未定义符号按导出表解析，生成 ILT/IAT 与 `FF 25` 跳转桩。转发导出只做字符串校验。
+- **ELF**：共享对象，回退到静态归档。名字依次解析为 `name`、`lib<name>.so`、`lib<name>.so.6`、`lib<name>.so.1`（在 `-L` 目录与标准 `/lib64`/`/usr/lib`… 集合中）；静态归档尝试 `lib<name>.a`/`<name>.a`。只通过 `.plt`/`.got.plt` 导入函数符号（数据与 TLS 导入报告 `LK017`）。
+- **Mach-O**：dylib。`-l system`（也接受 `System`/`libSystem`）解析到 `/usr/lib/libSystem.B.dylib`；其他名字在 `/usr/lib` 等处尝试 `<name>.dylib`、`lib<name>.dylib`、`lib<name>.B.dylib`。
+- **16 位 OMF**：静态 Microsoft Library（`.lib`），其 OMF 成员按需拉入。32 位 OMF 在名字不带 `.dll` 后缀时接受 `.lib`（静态），带后缀时接受 DLL 导入。
+
+`-L <dir>` 前置一个搜索目录（可重复，按序搜索）。
+
+### 3.3 `--subsystem`、`--image-base`、`--lma-base`、`--dynamic-linker`
+
+- `--subsystem console|windows` 设置 PE 子系统（`3`/`2`）；默认 `console`。仅对 PE 输出有效（对 ELF/Mach-O/OMF 报 `LK009`）。
+- `--image-base <address>` 覆盖默认基址（见上表）。PE32 基址必须能放进 32 位；ELF 与 Mach-O 基址必须 4 KiB 对齐（Mach-O 还须非零）——否则 `LK009`。
+- `--lma-base <address>` 为静态输出设置 ELF `PT_LOAD p_paddr`；默认等于 `--image-base`。仅对静态 ELF 有效（动态或非 ELF 报 `LK009`）。
+- `--dynamic-linker <path>` 设置 ELF 解释器；默认 `/lib64/ld-linux-x86-64.so.2`（64 位）或 `/lib/ld-linux.so.2`（32 位）。仅 ELF 输出。
+
+### 3.4 `--oformat=binary` 与 `--section-first`
+
+- `--oformat binary` 发出扁平原始映像（无头部），仅来自 ELF 或 COFF 对象，映像基址 `0`。
+- `--section-first <name>`（可重复）把指定节放最前并保留其名字；仅 binary 输出。在其他地方无效（`LK009`）。
+- `binary` 输出不接受 `-l`、`--subsystem`、`--lma-base`、`--dynamic-linker` 或 `--emit-symtab`（`LK009`）。
+
+### 3.5 `-g` / `--emit-symtab`
+
+- 在输出中发出 `.debug_*` 节与 `.symtab`/`.strtab`。仅静态 64 位 ELF 输出——32 位、动态、非 ELF 或 `binary` 输出均被拒绝（`LK009`）。
+
+## 4. 示例
+
+ELF64 静态可执行文件：
+
+```asm
+; prog.asm
+bits 64
+global _start
+section .text
+_start:
+  mov eax, 60
+  mov edi, 42
+  syscall
+```
+
+```sh
+tatum -f elf64 -o prog.o prog.asm
+tatum-link -o prog -e _start prog.o
+```
+
+链接 libc 的 ELF64，带显式解释器：
+
+```sh
+tatum-link -o prog -e main -l c -dynamic-linker /lib64/ld-linux-x86-64.so.2 main.o
+```
+
+带独立物理加载地址与符号表的 ELF 静态：
+
+```sh
+tatum-link -o prog -e _start --lma-base 0x100000 -g prog.o
+```
+
+导入系统 API 的 PE64 控制台程序：
+
+```sh
+tatum -f win64 -o main.obj main.asm
+tatum-link -o app.exe -e main -l kernel32 --subsystem console main.obj
+```
+
+PE32 GUI 程序：
+
+```sh
+tatum-link -o app.exe -e main --subsystem windows main.obj
+```
+
+Mach-O 可执行文件：
+
+```sh
+tatum -f macho64 -o main.o main.asm
+tatum-link -o main -e _main -l system main.o
+```
+
+16 位 OMF → `.COM` 与 MZ EXE：
+
+```sh
+tatum -f omf -o main.o main.asm
+tatum-link -o prog.com -e start main.o      # .com suffix → COM image
+tatum-link -o prog.exe -e start main.o      # otherwise MZ EXE
+```
+
+带受控节顺序的扁平二进制映像：
+
+```sh
+tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
+```
+
+## 5. 退出码与诊断
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 成功 |
+| `1` | 运行时失败（不可读对象、未定义符号、不支持的重定位、写入失败、…） |
+| `2` | 用法错误（非法选项、非法选项组合、缺少 `-o`/`-e`/输入） |
+
+诊断以 `LK` 前缀走 stderr（`docs/diagnostics.md`）：
+
+| 代码 | 含义 |
+| --- | --- |
+| `LK001` | 无输入对象文件 |
+| `LK002` | 对象无法读取或不是有效 COFF |
+| `LK003` | COFF machine 既非 AMD64 也非 I386 |
+| `LK004` | 符号定义重复 |
+| `LK005` | 未定义符号（不在对象、导入 DLL 或静态库中） |
+| `LK006` | 导入 DLL 无法打开或不是 PE |
+| `LK007` | DLL 导出表损坏，或转发目标无法解析 |
+| `LK008` | 不支持的重定位/节特征，或地址越界 |
+| `LK009` | 非法命令行选项或组合 |
+| `LK010` | 入口符号未找到或未定义 |
+| `LK011` | 输出无法打开或写出 |
+| `LK012` | 对象不是有效的 ELF64/ELF32 x86 `ET_REL` |
+| `LK013` | 一次链接混入 COFF 与 ELF 对象 |
+| `LK014` | ELF `-l` 库未找到（既非共享对象也非静态归档）或不是有效 ELF 共享对象 |
+| `LK015` | 在已加载的 ELF 共享库中未找到所需导出 |
+| `LK016` | 不支持的 ELF 重定位类型（GOT 家族等） |
+| `LK017` | 数据/TLS 符号导入（动态链接只导入函数） |
+| `LK018` | 对象不是有效的 Mach-O 64/32 x86 `MH_OBJECT` |
+| `LK019` | Mach-O dylib 无法打开或不是有效 Mach-O 64 x86-64 dylib |
+| `LK020` | 在已加载的 Mach-O dylib 中未找到所需导出 |
+| `LK021` | 不支持的 Mach-O 重定位类型或非法重定位字段 |
+| `LK022` | Mach-O 布局、dyld 绑定信息或临时签名构造失败 |
+| `LK023` | 一次链接混入 16/32 位或 32/64 位对象 |
+| `LK024` | OMF 记录损坏（长度、校验和或索引越界） |
+| `LK025` | 不支持的 OMF 记录或属性 |
+| `LK026` | 不支持的 FIXUPP 形式，或跨段近引用 |
+| `LK027` | MZ/COM/OMF 布局失败（段、入口或栈越界） |
+| `LK028` | 违反 `.COM` 约束（多段，或入口超过 64 KiB） |
+| `LK029` | 静态库无法打开或不是有效归档 |
+| `LK030` | 静态库成员与目标格式不匹配 |
+
+## 6. 已知限制
+
+- 不**生产**归档库（那是 `tatum-ar`）；链接器只读取。
+- `-g` 的 `.symtab`/`.strtab` 之外无调试信息，无异常/展开表，无增量链接，无 ASLR。
+- PE：无按序号导入，无延迟加载；Mach-O：无惰性绑定，无链式 fixup，无 arm64。
+- 16 位 OMF：无远公共符号，无 4 GByte 段，无 DOS 扩展器输出；32 位 OMF：无 `LOC=11` 48 位指针，32 位模块中无 16 位节。
+- ELF/Mach-O 动态链接**只导入函数**；数据与 TLS 符号导入报告 `LK017`。
+- `--subsystem windows` GUI 设置只改变头部；不提供 WinMain 入口或任何 CRT 启动。
+
+## 7. 参考
+
+静态 KEX 使用 `tatum-link --target=kex --image-base=0x400000 -e _start -o app.kex start.obj app.obj`。
+基址必须 4 KiB 对齐且落在用户地址范围内。该目标拒绝库、绝对重定位与不兼容的输出选项。
+符号必须在输入内解析。每个加载具有 RX、R 或 RW 权限，头部包含 CRC-32/IEEE 校验和。
+输出没有加载器重定位目录。
+
+- [design-linker.md — Tatum 链接器设计](../design-linker.md)
+- [ADR-0219 — 链接器引入](../adr/0219-linker-introduction.md)
+- [ADR-0220 — ELF64 链接](../adr/0220-elf64-linking.md)
+- [ADR-0221 — Mach-O 64 链接](../adr/0221-macho64-linking.md)
+- [ADR-0222 — 32 位链接](../adr/0222-32bit-linking.md)
+- [ADR-0223 — OMF DOS 链接](../adr/0223-omf-dos-linking.md)
+- [diagnostics.md](../diagnostics.md)
