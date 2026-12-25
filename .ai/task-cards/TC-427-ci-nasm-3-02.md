@@ -2,7 +2,7 @@
 card_id: TC-427
 title: Pin NASM 3.02 in Linux CI to match the differential baseline
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-25
 related_adr: []
@@ -94,13 +94,15 @@ is restored instead of relaxing the matrix.
 
 - [x] Owner confirms this card (session 20261225-09).
 - [x] Design proposal filled before editing.
-- [ ] Workflow edited; documentation gates and format check pass locally.
-- [ ] Pushed to master; the CI run on the new commit passes `format-check` and
+- [x] Workflow edited; documentation gates and format check pass locally.
+- [x] Pushed to master; the CI run on the new commit passes `format-check` and
   both `build-test` jobs.
 
 ## Actual changes and deviations
 
 `.github/workflows/ci.yml` now builds NASM 3.02 from the pinned tarball in each
 `build-test` job; `docs/operations.md` §1.2 notes the pin. No test or matrix
-change. The final CI run identifier is recorded in the session handoff and
-development log.
+change. CI run 51697442781 at 6fdcf080 succeeded: `format-check` and both
+`build-test` jobs passed; both logs show `NASM version 3.02` and `100% tests
+passed out of 329` (4 skips: `nasm_unimplemented_gen` without NASM source,
+`link_pe64_e2e`, `macho64_e2e`, `link_pe32_e2e`).
