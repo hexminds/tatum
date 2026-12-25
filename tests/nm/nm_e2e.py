@@ -18,6 +18,7 @@ tatum-nm 列印符号表，逐字节比对 GNU nm 兼容的 `address [size] type
 """
 
 import argparse
+import struct
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,88 @@ def line(addr, typ, name, size=None):
 
 def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def coff_fixture(machine):
+    """Construct standard COFF records without using the assembler or linker."""
+    sections = [
+        (b".text", 0x60000020), (b".data", 0xC0000040),
+        (b".bss", 0xC0000080), (b".rdata", 0x40000040),
+    ]
+    strings = bytearray(b"\0\0\0\0")
+    records = bytearray()
+
+    def symbol(name, value, section, storage, aux=0):
+        name = name.encode("ascii")
+        if len(name) > 8:
+            raw = struct.pack("<II", 0, len(strings))
+            strings.extend(name + b"\0")
+        else:
+            raw = name.ljust(8, b"\0")
+        records.extend(struct.pack("<8sIhHBB", raw, value, section, 0, storage, aux))
+        records.extend(bytes(18 * aux))
+
+    symbol(".text", 0, 1, 3, 1)  # Section record and auxiliary record.
+    symbol("code", 2, 1, 2)
+    symbol("local_fn", 1, 1, 3)
+    symbol("data", 3, 2, 2)
+    symbol("zero", 4, 3, 2)
+    symbol("long_readonly_name", 5, 4, 2)
+    symbol("absolute", 9, -1, 2)
+    symbol("common", 16, 0, 2)
+    symbol("missing", 0, 0, 2)
+    symbol("weak_ref", 0, 0, 105, 1)
+    struct.pack_into("<I", strings, 0, len(strings))
+    symoff = 20 + 40 * len(sections)
+    header = struct.pack("<HHIIIHH", machine, len(sections), 0, symoff,
+                         len(records) // 18, 0, 0)
+    sec = b"".join(struct.pack("<8sIIIIIIHHI", name, 0, 0, 0, 0, 0, 0, 0, 0, flags)
+                   for name, flags in sections)
+    return header + sec + records + strings
+
+
+def check_coff(nm, tmp):
+    rows = [
+        (9, "A", "absolute"), (2, "T", "code"), (16, "C", "common"),
+        (3, "D", "data"), (1, "t", "local_fn"), (5, "R", "long_readonly_name"),
+        (None, "U", "missing"), (None, "w", "weak_ref"), (4, "B", "zero"),
+    ]
+    for machine, width in ((0x14C, 8), (0x8664, 16)):
+        path = tmp / ("coff_%x.obj" % machine)
+        data = coff_fixture(machine)
+        path.write_bytes(data)
+        for flags in ([], ["-S"], ["-g"], ["-u"], ["-n"], ["-Sun"]):
+            selected = [r for r in rows if not ("-g" in flags and r[2] == "local_fn")
+                        and not (any("u" in f[1:] for f in flags) and r[0] is not None)]
+            if any("n" in f[1:] for f in flags):
+                selected.sort(key=lambda r: (r[0] is None, r[0] or 0, r[2]))
+            expected = ""
+            for addr, typ, name in selected:
+                field = " " * width if addr is None else f"{addr:0{width}x}"
+                if any("S" in f[1:] for f in flags) and addr is not None:
+                    field += " " + "0" * width
+                expected += f"{field} {typ} {name}\n"
+            p = run([nm] + flags + [str(path)])
+            if p.returncode or p.stderr or p.stdout != expected:
+                print("nm_e2e: COFF %x %s mismatch (rc=%d)\n%s\n%s" %
+                      (machine, flags, p.returncode, p.stdout, p.stderr))
+                return False
+        symoff = struct.unpack_from("<I", data, 8)[0]
+        bad_name = bytearray(data)
+        struct.pack_into("<II", bad_name, symoff, 0, 0xFFFFFFFF)
+        bad_aux = bytearray(data)
+        bad_aux[symoff + 17] = 255
+        bad_section = bytearray(data)
+        struct.pack_into("<h", bad_section, symoff + 12, 100)
+        for bad in (data[:25], data[:-1], data[:12] + b"\xff\xff\xff\xff" + data[16:],
+                    bad_name, bad_aux, bad_section):
+            broken = tmp / "bad.obj"
+            broken.write_bytes(bad)
+            p = run([nm, str(broken), str(path)])
+            if p.returncode != 1 or not p.stderr or not p.stdout:
+                print("nm_e2e: malformed COFF must fail and continue")
+                return False
+    return True
 
 
 def archive_record(name, data):
@@ -111,11 +194,31 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="tatum-nm-") as tmp:
         tmp = Path(tmp)
+        if not check_coff(args.nm, tmp):
+            return 1
         obj = tmp / "nm_basic.o"
         p = run([args.tatum, "-f", "elf64", "-o", str(obj), str(asm)])
         if p.returncode != 0:
             print("nm_e2e: 汇编失败\n%s\n%s" % (p.stdout, p.stderr))
             return 1
+
+        for fmt, bits, width in (("win32", 32, 8), ("win64", 64, 16)):
+            source = tmp / (fmt + ".asm")
+            source.write_text(asm.read_text(encoding="utf-8").replace("bits 64", f"bits {bits}"),
+                              encoding="utf-8")
+            coff = tmp / (fmt + ".obj")
+            p = run([args.tatum, "-f", fmt, "-o", str(coff), str(source)])
+            if p.returncode:
+                print("nm_e2e: COFF assembly failed\n%s" % p.stderr)
+                return 1
+            want = ""
+            for addr, typ, name in DEFAULT:
+                field = " " * width if addr is None else f"{int(addr, 16):0{width}x}"
+                want += f"{field} {typ} {name}\n"
+            p = run([args.nm, str(coff)])
+            if p.returncode or p.stderr or p.stdout != want:
+                print("nm_e2e: %s object listing mismatch\n%s\n%s" % (fmt, p.stdout, p.stderr))
+                return 1
 
         cases = [
             ("default", [], expect(DEFAULT)),

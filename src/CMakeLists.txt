@@ -221,6 +221,7 @@ set_target_properties(tatum-ar PROPERTIES
 add_executable(tatum-nm
     nm/nm_main.c
     nm/nm_elf.c
+    nm/nm_coff.c
     nm/nm_archive.c
     ar/ar_lib.c
     link/link_elf.c

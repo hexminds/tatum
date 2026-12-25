@@ -523,6 +523,8 @@
 
 - For KEX W+X rejection, inspect original COFF section flags before canonicalisation in the reader. The KEX-only guard preserves existing output modes. See TC-425 and design-linker.md section 23.
 
+- Tatum COFF names can use /decimal string-table offsets in symbol and section records. Bound both this form and the zero-prefix offset form before reading names. See TC-426 and ADR-0265.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

@@ -643,5 +643,5 @@ DIAG_CODE(DC003, warning, lang 文档注释的 @return 用在了没有返回值�
 /* ---------------- NM：符号检查工具 tatum-nm ---------------- */
 DIAG_CODE(NM001, error, tatum-nm 命令行选项非法)
 DIAG_CODE(NM002, error, 输入文件打不开或读取失败)
-DIAG_CODE(NM003, error, 输入文件不是合法的 ELF64/ELF32 x86 重定位目标文件)
+DIAG_CODE(NM003, error, Invalid x86 ELF or COFF relocatable object)
 DIAG_CODE(NM004, error, 不支持的架构（非 x86 或非重定位目标）)

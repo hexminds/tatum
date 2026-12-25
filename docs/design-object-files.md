@@ -1,7 +1,7 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -409,7 +409,7 @@ The same source is fed to all three formats and compared structurally with NASM'
 - **Output order and names**: `.text → .rodata/.rdata → .tatum.symtab → .tatum.strtab → .data → .bss` in ELF64 (`k_order`), PE32+ (`build_order`) and flat binary (`bin_collect`). Both sections are read-only (`SHF_ALLOC` in ELF64; `0x40000040` in PE32+). PE section headers keep only 8 bytes of a name, so both appear as `.tatum.s`; consumers locate them through the boundary symbols.
 - **Verification**: `tests/unit/test_lang_asm.c` (records, relocations, dedup, local labels, `AS289`–`AS294`, `AS242`), `tests/unit/test_link_bin.c` / `tests/unit/test_link_merge.c` (order, merge offsets, boundary symbols, `LK008`), and `tests/link/bin_e2e.py` / `elf64_e2e.py` / `pe64_e2e.py` (two-object links in all three formats, dynamic-ELF rejection, malformed input).
 
-## 13. Symbol inspection (`tatum-nm` Phase 1, ADR-0262 / TC-416)
+## 13. Symbol inspection (`tatum-nm`, ADR-0262 / TC-416)
 
 TC-424 extends inspection to GNU/SVR4 ELF archives (ADR-0263). The archive reader
 provides member bytes to `link_elf_load_mem` without writing temporary files.
@@ -421,3 +421,13 @@ The CLI header and error rules are specified in `design-frontends.md` §3.
 - **Output layout**: `<address> [<size>] <type> <name>`, one symbol per line; the size column appears only with `-S`. Address and size are zero-padded hexadecimal, 16 digits for ELF64 and 8 for ELF32. Undefined symbols print a space-aligned blank address and omit the size column under `-S`; defined symbols print `st_size` as the size (zero for tatum-emitted objects). `-g` keeps only global/weak symbols, `-u` keeps only undefined symbols. Default order is by name (byte-wise `strcmp`); `-n` orders by ascending address with undefined symbols last.
 - **Diagnostics and exit codes** (INV-07): the listing goes to stdout (binary mode on Windows so `\n` is not rewritten to `\r\n`), diagnostics go to stderr with the `NM` prefix — `NM001` usage/option errors (exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1). Exit code `0` on success, `1` on a runtime/unsupported-file error, `2` on a usage error.
 - **Verification**: `tests/nm/nm_e2e.py` assembles `tests/nm/fixtures/nm_basic.asm` in place with `tatum -f elf64` and byte-compares the `tatum-nm` output for the default/`-n`/`-g`/`-u`/`-S` modes, plus the nonzero-exit paths (missing file, non-ELF input).
+
+### 13.1 Standalone COFF objects (ADR-0265 / TC-426)
+
+The read-only COFF reader preserves original symbol names and section-relative
+values for i386 and AMD64. It validates section, symbol and string table bounds,
+skips auxiliary and section records, and classifies symbols using section flags
+and storage classes. It shares the output filters and sorting with the ELF
+reader. Common symbols use `C`, and undefined weak externals use `w`.
+COFF sizes without an explicit value print zero under `-S`. COFF libraries,
+import objects and bigobj remain outside this scope.

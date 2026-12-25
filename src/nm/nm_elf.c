@@ -17,17 +17,6 @@
 
 enum { ELFCLASS32 = 1, ELFCLASS64 = 2 };
 
-/* 打印用符号快照；name 借用 img->dbg_syms，img 释放前有效。 */
-typedef struct {
-    const char *name;
-    int sec; /* >=0 输出节；-1 未定义；-2 绝对 */
-    uint64_t addr;
-    int bind; /* 0 局部、1 全局、2 弱 */
-    uint64_t size;
-    char type;
-    bool defined;
-} NmSym;
-
 /* ADR-0262 D4：绑定 × 节类 → GNU nm 兼容字母。 */
 static char nm_type_for(const LinkImage *img, const LinkDbgSym *s) {
     if (s->sec == -1) {
@@ -88,33 +77,34 @@ static void nm_print_sym(const NmSym *s, const NmOpts *opts, unsigned width) {
     printf(" %c %s\n", s->type, s->name);
 }
 
-static bool nm_print_image(LinkImage *img, const NmOpts *opts, const char *header) {
-    unsigned width = img->bits == 64 ? 16 : 8;
-    NmSym *syms = (NmSym *)tatum_xmalloc(sizeof *syms * img->n_dbg_syms);
+void nm_print_symbols(NmSym *syms, size_t count, unsigned width, const NmOpts *opts,
+                      const char *header) {
     size_t n = 0;
-    for (size_t i = 0; i < img->n_dbg_syms; i++) {
-        const LinkDbgSym *d = &img->dbg_syms[i];
-        if ((opts->extern_only && d->bind == 0) || (opts->undefined_only && d->sec != -1)) {
+    for (size_t i = 0; i < count; i++) {
+        if ((opts->extern_only && syms[i].bind == 0) || (opts->undefined_only && syms[i].defined)) {
             continue;
         }
-        NmSym *s = &syms[n++];
-        s->name = d->name;
-        s->sec = d->sec;
-        s->addr = d->off;
-        s->bind = d->bind;
-        s->size = d->size;
-        s->type = nm_type_for(img, d);
-        s->defined = d->sec != -1;
+        syms[n++] = syms[i];
     }
-    qsort(syms, n, sizeof *syms, opts->numeric_sort ? nm_cmp_addr : nm_cmp_name);
+    if (n > 1) {
+        qsort(syms, n, sizeof *syms, opts->numeric_sort ? nm_cmp_addr : nm_cmp_name);
+    }
     if (header) {
         printf("%s:\n", header);
     }
     for (size_t i = 0; i < n; i++) {
         nm_print_sym(&syms[i], opts, width);
     }
+}
+
+static void nm_print_image(LinkImage *img, const NmOpts *opts, const char *header) {
+    NmSym *syms = (NmSym *)tatum_xmalloc(sizeof *syms * img->n_dbg_syms);
+    for (size_t i = 0; i < img->n_dbg_syms; i++) {
+        const LinkDbgSym *d = &img->dbg_syms[i];
+        syms[i] = (NmSym){d->name, d->off, d->size, d->bind, nm_type_for(img, d), d->sec != -1};
+    }
+    nm_print_symbols(syms, img->n_dbg_syms, img->bits == 64 ? 16 : 8, opts, header);
     free(syms);
-    return true;
 }
 
 bool nm_elf_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,

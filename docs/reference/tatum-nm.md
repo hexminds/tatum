@@ -1,14 +1,14 @@
 ---
-title: tatum-nm Command Manual (ELF Symbol Inspector)
+title: tatum-nm Command Manual (Object Symbol Inspector)
 doc_id: REF-NM
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-25
 source_of_truth: false
 ---
 
-# tatum-nm Command Manual (ELF Symbol Inspector)
+# tatum-nm Command Manual (Object Symbol Inspector)
 
 > `tatum-nm` is the fifth, read-only toolchain component: it prints the symbol table of an already-produced ELF64/ELF32 relocatable object file (`.o`) to stdout and never modifies its input. It fills the binutils `nm` gap — until now the only symbol output was the assembler's `-l` listing appendix (ADR-0028), which is generated at assembly time and cannot read an existing artifact. The decision and scope are in [ADR-0262](../adr/0262-tatum-nm-symbol-inspector.md); the type-letter mapping and output layout are specified in [design-object-files.md](../design-object-files.md) §13.
 
@@ -28,7 +28,7 @@ tatum-nm [options] <file>...
 | `--version` | Print version and exit 0 |
 
 - `<file>...` accepts one or more ELF64/ELF32 relocatable object files; each is listed in turn.
-- ELF32/ELF64 `.o` files and GNU/SVR4 `.a` archives are supported (ADR-0262, ADR-0263). COFF/Mach-O/OMF objects remain outside this scope.
+- ELF32/ELF64 relocatable objects, GNU/SVR4 ELF archives and standalone i386/AMD64 COFF objects are supported (ADR-0262, ADR-0263, ADR-0265). COFF libraries, import objects, bigobj, Mach-O and OMF remain outside this scope.
 - Archives print members in archive order, each headed by `member-name:`. With multiple input files the header is `archive-path:member-name:`. Filters and sorting apply to each member independently, and a header is printed even when no symbols match. Malformed archives or unsupported members produce diagnostics on stderr and exit 1. Other inputs are still processed.
 - Options may appear in any order and may be combined (`-gn`, `-Sun`). The file list is whatever remains after option parsing.
 
@@ -37,6 +37,7 @@ tatum-nm [options] <file>...
 One symbol per line, in the shape `<address> [<size>] <type> <name>`:
 
 - Address and size are zero-padded hexadecimal — 16 digits for ELF64, 8 for ELF32.
+- COFF uses the same widths for AMD64 and i386. Values are section-relative. COFF symbols without size information print zero under `-S`.
 - The size column appears only with `-S`; it prints `st_size` (which is zero for objects tatum emits).
 - Undefined symbols print a space-aligned blank address and, under `-S`, omit the size column (their line is identical to the non-`-S` form).
 - The listing goes to stdout, opened in binary mode on Windows so `\n` is never rewritten to `\r\n`; diagnostics go to stderr.
@@ -56,6 +57,8 @@ The binding × section-class mapping derives GNU `nm`-compatible letters:
 | `W` | Weak function (weak `.text`) |
 | `V` | Weak object (weak `.data`/`.bss`/`.rodata`) |
 | `?` | Anything unsupported |
+| `C` | COFF common symbol, with its declared value |
+| `w` | Undefined COFF weak external |
 
 Local binding lowers the letter (`T`→`t`), global keeps it uppercase, weak selects `W`/`V` by section class. Undefined (`sec == -1`) is always `U`; absolute (`sec == -2`) is `A`/`a`.
 
@@ -181,14 +184,14 @@ Diagnostics go to stderr with the `NM` prefix (`docs/diagnostics.md`):
 | --- | --- | --- |
 | `NM001` | Invalid command-line option, or no input file | 2 |
 | `NM002` | Cannot open an input file | 1 |
-| `NM003` | Input is not an ELF object file | 1 |
+| `NM003` | Input is not a supported object file or is malformed | 1 |
 | `NM004` | Unsupported ELF class (not ELF32/ELF64, or not x86 relocatable) | 1 |
 
 When several files are given, a failure in one file sets the exit code to `1` but listing continues for the remaining files.
 
 ## 7. Known limitations
 
-- ELF archives are read in memory without extracting members. COFF/Mach-O/OMF inputs are not supported.
+- ELF archives are read in memory without extracting members. COFF libraries and Mach-O/OMF inputs are not supported.
 - Executables and shared objects are out of scope — the tool stays on the object-file side of the loader boundary.
 - No DWARF/debug-info parsing, no demangling, no symbolication.
 - Read-only: it never modifies inputs (archive indexing is the separate `tatum-ar s` operation).
@@ -197,6 +200,7 @@ When several files are given, a failure in one file sets the exit code to `1` bu
 ## 8. References
 
 - [ADR-0263 — Extend tatum-nm to ELF archives](../adr/0263-tatum-nm-elf-archives.md)
+- [ADR-0265 — Extend tatum-nm to COFF objects](../adr/0265-tatum-nm-coff-objects.md)
 
 - [ADR-0262 — Add a standalone `tatum-nm` symbol inspector tool](../adr/0262-tatum-nm-symbol-inspector.md)
 - [design-object-files.md §13 — Symbol inspection](../design-object-files.md)

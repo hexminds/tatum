@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 415 份：当前 244 份，归档 171 份。
+> 收录 416 份：当前 245 份，归档 171 份。
 
-### 2026-12（244 份）
+### 2026-12（245 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-25 | `SESSION-20261225-06` | Session 2026-12-25-06 — COFF inspection proposal | [SESSION-20261225-06.md](SESSION-20261225-06.md) |
 | 2026-12-25 | `SESSION-20261225-05` | Session 2026-12-25-05 — Static KEX linker output | [SESSION-20261225-05.md](SESSION-20261225-05.md) |
 | 2026-12-25 | `SESSION-20261225-04` | Session 2026-12-25-04 — Review Matum static KEX request | [SESSION-20261225-04.md](SESSION-20261225-04.md) |
 | 2026-12-25 | `SESSION-20261225-03` | Session 2026-12-25-03 — TC-424 ELF archive inspection | [SESSION-20261225-03.md](SESSION-20261225-03.md) |

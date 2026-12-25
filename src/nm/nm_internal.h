@@ -20,6 +20,19 @@ typedef struct {
     bool numeric_sort;   /* -n */
 } NmOpts;
 
+/* Symbol views remain valid until the corresponding listing call returns. */
+typedef struct {
+    const char *name;
+    uint64_t addr, size;
+    int bind;
+    char type;
+    bool defined;
+} NmSym;
+
+void nm_print_symbols(NmSym *syms, size_t count, unsigned width, const NmOpts *opts,
+                      const char *header);
+bool nm_coff_list(const char *path, const NmOpts *opts);
+
 /* 载入并打印 path 的符号表；成功返回 true。 */
 bool nm_elf_list(const char *path, const NmOpts *opts);
 bool nm_elf_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,

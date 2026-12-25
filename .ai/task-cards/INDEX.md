@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 424 张：Confirmed 221、Done 145、Completed 57、Complete 1。
+> 收录 425 张：Confirmed 221、Done 146、Completed 57、Complete 1。
 
 ## By Status
 
@@ -232,7 +232,7 @@
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 | TC-425 | Add static KEX output to tatum-link | L2 | 2026-12-25 | [TC-425-static-kex-linker.md](TC-425-static-kex-linker.md) |
 
-### Done（145）
+### Done（146）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -381,6 +381,7 @@
 | TC-422 | Split the six oversized functions that dominate review load | L1 | 2026-12-24 | [TC-422-split-hotspot-functions.md](TC-422-split-hotspot-functions.md) |
 | TC-423 | Split the tatum_core build library and the two monolithic test files | L1 | 2026-12-24 | [TC-423-split-build-and-test-layout.md](TC-423-split-build-and-test-layout.md) |
 | TC-424 | Add ELF archive traversal to tatum-nm | L2 | 2026-12-25 | [TC-424-nm-elf-archives.md](TC-424-nm-elf-archives.md) |
+| TC-426 | Add COFF object inspection to tatum-nm | L2 | 2026-12-25 | [TC-426-nm-coff-objects.md](TC-426-nm-coff-objects.md) |
 
 ### Completed（57）
 

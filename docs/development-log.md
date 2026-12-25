@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.499
+version: 0.500
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -8604,3 +8604,9 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Scope**: L2, ADR-0264 accepted by the owner.
 - **Change**: Add `tatum-link --target=kex` for AMD64 COFF, with page-aligned RX/R/RW segments, static REL32 resolution, KEX v2 header and CRC. Reject W+X input sections before COFF canonicalisation.
 - **Verification**: `bin_e2e` first failed on the missing option and now checks header fields, CRC, cross-object references, deterministic output and rejection cases. Windows Debug and Release: 329 tests each, zero failures, two expected skips. Formatting and documentation gates passed. Linux and Atalanta loader receipts remain open.
+## 2026-12-25 TC-426 COFF symbol inspection
+
+- **Scope**: L2, ADR-0265 accepted by the owner.
+- **Change**: Add a read-only i386/AMD64 COFF symbol reader and share filtering and rendering with ELF.
+- **Verification**: The first i386 test failed with NM003 before implementation. Windows Debug and Release each ran 329 CTest cases with zero failures and two expected skips. Real Tatum COFF objects and constructed malformed records were checked.
+- **Scope extension**: The owner approved updating the NM003 definition to include COFF. Regenerate the diagnostic index and table.

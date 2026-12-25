@@ -16,6 +16,10 @@ bool nm_list_file(const char *path, const NmOpts *opts, bool multiple) {
     }
     size_t n = fread(magic, 1, sizeof magic, file);
     fclose(file);
+    if (n >= 2 &&
+        ((magic[0] == 0x4c && magic[1] == 0x01) || (magic[0] == 0x64 && magic[1] == 0x86))) {
+        return nm_coff_list(path, opts);
+    }
     if (n != sizeof magic || memcmp(magic, "!<arch>\n", sizeof magic) != 0) {
         return nm_elf_list(path, opts);
     }
