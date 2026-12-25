@@ -48,3 +48,10 @@ Owner approved the proposal. The COFF reader canonicalises section flags before
 the KEX layout sees them. Extend the design to `src/link/link_coff.c` and
 `link_internal.h` with a KEX-only check of the original flags to reject W+X
 input sections before canonicalisation. This preserves other output modes.
+
+The Matum cross-object fixture was rechecked on Windows using the Debug linker
+at 10787755's implementation. Two links produced SHA-256
+950a7f7d0f0c99215fdf5283f80a840b184d4448e73919695bc6cc200f3f9c50.
+The entry was 0x8000001000, preferred base 0x8000000000, and loads RX/RW.
+The header CRC passed an independent check. Linux and loader receipts remain
+open. New requests were placed in the Matum and Atalanta inboxes.

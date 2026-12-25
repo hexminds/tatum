@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.315
+version: 2.316
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -25,7 +25,7 @@ source_of_truth: true
 | Date | Card | Content |
 | --- | --- | --- |
 | 2026-12-25 | TC-426 / ADR-0265 | Add standalone COFF object inspection to tatum-nm. Windows suites pass; diagnostic definition scope awaits confirmation. |
-| 2026-12-25 | TC-425 / ADR-0264 | Add static KEX v2 output from AMD64 COFF to `tatum-link`. Windows checks cover layout, CRC, relative references and rejection paths. Linux and Atalanta loader receipts remain open. |
+| 2026-12-25 | TC-425 / ADR-0264 | Add static KEX v2 output from AMD64 COFF to `tatum-link`. Windows Matum cross-object recheck matches the reported SHA-256. Linux and Atalanta loader receipts remain open. |
 | 2026-12-25 | TC-424 / ADR-0263 | Add in-memory ELF archive traversal to `tatum-nm`, with per-member output and filtering. |
 | 2026-12-25 | TC-423 (Batch G) | Split the shared library into layered targets and the two monolithic test files (L1, findings F-07/F-08): `tatum_core` (67 translation units) becomes `tatum_util` → `tatum_asm` → `tatum_preproc` (one-way dependency direction); `tatum` links `tatum_preproc`, `tatum-dbg` links `tatum_asm`, `tatum-link`/`tatum-ar`/`tatum-nm` link `tatum_util` only; `tests/unit/test_lang_asm.c` (24,630 lines) splits into `test_lang_asm_data`/`_expr`/`_symbol`/`_reloc` with the shared helpers in `test_lang_asm_common.h` (628 + 231 + 531 + 13815 = 15205 checks, identical to the original program); `tests/unit_tests.py` becomes a thin entry over the new `tests/unit_tests/` package; CTest 326 → 329 (the `test_lang_asm` case becomes four); Debug/Release ctest 329/329 |
 | 2026-12-24 | TC-422 (Batch F) | Split the six oversized functions into named static helpers along existing seams (L1, finding F-05), bytes and diagnostics unchanged: `asm86_stmt` dispatches per dialect family (name directives, MASM segment words, MASM other words, shared tail); `link_main_run` gains a CLI carrier with parse/validate and one runner per pipeline; `cli_parse_args` splits into short/long option groups and a post-scan validator; `parse_operand` splits into prefix/memory/register/far-pointer/immediate cases; `parse_mem_flat` into term split, register-term and finish helpers; `emit_gpr_form` into width, movabs, prefix/opcode and immediate helpers; new per-dialect precedence cases in `test_lang_asm` (15075 -> 15205 checks); Debug/Release ctest 326/326 |
@@ -50,7 +50,7 @@ source_of_truth: true
 
 ## Next Steps (recommended order)
 
-1. **`tatum-nm` COFF objects** — TC-426 / ADR-0265 implements standalone i386/AMD64 inspection. The NM003 definition now covers COFF.
+1. **KEX verification** — TC-425 / ADR-0264 passed the Windows Matum cross-object recheck. Linux and Atalanta loader receipts remain open.
 2. **`matum` gap intake** via the cross-repo §3.3 protocol; no `matum`-side change is authorised from this repository.
 3. **Do not re-review closed ground**: the 86 NASM-lenient form aliases stay frozen (`docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11, ADR-0123/0204/0206 — filling AMX 32-bit needs a new ADR); the `bt` family has no EVEX/NF shapes (ADR-0189); the 10 remaining P20 candidates are characterised (ADR-0074 §4.2); the 4 disassembler expressiveness boundaries are all rip-rel (ADR-0195).
 4. **16-bit DOS linking stays non-goal** for `LOC=5/6` loader resolution, group-base `LOC=13`, 4 GByte segments and LE/LX/PharLap (ADR-0257); re-opening them needs a new ADR.

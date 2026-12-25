@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.500
+version: 0.501
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -8610,3 +8610,7 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Change**: Add a read-only i386/AMD64 COFF symbol reader and share filtering and rendering with ELF.
 - **Verification**: The first i386 test failed with NM003 before implementation. Windows Debug and Release each ran 329 CTest cases with zero failures and two expected skips. Real Tatum COFF objects and constructed malformed records were checked.
 - **Scope extension**: The owner approved updating the NM003 definition to include COFF. Regenerate the diagnostic index and table.
+## 2026-12-25 TC-425 KEX receipt recheck
+
+- **Evidence**: Session 20261225-07 records the Windows Matum cross-object recheck and follow-up requests.
+- **Open**: Linux build and link evidence and Atalanta loader execution remain outstanding.
