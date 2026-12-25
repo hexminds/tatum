@@ -46,6 +46,7 @@
 
 - 共享库已分层（TC-423）：`tatum_core` 拆成 `tatum_util`（叶子）/ `tatum_asm`（汇编流水线）/ `tatum_preproc`（文本预处理器），可执行文件各链所需的一层。文档与测试描述里若还写 `tatum_core` 就是过期陈述——`tests/check_docs.py` 只查文档门禁，查不到这种静默过期。单元测试目标与库的映射写在 `tests/unit/CMakeLists.txt` 的 `<test>:<lib>` 列表里，`tests/gen_test_docs.py` 认识这种冒号写法（取冒号前的名字）。出处：TC-423、`docs/operations.md` §2。
 - `tests/unit_tests.py` 与同目录的 `tests/unit_tests/` 包同名时，Python 优先导入**包**（`import unit_tests` 命中 `tests/unit_tests/__init__.py`），所以薄入口里的 `from unit_tests import main` 拿到的是包内实现，不是那个薄入口文件。出处：TC-423。
+- 远程 Ubuntu 主机 `ubuntu` 的 `/usr/local/nasm/bin` 由 `~/.bashrc` 追加到 PATH，仅交互 shell 生效（Ubuntu 默认 `.bashrc` 对非交互提前 `return`）：`ssh ubuntu 'which nasm'` 为空，需 `bash -ic 'which nasm; nasm -v'` 或显式路径。那台机上 `~/software/nasm-3.02*` 是用户自己的源码/构建目录，别动；临时构建只放 `/tmp/` 自建目录。出处：TC-425 会话 20261225-10。
 
 ## 2. 测试与门禁
 

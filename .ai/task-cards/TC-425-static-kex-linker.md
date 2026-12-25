@@ -2,7 +2,7 @@
 card_id: TC-425
 title: Add static KEX output to tatum-link
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-25
 related_adr: [ADR-0264]
@@ -41,6 +41,7 @@ KEX specification is the format authority. ADR-0264 proposes the CLI and scope.
 - [x] Failure tests precede implementation.
 - [x] Debug and Release suites, format and documentation gates pass.
 - [x] Linux COFF link evidence and cross-repository receipt recorded.
+- [x] Atalanta loader execution receipt received and Matum receipt acknowledged.
 
 ## Actual changes and deviations
 
@@ -70,3 +71,21 @@ valid, repeats identical. Linux CI run 51693966417 at 57fb359a also passed
 bin_e2e in Debug and Release; its five failures were NASM-differential cases
 caused by apt's NASM 3.01 and are fixed by TC-427. The Matum receipt was
 written. The Atalanta loader execution receipt remains open.
+
+The Atalanta loader receipt arrived in `.ai/inbox/20261225-atalanta-kex-loader-receipt.md`
+(session 20261225-10). Atalanta commits 8c8a30f, 822e19b and 03342e1 load,
+map and run a static KEX v2 hello image built by Matum's `matumc` from Tatum
+1ad1a060: `build_os.py --check-golden` 39 passed (kex_validation, kex_load,
+putstr_validation), `build.py -c both --test` 6/6 in Debug and Release, and a
+live Bochs run printed `hello from ring 3` through two syscalls (`kexstat` = 2)
+then reclaimed the thread and process. Page permissions matched RX/RW/NX,
+the initial stack carried empty argv/envp and the preferred base, and W+X
+segments were rejected. Atalanta did not rerun the cross-object link fixture;
+its loader check used the syscall-enabled hello fixture without relocation
+directories. Scope limits were unchanged: static only, no relocation or
+dynamic directories, no TLS, no ASLR/PIE, fixed 4-process / 8-thread tables,
+at most 256 KEX-owned pages, single core, `putstr`/`exit` only. Matum's
+receipt `20261225-matum-kex-linux-receipt-ack.md` independently reproduced
+the Linux link at 57fb359a (same SHA-256 and header/segment parse) and asked
+Tatum to delete its two processed incoming items. All four inbox items were
+processed and removed.

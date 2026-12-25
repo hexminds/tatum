@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.504
+version: 0.505
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -8626,3 +8626,9 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Fix (TC-427)**: `.github/workflows/ci.yml` now downloads, SHA-256-verifies and builds the pinned NASM 3.02 tarball per build-test job; docs/operations.md §1.2 records the pin.
 - **CI**: run 51697442781 at 6fdcf080 succeeded (format-check plus Debug/Release build-test); both logs show NASM 3.02 and 100% tests passed out of 329 (4 skips).
 - **Open**: Atalanta loader execution receipt for TC-425.
+
+## 2026-12-25 TC-425 loader receipt and closure
+
+- **Evidence**: Atalanta's receipt (commits 8c8a30f, 822e19b, 03342e1) confirms a static KEX v2 hello image from the Matum/Tatum toolchain at 1ad1a060 loads, maps with RX/R/NX pages and an empty argv/envp stack, runs `putstr` and `exit` through the syscall fast path (`kexstat` = 2), and reclaims its thread and process. `build_os.py --check-golden` passed 39/39 and `build.py -c both --test` passed 6/6 in Debug and Release.
+- **Matum ack**: Matum recorded the Linux link evidence and independently reproduced the same SHA-256 and header/segment parse at 57fb359a.
+- **Closure**: TC-425 is Done; all four processed inbox items were removed. The Atalanta check used the hello fixture without relocation directories and did not rerun the cross-object link fixture.
