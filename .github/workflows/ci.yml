@@ -60,12 +60,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install external checkers
-        # 缺 NASM / iced-x86 时对拍用例会 SKIP 77；装上才能真的逐字节核对。
+      - name: Install iced-x86
+        # 缺 iced-x86 时 iced_check_8086 会 SKIP 77；装上才能真的逐字节核对。
+        run: python3 -m pip install iced-x86
+
+      - name: Install NASM 3.02
+        # 差分用例以 NASM 3.02 行为判定（docs/operations.md §1.2）：Ubuntu 仓库的
+        # 3.01 会拒收 AVX10 与 COFF 特殊符号类型，让 5 个用例假红。与 clang-format
+        # 一样把版本与校验和钉在基线。
         run: |
-          sudo apt-get update
-          sudo apt-get install -y nasm
-          python3 -m pip install iced-x86
+          curl -fsSLO https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz
+          echo "87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d  nasm-3.02.tar.xz" | sha256sum -c -
+          tar -xf nasm-3.02.tar.xz
+          cd nasm-3.02
+          ./configure --prefix="$RUNNER_TEMP/nasm-3.02"
+          make -j"$(nproc)"
+          make install
+          echo "$RUNNER_TEMP/nasm-3.02/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/nasm-3.02/bin/nasm" -v
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
@@ -75,4 +87,6 @@ jobs:
 
       - name: Test
         # 单元测试会执行 `tatum --no-config -` 读 stdin，必须重定向避免挂住。
-        run: ctest --test-dir build --output-on-failure --parallel 4 < /dev/null
+        run: |
+          nasm -v
+          ctest --test-dir build --output-on-failure --parallel 4 < /dev/null

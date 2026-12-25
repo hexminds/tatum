@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.59
+version: 0.60
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -72,7 +72,7 @@ Tool versions and dependency requirements for each platform are listed in the co
    ```sh
    export PATH="$HOME/tools/nasm-3.02/bin:$PATH"
    ```
-   `nasm_unimplemented_gen` also needs NASM source `x86/insns.dat`, default location `~/github/netwide-assembler/nasm/x86/insns.dat`; use `--nasm-insns` for a different path, and that case SKIPs 77 when missing.
+   `nasm_unimplemented_gen` also needs NASM source `x86/insns.dat`, default location `~/github/netwide-assembler/nasm/x86/insns.dat`; use `--nasm-insns` for a different path, and that case SKIPs 77 when missing. The `ci` workflow's `build-test` job builds this 3.02 source tarball per job (SHA-256 pinned) instead of Ubuntu's 3.01 package, so Linux CI runs at the same differential baseline.
 4. **iced-x86**: since Ubuntu 26.04 pip is protected by PEP 668 and `--user` is also rejected, an explicit override is needed (writes only `~/.local/lib/python3.14/site-packages`, does not touch system directories):
    ```sh
    python3 -m pip install --user --break-system-packages iced-x86==1.22.0

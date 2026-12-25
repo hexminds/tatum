@@ -525,6 +525,8 @@
 
 - Tatum COFF names can use /decimal string-table offsets in symbol and section records. Bound both this form and the zero-prefix offset form before reading names. See TC-426 and ADR-0265.
 
+- **Linux CI 的 NASM 必须钉 3.02，不能用 apt 包**：ubuntu-latest 的 apt NASM 是 3.01，会让 `nasm_syntax_matrix`/`nasm_macro_matrix`/`nasm_corpus_syntax`/`win64_coff_struct`/`obj32_struct` 五个差分用例假红（3.01 拒收 AVX10 与 COFF 特殊符号类型）。判据：先 `nasm -v`，不是 3.02 就按 `docs/operations.md` §1.2 从官方源码包构建 3.02；不要改 EXPECT 标签或加 SKIP。出处：TC-427、`.github/workflows/ci.yml`。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

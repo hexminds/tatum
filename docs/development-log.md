@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.501
+version: 0.503
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-25
@@ -8614,3 +8614,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 
 - **Evidence**: Session 20261225-07 records the Windows Matum cross-object recheck and follow-up requests.
 - **Open**: Linux build and link evidence and Atalanta loader execution remain outstanding.
+## 2026-12-25 TC-425 Linux CI availability review
+
+- **Evidence**: Session 20261225-08 records the prior Linux CI results and scope.
+- **Open**: KEX requires a Linux run of the current commit and an Atalanta loader receipt.
+
+## 2026-12-25 TC-425 Linux KEX evidence and TC-427 CI NASM 3.02 pin
+
+- **Evidence**: Session 20261225-09 records the remote Ubuntu 26.04.1 / GCC 15.2.0 verification of 57fb359a: Debug and Release each passed 329/329 (four skips) with NASM 3.02 built from source, and both linked the Matum COFF pair to KEX images with SHA-256 950a7f7d0f0c99215fdf5283f80a840b184d4448e73919695bc6cc200f3f9c50.
+- **Root cause of the five Linux CI failures**: ubuntu-latest's apt package is NASM 3.01 while the differential baseline is 3.02 (docs/operations.md §1.2); the failures reproduce with 3.01 and disappear with 3.02.
+- **Fix (TC-427)**: `.github/workflows/ci.yml` now downloads, SHA-256-verifies and builds the pinned NASM 3.02 tarball per build-test job; docs/operations.md §1.2 records the pin.
+- **Open**: Atalanta loader execution receipt for TC-425.

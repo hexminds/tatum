@@ -3,12 +3,14 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 417 份：当前 246 份，归档 171 份。
+> 收录 419 份：当前 248 份，归档 171 份。
 
-### 2026-12（246 份）
+### 2026-12（248 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-25 | `SESSION-20261225-09` | Session 2026-12-25-09 — Linux KEX evidence and NASM 3.02 CI pin | [SESSION-20261225-09.md](SESSION-20261225-09.md) |
+| 2026-12-25 | `SESSION-20261225-08` | Session 2026-12-25-08 — Linux CI availability review | [SESSION-20261225-08.md](SESSION-20261225-08.md) |
 | 2026-12-25 | `SESSION-20261225-07` | Session 2026-12-25-07 — KEX receipt recheck | [SESSION-20261225-07.md](SESSION-20261225-07.md) |
 | 2026-12-25 | `SESSION-20261225-06` | Session 2026-12-25-06 — COFF inspection proposal | [SESSION-20261225-06.md](SESSION-20261225-06.md) |
 | 2026-12-25 | `SESSION-20261225-05` | Session 2026-12-25-05 — Static KEX linker output | [SESSION-20261225-05.md](SESSION-20261225-05.md) |

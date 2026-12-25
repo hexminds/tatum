@@ -40,7 +40,7 @@ KEX specification is the format authority. ADR-0264 proposes the CLI and scope.
 - [x] Owner accepts ADR-0264 and confirms this card.
 - [x] Failure tests precede implementation.
 - [x] Debug and Release suites, format and documentation gates pass.
-- [ ] Linux COFF link evidence and cross-repository receipt recorded.
+- [x] Linux COFF link evidence and cross-repository receipt recorded.
 
 ## Actual changes and deviations
 
@@ -55,3 +55,18 @@ at 10787755's implementation. Two links produced SHA-256
 The entry was 0x8000001000, preferred base 0x8000000000, and loads RX/RW.
 The header CRC passed an independent check. Linux and loader receipts remain
 open. New requests were placed in the Matum and Atalanta inboxes.
+
+The prior Linux CI run 51686178787 tested 3e028751, before KEX. Its bin_e2e
+passed, but five tests failed in both configurations. See session 20261225-08.
+It cannot satisfy the KEX Linux acceptance item.
+
+Linux evidence was obtained on the remote Ubuntu 26.04.1 host (GCC 15.2.0) in
+a temporary checkout at 57fb359a (session 20261225-09). Debug and Release each
+built, ran the full suite 329/329 with NASM 3.02, and linked start.obj plus
+worker.obj twice to KEX images with SHA-256
+950a7f7d0f0c99215fdf5283f80a840b184d4448e73919695bc6cc200f3f9c50; entry
+0x8000001000, preferred base 0x8000000000, segments RX/RW [5, 3], header CRC
+valid, repeats identical. Linux CI run 51693966417 at 57fb359a also passed
+bin_e2e in Debug and Release; its five failures were NASM-differential cases
+caused by apt's NASM 3.01 and are fixed by TC-427. The Matum receipt was
+written. The Atalanta loader execution receipt remains open.
