@@ -320,11 +320,8 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     for (size_t i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         if (sec_name_off[i] != 0) {
-            char tmp[16];
-            int n = snprintf(tmp, sizeof tmp, "/%u", sec_name_off[i]);
-            for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                objfmt_put_u8(out, k < n ? (unsigned)tmp[k] : 0);
-            }
+            objfmt_put_u32(out, 0);               /* Zeros = 0 */
+            objfmt_put_u32(out, sec_name_off[i]); /* Offset, LE */
         } else {
             size_t n = strlen(s->name);
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
@@ -399,10 +396,15 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         }
         for (size_t i = 0; i < n_secs; i++) {
             const LangObjSection *s = &obj->secs[i];
-            const char *nm = s->name;
-            size_t n = strlen(nm);
-            for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                objfmt_put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
+            if (sec_name_off[i] != 0) {
+                objfmt_put_u32(out, 0);               /* Zeros = 0 */
+                objfmt_put_u32(out, sec_name_off[i]); /* Offset, LE */
+            } else {
+                const char *nm = s->name;
+                size_t n = strlen(nm);
+                for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
+                    objfmt_put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
+                }
             }
             objfmt_put_u32(out, 0);
             objfmt_put_u16(out, (unsigned)(i + 1));
@@ -427,11 +429,8 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             const char *nm = s->name;
             size_t n = strlen(nm);
             if (sym_name_off[i] != 0) {
-                char tmp[16];
-                int len = snprintf(tmp, sizeof tmp, "/%u", sym_name_off[i]);
-                for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
-                    objfmt_put_u8(out, k < len ? (unsigned)tmp[k] : 0);
-                }
+                objfmt_put_u32(out, 0);               /* Zeros = 0 */
+                objfmt_put_u32(out, sym_name_off[i]); /* Offset, LE */
             } else {
                 for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
                     objfmt_put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
