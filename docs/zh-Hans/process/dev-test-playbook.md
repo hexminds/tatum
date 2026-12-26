@@ -1,7 +1,7 @@
 ---
 title: 设计、优化、评审、开发与测试一体化流程手册
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -17,11 +17,13 @@ source_of_truth: false
 
 ```mermaid
 flowchart LR
-    S1["1. 实测与分析<br/>基线耗时 / 根因定位"] --> S2["2. 设计与规划<br/>定级 / ADR / 五要素卡"]
-    S2 --> S3["3. 开工前评审<br/>ADR 批准 / 白名单确认"]
-    S3 --> S4["4. 开发与优化<br/>红→绿 / -R / --fast"]
-    S4 --> S5["5. 分层验证<br/>前后对比 / 全量 CTest"]
-    S5 --> S6["6. 收口与提交<br/>文档同步 / 授权 commit"]
+    S1["1. 实测与设计<br/>基线 / 定级 / ADR / 五要素卡"] --> S2["2. 开工前评审<br/>ADR 批准 / 白名单确认"]
+    S2 --> S3["3. 开发与 TDD<br/>红→绿 / --only / --fast"]
+    S3 --> S4["4. 分层验证<br/>python tools/verify.py"]
+    S4 --> S5["5. 代码审查<br/>不变量 / 格式 / Diff"]
+    S5 --> S6["6. 交接归档<br/>Status / Log / Sessions / INDEX"]
+    S6 --> S7["7. 授权提交<br/>pre-commit & commit-msg"]
+    S7 --> S8["8. 授权推送<br/>tatum -> matum -> atalanta"]
 ```
 
 核心原则：
@@ -57,14 +59,16 @@ flowchart LR
 - 黄区及以上：等任务卡 `status: Confirmed` 后再改实现代码。
 - 红区 / L2–L3：等 ADR `Accepted` 且范围确认后开工。
 
-### 4.2 提交前自审清单
+### 4.2 代码与提交前审查清单（Code Review Checklist）
 | # | 核查项 | 判定依据 |
 | --- | --- | --- |
-| 1 | 白名单合规 | `git diff --name-only` 无越界改动（若含额外未跟踪文件须显式说明） |
-| 2 | 未削弱契约 | 未删用例、未放宽断言、未跳过失败、未改 `EXPECT` 标签 |
-| 3 | 并发安全 | 并发测试使用唯一隔离目录（`f"{idx:04d}-{name}"`），保持输出顺序并在 `finally` 清理临时目录 |
-| 4 | 跨平台与零依赖 | 仅 Python 3 标准库；Windows 不依赖 Git Bash（`INV-05`、`INV-08`） |
-| 5 | 文档与预算门禁 | `python tools/build.py --docs-only` 退出码 `0`（`development-status.md` ≤ 24 KB，启动预算 ≤ 20,000 tokens） |
+| 1 | 白名单与最小改动 | `git diff --name-only` 无越界改动与无关重构 |
+| 2 | 数据表与生成物 | 禁止手改生成物（`INV-02`）；指令行为留在 `.dat` 表中（`INV-03`、`INV-04`） |
+| 3 | 确定性与诊断 | 跨平台同源码逐字节一致（`INV-08`）；每条诊断带文件/行/列（`INV-06`） |
+| 4 | 未削弱契约 | 未删用例、未放宽断言、未跳过失败、未改 `EXPECT` 标签 |
+| 5 | 并发安全 | 并发测试使用唯一隔离目录（`f"{idx:04d}-{name}"`），保持输出顺序并在 `finally` 清理临时目录 |
+| 6 | 跨平台与零依赖 | 仅 Python 3 标准库；Windows 不依赖 Git Bash（`INV-05`、`INV-08`） |
+| 7 | 文档、格式与提交门禁 | `python tools/verify.py --docs-only`、`tools/format.py --check --staged` 与 `.githooks/commit-msg` 全部退出码 `0` |
 
 ## 5. 阶段四：开发与优化（TDD + 小步推进）
 
@@ -93,7 +97,8 @@ flowchart LR
 2. 更新 `docs/development-status.md`（≤ 24 KB）、`docs/development-log.md`、任务卡与 `.ai/sessions/SESSION-YYYYMMDD-XX.md`。
 3. 运行 `python tools/gen_ai_index.py` 重生成 `.ai/` 索引。
 4. 确认 `python tools/verify.py --docs-only` 退出码 `0`（可选提示音：`python tools/notify.py --type done`）。
-5. 仅在获明确授权后提交（`AGENTS.md` §9）；提交信息用英文 `<type>(<scope>): <anchor> <summary>`，PowerShell 下使用单引号 here-string `@'...'@` 保留反引号；严禁 `--no-verify`。
+5. 仅在获明确授权后提交（`AGENTS.md` §9）；提交信息用英文 `<type>(<scope>): <anchor> <summary>`（由 `.githooks/commit-msg` 自动校验），PowerShell 下使用单引号 here-string `@'...'@` 保留反引号；严禁 `--no-verify`。
+6. **推送远程（红区）**：须获 owner 明确许可；涉及三仓联动改动时按 **`tatum → matum → atalanta`** 自底向上顺序推送，并重编 `build/release` + `build/debug` 保持下游 `doctor.py` 探针全绿。
 
 ## 8. 实战参考：TC-428 优化实测（2026-12-26，Windows Release）
 

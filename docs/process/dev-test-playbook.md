@@ -1,7 +1,7 @@
 ---
 title: Design, Optimization, Review, Development and Testing Playbook
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -17,11 +17,13 @@ source_of_truth: false
 
 ```mermaid
 flowchart LR
-    S1["1. Measure & Analyze<br/>Baseline profile / Root cause"] --> S2["2. Design & Plan<br/>Level / ADR / 5-part card"]
-    S2 --> S3["3. Pre-code Review<br/>ADR Accepted / Whitelist"]
-    S3 --> S4["4. Develop & TDD<br/>Red -> Green -> -R / --fast"]
-    S4 --> S5["5. Tiered Verification<br/>Before/After / Full CTest"]
-    S5 --> S6["6. Closeout & Commit<br/>Docs / Status / Auth commit"]
+    S1["1. Measure & Design<br/>Baseline / Level / ADR / 5-part card"] --> S2["2. Pre-Review<br/>ADR Accepted / Whitelist"]
+    S2 --> S3["3. Implement (TDD)<br/>Red -> Green -> --only/--fast"]
+    S3 --> S4["4. Verify<br/>python tools/verify.py"]
+    S4 --> S5["5. Code Review<br/>Invariants / Format / Diff"]
+    S5 --> S6["6. Handoff<br/>Status / Log / Sessions / INDEX"]
+    S6 --> S7["7. Commit<br/>Auth + pre-commit & commit-msg"]
+    S7 --> S8["8. Push<br/>Auth push (tatum->matum->atalanta)"]
 ```
 
 Core principles:
@@ -57,14 +59,16 @@ Core principles:
 - Yellow zone and above: wait for task card confirmation before editing implementation files.
 - Red zone / L2–L3: wait for `Accepted` ADR and explicit scope approval.
 
-### 4.2 Pre-commit Self-review Checklist
+### 4.2 Code Review & Pre-commit Checklist
 | # | Check | Verification |
 | --- | --- | --- |
-| 1 | Whitelist compliance | `git diff --name-only` matches task card whitelist (or report extra untracked files explicitly) |
-| 2 | No weakened contracts | No deleted tests, loosened assertions, skipped failures, or altered `EXPECT` labels |
-| 3 | Parallel safety | Concurrent runners use unique per-case directories (`f"{idx:04d}-{name}"`), preserve output order, and clean temp dirs in `finally` |
-| 4 | Cross-platform & deps | Python 3 stdlib only; no bash-only assumptions on Windows (`INV-05`, `INV-08`) |
-| 5 | Doc & budget gates | `python tools/build.py --docs-only` exits `0` (`development-status.md` <= 24 KB, boot <= 20,000 tokens) |
+| 1 | Whitelist & minimal diff | `git diff --name-only` matches task card whitelist with no unrelated refactors |
+| 2 | Table-driven & generated artifacts | No hand-edited generated files (`INV-02`); instruction behavior lives in `.dat` tables (`INV-03`, `INV-04`) |
+| 3 | Determinism & diagnostics | Same input emits identical bytes across hosts (`INV-08`); diagnostics carry file/line/col (`INV-06`) |
+| 4 | No weakened contracts | No deleted tests, loosened assertions, skipped failures, or altered `EXPECT` labels |
+| 5 | Parallel safety | Concurrent runners use unique per-case directories (`f"{idx:04d}-{name}"`), preserve output order, and clean temp dirs in `finally` |
+| 6 | Cross-platform & deps | Python 3 stdlib only; no bash-only assumptions on Windows (`INV-05`, `INV-08`) |
+| 7 | Doc, format & commit gates | `python tools/verify.py --docs-only`, `tools/format.py --check --staged`, and `.githooks/commit-msg` all exit `0` |
 
 ## 5. Stage 4 — Develop & Optimize (TDD + Small Steps)
 
@@ -93,7 +97,8 @@ Core principles:
 2. Update `docs/development-status.md` (<= 24 KB), `docs/development-log.md`, the task card, and `.ai/sessions/SESSION-YYYYMMDD-XX.md`.
 3. Regenerate `.ai/` indexes with `python tools/gen_ai_index.py`.
 4. Confirm `python tools/verify.py --docs-only` exits `0` (optional cue: `python tools/notify.py --type done`).
-5. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English, using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.
+5. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English (enforced by `.githooks/commit-msg`), using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.
+6. **Push (red zone)**: push only with explicit owner authorization; when coordinating cross-repo changes across the native stack, always push bottom-up in order **`tatum` -> `matum` -> `atalanta`** and rebuild `build/release` + `build/debug` so downstream `doctor.py` probes stay green.
 
 ## 8. Worked Reference: TC-428 Optimization Results (2026-12-26, Windows Release)
 
