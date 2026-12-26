@@ -41,10 +41,10 @@ FAST_EXCLUDE_REGEX = (
     "nasm_macro_matrix|insn_tables_gen)$"
 )
 DOC_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("check_docs", ("tests/check_docs.py",)),
-    ("mirror_parity", ("tests/check_docs.py", "--mirror-parity")),
-    ("gen_test_docs --check", ("tests/gen_test_docs.py", "--check")),
-    ("doc_version --check", ("tests/doc_version.py", "--check")),
+    ("check_docs", ("tools/check_docs.py",)),
+    ("mirror_parity", ("tools/check_docs.py", "--mirror-parity")),
+    ("gen_test_docs --check", ("tools/gen_test_docs.py", "--check")),
+    ("doc_version --check", ("tools/doc_version.py", "--check")),
     ("gen_ai_index --check", ("tools/gen_ai_index.py", "--check")),
     ("check_context_budget", ("tools/check_context_budget.py",)),
     ("check_context_budget --boot", ("tools/check_context_budget.py", "--boot")),

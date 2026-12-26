@@ -36,13 +36,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Check document framework
-        run: python3 tests/check_docs.py
+        run: python3 tools/check_docs.py
 
       - name: Check generated test-case index
-        run: python3 tests/gen_test_docs.py --check
+        run: python3 tools/gen_test_docs.py --check
 
       - name: Check document version bump
-        run: python3 tests/doc_version.py --check
+        run: python3 tools/doc_version.py --check
 
       - name: Check AI indexes
         # 两份 INDEX 是生成物；会话或卡片增删后必须重跑 tools/gen_ai_index.py。

@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 423 份：当前 252 份，归档 171 份。
+> 收录 424 份：当前 253 份，归档 171 份。
 
-### 2026-12（252 份）
+### 2026-12（253 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-26 | `SESSION-20261226-04` | Session 2026-12-26-04 — TC-430 tri-repo governance alignment | [SESSION-20261226-04.md](SESSION-20261226-04.md) |
 | 2026-12-26 | `SESSION-20261226-03` | Session 2026-12-26-03 — TC-429 developer environment isolation and `doctor.py` | [SESSION-20261226-03.md](SESSION-20261226-03.md) |
 | 2026-12-26 | `SESSION-20261226-02` | Session 2026-12-26-02 — Toolchain capabilities overview doc and Chinese mirror | [SESSION-20261226-02.md](SESSION-20261226-02.md) |
 | 2026-12-26 | `SESSION-20261226-01` | Session 2026-12-26-01 — TC-428 optimize dev/test workflow, `doc_version.py`, and parallel NASM matr… | [SESSION-20261226-01.md](SESSION-20261226-01.md) |

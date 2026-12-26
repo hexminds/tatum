@@ -28,7 +28,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 # 说明数据与 docs/test-cases.md 共用同一解析器（单一数据源）
 from gen_test_docs import parse_entries  # noqa: E402
 

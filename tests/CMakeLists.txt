@@ -346,21 +346,21 @@ if(Python3_Interpreter_FOUND)
     # 校验逻辑本身能检出注入的错误。
     add_test(NAME check_docs
         COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/check_docs.py
+                ${PROJECT_SOURCE_DIR}/tools/check_docs.py
                 --selftest)
 
     # 中文镜像版本对齐（TC-417）：docs/zh-Hans 镜像 frontmatter 的 version /
     # last_reviewed 必须与英文源一致；落后的已知条目记入基线，超前永远判错。
     add_test(NAME mirror_parity
         COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/check_docs.py
+                ${PROJECT_SOURCE_DIR}/tools/check_docs.py
                 --mirror-parity)
 
     # 测试用例说明一致性：test-cases.cmake 必须覆盖全部注册的 CTest
     # 用例，且重新生成的 docs/test-cases.md 必须与已提交文档一致。
     add_test(NAME test_docs_sync
         COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/gen_test_docs.py --check)
+                ${PROJECT_SOURCE_DIR}/tools/gen_test_docs.py --check)
 
     # 诊断码表一致性（ADR-0056 D6）：diag_codes.def 的格式/唯一性/无空洞、
     # 源码里出现的码都已登记、已登记的码都有调用点、同码级别唯一，
