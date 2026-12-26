@@ -1,16 +1,16 @@
 ---
 title: Document Versioning and the Commit Lock
 doc_id: PROC-DOCVER
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-26
 source_of_truth: true
 ---
 
 # Document Versioning and the Commit Lock
 
-> The authoritative conventions are in [`docs/index.md`](../index.md) §4 (frontmatter) and [`../index.md`](../index.md) §1, §4. This file explains the **semantics** of the version, the bump rules, and the "commit lock" enforced by `tests/doc_version.py`.
+> The authoritative conventions are in [`docs/index.md`](../index.md) §4 (frontmatter) and [`../index.md`](../index.md) §1, §4. This file explains the **semantics** of the version, the bump rules, and the "commit lock" enforced by `tools/doc_version.py`.
 
 ## 1. Version Semantics
 
@@ -43,21 +43,21 @@ The cost is that version numbers climb faster than the content. That is acceptab
 
 | Object | Reason for exemption |
 | --- | --- |
-| [`docs/test-cases.md`](../test-cases.md) | Generated artifact; the header is emitted by `tests/gen_test_docs.py`, and hand edits are overwritten by the next generation |
+| [`docs/test-cases.md`](../test-cases.md) | Generated artifact; the header is emitted by `tools/gen_test_docs.py`, and hand edits are overwritten by the next generation |
 | [`docs/diagnostics.md`](../diagnostics.md) | Generated artifact; the header is emitted by `tests/gen_diag_codes.py`; likewise exempt from version bumps |
 | [`docs/adr/0000-template.md`](../adr/0000-template.md) | Template whose `adr_id` is a placeholder |
 | `docs/superpowers/**` | Historical records of standalone plans, append-only, outside the controlled document set |
-| `docs/zh-Hans/**` | Chinese translation mirror; its `version` and `last_reviewed` always copy the English source, never bumped independently — `EXEMPT_DIRS` in `tests/doc_version.py` |
+| `docs/zh-Hans/**` | Chinese translation mirror; its `version` and `last_reviewed` always copy the English source, never bumped independently — `EXEMPT_DIRS` in `tools/doc_version.py` |
 
 A document under `docs/zh-Hans/` carries no independent version history. When it is edited (for example to apply a reference remap), copy the corresponding English source's `version:` and `last_reviewed:` values verbatim — never increment the mirror's own version. The English source is the single point of version truth; `EXEMPT_DIRS` (`zh-Hans`) keeps the mirror out of the commit lock.
 
 If a generated artifact's content changes because cases were added or removed, its `version` comes from a generator constant; change the generator rather than the document ([`../index.md`](../index.md) §1.4).
 
-## 5. The Commit Lock (`tests/doc_version.py`)
+## 5. The Commit Lock (`tools/doc_version.py`)
 
 ```sh
-python tests/doc_version.py --check     # commit lock: body changed but version did not → exit code 1
-python tests/doc_version.py --bump docs/high-level-design.md   # auto +0.1 and refresh the date
+python tools/doc_version.py --check     # commit lock: body changed but version did not → exit code 1
+python tools/doc_version.py --bump docs/high-level-design.md   # auto +0.1 and refresh the date
 ```
 
 Implementation: compare the old version in `HEAD` with the working-tree file.
@@ -71,9 +71,9 @@ Implementation: compare the old version in `HEAD` with the working-tree file.
 
 `.githooks/pre-commit` runs, in order:
 
-1. `tests/check_docs.py` (structure, ID reference integrity)
-2. `tests/gen_test_docs.py --check` (generated artifacts match the registry)
-3. `tests/doc_version.py --check` (the commit lock)
+1. `tools/check_docs.py` (structure, ID reference integrity)
+2. `tools/gen_test_docs.py --check` (generated artifacts match the registry)
+3. `tools/doc_version.py --check` (the commit lock)
 
 Any failure rejects the commit. The hook is **local** configuration (`git config core.hooksPath
 .githooks`) and must be installed once after cloning; commits made without the hook should still run

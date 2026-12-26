@@ -1,16 +1,16 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-26
 source_of_truth: true
 ---
 
 # 文档版本与提交锁
 
-> 权威约定见 [`docs/index.md`](../index.md) §4（frontmatter）与 [`../index.md`](../index.md) §1、§4。本文件说明版本的**语义**、升级规则，以及由 `tests/doc_version.py` 强制执行的"提交锁"。
+> 权威约定见 [`docs/index.md`](../index.md) §4（frontmatter）与 [`../index.md`](../index.md) §1、§4。本文件说明版本的**语义**、升级规则，以及由 `tools/doc_version.py` 强制执行的"提交锁"。
 
 ## 1. 版本语义
 
@@ -43,21 +43,21 @@ frontmatter 的 `version` 是**文档自身的内容版本**，不是软件版�
 
 | 对象 | 豁免原因 |
 | --- | --- |
-| [`docs/test-cases.md`](../test-cases.md) | 生成物，头部由 `tests/gen_test_docs.py` 输出；手改会被下次生成冲掉 |
+| [`docs/test-cases.md`](../test-cases.md) | 生成物，头部由 `tools/gen_test_docs.py` 输出；手改会被下次生成冲掉 |
 | [`docs/diagnostics.md`](../diagnostics.md) | 生成物，头部由 `tests/gen_diag_codes.py` 输出；同样豁免升版要求 |
 | [`docs/adr/0000-template.md`](../adr/0000-template.md) | 模板，`adr_id` 为占位值 |
 | `docs/superpowers/**` | 独立计划的历史记录，append-only，不属于受控文档集 |
-| `docs/zh-Hans/**` | 中文译文镜像；其 `version` 与 `last_reviewed` 永远复制对应英文源，不单独升版——`tests/doc_version.py` 的 `EXEMPT_DIRS` |
+| `docs/zh-Hans/**` | 中文译文镜像；其 `version` 与 `last_reviewed` 永远复制对应英文源，不单独升版——`tools/doc_version.py` 的 `EXEMPT_DIRS` |
 
 `docs/zh-Hans/` 下的文档没有独立版本史。修改中文文档时（例如应用引用重映射），直接把对应英文源的 `version:` 与 `last_reviewed:` 值逐字复制过来——**永远不要单独给镜像升版本**。英文源是版本事实的唯一来源；`EXEMPT_DIRS`（`zh-Hans`）使镜像不受提交锁约束。
 
 生成物若因用例增减而内容变化，其 `version` 由生成器常量决定；需要变更版本时改生成器，不手改文档（[`../index.md`](../index.md) §1.4）。
 
-## 5. 提交锁（`tests/doc_version.py`）
+## 5. 提交锁（`tools/doc_version.py`）
 
 ```sh
-python tests/doc_version.py --check     # 提交锁：正文变了但版本没升 → 退出码 1
-python tests/doc_version.py --bump docs/high-level-design.md   # 自动 +0.1 并刷新日期
+python tools/doc_version.py --check     # 提交锁：正文变了但版本没升 → 退出码 1
+python tools/doc_version.py --bump docs/high-level-design.md   # 自动 +0.1 并刷新日期
 ```
 
 实现方式：对比 `HEAD` 中的旧版本与工作区文件。
@@ -71,9 +71,9 @@ python tests/doc_version.py --bump docs/high-level-design.md   # 自动 +0.1 并
 
 `.githooks/pre-commit` 按顺序执行：
 
-1. `tests/check_docs.py`（结构、ID 引用完整性）
-2. `tests/gen_test_docs.py --check`（生成物与登记表一致）
-3. `tests/doc_version.py --check`（提交锁）
+1. `tools/check_docs.py`（结构、ID 引用完整性）
+2. `tools/gen_test_docs.py --check`（生成物与登记表一致）
+3. `tools/doc_version.py --check`（提交锁）
 
 三条任一失败即拒绝提交。钩子是**本地**配置（`git config core.hooksPath.githooks`），
 克隆仓库后需自行执行一次；未安装钩子的提交仍应手动跑

@@ -170,10 +170,10 @@ python tools/build.py --asan --test    # ASan tree (build-asan) + fuzz_smoke
 Seven gates (all must be green before committing):
 
 ```sh
-python tests/check_docs.py               # doc structure, frontmatter, ID references
-python tests/doc_version.py --check      # version increment rules
+python tools/check_docs.py               # doc structure, frontmatter, ID references
+python tools/doc_version.py --check      # version increment rules
 python tests/gen_diag_codes.py --check   # diagnostic code table and call-site coverage
-python tests/gen_test_docs.py --check    # test case index is up to date
+python tools/gen_test_docs.py --check    # test case index is up to date
 python tests/check_doc_cpu_names.py      # CPU names in docs are valid
 python tests/check_insn_tables.py        # instruction tables match generated artifacts
 python tests/check_lexer_dfa.py          # lexer DFA docs match implementation

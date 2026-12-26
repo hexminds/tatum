@@ -35,9 +35,9 @@ source_of_truth: true
 
 ```sh
 # 1. 文档、索引与上下文预算门禁（钩子会自动跑全部这些）
-python tests/check_docs.py --selftest
-python tests/gen_test_docs.py --check
-python tests/doc_version.py --check
+python tools/check_docs.py --selftest
+python tools/gen_test_docs.py --check
+python tools/doc_version.py --check
 python tools/gen_ai_index.py --check
 python tools/check_context_budget.py
 python tools/check_context_budget.py --boot

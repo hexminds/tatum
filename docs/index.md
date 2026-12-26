@@ -2,7 +2,7 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.76
+version: 0.77
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -16,7 +16,7 @@ source_of_truth: true
 
 The document framework is organized for this project: baseline documents use semantic names (the name carries the role), the rest are grouped by purpose into `adr/`, `plan/`, `process/`, `reference/`; the input evidence for decisions (external-source registry, architecture comparisons, encoding-compatibility notes, forensic scripts) is registered centrally in §1.5 "Evidence and forensics", all with `source_of_truth: false`, and conflicts are resolved in favor of the baseline document that cites them. Project-specific documents are registered in their own section; tests and tools are registered by real directory in §1.6 and §1.7, and collaboration runtime in §1.8. The repo-root files `CODE_OF_CONDUCT.md`, `COMMUNITY.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` are front-door files for external readers, each with its own authority scope; they are not part of the `docs/` controlled set and are not registered in this index (details of community platforms/rules/decision paths are in `community.md` §1.2, entry navigation in `COMMUNITY.md`); this index and those files do not override each other.
 
-Registration boundary of this index: every document in the `docs/` root is required by [`tests/check_docs.py`](../tests/check_docs.py) to be registered in §1 of this index (including the two generated artifacts in §1.6); `adr/` is covered document by document by [`adr/README.md`](./adr/README.md) and checked by the same script; `comparison/` is covered document by document by [`comparison/README.md`](./comparison/README.md) and cross-checked against this list; `process/`, `plan/`, `reference/`, `onboarding/`, `external-tools/` are registered document by document in the tables of this section (evidence-type carriers are registered uniformly in §1.5). Each subdirectory's own list is a **drill-down entry** of this index; cross-checking the two lists reveals missing registrations; a missing drill-down list means that directory is not part of the controlled document set.
+Registration boundary of this index: every document in the `docs/` root is required by [`tests/check_docs.py`](../tools/check_docs.py) to be registered in §1 of this index (including the two generated artifacts in §1.6); `adr/` is covered document by document by [`adr/README.md`](./adr/README.md) and checked by the same script; `comparison/` is covered document by document by [`comparison/README.md`](./comparison/README.md) and cross-checked against this list; `process/`, `plan/`, `reference/`, `onboarding/`, `external-tools/` are registered document by document in the tables of this section (evidence-type carriers are registered uniformly in §1.5). Each subdirectory's own list is a **drill-down entry** of this index; cross-checking the two lists reveals missing registrations; a missing drill-down list means that directory is not part of the controlled document set.
 
 ## 1. Document map
 
@@ -156,9 +156,9 @@ The single source of truth for test strategy is [`testing.md`](./testing.md); th
 | `tests/corpus/` | Test data | — | No | libjpeg-turbo SIMD input corpus (read-only) |
 | `tests/report/` | Report template | `test-report` target | No | Templates checked in; generated `index.html` and `cases/` not checked in |
 | `tests/test-cases.cmake` | Case registry | hand-maintained | Yes | Manual case registration, coverage checked by `test_docs_sync` |
-| `tests/check_docs.py`, `check_insn_tables.py`, `check_lexer_dfa.py`, `check_doc_cpu_names.py` | Gate scripts | `ctest -R check_docs`, `insn_tables_gen`, `lexer_dfa_gen`, `doc_cpu_names` | Yes | Doc framework, instruction tables, DFA and CPU-name consistency |
-| `tests/doc_version.py` | Gate script | `--check` / `--bump <file>` | No | Doc-version commit lock; invoked by pre-commit |
-| `tests/gen_test_docs.py` | Generator | `--check` | Yes | Generates [`test-cases.md`](test-cases.md); checked by `test_docs_sync` |
+| `tools/check_docs.py`, `tests/check_insn_tables.py`, `check_lexer_dfa.py`, `check_doc_cpu_names.py` | Gate scripts | `ctest -R check_docs`, `insn_tables_gen`, `lexer_dfa_gen`, `doc_cpu_names` | Yes | Doc framework, instruction tables, DFA and CPU-name consistency |
+| `tools/doc_version.py` | Gate script | `--check` / `--bump <file>` | No | Doc-version commit lock; invoked by pre-commit |
+| `tools/gen_test_docs.py` | Generator | `--check` | Yes | Generates [`test-cases.md`](test-cases.md); checked by `test_docs_sync` |
 | `tests/gen_diag_codes.py` | Generator | `--check` | Yes | Generates [`diagnostics.md`](diagnostics.md); checked by `diag_codes_check` |
 | `tests/gen_test_report.py` | Report tool | `cmake --build ... --target test-report` | No | Runs CTest and generates an HTML report |
 | `tests/unit_tests.py`, `unit_tests_dbg.py`, `unit_tests_disasm.py` | Black-box tests | `ctest -R unit_python`, `unit_dbg`, `unit_disasm` | Yes | Assertion-style tests of the CLI, `tatum-dbg` and disassembler exits |
@@ -231,7 +231,7 @@ The single source of truth for test strategy is [`testing.md`](./testing.md); th
 | Architect | [`roles.md`](./roles.md) → [`charter.md`](./charter.md) → [`high-level-design.md`](./high-level-design.md) → the 06-group design docs → [`adr/README.md`](./adr/README.md) → [`traceability.md`](./traceability.md) |
 | Reviewer / auditor | [`AGENTS.md`](../AGENTS.md) §8 (red lines) → this file §1 → [`roles.md`](./roles.md) → [`traceability.md`](./traceability.md) → the relevant batch in [`development-log.md`](./development-log.md) → [`adr/README.md`](./adr/README.md) |
 | Security reviewer | [`roles.md`](./roles.md) → [`security-privacy.md`](./security-privacy.md) §2 → §8 → [`operations.md`](./operations.md) → [`testing.md`](./testing.md) |
-| Doc maintainer | [`roles.md`](./roles.md) → this file → [`glossary.md`](./glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tests/check_docs.py` |
+| Doc maintainer | [`roles.md`](./roles.md) → this file → [`glossary.md`](./glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tools/check_docs.py` |
 | Release / maintenance | [`roles.md`](./roles.md) → [`process/branching-strategy.md`](process/branching-strategy.md) → [`process/document-versioning.md`](process/document-versioning.md) → [`operations.md`](./operations.md) |
 | New instruction / encoding batch | [`AGENTS.md`](../AGENTS.md) §2–§3 → [`design-insn-tables.md`](./design-insn-tables.md) §2 → [`guide-add-instruction.md`](./guide-add-instruction.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) §9 |
 | Language and macro behavior | [`language-specification.md`](./language-specification.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) → [`macro-system.md`](./macro-system.md) → [`keywords.md`](./keywords.md) |
@@ -269,10 +269,10 @@ Rules:
 
 1. `doc_id` is globally unique; ADRs use `adr_id: ADR-0001` consistent with the filename.
 2. When substantive content of an `Accepted` document changes, **simultaneously** update `version` (+0.1) and `last_reviewed`.
-3. Generated artifacts ([`test-cases.md`](test-cases.md)) have frontmatter emitted by the generator and **must not be hand-edited**; changing the header format requires editing `tests/gen_test_docs.py`.
+3. Generated artifacts ([`test-cases.md`](test-cases.md)) have frontmatter emitted by the generator and **must not be hand-edited**; changing the header format requires editing `tools/gen_test_docs.py`.
 4. Template files ([`adr/0000-template.md`](adr/0000-template.md)) have placeholder `doc_id` skipped from uniqueness checks.
 5. New supplemental documents are registered directly in §1.2.
-6. Criterion for `source_of_truth: true`: the issue has **one decisive source in the whole repo**, and the status is `Accepted` or `Deprecated`. `Draft` / `Archived` are always `false`, raised to `true` on promotion to `Accepted`. `tests/check_docs.py` enforces this constraint.
+6. Criterion for `source_of_truth: true`: the issue has **one decisive source in the whole repo**, and the status is `Accepted` or `Deprecated`. `Draft` / `Archived` are always `false`, raised to `true` on promotion to `Accepted`. `tools/check_docs.py` enforces this constraint.
 
 ## 5. Maintenance rules
 
@@ -281,6 +281,6 @@ Rules:
 3. Deprecated document: mark `Deprecated` and point to its replacement, **do not delete**.
 4. Runtime numbers (case counts, form counts, check-item counts) are maintained only in [`development-status.md`](development-status.md) and must be measured by commands ([`AGENTS.md`](../AGENTS.md) §6).
 5. The document map is maintained only in this file; other documents do not duplicate lists, they link to this file.
-6. After every change, follow the verification matrix in [`testing.md`](testing.md) §1.1: for a pure doc change run `python tests/check_docs.py` and the relevant doc checks, do not rerun the build.
+6. After every change, follow the verification matrix in [`testing.md`](testing.md) §1.1: for a pure doc change run `python tools/check_docs.py` and the relevant doc checks, do not rerun the build.
 7. Before commit, `.githooks/pre-commit` automatically runs the doc gates; the hook is local config, run `git config core.hooksPath .githooks` once after cloning to enable it. Rule details are in [`process/document-versioning.md`](process/document-versioning.md).
 8. Prose is not wrapped to column width: newly written or rewritten paragraphs stay one physical line each; when a line break is unavoidable, break only after punctuation, never in mid-sentence (Markdown renders a single newline as a space).

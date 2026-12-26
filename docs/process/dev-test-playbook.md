@@ -1,7 +1,7 @@
 ---
 title: Design, Optimization, Review, Development and Testing Playbook
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -78,28 +78,28 @@ Core principles:
 
 | Tier | Command | What it runs | When to use |
 | --- | --- | --- | --- |
-| **T1 Targeted** | `python tools/build.py -t <target> -R <regex>` | Builds one target and runs matching CTest entries | TDD Red/Green loop |
-| **T2 Fast** | `python tools/build.py --fast` | Builds + CTest excluding the 5 heaviest suites (`nasm_syntax_matrix`, `web_demo_smoke`, `lexer_dfa_diff`, `nasm_macro_matrix`, `insn_tables_gen`) | Mid-task cross-module check |
-| **T3 Closeout** | `python tools/build.py -c both --test` | Full Debug and Release builds + all registered CTest suites | Once per code/table card before closeout |
-| **Docs-only** | `python tools/build.py --docs-only` | All 7 doc, mirror parity, test-doc, version, index, and context-budget gates (no CMake) | Pure doc/process/session changes |
-| **Re-run only** | `python tools/build.py --no-build -R <regex>` | Skips configure/build and runs CTest directly | Debugging a single test failure |
+| **T0 Docs-only** | `python tools/verify.py --docs-only` | All 7 doc, mirror parity, test-doc, version, index, and context-budget gates (no CMake) | Pure doc/process/session changes |
+| **T1 Targeted** | `python tools/verify.py --only <regex>` | Builds and runs matching CTest entries (`build.py -t <target> -R <regex>` for single-target build) | TDD Red/Green loop |
+| **T2 Fast** | `python tools/verify.py --fast` | Builds + CTest excluding the 5 heaviest suites (`nasm_syntax_matrix`, `web_demo_smoke`, `lexer_dfa_diff`, `nasm_macro_matrix`, `insn_tables_gen`) | Mid-task cross-module check |
+| **T3 Closeout** | `python tools/verify.py` | Full Debug and Release builds + all registered CTest suites | Once per code/table card before closeout |
+| **Re-run only** | `python tools/verify.py --no-build --only <regex>` | Skips configure/build and runs CTest directly | Debugging a single test failure |
 
 > Use `-j <n>` for build parallelism (default 6) and `--test-jobs <n>` for CTest parallelism (default 16, or `CTEST_PARALLEL_LEVEL`).
 > Remember: `SKIP 77` is neither a pass nor a failure — verify platform/dependency skips explicitly.
 
 ## 7. Stage 6 — Closeout & Commit
 
-1. Bump modified controlled docs once with `python tests/doc_version.py --bump <file>` (never double-bump before commit).
+1. Bump modified controlled docs once with `python tools/doc_version.py --bump <file>` (never double-bump before commit).
 2. Update `docs/development-status.md` (<= 24 KB), `docs/development-log.md`, the task card, and `.ai/sessions/SESSION-YYYYMMDD-XX.md`.
 3. Regenerate `.ai/` indexes with `python tools/gen_ai_index.py`.
-4. Confirm `python tools/build.py --docs-only` exits `0`.
+4. Confirm `python tools/verify.py --docs-only` exits `0` (optional cue: `python tools/notify.py --type done`).
 5. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English, using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.
 
 ## 8. Worked Reference: TC-428 Optimization Results (2026-12-26, Windows Release)
 
 | Item | Root cause found by measuring | Before | After | Speedup |
 | --- | --- | --- | --- | --- |
-| `tests/doc_version.py --check` | 355 per-file `git show HEAD:<rel>` calls | 12.51 s | 0.12 s (0.30 s w/ 4 edits) | 104× |
+| `tools/doc_version.py --check` | 355 per-file `git show HEAD:<rel>` calls | 12.51 s | 0.12 s (0.30 s w/ 4 edits) | 104× |
 | `nasm_syntax_matrix.py` (2278 cases) | Serial subprocess loop + leaked temp dir + duplicate-name collision risk (`avx10-mask`) | 56.37 s | 8.13 s | 6.9× |
 | `nasm_macro_matrix.py` (186 cases) | Serial subprocess loop + duplicate-name risk (`stdmac-file`, `stdmac-output-format`) | 11.11 s | 0.72 s | 15.4× |
 | `python tools/build.py --docs-only` | Dominated by `doc_version.py` | 14.73 s | 1.97 s | 7.5× |

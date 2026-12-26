@@ -1,7 +1,7 @@
 ---
 title: 设计、优化、评审、开发与测试一体化流程手册
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -78,28 +78,28 @@ flowchart LR
 
 | 档位 | 命令 | 覆盖范围 | 何时使用 |
 | --- | --- | --- | --- |
-| **T1 定向** | `python tools/build.py -t <target> -R <regex>` | 构建单目标并只跑匹配 CTest | TDD 红/绿迭代 |
-| **T2 快测** | `python tools/build.py --fast` | 构建 + 跳过 5 个最重套件（`nasm_syntax_matrix`、`web_demo_smoke`、`lexer_dfa_diff`、`nasm_macro_matrix`、`insn_tables_gen`） | 跨模块改动中途自测 |
-| **T3 收口** | `python tools/build.py -c both --test` | Debug 与 Release 全量构建 + 全部 CTest | 代码/数据表任务收口（单卡一次） |
-| **纯文档** | `python tools/build.py --docs-only` | 7 项文档/镜像/用例文档/版本/索引/上下文预算门禁（无 CMake） | 仅改文档、流程或交接记录时 |
-| **仅复跑** | `python tools/build.py --no-build -R <regex>` | 跳过配置与构建，直跑 CTest | 排查单个失败用例 |
+| **T0 纯文档** | `python tools/verify.py --docs-only` | 7 项文档/镜像/用例文档/版本/索引/上下文预算门禁（无 CMake） | 仅改文档、流程或交接记录时 |
+| **T1 定向** | `python tools/verify.py --only <regex>` | 构建并只跑匹配 CTest（单目标构建可用 `build.py -t <target> -R <regex>`） | TDD 红/绿迭代 |
+| **T2 快测** | `python tools/verify.py --fast` | 构建 + 跳过 5 个最重套件（`nasm_syntax_matrix`、`web_demo_smoke`、`lexer_dfa_diff`、`nasm_macro_matrix`、`insn_tables_gen`） | 跨模块改动中途自测 |
+| **T3 收口** | `python tools/verify.py` | Debug 与 Release 全量构建 + 全部 CTest | 代码/数据表任务收口（单卡一次） |
+| **仅复跑** | `python tools/verify.py --no-build --only <regex>` | 跳过配置与构建，直跑 CTest | 排查单个失败用例 |
 
 > `-j <n>` 控制构建并行度（默认 6），`--test-jobs <n>` 控制 CTest 并行度（默认 16，或 `CTEST_PARALLEL_LEVEL`）。
 > `SKIP 77` 既非通过也非失败，涉及平台/依赖跳过时须显式说明。
 
 ## 7. 阶段六：收口与提交
 
-1. 用 `python tests/doc_version.py --bump <file>` 为受控文档升版一次（提交前不得二次升版）。
+1. 用 `python tools/doc_version.py --bump <file>` 为受控文档升版一次（提交前不得二次升版）。
 2. 更新 `docs/development-status.md`（≤ 24 KB）、`docs/development-log.md`、任务卡与 `.ai/sessions/SESSION-YYYYMMDD-XX.md`。
 3. 运行 `python tools/gen_ai_index.py` 重生成 `.ai/` 索引。
-4. 确认 `python tools/build.py --docs-only` 退出码 `0`。
+4. 确认 `python tools/verify.py --docs-only` 退出码 `0`（可选提示音：`python tools/notify.py --type done`）。
 5. 仅在获明确授权后提交（`AGENTS.md` §9）；提交信息用英文 `<type>(<scope>): <anchor> <summary>`，PowerShell 下使用单引号 here-string `@'...'@` 保留反引号；严禁 `--no-verify`。
 
 ## 8. 实战参考：TC-428 优化实测（2026-12-26，Windows Release）
 
 | 项目 | 实测根因 | 优化前 | 优化后 | 提速 |
 | --- | --- | --- | --- | --- |
-| `tests/doc_version.py --check` | 循环调用 355 次 `git show HEAD:<rel>` | 12.51 s | 0.12 s（4 份改动时 0.30 s） | 104× |
+| `tools/doc_version.py --check` | 循环调用 355 次 `git show HEAD:<rel>` | 12.51 s | 0.12 s（4 份改动时 0.30 s） | 104× |
 | `nasm_syntax_matrix.py`（2278 条） | 串行起子进程 + 未清理临时目录 + 重名冲突（`avx10-mask`） | 56.37 s | 8.13 s | 6.9× |
 | `nasm_macro_matrix.py`（186 条） | 串行起子进程 + 重名风险（`stdmac-file`、`stdmac-output-format`） | 11.11 s | 0.72 s | 15.4× |
 | `python tools/build.py --docs-only` | 主要耗时来自 `doc_version.py` | 14.73 s | 1.97 s | 7.5× |

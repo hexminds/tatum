@@ -132,7 +132,7 @@ status: Complete | Partial | Blocked
   它是**生成物**：写完新记录后跑 `python tools/gen_ai_index.py` 重新生成，
   不要手改；索引过期会让提交钩子变红。
 - **含「偏离项」或「临时决定」的记录永久保留**，
-  归档也不改变其可被引用性（`tests/check_docs.py` 递归校验 SESSION 引用）。
+  归档也不改变其可被引用性（`tools/check_docs.py` 递归校验 SESSION 引用）。
 - **单份体积**：≤ 8 KB（`tools/check_context_budget.py` 门禁，
   2026-12-02 起生效）。
   超出说明该把细节写进 `development-log.md`，交接只留结论与指针。

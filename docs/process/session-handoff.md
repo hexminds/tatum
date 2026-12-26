@@ -1,10 +1,10 @@
 ---
 title: Session Handoff Protocol
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-26
 source_of_truth: true
 ---
 
@@ -132,7 +132,7 @@ temporary decisions as settled architecture.
   location). It is **generated** — re-run `python tools/gen_ai_index.py` after writing a new record
   and never hand-edit the file; the pre-commit hook fails on a stale index.
 - **Records containing "deviations" or "temporary decisions" are kept forever**, and archiving does not
-  change their citability (`tests/check_docs.py` validates SESSION references recursively).
+  change their citability (`tools/check_docs.py` validates SESSION references recursively).
 - **Per-file size**: ≤ 8 KB (gated by `tools/check_context_budget.py`, effective 2026-12-02). Going over
   means the detail belongs in `development-log.md` and the handoff should keep only conclusions and
   pointers.

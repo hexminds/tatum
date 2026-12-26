@@ -1,10 +1,10 @@
 ---
 title: Definition of Done (DoD)
 doc_id: PROC-DOD
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 source_of_truth: true
 ---
 
@@ -35,9 +35,9 @@ source_of_truth: true
 
 ```sh
 # 1. Document, index and context-budget gates (the hook runs all of these automatically)
-python tests/check_docs.py --selftest
-python tests/gen_test_docs.py --check
-python tests/doc_version.py --check
+python tools/check_docs.py --selftest
+python tools/gen_test_docs.py --check
+python tools/doc_version.py --check
 python tools/gen_ai_index.py --check
 python tools/check_context_budget.py
 python tools/check_context_budget.py --boot

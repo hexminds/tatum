@@ -169,10 +169,10 @@ python tools/build.py --asan --test    # ASan 树（build-asan）+ fuzz_smoke
 七道门禁（提交前必须全绿）：
 
 ```sh
-python tests/check_docs.py               # 文档结构、frontmatter、ID 引用
-python tests/doc_version.py --check      # 版本号递增规则
+python tools/check_docs.py               # 文档结构、frontmatter、ID 引用
+python tools/doc_version.py --check      # 版本号递增规则
 python tests/gen_diag_codes.py --check   # 诊断码表与调用点覆盖
-python tests/gen_test_docs.py --check    # 测试用例索引为最新
+python tools/gen_test_docs.py --check    # 测试用例索引为最新
 python tests/check_doc_cpu_names.py      # 文档中的 CPU 名合法
 python tests/check_insn_tables.py        # 指令表与生成物一致
 python tests/check_lexer_dfa.py          # 词法 DFA 文档与实现一致
