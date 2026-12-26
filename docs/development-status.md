@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.322
+version: 2.323
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -24,7 +24,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
-| 2026-12-26 | TC-429 | Developer env isolation (L1): `tools/env_config.py` (sanitize/resolve), `.tatum.local.example.json`, `tools/doctor.py` (13 OK/0 WARN/0 FAIL), `build.py --doctor`, bilingual `dev-environment.md`. |
+| 2026-12-26 | TC-429 | Developer env isolation (L1): `tools/env_config.py` (sanitize/resolve), `.tatum.local.example.json`, `tools/doctor.py` (13 OK/0 WARN/0 FAIL), `build.py --doctor`, bilingual `environment-reproducibility.md`. |
 | 2026-12-26 | TC-428 | Dev/test workflow perf (L1): `doc_version.py` uses one `git diff --name-only -z HEAD` (12.51s→0.12s); `nasm_syntax_matrix` (56.37s→8.13s) & `nasm_macro_matrix` (11.11s→0.72s) parallelized with unique case dirs & temp cleanup; `tools/build.py` adds `--fast`/`-R`/`--no-build`/`--docs-only`; added `dev-test-playbook.md`; full Release CTest 56.39s→19.00s (329/329). |
 | 2026-12-25 | TC-427 | Pin NASM 3.02 in Linux CI: the apt package was 3.01 against the documented 3.02 differential baseline, failing five Linux CI cases; the workflow now builds the SHA-256-pinned 3.02 tarball per job. CI run 51697442781 is green: Debug/Release 100% of 329 with 3.02. |
 | 2026-12-25 | TC-426 / ADR-0265 | Add standalone COFF object inspection to tatum-nm. Windows suites pass. |

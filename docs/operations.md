@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.62
+version: 0.63
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -142,7 +142,7 @@ cmake --preset release   # Release → build/release/ (Ninja single-config)
 
 The build trees are `build/debug/` and `build/release/` (ignored by `.gitignore`), one per configuration — Ninja is single-config, so Debug and Release no longer share one multi-config tree. Artifacts are flat in `build/<config>/bin/` (the output directory is `${CMAKE_BINARY_DIR}/bin`, no per-config subdirectory). **The exceptions are three verification trees**: `build-asan/` (ASan, ADR-0055), `build-clang/` and `build-ubsan/` (clang-cl baseline and UBSan, ADR-0067) — instrumentation or a compiler change alters code generation and cannot share the regular trees, see the dedicated paragraphs below. Before 2026-11-20 builds were split by config (`temp/build-v2`, `temp/build-rel`); those two are historical archives only, no longer updated; for tests use `build/debug`/`build/release` (`tests/unit_tests.py`'s auto-discovery enumerates these trees and ultimately takes the "most recently linked" binary).
 
-Daily build and test (recommended entry, parallelism and environment cleanup baked in, see TC-052 and [`process/dev-test-playbook.md`](./process/dev-test-playbook.md); check your host first with `python tools/doctor.py` — see [`reference/dev-environment.md`](./reference/dev-environment.md)):
+Daily build and test (recommended entry, parallelism and environment cleanup baked in, see TC-052 and [`process/dev-test-playbook.md`](./process/dev-test-playbook.md); check your host first with `python tools/doctor.py` — see [`process/environment-reproducibility.md`](./process/environment-reproducibility.md)):
 
 ```sh
 python tools/build.py                    # full Debug

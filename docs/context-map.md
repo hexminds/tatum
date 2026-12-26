@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -58,21 +58,21 @@ To look up by change type see §1; to locate by section see §2.
 
 ## 2. Document Section Index
 
-### `docs/index.md` — 33 KB / 286 lines
+### `docs/index.md` — 33 KB / 287 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document map` | 21 | 24.2 |
-| `## 2. Reading order` | 222 | 2.7 |
-| `## 3. Document status` | 238 | 1.1 |
-| `## 4. Frontmatter conventions` | 251 | 1.2 |
-| `## 5. Maintenance rules` | 276 | 1.3 |
+| `## 1. Document map` | 21 | 24.4 |
+| `## 2. Reading order` | 223 | 2.7 |
+| `## 3. Document status` | 239 | 1.1 |
+| `## 4. Frontmatter conventions` | 252 | 1.2 |
+| `## 5. Maintenance rules` | 277 | 1.3 |
 
 ### `docs/development-status.md` — 24 KB / 135 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete; `tatum-nm` Phase 1 delivered (TC-416 / ADR-0262)` | 18 | 8.6 |
+| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete; `tatum-nm` Phase 1 delivered (TC-416 / ADR-0262)` | 18 | 8.2 |
 | `## Status Highlights (basis for planning)` | 43 | 2.5 |
 | `## Next Steps (recommended order)` | 52 | 1.0 |
 | `## Open Items and Known Issues (unclosed items only)` | 59 | 5.5 |
@@ -439,7 +439,7 @@ To look up by change type see §1; to locate by section see §2.
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Environment requirements and per-platform configuration` | 16 | 10.1 |
-| `## 2. Build` | 130 | 15.6 |
+| `## 2. Build` | 130 | 15.7 |
 | `## 3. Local environment limits (measured)` | 298 | 12.0 |
 | `## 4. Running` | 327 | 2.3 |
 | `## 5. Release` | 372 | 3.1 |

@@ -5,7 +5,7 @@ version: 0.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
-category: reference
+category: process
 source_of_truth: false
 ---
 

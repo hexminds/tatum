@@ -84,7 +84,7 @@ def _find_tool(name: str, env: dict[str, str], local_cfg: dict | None = None) ->
 
     print(
         f"Error: '{name}' not found ({src}).\n"
-        "Run `python tools/doctor.py` or see docs/reference/dev-environment.md.",
+        "Run `python tools/doctor.py` or see docs/process/environment-reproducibility.md.",
         file=sys.stderr,
     )
     sys.exit(1)
