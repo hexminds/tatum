@@ -1,7 +1,7 @@
 ---
 title: Document Versioning and the Commit Lock
 doc_id: PROC-DOCVER
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -19,6 +19,7 @@ The frontmatter `version` is **the document's own content version** — not a so
 - Format `x.y`, two integers, starting at `0.1`.
 - Each **substantive change** increments `y` (`0.1` → `0.2`) and leaves `x` alone.
 - There is no `1.0` threshold: these documents evolve with the implementation, so `1.0` would only be a one-off ceremony. When a document needs to say "this is frozen", use `status: Deprecated` and point at its replacement.
+- **Document lock vs product SemVer**: frontmatter `version` (`0.1 -> 0.2`) is a document commit lock only; toolchain release versions are tracked independently via `CMakeLists.txt` (`project(tatum VERSION 0.1.0)`) and `CHANGELOG.md` using SemVer (`MAJOR.MINOR.PATCH`).
 
 ## 2. What Counts as a Substantive Change
 

@@ -1,10 +1,10 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: false
 ---
@@ -68,17 +68,17 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Frontmatter conventions` | 252 | 1.2 |
 | `## 5. Maintenance rules` | 277 | 1.3 |
 
-### `docs/development-status.md` — 24 KB / 135 lines
+### `docs/development-status.md` — 24 KB / 136 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete; `tatum-nm` Phase 1 delivered (TC-416 / ADR-0262)` | 18 | 8.2 |
-| `## Status Highlights (basis for planning)` | 43 | 2.5 |
-| `## Next Steps (recommended order)` | 52 | 1.0 |
-| `## Open Items and Known Issues (unclosed items only)` | 59 | 5.5 |
-| `## Key Numbers (2026-12-25, all values measured by command)` | 76 | 2.9 |
-| `## Build and Test Commands` | 97 | 1.5 |
-| `## Document Map and Maintenance Rules` | 126 | 0.6 |
+| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete; `tatum-nm` Phase 1 delivered (TC-416 / ADR-0262)` | 18 | 8.5 |
+| `## Status Highlights (basis for planning)` | 44 | 2.5 |
+| `## Next Steps (recommended order)` | 53 | 1.0 |
+| `## Open Items and Known Issues (unclosed items only)` | 60 | 5.5 |
+| `## Key Numbers (2026-12-25, all values measured by command)` | 77 | 2.9 |
+| `## Build and Test Commands` | 98 | 1.5 |
+| `## Document Map and Maintenance Rules` | 127 | 0.6 |
 
 ### `docs/high-level-design.md` — 72 KB / 340 lines
 

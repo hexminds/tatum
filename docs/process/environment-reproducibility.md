@@ -1,7 +1,7 @@
 ---
 title: Developer Environment Isolation and Diagnostics
 doc_id: REF-DEV-ENV
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -99,5 +99,10 @@ Summary: 13 OK, 0 WARN, 0 FAIL
 | Env sanitization & resolver | `tools/env_config.py` | `tools/env_config.py` (same precedence pattern) |
 | Local override file | `.matum.local.example.json` | `.tatum.local.example.json` |
 | Doctor command | `python tools/doctor.py` | `python tools/doctor.py` / `python tools/build.py --doctor` |
-| MSVC environment setup | `setup_env.ps1` (`vcvars64.bat` + SDK scan) | Built into `tools/build.py` via `Launch-VsDevShell.ps1` |
+| MSVC environment setup | Built into `tools/build.py` via `Launch-VsDevShell.ps1` | Built into `tools/build.py` via `Launch-VsDevShell.ps1` |
 | Compiler/emulator checks | `matumc`, `tatum`, `bochs`, `MATUM_LIB_PATH` | `cmake`, `ctest`, `ninja`, `nasm` (3.02), `iced-x86`, `node` (>= 22), `clang-format` (23.1.4) |
+
+## 7. Cross-Repo Upstream Probes and `.ai/inbox/` Naming
+
+1. **Upstream fix -> downstream probe**: whenever `tatum` fixes an ABI, encoding, or CLI defect that previously blocked downstream repos (`matum` / `atalanta`), downstream `tools/doctor.py` keeps a fast (<1s) capability probe (e.g. COFF64 long-symbol offset probe) so stale binaries are caught immediately.
+2. **Unified `.ai/inbox/` naming**: cross-repo handoffs and receipts across `tatum` / `matum` / `atalanta` use `YYYYMMDD-<from>-<topic>.md`, keep `.ai/inbox/.gitkeep`, and delete processed messages to preserve "empty inbox = no pending handoffs".

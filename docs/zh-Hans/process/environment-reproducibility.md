@@ -1,7 +1,7 @@
 ---
 title: 开发环境隔离与体检机制
 doc_id: REF-DEV-ENV
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -99,5 +99,10 @@ Summary: 13 OK, 0 WARN, 0 FAIL
 | 环境清洗与工具解析 | `tools/env_config.py` | `tools/env_config.py`（相同优先级模式） |
 | 本地覆盖文件 | `.matum.local.example.json` | `.tatum.local.example.json` |
 | 体检入口 | `python tools/doctor.py` | `python tools/doctor.py` / `python tools/build.py --doctor` |
-| MSVC 环境初始化 | `setup_env.ps1`（`vcvars64.bat` + SDK 扫描） | 已内置于 `tools/build.py`（`Launch-VsDevShell.ps1`） |
+| MSVC 环境初始化 | 已内置于 `tools/build.py`（`Launch-VsDevShell.ps1`） | 已内置于 `tools/build.py`（`Launch-VsDevShell.ps1`） |
 | 检查目标 | `matumc`、`tatum`、`bochs`、`MATUM_LIB_PATH` | `cmake`、`ctest`、`ninja`、`nasm`（3.02）、`iced-x86`、`node`（≥ 22）、`clang-format`（23.1.4） |
+
+## 7. 跨仓上游探针与 `.ai/inbox/` 命名规范
+
+1. **上游修复 → 下游探针**：凡 `tatum` 修复曾阻塞下游（`matum` / `atalanta`）的 ABI、编码或 CLI 缺陷，下游 `tools/doctor.py` 保留 1 秒级能力探针（如 COFF64 长符号名编码探针），及时拦住旧二进制。
+2. **`.ai/inbox/` 统一命名**：三仓交接单与回执统一采用 `YYYYMMDD-<from>-<topic>.md`，保留 `.ai/inbox/.gitkeep`，处理完删除来单以保持「空 = 无待办」。

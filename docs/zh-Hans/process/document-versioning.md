@@ -1,7 +1,7 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -19,6 +19,7 @@ frontmatter 的 `version` 是**文档自身的内容版本**，不是软件版�
 - 格式 `x.y`，两位整数，从 `0.1` 起。
 - 每发生一次**实质变更**，`y` 加 1（`0.1` → `0.2`），`x` 不变。
 - 不设 `1.0` 门槛：本项目文档随实现演进，`1.0` 只会变成一次性仪式。需要表达"这份文档已冻结"时用 `status: Deprecated` 指向替代者。
+- **文档修订锁 vs 产品 SemVer**：frontmatter 的 `version`（`0.1 → 0.2`）仅作文档提交修订锁；工具链产品发布版本由 `CMakeLists.txt`（`project(tatum VERSION 0.1.0)`）与 `CHANGELOG.md` 按 SemVer（`MAJOR.MINOR.PATCH`）独立管理。
 
 ## 2. 什么算实质变更
 
