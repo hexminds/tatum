@@ -3,12 +3,14 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 420 份：当前 249 份，归档 171 份。
+> 收录 422 份：当前 251 份，归档 171 份。
 
-### 2026-12（249 份）
+### 2026-12（251 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-26 | `SESSION-20261226-02` | Session 2026-12-26-02 — Toolchain capabilities overview doc and Chinese mirror | [SESSION-20261226-02.md](SESSION-20261226-02.md) |
+| 2026-12-26 | `SESSION-20261226-01` | Session 2026-12-26-01 — TC-428 optimize dev/test workflow, `doc_version.py`, and parallel NASM matr… | [SESSION-20261226-01.md](SESSION-20261226-01.md) |
 | 2026-12-25 | `SESSION-20261225-10` | Session 2026-12-25-10 — TC-425 loader receipt and inbox closure | [SESSION-20261225-10.md](SESSION-20261225-10.md) |
 | 2026-12-25 | `SESSION-20261225-09` | Session 2026-12-25-09 — Linux KEX evidence and NASM 3.02 CI pin | [SESSION-20261225-09.md](SESSION-20261225-09.md) |
 | 2026-12-25 | `SESSION-20261225-08` | Session 2026-12-25-08 — Linux CI availability review | [SESSION-20261225-08.md](SESSION-20261225-08.md) |

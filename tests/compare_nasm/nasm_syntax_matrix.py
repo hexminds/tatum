@@ -30,6 +30,7 @@ diff:<原因>   两侧都通过但字节不同，原因见标签（已登记、�
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 import shutil
 import subprocess
@@ -2918,12 +2919,69 @@ def classify(want, rc_n, rc_t, same):
     return 'same' if same else 'bytes_diff'
 
 
+def _run_case(indexed, work, nasm, tatum, syntax):
+    idx, entry = indexed
+    name, src = entry[0], entry[1]
+    extra = entry[2] if len(entry) > 2 else []
+    d = os.path.join(work, f'{idx:04d}-{name}')
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, 'case.asm'), 'w', encoding='utf-8',
+              newline='\n') as f:
+        f.write(src)
+    # incbin 用例要读同目录的 payload.bin（nasm 的搜索路径是当前目录）
+    with open(os.path.join(d, 'payload.bin'), 'wb') as f:
+        f.write(bytes(range(4)))
+    rc_n, out_n = run([nasm, '-f', 'bin', *extra,
+                       '-o', 'n.bin', 'case.asm'], d)
+    rc_t, out_t = run([tatum, '--no-config', '--syntax', syntax, *extra,
+                       '-f', 'bin', '-o', 't.bin', 'case.asm'], d)
+    same = False
+    nb = tb = b''
+    if rc_n == 0 and rc_t == 0:
+        with open(os.path.join(d, 'n.bin'), 'rb') as f:
+            nb = f.read()
+        with open(os.path.join(d, 't.bin'), 'rb') as f:
+            tb = f.read()
+        same = nb == tb
+
+    want = EXPECT.get(name, 'same')
+    want_kind = want.split(':', 1)[0]
+    got = classify(want, rc_n, rc_t, same)
+    # gap 条目只要求「nasm 通过、tatum 拒绝」；diff 条目只要求「两侧都
+    # 通过但字节不同」。任一情况被修掉，标签必须同步——这时判失败，
+    # 而不是静默通过。
+    if want.startswith('gap:'):
+        ok = (got == 'tatum_err')
+        if got == 'same':
+            got = 'same（gap 已补上，请更新 EXPECT）'
+    elif want.startswith('diff:'):
+        ok = (got == 'bytes_diff')
+        if got == 'same':
+            got = 'same（diff 已消除，请更新 EXPECT）'
+    else:
+        ok = (got == want_kind)
+    note = ''
+    if rc_n != 0:
+        note = 'nasm: ' + (out_n.strip().splitlines() or ['?'])[0][:70]
+    elif rc_t != 0:
+        lines = [l for l in out_t.splitlines() if 'error' in l]
+        note = (lines or ['?'])[0].split('error')[-1][:70]
+    elif got == 'bytes_diff':
+        note = 'n=%d t=%d 字节' % (len(nb), len(tb))
+    elif want_kind not in ('same', 'gap', 'diff'):
+        note = 'nasm=%d' % rc_n
+    return (name, rc_n == 0, rc_t == 0, got, want, ok, note)
+
+
 def main():
+    default_jobs = min(8, os.cpu_count() or 4)
     ap = argparse.ArgumentParser()
     ap.add_argument('--tatum', required=True)
     ap.add_argument('--nasm', default=None)
     ap.add_argument('--syntax', default='nasm')
     ap.add_argument('--filter', default=None)
+    ap.add_argument('-j', '--jobs', type=int, default=default_jobs,
+                    help='并行 worker 数（默认 min(8, CPU 核数)）')
     ap.add_argument('--verbose', action='store_true')
     a = ap.parse_args()
 
@@ -2935,64 +2993,24 @@ def main():
         print('SKIP: 找不到 tatum: %s' % a.tatum)
         return 77
 
+    selected = [
+        (idx, entry) for idx, entry in enumerate(CASES)
+        if not a.filter or a.filter in entry[0]
+    ]
     work = tempfile.mkdtemp(prefix='tatum-nasm-matrix-')
-
-    rows = []
-    bad = 0
-    for entry in CASES:
-        name, src = entry[0], entry[1]
-        extra = entry[2] if len(entry) > 2 else []
-        if a.filter and a.filter not in name:
-            continue
-        d = os.path.join(work, name)
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, 'case.asm'), 'w', encoding='utf-8',
-                  newline='\n') as f:
-            f.write(src)
-        # incbin 用例要读同目录的 payload.bin（nasm 的搜索路径是当前目录）
-        with open(os.path.join(d, 'payload.bin'), 'wb') as f:
-            f.write(bytes(range(4)))
-        rc_n, out_n = run([nasm, '-f', 'bin', *extra,
-                           '-o', 'n.bin', 'case.asm'], d)
-        rc_t, out_t = run([a.tatum, '--no-config', '--syntax', a.syntax, *extra,
-                           '-f', 'bin', '-o', 't.bin', 'case.asm'], d)
-        same = False
-        if rc_n == 0 and rc_t == 0:
-            with open(os.path.join(d, 'n.bin'), 'rb') as f:
-                nb = f.read()
-            with open(os.path.join(d, 't.bin'), 'rb') as f:
-                tb = f.read()
-            same = nb == tb
-
-        want = EXPECT.get(name, 'same')
-        want_kind = want.split(':', 1)[0]
-        got = classify(want, rc_n, rc_t, same)
-        # gap 条目只要求「nasm 通过、tatum 拒绝」；diff 条目只要求「两侧都
-        # 通过但字节不同」。任一情况被修掉，标签必须同步——这时判失败，
-        # 而不是静默通过。
-        if want.startswith('gap:'):
-            ok = (got == 'tatum_err')
-            if got == 'same':
-                got = 'same（gap 已补上，请更新 EXPECT）'
-        elif want.startswith('diff:'):
-            ok = (got == 'bytes_diff')
-            if got == 'same':
-                got = 'same（diff 已消除，请更新 EXPECT）'
+    try:
+        workers = max(1, a.jobs)
+        if workers == 1 or len(selected) <= 1:
+            rows = [_run_case(e, work, nasm, a.tatum, a.syntax) for e in selected]
         else:
-            ok = (got == want_kind)
-        if not ok:
-            bad += 1
-        note = ''
-        if rc_n != 0:
-            note = 'nasm: ' + (out_n.strip().splitlines() or ['?'])[0][:70]
-        elif rc_t != 0:
-            lines = [l for l in out_t.splitlines() if 'error' in l]
-            note = (lines or ['?'])[0].split('error')[-1][:70]
-        elif got == 'bytes_diff':
-            note = 'n=%d t=%d 字节' % (len(nb), len(tb))
-        elif want_kind not in ('same', 'gap', 'diff'):
-            note = 'nasm=%d' % rc_n
-        rows.append((name, rc_n == 0, rc_t == 0, got, want, ok, note))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                rows = list(pool.map(
+                    lambda e: _run_case(e, work, nasm, a.tatum, a.syntax),
+                    selected,
+                ))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    bad = sum(1 for r in rows if not r[5])
 
     if not a.filter or a.verbose:
         print('%-26s %-5s %-5s %-11s %-11s %-4s %s'

@@ -1,10 +1,10 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-26
 category: overview
 source_of_truth: false
 ---
@@ -58,41 +58,41 @@ To look up by change type see §1; to locate by section see §2.
 
 ## 2. Document Section Index
 
-### `docs/index.md` — 31 KB / 280 lines
+### `docs/index.md` — 33 KB / 286 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document map` | 21 | 22.7 |
-| `## 2. Reading order` | 216 | 2.7 |
-| `## 3. Document status` | 232 | 1.1 |
-| `## 4. Frontmatter conventions` | 245 | 1.2 |
-| `## 5. Maintenance rules` | 270 | 1.3 |
+| `## 1. Document map` | 21 | 24.2 |
+| `## 2. Reading order` | 222 | 2.7 |
+| `## 3. Document status` | 238 | 1.1 |
+| `## 4. Frontmatter conventions` | 251 | 1.2 |
+| `## 5. Maintenance rules` | 276 | 1.3 |
 
-### `docs/development-status.md` — 22 KB / 147 lines
+### `docs/development-status.md` — 24 KB / 135 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete` | 18 | 5.3 |
-| `## Status Highlights (basis for planning)` | 40 | 2.4 |
-| `## Next Steps (recommended order)` | 49 | 2.7 |
+| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete; `tatum-nm` Phase 1 delivered (TC-416 / ADR-0262)` | 18 | 8.6 |
+| `## Status Highlights (basis for planning)` | 43 | 2.5 |
+| `## Next Steps (recommended order)` | 52 | 1.0 |
 | `## Open Items and Known Issues (unclosed items only)` | 59 | 5.5 |
-| `## Key Numbers (2026-12-23, all values measured by command)` | 76 | 2.7 |
-| `## Build and Test Commands` | 96 | 1.9 |
-| `## Document Map and Maintenance Rules` | 138 | 0.6 |
+| `## Key Numbers (2026-12-25, all values measured by command)` | 76 | 2.9 |
+| `## Build and Test Commands` | 97 | 1.5 |
+| `## Document Map and Maintenance Rules` | 126 | 0.6 |
 
-### `docs/high-level-design.md` — 68 KB / 334 lines
+### `docs/high-level-design.md` — 72 KB / 340 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 34.3 |
-| `## 2. Token model (lexer)` | 84 | 3.7 |
-| `## 3. Expansion engine (preproc)` | 116 | 17.2 |
-| `## 4. Expression evaluation (expr)` | 222 | 0.8 |
-| `## 5. Storage (macro)` | 233 | 1.1 |
-| `## 6. Testing` | 243 | 2.0 |
-| `## 7. Cross-platform conventions` | 248 | 2.1 |
-| `## 8. Public API and diagnostics` | 267 | 1.8 |
-| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 286 | 4.7 |
+| `## 1. Module layout` | 14 | 38.3 |
+| `## 2. Token model (lexer)` | 90 | 3.7 |
+| `## 3. Expansion engine (preproc)` | 122 | 17.2 |
+| `## 4. Expression evaluation (expr)` | 228 | 0.8 |
+| `## 5. Storage (macro)` | 239 | 1.1 |
+| `## 6. Testing` | 249 | 2.0 |
+| `## 7. Cross-platform conventions` | 254 | 2.1 |
+| `## 8. Public API and diagnostics` | 273 | 1.8 |
+| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 292 | 4.7 |
 
 ### `docs/design-insn-tables.md` — 319 KB / 2409 lines
 
@@ -252,7 +252,7 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Exits` | 545 | 0.7 |
 | `## 10. Acceptance` | 554 | 1.4 |
 
-### `docs/design-object-files.md` — 44 KB / 411 lines
+### `docs/design-object-files.md` — 47 KB / 434 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -268,13 +268,16 @@ To look up by change type see §1; to locate by section see §2.
 | `## 10. OMF (16/32-bit, omf, ADR-0223 / ADR-0224)` | 381 | 7.5 |
 | `## 11. Open items` | 398 | 0.1 |
 | `## 12. Reflect metadata sections (`.tatum.symtab` / `.tatum.strtab`, ADR-0251 / TC-402)` | 402 | 3.0 |
+| `## 13. Symbol inspection (`tatum-nm`, ADR-0262 / TC-416)` | 412 | 2.9 |
 
-### `docs/design-frontends.md` — 47 KB / 290 lines
+### `docs/design-frontends.md` — 49 KB / 318 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Dialect Architecture` | 18 | 3.9 |
 | `## 2. Output and CLI` | 52 | 42.3 |
+| `## 3. tatum-nm symbol inspector CLI (ADR-0262 / TC-416)` | 291 | 2.2 |
+| `## 4. Static KEX linker target` | 311 | 0.4 |
 
 ### `docs/syntax-v0.1.md` — 227 KB / 1272 lines
 
@@ -292,20 +295,22 @@ To look up by change type see §1; to locate by section see §2.
 | `## 10. Differences from the Current Implementation` | 1253 | 1.0 |
 | `## 11. Open Questions` | 1269 | 0.8 |
 
-### `docs/macro-system.md` — 71 KB / 1065 lines
+### `docs/macro-system.md` — 85 KB / 1351 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Scope` | 14 | 1.3 |
-| `## 2. Data Structures` | 20 | 4.4 |
-| `## 3. Single-Line Macros` | 61 | 34.4 |
-| `## 4. Multi-Line Macros` | 482 | 7.1 |
-| `## 5. `%rep`` | 559 | 1.1 |
-| `## 6. Conditions and Contexts` | 568 | 0.4 |
-| `## 7. Diagnostics and Error Handling` | 574 | 0.5 |
-| `## 8. Constants and Limits` | 581 | 0.6 |
-| `## 9. Known Limitations` | 592 | 0.6 |
-| `## 10. New-Language (`lang`) Design Record` | 599 | 19.9 |
+| `## 1. Scope` | 14 | 5.4 |
+| `## 2. Data Structures` | 105 | 4.4 |
+| `## 3. Single-Line Macros` | 146 | 34.4 |
+| `## 4. Multi-Line Macros` | 567 | 7.1 |
+| `## 5. `%rep`` | 644 | 1.1 |
+| `## 6. Conditions and Contexts` | 653 | 0.4 |
+| `## 7. Diagnostics and Error Handling` | 659 | 0.5 |
+| `## 8. Constants and Limits` | 666 | 0.6 |
+| `## 9. Known Limitations` | 677 | 0.6 |
+| `## 10. New-Language (`lang`) Design Record` | 684 | 20.1 |
+| `## 11. MASM Text Preprocessor (`--syntax=masm` / `--syntax=asm86`)` | 1151 | 6.6 |
+| `## 12. Native `tatum` `#` Macro System (`--syntax=tatum`)` | 1300 | 4.0 |
 
 ### `docs/keywords.md` — 71 KB / 887 lines
 
@@ -322,19 +327,19 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Recursion Protection` | 870 | 0.6 |
 | `## 10. Current Limitations (M6)` | 876 | 1.2 |
 
-### `docs/testing.md` — 51 KB / 620 lines
+### `docs/testing.md` — 53 KB / 630 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Goals and scope` | 16 | 1.1 |
 | `## 1.1 Change classification and verification matrix` | 30 | 4.3 |
-| `## 2. Test directory organization` | 50 | 5.3 |
-| `## 3. Unit tests` | 143 | 16.1 |
-| `## 4. Golden tests` | 184 | 18.3 |
-| `## 5. Reports` | 490 | 1.6 |
-| `## 6. Execution` | 525 | 2.3 |
-| `## 7. Requirements for new tests` | 583 | 1.1 |
-| `## 8. Cross-platform notes` | 606 | 0.8 |
+| `## 2. Test directory organization` | 50 | 5.6 |
+| `## 3. Unit tests` | 148 | 17.2 |
+| `## 4. Golden tests` | 192 | 18.3 |
+| `## 5. Reports` | 498 | 1.6 |
+| `## 6. Execution` | 533 | 2.3 |
+| `## 7. Requirements for new tests` | 593 | 1.1 |
+| `## 8. Cross-platform notes` | 616 | 0.8 |
 
 ### `docs/guide-add-instruction.md` — 36 KB / 649 lines
 
@@ -429,18 +434,18 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Review triggers` | 154 | 1.7 |
 | `## 10. Related` | 166 | 0.4 |
 
-### `docs/operations.md` — 45 KB / 452 lines
+### `docs/operations.md` — 48 KB / 470 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Environment requirements and per-platform configuration` | 16 | 9.7 |
-| `## 2. Build` | 127 | 13.5 |
-| `## 3. Local environment limits (measured)` | 289 | 12.0 |
-| `## 4. Running` | 318 | 2.3 |
-| `## 5. Release` | 363 | 2.6 |
-| `## 6. Rollback` | 427 | 0.3 |
-| `## 7. Monitoring and diagnostics` | 433 | 3.7 |
-| `## 8. Backup and disaster recovery` | 447 | 0.6 |
+| `## 1. Environment requirements and per-platform configuration` | 16 | 10.1 |
+| `## 2. Build` | 130 | 15.6 |
+| `## 3. Local environment limits (measured)` | 298 | 12.0 |
+| `## 4. Running` | 327 | 2.3 |
+| `## 5. Release` | 372 | 3.1 |
+| `## 6. Rollback` | 445 | 0.3 |
+| `## 7. Monitoring and diagnostics` | 451 | 3.7 |
+| `## 8. Backup and disaster recovery` | 465 | 0.6 |
 
 ## 3. Frequently Used Locator Commands
 

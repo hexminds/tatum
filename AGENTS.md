@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-26
 source_of_truth: false
 ---
 
@@ -70,7 +70,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake` + 重生成 [`docs/test-cases.md`](docs/test-cases.md) 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径 Golden + stdout/stderr/rc 契约测试 + 文档同步 |
 
-改了测试、生成物、配置或代码就不再是纯文档；边界见 [`testing.md`](docs/testing.md) §1.1。
+流程速查与分层测试：[`dev-test-playbook.md`](docs/process/dev-test-playbook.md)；入口 `python tools/build.py`（`-t/-R` 定向、`--fast` 快测、`-c both --test` 收口、`--docs-only` 门禁）。改了测试、生成物、配置或代码就不再是纯文档（边界见 [`testing.md`](docs/testing.md) §1.1）。
 
 **对拍脚本必须入库、必须随编码改动运行。** 两路并列：`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时 SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，不默认 NASM 那侧对（NASM 自身有缺陷，见 [`docs/external-tools/nasm-bugs.md`](docs/external-tools/nasm-bugs.md) BUG-015）。
 
@@ -139,7 +139,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](docs/development-status.md) 维护，必须由命令实测，不得凭记忆填写。
 
-> **工具私有记忆不作为事实源**：`.workbuddy/` 是 WorkBuddy 本机私有上下文，其它 AI 不保证可见，也不参与本契约。需要跨 AI 复用的事实必须落在上表所列 `docs/` 或 `.ai/` 位置；已落账的 WorkBuddy 笔记属派生副本，不作权威。Claude Code 的会话记录在本机 `~/.claude/projects/<转义仓库路径>/`，需要恢复时在仓库目录运行 `claude --resume`；仓库内不再维护会话索引。
+> **工具私有记忆非事实源**：`.workbuddy/` 仅为本机私有上下文，跨 AI 事实必须落在 `docs/` 或 `.ai/`。
 >
 > **跨 AI 接手要点**统一写进 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)：它是「症状 → 判据 → 权威出处」的排障索引，不是事实源；每轮交接同步，新学到的坑先补它再写交接记录，不写进工具本机私有记忆便算完成。
 >

@@ -2,7 +2,7 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -111,6 +111,7 @@ Registered in three groups by responsibility. Grouping changes only presentation
 | [`plan/architecture-remediation-plan.md`](./plan/architecture-remediation-plan.md) | Architecture review results (F-01–F-11: duplicated interpreters, dependency inversions, duplicated format knowledge, oversized functions, documentation drift) and the seven-batch remediation plan with its task-card mapping | Accepted | No (plan of record stays in [`roadmap.md`](./plan/roadmap.md)) |
 | [`plan/risks.md`](./plan/risks.md) | Risk register (RISK-01–09), mitigations, review rules | Accepted | **Yes (risks)** |
 | [`process/ai-workflow.md`](./process/ai-workflow.md) | Task lifecycle, context-loading matrix, task cards and handoff linkage | Accepted | **Yes (process)** |
+| [`process/dev-test-playbook.md`](./process/dev-test-playbook.md) | End-to-end operational guide for design, review, TDD, tiered testing (`--fast`/`-R`/`--docs-only`), and closeout | Accepted | No (playbook; rules stay in `process/*` and `AGENTS.md`) |
 | [`process/task-card.md`](./process/task-card.md) | Task-card template and authorization-boundary rules | Accepted | No (template) |
 | [`process/definition-of-ready.md`](./process/definition-of-ready.md) | Six readiness conditions before work starts and "false-ready" patterns | Accepted | **Yes (readiness criteria)** |
 | [`process/definition-of-done.md`](./process/definition-of-done.md) | Three-tier (task/batch/phase) completion checklists and six false-completion patterns | Accepted | **Yes (completion criteria)** |

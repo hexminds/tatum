@@ -1,16 +1,16 @@
 ---
 title: AI Collaboration Workflow
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-26
 source_of_truth: true
 ---
 
 # AI Collaboration Workflow
 
-> **Relation to [`AGENTS.md`](../../AGENTS.md)**: [`AGENTS.md`](../../AGENTS.md) is the contract summary (priorities, permissions, levels, red lines); this file is the **operational expansion** of the process: task lifecycle, context loading, and wrap-up actions. [`AGENTS.md`](../../AGENTS.md) wins on conflict; this file adds no constraints. The verification matrix is in [`../testing.md`](../testing.md) §1.1 and the completion criteria in [`definition-of-done.md`](definition-of-done.md). [`AGENTS.md`](../../AGENTS.md) §2 points here.
+> **Relation to [`AGENTS.md`](../../AGENTS.md)**: [`AGENTS.md`](../../AGENTS.md) is the contract summary (priorities, permissions, levels, red lines); this file is the **operational expansion** of the process: task lifecycle, context loading, and wrap-up actions. [`AGENTS.md`](../../AGENTS.md) wins on conflict; this file adds no constraints. The verification matrix is in [`../testing.md`](../testing.md) §1.1, the end-to-end operational guide and tiered `python tools/build.py` workflow are in [`dev-test-playbook.md`](./dev-test-playbook.md), and the completion criteria in [`definition-of-done.md`](definition-of-done.md). [`AGENTS.md`](../../AGENTS.md) §2 points here.
 
 ## 1. Roles and Permissions
 
@@ -38,7 +38,7 @@ When in doubt, treat it as one level higher. Red-zone actions need confirmation 
    "design proposal" in task-card.md §2); for yellow zone and above, write implementation
    code only after the card is `Confirmed`; red zone waits for confirmation
 6. Implement: write the failing test first (core code), then the implementation (tdd-policy.md)
-7. Verify: per the verification matrix in `../testing.md` §1.1
+7. Verify: per the verification matrix in `../testing.md` §1.1 and the tiered commands in [`dev-test-playbook.md`](./dev-test-playbook.md) (`python tools/build.py -t <target> -R <regex>` / `--fast` / `-c both --test` / `--docs-only`)
 8. Wrap up: sync docs, write the handoff record, report test results (§5)
 ```
 

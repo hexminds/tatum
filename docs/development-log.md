@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.505
+version: 0.506
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 category: history
 source_of_truth: true
 ---
@@ -8632,3 +8632,10 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Evidence**: Atalanta's receipt (commits 8c8a30f, 822e19b, 03342e1) confirms a static KEX v2 hello image from the Matum/Tatum toolchain at 1ad1a060 loads, maps with RX/R/NX pages and an empty argv/envp stack, runs `putstr` and `exit` through the syscall fast path (`kexstat` = 2), and reclaims its thread and process. `build_os.py --check-golden` passed 39/39 and `build.py -c both --test` passed 6/6 in Debug and Release.
 - **Matum ack**: Matum recorded the Linux link evidence and independently reproduced the same SHA-256 and header/segment parse at 57fb359a.
 - **Closure**: TC-425 is Done; all four processed inbox items were removed. The Atalanta check used the hello fixture without relocation directories and did not rerun the cross-object link fixture.
+
+## 2026-12-26 TC-428 optimize dev/test workflow, `doc_version.py`, and parallel NASM matrices
+
+- **Scope**: L1 dev/test tooling and workflow docs (`tests/doc_version.py`, `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/compare_nasm/nasm_macro_matrix.py`, `tools/build.py`, `docs/process/dev-test-playbook.md`, `docs/index.md`, `docs/operations.md`). No C source, emitted byte, CLI contract, or `EXPECT` label change (`INV-05`, `INV-08`).
+- **Change**: replaced 355 per-file `git show HEAD:<rel>` calls in `tests/doc_version.py` with one `git diff --name-only -z HEAD -- AGENTS.md docs` pre-filter; parallelized both NASM comparison matrices with `ThreadPoolExecutor` (`-j`/`--jobs`, default `min(8, os.cpu_count() or 4)`), index-prefixed isolated case directories (`f"{idx:04d}-{name}"` fixing duplicate-name races on `avx10-mask` / `stdmac-file` / `stdmac-output-format`), and `try/finally` temp-dir cleanup in `nasm_syntax_matrix.py`; added `--fast`, `-R`/`--test-filter`, `--no-build`, `--docs-only`, and `--test-jobs` to `tools/build.py`; added `docs/process/dev-test-playbook.md` (`source_of_truth: false`) registered in `docs/index.md` (0.72 → 0.73) and linked in `docs/operations.md` (0.60 → 0.61).
+- **Measured (Windows Release)**: `doc_version.py --check` 12.51s → 0.12s (104×; `--selftest` OK); `nasm_syntax_matrix.py` 56.37s → 8.13s (6.9×, 2278 cases, 0 mismatch); `nasm_macro_matrix.py` 11.11s → 0.72s (15.4×, 186 cases, 0 mismatch); `--docs-only` 14.73s → 1.74s (8.5×); `--fast` 13.68s (324 tests, 0 failed); full Release CTest **56.39s → 19.00s** (3.0×, 329/329, 2 expected Windows skips).
+- **Open**: left uncommitted for user review (no §9 commit authorization).

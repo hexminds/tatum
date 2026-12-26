@@ -1,0 +1,107 @@
+---
+title: Design, Optimization, Review, Development and Testing Playbook
+doc_id: DEV-TEST-PLAYBOOK
+version: 0.2
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-12-26
+category: process
+source_of_truth: false
+---
+
+# Design, Optimization, Review, Development and Testing Playbook
+
+> Operational guide capturing `tatum`'s complete **Design -> Measure & Optimize -> Review -> TDD Develop -> Tiered Testing -> Closeout & Commit** workflow. Authoritative rules remain in [`AGENTS.md`](../../AGENTS.md), [`charter.md`](../charter.md), [`tdd-policy.md`](./tdd-policy.md), [`ai-workflow.md`](./ai-workflow.md), [`definition-of-done.md`](./definition-of-done.md), and [`testing.md`](../testing.md).
+
+## 1. End-to-End Lifecycle
+
+```mermaid
+flowchart LR
+    S1["1. Measure & Analyze<br/>Baseline profile / Root cause"] --> S2["2. Design & Plan<br/>Level / ADR / 5-part card"]
+    S2 --> S3["3. Pre-code Review<br/>ADR Accepted / Whitelist"]
+    S3 --> S4["4. Develop & TDD<br/>Red -> Green -> -R / --fast"]
+    S4 --> S5["5. Tiered Verification<br/>Before/After / Full CTest"]
+    S5 --> S6["6. Closeout & Commit<br/>Docs / Status / Auth commit"]
+```
+
+Core principles:
+- **Measure before proposing**: never assume where the bottleneck is or blindly copy another repo's fixes. Capture real timings on `HEAD` first, isolate the dominant cost, and rank changes by ROI.
+- **Contract before code**: L2/L3 changes require an `Accepted` ADR; every yellow/red-zone card requires the 5-part design proposal (`AGENTS.md` §2.1) before writing implementation code.
+- **Tiered verification, no repeated full runs**: iterate with targeted `-R` or `--fast`; run full Debug + Release CTest once at closeout.
+- **Zero-setup cross-platform entry**: use `python tools/build.py` (Python 3 stdlib only, `INV-05`/`INV-08`) — it clears proxies/`PYTHONPATH`, locates Ninja/CMake/CTest via `vswhere` on Windows, and loads MSVC via `Launch-VsDevShell.ps1`.
+- **Same-evidence rule**: optimization claims require matching before/after command outputs on the same build tree and platform.
+
+## 2. Stage 1 — Measure & Analyze (Ground Truth First)
+
+1. **Check repo state and sibling references**: read `docs/development-status.md` + latest `.ai/sessions/` record; other repos (e.g., `matum`) are strictly read-only.
+2. **Capture real baseline timings** before proposing optimizations:
+   - Full CTest wall clock and top-N slowest suites (`python tools/build.py --no-build -c release --test`).
+   - Individual pre-commit / doc gate timings (`check_docs.py`, `mirror_parity`, `gen_test_docs.py --check`, `doc_version.py --check`, `gen_ai_index.py --check`, `check_context_budget.py`, `--boot`).
+   - Environment friction (e.g., tools missing on cold `PATH`, stale build trees with older `mtime`).
+3. **Identify real vs. non-applicable fixes**: explicitly separate what applies to `tatum` from practices that only fit another repo (e.g., PowerShell 5.1 patches or dual-frontend `SkipCompiler` flags).
+
+## 3. Stage 2 — Design & Plan
+
+1. **Classify change level** (`L0`–`L3`, `change-control.md` §1); when unclear, round up.
+2. **Draft ADR first for L2/L3** (`Proposed` status; only a human promotes it to `Accepted`).
+3. **Write task card with the mandatory 5-part design proposal** (`AGENTS.md` §2.1):
+   1. Files & one-line change summary per file.
+   2. Approach (module layer, interfaces, data flow, reuse).
+   3. Compatibility & impact (emitted bytes, public API, CLI contract, Golden files).
+   4. At least one rejected alternative and why.
+   5. Verification method (test names + expected-value source).
+
+## 4. Stage 3 — Review Gates
+
+### 4.1 Pre-code Review (Human Gate)
+- Yellow zone and above: wait for task card confirmation before editing implementation files.
+- Red zone / L2–L3: wait for `Accepted` ADR and explicit scope approval.
+
+### 4.2 Pre-commit Self-review Checklist
+| # | Check | Verification |
+| --- | --- | --- |
+| 1 | Whitelist compliance | `git diff --name-only` matches task card whitelist (or report extra untracked files explicitly) |
+| 2 | No weakened contracts | No deleted tests, loosened assertions, skipped failures, or altered `EXPECT` labels |
+| 3 | Parallel safety | Concurrent runners use unique per-case directories (`f"{idx:04d}-{name}"`), preserve output order, and clean temp dirs in `finally` |
+| 4 | Cross-platform & deps | Python 3 stdlib only; no bash-only assumptions on Windows (`INV-05`, `INV-08`) |
+| 5 | Doc & budget gates | `python tools/build.py --docs-only` exits `0` (`development-status.md` <= 24 KB, boot <= 20,000 tokens) |
+
+## 5. Stage 4 — Develop & Optimize (TDD + Small Steps)
+
+- **Correctness / bug-fix tasks**: follow strict TDD Red -> Green -> Refactor (`tdd-policy.md`), recording real Red failure output before fixing.
+- **Performance / tooling optimizations**:
+  - Attack the dominant measured bottleneck first (subprocess loops, serial matrix runners, redundant rebuilds).
+  - Verify parallel execution does not introduce race conditions (e.g., duplicate case names sharing a temp directory).
+  - Preserve deterministic stdout/exit codes and existing CLI flags.
+
+## 6. Stage 5 — Tiered Verification Matrix
+
+| Tier | Command | What it runs | When to use |
+| --- | --- | --- | --- |
+| **T1 Targeted** | `python tools/build.py -t <target> -R <regex>` | Builds one target and runs matching CTest entries | TDD Red/Green loop |
+| **T2 Fast** | `python tools/build.py --fast` | Builds + CTest excluding the 5 heaviest suites (`nasm_syntax_matrix`, `web_demo_smoke`, `lexer_dfa_diff`, `nasm_macro_matrix`, `insn_tables_gen`) | Mid-task cross-module check |
+| **T3 Closeout** | `python tools/build.py -c both --test` | Full Debug and Release builds + all registered CTest suites | Once per code/table card before closeout |
+| **Docs-only** | `python tools/build.py --docs-only` | All 7 doc, mirror parity, test-doc, version, index, and context-budget gates (no CMake) | Pure doc/process/session changes |
+| **Re-run only** | `python tools/build.py --no-build -R <regex>` | Skips configure/build and runs CTest directly | Debugging a single test failure |
+
+> Use `-j <n>` for build parallelism (default 6) and `--test-jobs <n>` for CTest parallelism (default 16, or `CTEST_PARALLEL_LEVEL`).
+> Remember: `SKIP 77` is neither a pass nor a failure — verify platform/dependency skips explicitly.
+
+## 7. Stage 6 — Closeout & Commit
+
+1. Bump modified controlled docs once with `python tests/doc_version.py --bump <file>` (never double-bump before commit).
+2. Update `docs/development-status.md` (<= 24 KB), `docs/development-log.md`, the task card, and `.ai/sessions/SESSION-YYYYMMDD-XX.md`.
+3. Regenerate `.ai/` indexes with `python tools/gen_ai_index.py`.
+4. Confirm `python tools/build.py --docs-only` exits `0`.
+5. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English, using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.
+
+## 8. Worked Reference: TC-428 Optimization Results (2026-12-26, Windows Release)
+
+| Item | Root cause found by measuring | Before | After | Speedup |
+| --- | --- | --- | --- | --- |
+| `tests/doc_version.py --check` | 355 per-file `git show HEAD:<rel>` calls | 12.51 s | 0.12 s (0.30 s w/ 4 edits) | 104× |
+| `nasm_syntax_matrix.py` (2278 cases) | Serial subprocess loop + leaked temp dir + duplicate-name collision risk (`avx10-mask`) | 56.37 s | 8.13 s | 6.9× |
+| `nasm_macro_matrix.py` (186 cases) | Serial subprocess loop + duplicate-name risk (`stdmac-file`, `stdmac-output-format`) | 11.11 s | 0.72 s | 15.4× |
+| `python tools/build.py --docs-only` | Dominated by `doc_version.py` | 14.73 s | 1.97 s | 7.5× |
+| `python tools/build.py --no-build -c release --fast` | New T2 fast tier (excludes 5 heaviest suites) | — | 13.68 s (324 pass) | — |
+| Full Release CTest (329 suites) | Tail dominated by `nasm_syntax_matrix` (99.96%) | 56.39 s | 19.00 s (329/329) | 3.0× |

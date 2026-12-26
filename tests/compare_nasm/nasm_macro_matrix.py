@@ -29,6 +29,7 @@ diff:<原因>   两侧都通过但字节不同，原因见标签（静默偏差�
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 import shutil
 import subprocess
@@ -371,6 +372,8 @@ def main():
     ap.add_argument('--filter', default=None)
     ap.add_argument('--sections', default=None,
                     help='逗号分隔的章节前缀，如 5.3,5.5')
+    ap.add_argument('-j', '--jobs', type=int, default=min(8, os.cpu_count() or 4),
+                    help='并行 worker 数（默认 min(8, CPU 核数)）')
     ap.add_argument('--verbose', action='store_true')
     a = ap.parse_args()
 
@@ -386,65 +389,73 @@ def main():
     env = dict(os.environ)
     # `fn-env` / `env-bang` 两条要读环境变量；给个固定值免得随机器漂。
     env['PROBE_ENV'] = 'hi'
-    root = tempfile.mkdtemp(prefix='tatum-nasm-macro-')
-    rows = []
-    bad = 0
-    try:
-        for sec, name, src, extra in CASES:
-            if a.filter and a.filter not in name:
-                continue
-            if secs and not sec.startswith(secs):
-                continue
-            d = os.path.join(root, name)
-            os.makedirs(d, exist_ok=True)
-            with open(os.path.join(d, 'a.asm'), 'w',
-                      encoding='utf-8', newline='\n') as f:
-                f.write(src)
-            for fn, data in extra.items():
-                with open(os.path.join(d, fn), 'wb') as f:
-                    f.write(data)
-            rc_n, out_n = run([nasm, '-f', 'bin', '-o', 'a.bin', 'a.asm'], d, env)
-            rc_t, out_t = run([a.tatum, '--no-config', '--syntax', a.syntax,
-                               '-f', 'bin', '-o', 't.bin', 'a.asm'], d, env)
-            same = False
-            nb = tb = b''
-            if rc_n == 0 and rc_t == 0:
-                with open(os.path.join(d, 'a.bin'), 'rb') as f:
-                    nb = f.read()
-                with open(os.path.join(d, 't.bin'), 'rb') as f:
-                    tb = f.read()
-                same = nb == tb
+    selected = [
+        (idx, item) for idx, item in enumerate(CASES)
+        if (not a.filter or a.filter in item[1])
+        and (not secs or item[0].startswith(secs))
+    ]
 
-            want = EXPECT.get(name, 'same')
-            want_kind = want.split(':', 1)[0]
-            got = classify(rc_n, rc_t, same)
-            # 统计用原始类别；got 之后会被人读的提示语改写（「已补上，请更新
-            # EXPECT」），拿它计数会把同一档算漏，汇总就成了假数。
-            raw = got
-            # gap 只要求「nasm 过、tatum 拒」，diff 只要求「两侧都过但字节
-            # 不同」。任一情况被修掉，标签必须同步——判失败，不静默通过。
-            if want.startswith('gap:'):
-                ok = (got == 'tatum_err')
-                if got == 'same':
-                    got = 'same（gap 已补上，请更新 EXPECT）'
-            elif want.startswith('diff:'):
-                ok = (got == 'bytes_diff')
-                if got == 'same':
-                    got = 'same（diff 已消除，请更新 EXPECT）'
-            else:
-                ok = (got == want_kind)
-            if not ok:
-                bad += 1
-            note = ''
-            if rc_n != 0:
-                note = 'nasm: ' + first_error(out_n)[:70]
-            elif rc_t != 0:
-                note = 'tatum: ' + first_error(out_t)[:70]
-            elif got == 'bytes_diff':
-                note = 'n=%s t=%s' % (nb.hex()[:16], tb.hex()[:16])
-            rows.append((sec, name, got, raw, want, ok, note))
+    def _run_case(indexed):
+        idx, item = indexed
+        sec, name, src, extra = item
+        d = os.path.join(root, f'{idx:04d}-{name}')
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, 'a.asm'), 'w',
+                  encoding='utf-8', newline='\n') as f:
+            f.write(src)
+        for fn, data in extra.items():
+            with open(os.path.join(d, fn), 'wb') as f:
+                f.write(data)
+        rc_n, out_n = run([nasm, '-f', 'bin', '-o', 'a.bin', 'a.asm'], d, env)
+        rc_t, out_t = run([a.tatum, '--no-config', '--syntax', a.syntax,
+                           '-f', 'bin', '-o', 't.bin', 'a.asm'], d, env)
+        same = False
+        nb = tb = b''
+        if rc_n == 0 and rc_t == 0:
+            with open(os.path.join(d, 'a.bin'), 'rb') as f:
+                nb = f.read()
+            with open(os.path.join(d, 't.bin'), 'rb') as f:
+                tb = f.read()
+            same = nb == tb
+
+        want = EXPECT.get(name, 'same')
+        want_kind = want.split(':', 1)[0]
+        got = classify(rc_n, rc_t, same)
+        # 统计用原始类别；got 之后会被人读的提示语改写（「已补上，请更新
+        # EXPECT」），拿它计数会把同一档算漏，汇总就成了假数。
+        raw = got
+        # gap 只要求「nasm 过、tatum 拒」，diff 只要求「两侧都过但字节
+        # 不同」。任一情况被修掉，标签必须同步——判失败，不静默通过。
+        if want.startswith('gap:'):
+            ok = (got == 'tatum_err')
+            if got == 'same':
+                got = 'same（gap 已补上，请更新 EXPECT）'
+        elif want.startswith('diff:'):
+            ok = (got == 'bytes_diff')
+            if got == 'same':
+                got = 'same（diff 已消除，请更新 EXPECT）'
+        else:
+            ok = (got == want_kind)
+        note = ''
+        if rc_n != 0:
+            note = 'nasm: ' + first_error(out_n)[:70]
+        elif rc_t != 0:
+            note = 'tatum: ' + first_error(out_t)[:70]
+        elif got == 'bytes_diff':
+            note = 'n=%s t=%s' % (nb.hex()[:16], tb.hex()[:16])
+        return (sec, name, got, raw, want, ok, note)
+
+    root = tempfile.mkdtemp(prefix='tatum-nasm-macro-')
+    try:
+        workers = max(1, a.jobs)
+        if workers == 1 or len(selected) <= 1:
+            rows = [_run_case(item) for item in selected]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                rows = list(pool.map(_run_case, selected))
     finally:
         shutil.rmtree(root, ignore_errors=True)
+    bad = sum(1 for r in rows if not r[5])
 
     if not a.filter or a.verbose:
         print('%-6s %-24s %-9s %-9s %-4s %s'

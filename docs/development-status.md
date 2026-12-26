@@ -1,10 +1,10 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.320
+version: 2.321
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 category: overview
 source_of_truth: true
 ---
@@ -24,6 +24,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-26 | TC-428 | Dev/test workflow perf (L1): `doc_version.py` uses one `git diff --name-only -z HEAD` (12.51s→0.12s); `nasm_syntax_matrix` (56.37s→8.13s) & `nasm_macro_matrix` (11.11s→0.72s) parallelized with unique case dirs & temp cleanup; `tools/build.py` adds `--fast`/`-R`/`--no-build`/`--docs-only`; added `dev-test-playbook.md`; full Release CTest 56.39s→19.00s (329/329). |
 | 2026-12-25 | TC-427 | Pin NASM 3.02 in Linux CI: the apt package was 3.01 against the documented 3.02 differential baseline, failing five Linux CI cases; the workflow now builds the SHA-256-pinned 3.02 tarball per job. CI run 51697442781 is green: Debug/Release 100% of 329 with 3.02. |
 | 2026-12-25 | TC-426 / ADR-0265 | Add standalone COFF object inspection to tatum-nm. Windows suites pass. |
 | 2026-12-25 | TC-425 / ADR-0264 | Add static KEX v2 output from AMD64 COFF to `tatum-link`. Windows and Linux (remote Ubuntu 26.04.1, GCC 15.2.0) Debug/Release link the Matum fixture to SHA-256 950a7f7d…f9c50; Linux 329/329 with NASM 3.02. Atalanta executed a static KEX hello image through the syscall fast path and Matum confirmed the Linux link; all inbox items processed. |
@@ -38,7 +39,6 @@ source_of_truth: true
 | 2026-12-24 | TC-416 / ADR-0262 | `tatum-nm` Phase 1 (L3): fifth toolchain component — read-only ELF64/ELF32 `.o` symbol-table listing reusing the `link_elf.c` read path (thin type-map/filter/sort/print layer in `src/nm/`); `-S`/`-g`/`-u`/`-n` flags, GNU `nm`-compatible type letters (ADR-0262 §D4), `NM001`–`NM004`; `nm_e2e` golden test; Debug/Release ctest 325/325 |
 | 2026-12-24 | TC-417–TC-423 | Architecture review + remediation plan (L1 planning batch, no code): 11 findings — duplicated 16/64-bit interpreters in `src/exec.c`, three dependency inversions (`theme`/`lang_exec` → `lang_asm`), object-format knowledge duplicated across `link`/`ar`/`lang_obj`, `tatum-nm` linking the PE writer, six oversized functions, one monolithic build library, two monolithic test files, no zh-Hans mirror version gate (217 of 349 mirrored pairs misaligned), stale derived index; plan in [`plan/architecture-remediation-plan.md`](plan/architecture-remediation-plan.md), 7 cards `Draft`; release ctest 325/325 |
 | 2026-12-23 | TC-415 | Unify cross-platform Ninja `CMakePresets.json` (`debug`→`build/debug`, `release`→`build/release`) and flat `${CMAKE_BINARY_DIR}/bin` output for all four deliverables (cross-repo handoff from `matum`); `python tools/build.py` & `unit_tests.py` updated; `build-release/` removed; Debug/Release ctest 324/324; `call rax` win64 exit 0 |
-| 2026-12-23 | TC-414 | Fix `BUG-062`/`BUG-063` (L0): restrict MASM 8-bit `NOT` truncation to `bits == 16` (`and rax, NOT 7` → `48 83 E0 F8`); fix 64-bit MASM `PROC`/`LOCAL`/`USES` (`rbp`, 8-byte slots, REX.W prologue/epilogue, REX.B `r8`–`r15`); `unit_python` 503; Debug/Release ctest 324/324 |
 
 ## Status Highlights (basis for planning)
 

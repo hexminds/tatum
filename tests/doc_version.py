@@ -93,15 +93,31 @@ def head_text(root: Path, rel: str) -> str | None:
     return result.stdout
 
 
+def _changed_since_head(root: Path) -> set[str] | None:
+    """Return paths modified relative to HEAD under AGENTS.md or docs/.
+
+    Using one `git diff --name-only -z HEAD` avoids spawning `git show` once
+    per controlled document (355+ subprocesses on Windows -> ~12.5s).
+    Returns None if the diff command fails so the caller falls back safely.
+    """
+    result = git(root, "diff", "--name-only", "-z", "HEAD", "--", "AGENTS.md", "docs")
+    if result.returncode != 0:
+        return None
+    return {p for p in result.stdout.split("\0") if p}
+
+
 def check(root: Path) -> tuple[bool, list[str], dict[str, int]]:
     if not is_git_repo(root):
         return True, [], {"skipped": 1, "checked": 0, "stale": 0}
 
+    changed = _changed_since_head(root)
     errors: list[str] = []
     checked = 0
     stale = 0
     for path in controlled_files(root):
         rel = path.relative_to(root).as_posix()
+        if changed is not None and rel not in changed:
+            continue
         old = head_text(root, rel)
         if old is None:  # 新增文档
             continue

@@ -1,10 +1,10 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.60
+version: 0.61
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 category: quality
 source_of_truth: true
 ---
@@ -142,16 +142,19 @@ cmake --preset release   # Release → build/release/ (Ninja single-config)
 
 The build trees are `build/debug/` and `build/release/` (ignored by `.gitignore`), one per configuration — Ninja is single-config, so Debug and Release no longer share one multi-config tree. Artifacts are flat in `build/<config>/bin/` (the output directory is `${CMAKE_BINARY_DIR}/bin`, no per-config subdirectory). **The exceptions are three verification trees**: `build-asan/` (ASan, ADR-0055), `build-clang/` and `build-ubsan/` (clang-cl baseline and UBSan, ADR-0067) — instrumentation or a compiler change alters code generation and cannot share the regular trees, see the dedicated paragraphs below. Before 2026-11-20 builds were split by config (`temp/build-v2`, `temp/build-rel`); those two are historical archives only, no longer updated; for tests use `build/debug`/`build/release` (`tests/unit_tests.py`'s auto-discovery enumerates these trees and ultimately takes the "most recently linked" binary).
 
-Daily build and test (recommended entry, parallelism and environment cleanup baked in, see TC-052):
+Daily build and test (recommended entry, parallelism and environment cleanup baked in, see TC-052 and [`process/dev-test-playbook.md`](./process/dev-test-playbook.md)):
 
 ```sh
 python tools/build.py                    # full Debug
 python tools/build.py -c release         # full Release
 python tools/build.py -t test_lang_asm   # targeted development build (full only at closeout)
+python tools/build.py --fast             # build + fast CTest (skip 5 heaviest suites)
+python tools/build.py --no-build -R test_lang_asm  # re-run one suite without building
+python tools/build.py --docs-only        # run all 7 doc/mirror/index/budget gates (no CMake)
 python tools/build.py -c both --test     # build both configs + full ctest for each
 ```
 
-`python tools/build.py -j <n>` sets only the parallelism of `cmake --build` (default 6); since 2026-12-02 ctest defaults to `-j 16`, overridable via `CTEST_PARALLEL_LEVEL=<n>`. Measured Debug/Release at 284/284 each, wall clock ~34 s, 0 failures.
+`python tools/build.py -j <n>` sets the parallelism of `cmake --build` (default 6); `--test-jobs <n>` sets CTest parallelism (default 16, overridable via `CTEST_PARALLEL_LEVEL=<n>`).
 
 Equivalent manual commands (what the script executes internally):
 

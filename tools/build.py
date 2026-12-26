@@ -10,6 +10,9 @@ Examples:
     python tools/build.py                        # Debug full build (default)
     python tools/build.py -c release             # Release full build
     python tools/build.py -t test_lang_asm       # Targeted build
+    python tools/build.py --fast                 # Build + fast tests (skip 5 heaviest suites)
+    python tools/build.py --no-build --test -R test_lang_asm  # Run one suite without building
+    python tools/build.py --docs-only            # Run all 7 doc/index/budget gates (no CMake)
     python tools/build.py -c both --test         # Build both + full ctest
     python tools/build.py --asan --test          # ASan build + fuzz_smoke
     python tools/build.py -j 8 -d build-dev      # Override jobs and directory
@@ -30,6 +33,19 @@ VSWHERE = Path(
     r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
 )
 PROXY_VARS = ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "PYTHONPATH")
+FAST_EXCLUDE_REGEX = (
+    "^(nasm_syntax_matrix|web_demo_smoke|lexer_dfa_diff|"
+    "nasm_macro_matrix|insn_tables_gen)$"
+)
+DOC_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("check_docs", ("tests/check_docs.py",)),
+    ("mirror_parity", ("tests/check_docs.py", "--mirror-parity")),
+    ("gen_test_docs --check", ("tests/gen_test_docs.py", "--check")),
+    ("doc_version --check", ("tests/doc_version.py", "--check")),
+    ("gen_ai_index --check", ("tools/gen_ai_index.py", "--check")),
+    ("check_context_budget", ("tools/check_context_budget.py",)),
+    ("check_context_budget --boot", ("tools/check_context_budget.py", "--boot")),
+)
 
 
 def _clean_env(jobs: int) -> dict[str, str]:
@@ -228,63 +244,87 @@ def _run(cmd: list[str], env: dict[str, str]) -> None:
         sys.exit(proc.returncode)
 
 
+def _run_doc_gates(env: dict[str, str]) -> int:
+    failed = 0
+    t_total = time.monotonic()
+    for label, cmd_tail in DOC_GATES:
+        t0 = time.monotonic()
+        proc = subprocess.run(
+            [sys.executable, *cmd_tail],
+            cwd=REPO_ROOT,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+        elapsed = time.monotonic() - t0
+        status = "OK" if proc.returncode == 0 else f"FAIL (rc={proc.returncode})"
+        print(f"==> [{status}] {label} ({elapsed:.2f}s)")
+        if proc.returncode != 0:
+            failed += 1
+    total_elapsed = time.monotonic() - t_total
+    print(f"<== docs-only gates finished in {total_elapsed:.2f}s (failed={failed})")
+    return 1 if failed else 0
+
+
 def _build_and_test(
     cfg: str,
     args: argparse.Namespace,
     env: dict[str, str],
-    cmake: str,
+    cmake: str | None,
     ctest: str | None,
     ctest_jobs: str,
 ) -> None:
     build_dir = args.dir or f"build/{cfg}"
     cache = REPO_ROOT / build_dir / "CMakeCache.txt"
 
-    if args.asan:
-        if not cache.is_file():
-            build_type = cfg.capitalize()
-            print(
-                f"==> Configuring ASan tree {build_dir} "
-                f"(-G Ninja -DCMAKE_BUILD_TYPE={build_type} -DTATUM_SANITIZE=address)"
-            )
-            _run(
-                [
-                    cmake,
-                    "-S",
-                    str(REPO_ROOT),
-                    "-B",
-                    build_dir,
-                    "-G",
-                    "Ninja",
-                    f"-DCMAKE_BUILD_TYPE={build_type}",
-                    "-DTATUM_SANITIZE=address",
-                ],
-                env,
-            )
-        build_args = [cmake, "--build", build_dir]
-    elif args.dir:
-        if not cache.is_file():
-            build_type = cfg.capitalize()
-            print(
-                f"Error: build directory '{build_dir}' is not configured.\n"
-                f"Run first: cmake -S . -B {build_dir} -G Ninja -DCMAKE_BUILD_TYPE={build_type}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        build_args = [cmake, "--build", build_dir]
-    else:
-        if not cache.is_file():
-            print(f"==> Configuring preset {cfg} (cmake --preset {cfg})")
-            _run([cmake, "--preset", cfg], env)
-        build_args = [cmake, "--build", "--preset", cfg]
+    if not args.no_build:
+        assert cmake is not None
+        if args.asan:
+            if not cache.is_file():
+                build_type = cfg.capitalize()
+                print(
+                    f"==> Configuring ASan tree {build_dir} "
+                    f"(-G Ninja -DCMAKE_BUILD_TYPE={build_type} -DTATUM_SANITIZE=address)"
+                )
+                _run(
+                    [
+                        cmake,
+                        "-S",
+                        str(REPO_ROOT),
+                        "-B",
+                        build_dir,
+                        "-G",
+                        "Ninja",
+                        f"-DCMAKE_BUILD_TYPE={build_type}",
+                        "-DTATUM_SANITIZE=address",
+                    ],
+                    env,
+                )
+            build_args = [cmake, "--build", build_dir]
+        elif args.dir:
+            if not cache.is_file():
+                build_type = cfg.capitalize()
+                print(
+                    f"Error: build directory '{build_dir}' is not configured.\n"
+                    f"Run first: cmake -S . -B {build_dir} -G Ninja -DCMAKE_BUILD_TYPE={build_type}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            build_args = [cmake, "--build", build_dir]
+        else:
+            if not cache.is_file():
+                print(f"==> Configuring preset {cfg} (cmake --preset {cfg})")
+                _run([cmake, "--preset", cfg], env)
+            build_args = [cmake, "--build", "--preset", cfg]
 
-    if args.target:
-        build_args.extend(["--target", args.target])
+        if args.target:
+            build_args.extend(["--target", args.target])
 
-    print(f"==> {' '.join(build_args[1:])}  [parallel={args.jobs}]")
-    t0 = time.monotonic()
-    _run(build_args, env)
-    elapsed = int(time.monotonic() - t0)
-    print(f"<== {cfg} build finished in {elapsed}s")
+        print(f"==> {' '.join(build_args[1:])}  [parallel={args.jobs}]")
+        t0 = time.monotonic()
+        _run(build_args, env)
+        elapsed = time.monotonic() - t0
+        print(f"<== {cfg} build finished in {elapsed:.1f}s")
 
     if args.test:
         assert ctest is not None
@@ -298,16 +338,20 @@ def _build_and_test(
         ]
         if args.asan:
             test_args.extend(["-R", "^fuzz_smoke$"])
+        if args.fast:
+            test_args.extend(["-E", FAST_EXCLUDE_REGEX])
+        if args.test_filter:
+            test_args.extend(["-R", args.test_filter])
         print(f"==> ctest {' '.join(test_args[1:])}")
         t1 = time.monotonic()
         _run(test_args, env)
-        test_elapsed = int(time.monotonic() - t1)
-        print(f"<== {cfg} tests finished in {test_elapsed}s")
+        test_elapsed = time.monotonic() - t1
+        print(f"<== {cfg} tests finished in {test_elapsed:.1f}s")
 
 
 def main(argv: list[str] | None = None) -> int:
     default_jobs = int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", "6"))
-    ctest_jobs = os.environ.get("CTEST_PARALLEL_LEVEL", "16")
+    default_ctest_jobs = os.environ.get("CTEST_PARALLEL_LEVEL", "16")
 
     parser = argparse.ArgumentParser(
         description="Cross-platform build and test entry point for tatum (Ninja single-config presets).",
@@ -333,6 +377,11 @@ def main(argv: list[str] | None = None) -> int:
         help="CMake build parallelism (default: CMAKE_BUILD_PARALLEL_LEVEL or 6).",
     )
     parser.add_argument(
+        "--test-jobs",
+        default=default_ctest_jobs,
+        help="CTest parallelism (default: CTEST_PARALLEL_LEVEL or 16).",
+    )
+    parser.add_argument(
         "-d",
         "--dir",
         default="",
@@ -348,7 +397,42 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run ctest after building each configuration.",
     )
+    parser.add_argument(
+        "--fast",
+        action="store_true",
+        help="Implies --test and skips the 5 heaviest suites for rapid iteration.",
+    )
+    parser.add_argument(
+        "-R",
+        "--test-filter",
+        default="",
+        help="Pass -R <regex> to ctest (implies --test).",
+    )
+    parser.add_argument(
+        "--no-build",
+        action="store_true",
+        help="Skip CMake configure/build and run tests directly.",
+    )
+    parser.add_argument(
+        "--docs-only",
+        action="store_true",
+        help="Run all doc/mirror/index/context-budget gates without CMake.",
+    )
     args = parser.parse_args(argv)
+
+    env = _clean_env(args.jobs)
+    if args.docs_only:
+        return _run_doc_gates(env)
+
+    if args.fast or args.test_filter:
+        args.test = True
+
+    if args.no_build and not args.test:
+        print(
+            "Error: '--no-build' requires '--test', '--fast', or '-R <regex>'.",
+            file=sys.stderr,
+        )
+        return 2
 
     if args.dir and args.config == "both":
         print(
@@ -368,14 +452,15 @@ def main(argv: list[str] | None = None) -> int:
             args.dir = "build-asan"
 
     configs = ("debug", "release") if args.config == "both" else (args.config,)
-    env = _clean_env(args.jobs)
-    _ensure_ninja(env)
-    _setup_msvc_env(env)
-    cmake = _find_tool("cmake", env)
+    cmake: str | None = None
+    if not args.no_build:
+        _ensure_ninja(env)
+        _setup_msvc_env(env)
+        cmake = _find_tool("cmake", env)
     ctest = _find_tool("ctest", env) if args.test else None
 
     for cfg in configs:
-        _build_and_test(cfg, args, env, cmake, ctest, ctest_jobs)
+        _build_and_test(cfg, args, env, cmake, ctest, str(args.test_jobs))
     return 0
 
 
