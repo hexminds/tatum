@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.506
+version: 0.507
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -8638,4 +8638,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Scope**: L1 dev/test tooling and workflow docs (`tests/doc_version.py`, `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/compare_nasm/nasm_macro_matrix.py`, `tools/build.py`, `docs/process/dev-test-playbook.md`, `docs/index.md`, `docs/operations.md`). No C source, emitted byte, CLI contract, or `EXPECT` label change (`INV-05`, `INV-08`).
 - **Change**: replaced 355 per-file `git show HEAD:<rel>` calls in `tests/doc_version.py` with one `git diff --name-only -z HEAD -- AGENTS.md docs` pre-filter; parallelized both NASM comparison matrices with `ThreadPoolExecutor` (`-j`/`--jobs`, default `min(8, os.cpu_count() or 4)`), index-prefixed isolated case directories (`f"{idx:04d}-{name}"` fixing duplicate-name races on `avx10-mask` / `stdmac-file` / `stdmac-output-format`), and `try/finally` temp-dir cleanup in `nasm_syntax_matrix.py`; added `--fast`, `-R`/`--test-filter`, `--no-build`, `--docs-only`, and `--test-jobs` to `tools/build.py`; added `docs/process/dev-test-playbook.md` (`source_of_truth: false`) registered in `docs/index.md` (0.72 → 0.73) and linked in `docs/operations.md` (0.60 → 0.61).
 - **Measured (Windows Release)**: `doc_version.py --check` 12.51s → 0.12s (104×; `--selftest` OK); `nasm_syntax_matrix.py` 56.37s → 8.13s (6.9×, 2278 cases, 0 mismatch); `nasm_macro_matrix.py` 11.11s → 0.72s (15.4×, 186 cases, 0 mismatch); `--docs-only` 14.73s → 1.74s (8.5×); `--fast` 13.68s (324 tests, 0 failed); full Release CTest **56.39s → 19.00s** (3.0×, 329/329, 2 expected Windows skips).
+- **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-26 TC-429 unify developer environment sanitization, local config, and `doctor.py`
+
+- **Scope**: L1 cross-platform dev tooling and reference documentation (`.tatum.local.example.json`, `.gitignore`, `tools/env_config.py`, `tools/doctor.py`, `tools/build.py`, `docs/reference/dev-environment.md`, `docs/zh-Hans/reference/dev-environment.md`, `docs/index.md`, `docs/operations.md`). No C source, emitted bytes, CLI contract, or test assertion change (`INV-05`, `INV-08`).
+- **Change**: added `matum`-aligned Python 3 stdlib `tools/env_config.py` (poison-var sanitization, duplicate-case detection, `.tatum.local.json` loader, unified `resolve_tool()` precedence, `vs_install_path()`), tracked template `.tatum.local.example.json` (real `.tatum.local.json` gitignored), and read-only `tools/doctor.py` (`--json`, `--strict`, 13 checks including `nasm` 3.02 baseline and `clang-format` 23.1.4). Refactored `tools/build.py` to reuse `env_config.py` and added `--doctor`. Documented the full design and measured baseline in bilingual `dev-environment.md`.
+- **Verification**: `python tools/doctor.py` -> **13 OK, 0 WARN, 0 FAIL** (`rc=0`, Windows `c_compiler` reports MSVC via `Launch-VsDevShell.ps1`); `python tools/doctor.py --json` valid; `python tools/build.py --doctor` OK; `python tools/build.py --no-build -c release --fast` -> **14.63s, 0 failed**.
 - **Open**: left uncommitted for user review (no §9 commit authorization).

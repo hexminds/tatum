@@ -74,6 +74,9 @@ tmp/
 cmake-build-*/
 CMakeUserPresets.json
 
+# 本机工具路径覆盖配置（模板见 .tatum.local.example.json）
+.tatum.local.json
+
 # macOS Finder 元数据
 .DS_Store
 

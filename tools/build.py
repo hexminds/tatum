@@ -13,6 +13,7 @@ Examples:
     python tools/build.py --fast                 # Build + fast tests (skip 5 heaviest suites)
     python tools/build.py --no-build --test -R test_lang_asm  # Run one suite without building
     python tools/build.py --docs-only            # Run all 7 doc/index/budget gates (no CMake)
+    python tools/build.py --doctor               # Run environment diagnostics (read-only)
     python tools/build.py -c both --test         # Build both + full ctest
     python tools/build.py --asan --test          # ASan build + fuzz_smoke
     python tools/build.py -j 8 -d build-dev      # Override jobs and directory
@@ -28,11 +29,13 @@ import sys
 import time
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-VSWHERE = Path(
-    r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
-)
-PROXY_VARS = ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "PYTHONPATH")
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import env_config as ec  # noqa: E402
+
+REPO_ROOT = ec.REPO_ROOT
 FAST_EXCLUDE_REGEX = (
     "^(nasm_syntax_matrix|web_demo_smoke|lexer_dfa_diff|"
     "nasm_macro_matrix|insn_tables_gen)$"
@@ -49,124 +52,60 @@ DOC_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 
 def _clean_env(jobs: int) -> dict[str, str]:
-    env = os.environ.copy()
-    for key in PROXY_VARS:
-        env.pop(key, None)
+    env = ec.sanitized_env()
     env["CMAKE_BUILD_PARALLEL_LEVEL"] = str(jobs)
     return env
 
 
 def _get_path(env: dict[str, str]) -> str:
-    for key in ("PATH", "Path"):
-        if key in env:
-            return env[key]
-    return ""
+    return ec.get_path(env)
 
 
 def _set_path(env: dict[str, str], value: str) -> None:
-    if sys.platform == "win32":
-        for key in list(env.keys()):
-            if key.lower() == "path" and key != "PATH":
-                del env[key]
-    env["PATH"] = value
+    ec.set_path(env, value)
 
 
 def _vs_install_path() -> Path | None:
-    if sys.platform != "win32" or not VSWHERE.is_file():
-        return None
-    queries = [
-        [
-            str(VSWHERE),
-            "-latest",
-            "-products",
-            "*",
-            "-requires",
-            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-            "-property",
-            "installationPath",
-        ],
-        [
-            str(VSWHERE),
-            "-latest",
-            "-products",
-            "*",
-            "-property",
-            "installationPath",
-        ],
-    ]
-    for cmd in queries:
-        try:
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                stdin=subprocess.DEVNULL,
-                check=False,
-            )
-        except OSError:
-            continue
-        out = proc.stdout.strip()
-        if out:
-            return Path(out.splitlines()[0].strip())
-    return None
+    return ec.vs_install_path()
 
 
-def _find_tool(name: str, env: dict[str, str]) -> str:
-    path = _get_path(env)
-    found = shutil.which(name, path=path)
+def _find_tool(name: str, env: dict[str, str], local_cfg: dict | None = None) -> str:
+    env_var = {"cmake": "TATUM_CMAKE", "ctest": "TATUM_CTEST", "ninja": "TATUM_NINJA"}.get(name, "")
+    found, src = ec.resolve_tool(
+        name,
+        env_var,
+        (name,),
+        ec.vs_tool_candidates(name),
+        local_cfg=local_cfg,
+        env=env,
+    )
     if found:
         return found
 
-    if sys.platform == "win32":
-        vs_root = _vs_install_path()
-        if vs_root is not None:
-            candidate = (
-                vs_root
-                / "Common7"
-                / "IDE"
-                / "CommonExtensions"
-                / "Microsoft"
-                / "CMake"
-                / "CMake"
-                / "bin"
-                / f"{name}.exe"
-            )
-            if candidate.is_file():
-                return str(candidate)
-
     print(
-        f"Error: '{name}' not found on PATH or inside Visual Studio installation.\n"
-        "See docs/operations.md §3 for setup details.",
+        f"Error: '{name}' not found ({src}).\n"
+        "Run `python tools/doctor.py` or see docs/reference/dev-environment.md.",
         file=sys.stderr,
     )
     sys.exit(1)
 
 
-def _ensure_ninja(env: dict[str, str]) -> None:
-    path = _get_path(env)
-    if shutil.which("ninja", path=path):
+def _ensure_ninja(env: dict[str, str], local_cfg: dict | None = None) -> None:
+    found, _ = ec.resolve_tool(
+        "ninja",
+        "TATUM_NINJA",
+        ("ninja",),
+        ec.vs_tool_candidates("ninja"),
+        local_cfg=local_cfg,
+        env=env,
+    )
+    if found:
+        ec.prepend_path(env, str(Path(found).parent))
         return
-
-    if sys.platform == "win32":
-        vs_root = _vs_install_path()
-        if vs_root is not None:
-            ninja = (
-                vs_root
-                / "Common7"
-                / "IDE"
-                / "CommonExtensions"
-                / "Microsoft"
-                / "CMake"
-                / "Ninja"
-                / "ninja.exe"
-            )
-            if ninja.is_file():
-                _set_path(env, f"{ninja.parent}{os.pathsep}{path}")
-                return
 
     print(
         "Error: 'ninja' not found. Ninja single-config presets require ninja on PATH "
-        "(or bundled with Visual Studio).",
+        "(or bundled with Visual Studio). Run `python tools/doctor.py` for details.",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -227,7 +166,7 @@ def _setup_msvc_env(env: dict[str, str]) -> None:
             continue
         if key.lower() == "path":
             _set_path(env, value)
-        elif key not in PROXY_VARS:
+        elif key.lower() not in ec.POISON_VARS_LOWER:
             env[key] = value
 
     if not shutil.which("cl", path=_get_path(env)):
@@ -418,7 +357,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run all doc/mirror/index/context-budget gates without CMake.",
     )
+    parser.add_argument(
+        "--doctor",
+        action="store_true",
+        help="Run read-only environment diagnostics (tools/doctor.py) and exit.",
+    )
     args = parser.parse_args(argv)
+
+    if args.doctor:
+        import doctor as _doctor
+
+        return _doctor.main([])
+
+    local_cfg, cfg_err = ec.load_local_config(REPO_ROOT)
+    if cfg_err:
+        print(f"Warning: {cfg_err}", file=sys.stderr)
 
     env = _clean_env(args.jobs)
     if args.docs_only:
@@ -454,10 +407,10 @@ def main(argv: list[str] | None = None) -> int:
     configs = ("debug", "release") if args.config == "both" else (args.config,)
     cmake: str | None = None
     if not args.no_build:
-        _ensure_ninja(env)
+        _ensure_ninja(env, local_cfg)
         _setup_msvc_env(env)
-        cmake = _find_tool("cmake", env)
-    ctest = _find_tool("ctest", env) if args.test else None
+        cmake = _find_tool("cmake", env, local_cfg)
+    ctest = _find_tool("ctest", env, local_cfg) if args.test else None
 
     for cfg in configs:
         _build_and_test(cfg, args, env, cmake, ctest, str(args.test_jobs))

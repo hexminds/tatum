@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy to .tatum.local.json (gitignored) to override local tool paths without touching system PATH.",
+  "cmake": "",
+  "ctest": "",
+  "ninja": "",
+  "nasm": "",
+  "node": "",
+  "clang_format": "",
+  "jobs": 6,
+  "test_jobs": 16
+}

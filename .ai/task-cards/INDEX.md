@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 427 张：Confirmed 220、Done 149、Completed 57、Complete 1。
+> 收录 428 张：Confirmed 220、Done 150、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（149）
+### Done（150）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -384,6 +384,7 @@
 | TC-426 | Add COFF object inspection to tatum-nm | L2 | 2026-12-25 | [TC-426-nm-coff-objects.md](TC-426-nm-coff-objects.md) |
 | TC-427 | Pin NASM 3.02 in Linux CI to match the differential baseline | L1 | 2026-12-25 | [TC-427-ci-nasm-3-02.md](TC-427-ci-nasm-3-02.md) |
 | TC-428 | Optimize dev/test workflow, doc_version.py, and parallel NASM matrices | L1 | 2026-12-26 | [TC-428-dev-test-workflow-optimization.md](TC-428-dev-test-workflow-optimization.md) |
+| TC-429 | Unify developer environment sanitization, local config, and doctor.py | L1 | 2026-12-26 | [TC-429-developer-env-doctor.md](TC-429-developer-env-doctor.md) |
 
 ### Completed（57）
 
