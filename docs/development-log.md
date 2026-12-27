@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.520
+version: 0.521
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8844,3 +8844,36 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   needs to be increased". The organisation's GitHub Actions spending limit has to be raised before
   the matrix can be re-verified green; a `workflow_dispatch` of `sanitizers.yml` on the same commit
   failed identically, so the block is account-level, not tree-level.
+## 2026-12-28 — TC-460 (P30 Batch 1C follow-up: the three memory-safety defects fixed)
+
+- **Source**: the owner instruction "现在开卡修这三处" (2026-12-28), answering the question at the
+  end of the `TC-459` session; the defects themselves were surfaced by the CI sanitizer job that
+  `TC-459` repaired.
+- **Three fixes, three root causes** (all reproduced first, on the remote Ubuntu host with GCC 15.2
+  `-fsanitize=address`):
+  - `BUG-070` — `check_nobits_write()` indexed `a->secs[a->cur]` without checking `a->cur >= 0`;
+    the standalone `o64` path (`src/lang_asm.c:349`) reaches the check before `sec_current()`
+    creates the default section, so the second pass read `a->secs[-1]` (96 bytes before the
+    section array). The fix adds the short-circuit guard; `AS126` still fires for a real nobits
+    section.
+  - `BUG-071` — `%undefalias` passed `m->name` (the name buffer owned by the macro that
+    `ms_remove()` deletes) into `remove_key()`, which kept comparing with it after
+    `macro_free()` released it. The fix makes `remove_key()` compare against a private copy, so
+    the store survives a caller passing store-owned memory.
+  - `BUG-072` — the flat-binary reflect-metadata test declared a 25-byte record length over a
+    24-byte stack buffer to exercise the "length is not a multiple of 24" path; the linker copies
+    the declared length, so the read went one byte past the array. The fixture now supplies the
+    bytes it declares; the malformed part stays the length value.
+- **Verification**: remote Ubuntu ASan tree — the three tests report **13815 / 1567 / 138** checks
+  passed with **zero** ASan reports, the sanitizer job's scope (`ctest -R "^test_"`) is **37/37**,
+  and the whole suite under ASan is **329/329**; the remote normal tree is **329/329**; Windows
+  Debug/Release are **329/329** each. Teeth: the D10 nobits negatives still report `AS126`, the
+  `%undefalias` case still deletes the alias and keeps the macro, and the malformed reflect record
+  is still rejected with `LK008`.
+- **Docs**: `.ai/bug-log.md` (the three entries now carry their fix and verification),
+  `docs/development-status.md` (2.336 → 2.337), `docs/development-log.md` (0.520 → 0.521),
+  `.ai/handoff-practices.md` (the remote GCC-ASan recipe, since the remote host has no clang),
+  `.ai/task-cards/TC-460-fix-asan-memory-safety-defects.md`, `.ai/sessions/SESSION-20261228-03.md`.
+- **Open**: the Clang ASan witness is still the CI job (`sanitizers.yml`), which cannot be
+  re-run while the organisation's Actions spending limit is exhausted — GCC 15.2's ASan was the
+  local witness instead, reporting the same defects at the same sites.
