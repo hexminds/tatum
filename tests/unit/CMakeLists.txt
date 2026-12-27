@@ -5,7 +5,7 @@
 # 上报诊断（tatum_preproc），故归到预处理器层。
 # <test>:<lib> 的冒号形式沿用 gen_test_docs.py 识别 foreach 用例名的约定
 # （取冒号前的名字部分）。
-foreach(t test_strutil:tatum_util test_lexer:tatum_preproc test_lang_pool:tatum_util test_lang_lexer:tatum_asm test_lang_doc:tatum_asm test_lang_parser:tatum_asm test_lang_exec:tatum_asm test_lang_symbol:tatum_asm test_lang_asm_data:tatum_asm test_lang_asm_expr:tatum_asm test_lang_asm_symbol:tatum_asm test_lang_asm_reloc:tatum_asm test_expr:tatum_preproc test_macro:tatum_preproc test_expand:tatum_preproc test_diag:tatum_preproc test_directives:tatum_preproc test_lang_obj:tatum_asm test_lang_omf:tatum_asm test_lang_disasm:tatum_asm test_theme:tatum_util test_lineedit:tatum_util test_console:tatum_util test_exec:tatum_asm)
+foreach(t test_strutil:tatum_util test_lexer:tatum_preproc test_lang_pool:tatum_util test_lang_lexer:tatum_asm test_lang_doc:tatum_asm test_lang_parser:tatum_asm test_lang_exec:tatum_asm test_lang_symbol:tatum_asm test_lang_asm_data:tatum_asm test_lang_asm_expr:tatum_asm test_lang_asm_symbol:tatum_asm test_lang_asm_reloc:tatum_asm test_expr:tatum_preproc test_macro:tatum_preproc test_expand:tatum_preproc test_diag:tatum_pipeline test_directives:tatum_preproc test_lang_obj:tatum_asm test_lang_omf:tatum_asm test_lang_disasm:tatum_asm test_theme:tatum_util test_lineedit:tatum_util test_console:tatum_util test_exec:tatum_asm)
     string(REPLACE ":" ";" _parts "${t}")
     list(GET _parts 0 name)
     list(GET _parts 1 lib)

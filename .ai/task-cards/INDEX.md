@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 439 张：Confirmed 220、Done 161、Completed 57、Complete 1。
+> 收录 442 张：Confirmed 220、Done 164、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（161）
+### Done（164）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -396,6 +396,9 @@
 | TC-438 | Multi-platform CI matrix (Windows/macOS/Linux) and scheduled sanitizer/fuzz workflow | L2 | 2026-12-27 | [TC-438-ci-multiplatform-and-sanitizers.md](TC-438-ci-multiplatform-and-sanitizers.md) |
 | TC-439 | Enable native tatum incbin and record incbin binary assets in -M dependencies | L2 | 2026-12-27 | [TC-439-native-incbin-and-asset-deps.md](TC-439-native-incbin-and-asset-deps.md) |
 | TC-440 | Add -MD, -MF, and -MT compile-and-emit dependency options | L2 | 2026-12-27 | [TC-440-md-mf-mt-dependencies.md](TC-440-md-mf-mt-dependencies.md) |
+| TC-441 | Add tools/check_arch_docs.py architecture-doc drift gate | L1 | 2026-12-27 | [TC-441-check-arch-docs-gate.md](TC-441-check-arch-docs-gate.md) |
+| TC-442 | Decouple tatum_preproc from tatum_asm by extracting top-level pipeline orchestration | L1 | 2026-12-27 | [TC-442-decouple-preproc-from-asm.md](TC-442-decouple-preproc-from-asm.md) |
+| TC-443 | Split oversized functions body_substitute, enc_insn_db, and emit_insn_form along existing seams | L1 | 2026-12-27 | [TC-443-split-oversized-functions.md](TC-443-split-oversized-functions.md) |
 
 ### Completed（57）
 

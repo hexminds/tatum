@@ -715,12 +715,98 @@ static bool push_param_range(const MacroFrame *mf, const TokVec *in, size_t *pi,
 /* 宏体行代入：%0/%1..%N → 实参，%%name → 唯一的局部标签，
  * %local 声明的名字 → ..@<序号>.<名字>。
  * 生成记号的 line 统一指向调用行，便于诊断。 */
+/* Create a synthetic token inheriting position and leading whitespace from src (TC-443). */
+static Tok body_sub_tok(TokKind kind, char *text, const Tok *src, int line) {
+    Tok c = {0};
+    c.kind = kind;
+    c.text = text;
+    c.line = line;
+    c.col = src->col;
+    c.sp_before = src->sp_before;
+    c.sp_count = src->sp_count;
+    c.ws = src->ws ? str_dup(src->ws) : NULL;
+    return c;
+}
+
+/* Try to substitute `%+N` / `%-N` condition-code parameter at *pi (ADR-0076 D5, TC-443).
+ * Returns 1 if consumed (setting *ok=false on error), 0 if not a condition-code ref. */
+static int body_sub_cond_code(const MacroFrame *mf, const TokVec *in, size_t *pi, const char *file,
+                              int line, TokVec *out, bool *ok) {
+    size_t i = *pi;
+    const Tok *t = &in->v[i];
+    bool plus = t->kind == TK_CONCAT && strcmp(t->text, "%+") == 0;
+    bool minus = t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 1 < in->n &&
+                 in->v[i + 1].kind == TK_PUNCT && strcmp(in->v[i + 1].text, "-") == 0 &&
+                 in->v[i + 1].sp_before == 0;
+    size_t numat = minus ? i + 2 : i + 1;
+    const Tok *num = (numat < in->n) ? &in->v[numat] : NULL;
+    if (!(plus || minus) || !num || num->kind != TK_NUMBER || num->sp_before != 0 ||
+        !all_digits_str(num->text)) {
+        return 0;
+    }
+    long idx = strtol(num->text, NULL, 10);
+    if (idx == 0 || idx > mf->nargs) {
+        diag_error_c("PP020", file, line,
+                     "parameter %%%ld out of range in macro '%s' (%d parameter(s))", idx, mf->name,
+                     mf->nargs);
+        *ok = false;
+    } else {
+        const TokVec *av = ((size_t)idx <= mf->args.n) ? &mf->args.v[idx - 1] : NULL;
+        const char *cc = (av && av->n == 1 && av->v[0].kind == TK_IDENT)
+                             ? cc_lookup(av->v[0].text, minus)
+                             : NULL;
+        if (!cc) {
+            diag_error_c("PP078", file, line,
+                         "macro parameter %%%c%ld is not a condition code in macro '%s'",
+                         minus ? '-' : '+', idx, mf->name);
+            *ok = false;
+        } else {
+            tv_push(out, body_sub_tok(TK_IDENT, str_dup(cc), t, line));
+        }
+    }
+    *pi = numat;
+    return 1;
+}
+
+/* Substitute numeric `%0` / `%N` parameter reference (TC-443). */
+static void body_sub_param(const MacroFrame *mf, const Tok *t, const char *file, int line,
+                           TokVec *out, bool *ok) {
+    long idx = strtol(t->text, NULL, 10);
+    if (idx > mf->nargs) {
+        diag_error_c("PP020", file, line,
+                     "parameter %%%ld out of range in macro '%s' (%d parameter(s))", idx, mf->name,
+                     mf->nargs);
+        *ok = false;
+        return;
+    }
+    if (idx == 0) {
+        char buf[24];
+        snprintf(buf, sizeof buf, "%d", mf->actual_nargs);
+        tv_push(out, body_sub_tok(TK_NUMBER, str_dup(buf), t, line));
+        return;
+    }
+    if ((size_t)idx > mf->args.n) {
+        return;
+    }
+    const TokVec *a = &mf->args.v[idx - 1];
+    for (size_t k = 0; k < a->n; k++) {
+        Tok c = tok_clone(&a->v[k]);
+        c.line = line;
+        if (k == 0) {
+            c.sp_before = t->sp_before;
+            c.sp_count = t->sp_count;
+            c.col = t->col;
+            tok_set_ws(&c, t->ws);
+        }
+        tv_push(out, c);
+    }
+}
+
 bool body_substitute(const MacroFrame *mf, const TokVec *in, const char *file, int line,
                      TokVec *out) {
     tv_init(out);
     bool ok = true;
 
-    /* %local 的参数是声明名而非代码，不做代入 */
     if (in->n > 0 && in->v[0].kind == TK_MREF && strcasecmp(in->v[0].text, "local") == 0) {
         for (size_t i = 0; i < in->n; i++) {
             Tok c = tok_clone(&in->v[i]);
@@ -733,77 +819,36 @@ bool body_substitute(const MacroFrame *mf, const TokVec *in, const char *file, i
     for (size_t i = 0; i < in->n; i++) {
         const Tok *t = &in->v[i];
 
-        /* %%name：局部标签，展开为 ..@<序号>.<name> */
         if (t->kind == TK_LITPCT && strcmp(t->text, "%%") == 0 && i + 1 < in->n &&
             in->v[i + 1].kind == TK_IDENT && in->v[i + 1].sp_before == 0) {
-            const Tok *nm = &in->v[i + 1];
             SBuf sb;
             sbuf_init(&sb);
-            sbuf_printf(&sb, "..@%lu.%s", mf->id, nm->text);
-            Tok c = {0};
-            c.kind = TK_IDENT;
-            c.text = sbuf_steal(&sb);
-            c.line = line;
-            c.col = t->col;
-            c.sp_before = t->sp_before;
-            c.sp_count = t->sp_count;
-            c.ws = t->ws ? str_dup(t->ws) : NULL;
-            tv_push(out, c);
+            sbuf_printf(&sb, "..@%lu.%s", mf->id, in->v[i + 1].text);
+            tv_push(out, body_sub_tok(TK_IDENT, sbuf_steal(&sb), t, line));
             i++;
             continue;
         }
-
-        /* %local 声明的名字：整次调用内替换为 ..@<序号>.<名字> */
         if (t->kind == TK_IDENT && is_local_name(mf, t->text)) {
             SBuf sb;
             sbuf_init(&sb);
             sbuf_printf(&sb, "..@%lu.%s", mf->id, t->text);
-            Tok c = {0};
-            c.kind = TK_IDENT;
-            c.text = sbuf_steal(&sb);
-            c.line = line;
-            c.col = t->col;
-            c.sp_before = t->sp_before;
-            c.sp_count = t->sp_count;
-            c.ws = t->ws ? str_dup(t->ws) : NULL;
-            tv_push(out, c);
+            tv_push(out, body_sub_tok(TK_IDENT, sbuf_steal(&sb), t, line));
             continue;
         }
-
         if (t->kind == TK_MREF && strcmp(t->text, "00") == 0) {
-            /* %00：%% 局部标签的前缀 ..@<序号>. */
             SBuf sb;
             sbuf_init(&sb);
             sbuf_printf(&sb, "..@%lu.", mf->id);
-            Tok c = {0};
-            c.kind = TK_IDENT;
-            c.text = sbuf_steal(&sb);
-            c.line = line;
-            c.col = t->col;
-            c.sp_before = t->sp_before;
-            c.sp_count = t->sp_count;
-            c.ws = t->ws ? str_dup(t->ws) : NULL;
-            tv_push(out, c);
+            tv_push(out, body_sub_tok(TK_IDENT, sbuf_steal(&sb), t, line));
             continue;
         }
-
         if (t->kind == TK_MREF && (strcmp(t->text, "?") == 0 || strcmp(t->text, "??") == 0)) {
-            /* %?：调用拼写；%??：声明拼写 */
-            const char *nm = t->text[1] ? mf->declared : mf->invoked;
-            Tok c = {0};
-            c.kind = TK_IDENT;
-            c.text = str_dup(nm);
-            c.line = line;
-            c.col = t->col;
-            c.sp_before = t->sp_before;
-            c.sp_count = t->sp_count;
-            c.ws = t->ws ? str_dup(t->ws) : NULL;
-            c.no_expand = true; /* `%?` 自名不能再调用同名宏（vtern） */
+            Tok c =
+                body_sub_tok(TK_IDENT, str_dup(t->text[1] ? mf->declared : mf->invoked), t, line);
+            c.no_expand = true;
             tv_push(out, c);
             continue;
         }
-
-        /* `%{A}` / `%{A:B}`：参数范围（ADR-0076 D4） */
         if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 1 < in->n &&
             in->v[i + 1].kind == TK_PUNCT && strcmp(in->v[i + 1].text, "{") == 0 &&
             in->v[i + 1].sp_before == 0) {
@@ -814,95 +859,11 @@ bool body_substitute(const MacroFrame *mf, const TokVec *in, const char *file, i
             i = pi;
             continue;
         }
-
-        /* `%+N`（校验）/ `%-N`（反转）条件码（ADR-0076 D5）。
-         * 只有**裸十进制**（TK_NUMBER）才算条件码形式；`%+%2` 那种右侧是
-         * 参数引用的写法仍是记号粘贴，与 nasm 一致。 */
-        {
-            bool plus = t->kind == TK_CONCAT && strcmp(t->text, "%+") == 0;
-            bool minus = t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 1 < in->n &&
-                         in->v[i + 1].kind == TK_PUNCT && strcmp(in->v[i + 1].text, "-") == 0 &&
-                         in->v[i + 1].sp_before == 0;
-            size_t numat = minus ? i + 2 : i + 1;
-            const Tok *num = (numat < in->n) ? &in->v[numat] : NULL;
-            if ((plus || minus) && num && num->kind == TK_NUMBER && num->sp_before == 0 &&
-                all_digits_str(num->text)) {
-                long idx = strtol(num->text, NULL, 10);
-                if (idx == 0 || idx > mf->nargs) {
-                    diag_error_c("PP020", file, line,
-                                 "parameter %%%ld out of range in macro '%s' "
-                                 "(%d parameter(s))",
-                                 idx, mf->name, mf->nargs);
-                    ok = false;
-                } else {
-                    const TokVec *av = ((size_t)idx <= mf->args.n) ? &mf->args.v[idx - 1] : NULL;
-                    const char *cc = (av && av->n == 1 && av->v[0].kind == TK_IDENT)
-                                         ? cc_lookup(av->v[0].text, minus)
-                                         : NULL;
-                    if (!cc) {
-                        diag_error_c("PP078", file, line,
-                                     "macro parameter %%%c%ld is not a "
-                                     "condition code in macro '%s'",
-                                     minus ? '-' : '+', idx, mf->name);
-                        ok = false;
-                    } else {
-                        Tok c = {0};
-                        c.kind = TK_IDENT;
-                        c.text = str_dup(cc);
-                        c.line = line;
-                        c.col = t->col;
-                        c.sp_before = t->sp_before;
-                        c.sp_count = t->sp_count;
-                        c.ws = t->ws ? str_dup(t->ws) : NULL;
-                        tv_push(out, c);
-                    }
-                }
-                i = numat;
-                continue;
-            }
+        if (body_sub_cond_code(mf, in, &i, file, line, out, &ok)) {
+            continue;
         }
-
         if (t->kind == TK_MREF && all_digits_str(t->text)) {
-            long idx = strtol(t->text, NULL, 10);
-            if (idx > mf->nargs) {
-                diag_error_c("PP020", file, line,
-                             "parameter %%%ld out of range in macro '%s' "
-                             "(%d parameter(s))",
-                             idx, mf->name, mf->nargs);
-                ok = false;
-                continue;
-            }
-            if (idx == 0) {
-                Tok c = {0};
-                char buf[24];
-                snprintf(buf, sizeof buf, "%d", mf->actual_nargs);
-                c.kind = TK_NUMBER;
-                c.text = str_dup(buf);
-                c.line = line;
-                c.col = t->col;
-                c.sp_before = t->sp_before;
-                c.sp_count = t->sp_count;
-                c.ws = t->ws ? str_dup(t->ws) : NULL;
-                tv_push(out, c);
-            } else if ((size_t)idx > mf->args.n) {
-                /* 在声明的形参范围内、但这次调用没有这个实参：空展开。
-                 * 补齐只补到 `min + 默认值个数`（ADR-0076 D3），所以
-                 * `args.v[idx-1]` 可能不存在，这里必须挡掉。 */
-                continue;
-            } else {
-                const TokVec *a = &mf->args.v[idx - 1];
-                for (size_t k = 0; k < a->n; k++) {
-                    Tok c = tok_clone(&a->v[k]);
-                    c.line = line;
-                    if (k == 0) {
-                        c.sp_before = t->sp_before;
-                        c.sp_count = t->sp_count;
-                        c.col = t->col;
-                        tok_set_ws(&c, t->ws);
-                    }
-                    tv_push(out, c);
-                }
-            }
+            body_sub_param(mf, t, file, line, out, &ok);
             continue;
         }
 

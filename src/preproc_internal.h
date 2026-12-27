@@ -10,9 +10,9 @@
 #include "compat.h"
 #include "diag.h"
 #include "expr.h"
-#include "lang_run.h"
 #include "nasm_use_pkgs.h"
 #include "outfile.h"
+#include "pragma.h"
 #include "quote.h"
 
 #include <limits.h>
@@ -358,6 +358,14 @@ void masm_state_init(PP *pp);
 bool masm_active(const PP *pp);
 size_t masm_cond_depth(const PP *pp);
 void masm_cond_check_base(PP *pp, size_t base);
+
+/* ---- preproc.c -> pipeline.c orchestration boundary (TC-442) ---- */
+typedef char *(*PreprocIncbinResolver)(const char *src_file, const char *name,
+                                       const char *const *include_dirs, int n_include_dirs);
+
+int preproc_run_stream_into(FILE *in, const char *input_name, const char *output, FILE *sink,
+                            SBuf *sink_mem, const TatumOptions *opt, int pass,
+                            TatumPragmas *pragmas, PreprocIncbinResolver incbin_resolver);
 bool masm_exiting(const PP *pp);
 MasmResult masm_line(PP *pp, Src *src, const char *file, int line, const char *text, int depth,
                      char **subst);

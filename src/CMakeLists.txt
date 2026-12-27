@@ -83,9 +83,8 @@ add_library(tatum_asm STATIC
 )
 target_link_libraries(tatum_asm PUBLIC tatum_util)
 
-# 文本预处理器族：文法扫描、宏表、表达式求值与各方言的预处理指令。它通过
-# lang_run_text / lang_run_stream 驱动汇编流水线（preproc → lang_run），故
-# 依赖 tatum_asm 而非相反。
+# 文本预处理器族：文法扫描、宏表、表达式求值与各方言的预处理指令。
+# 仅依赖 tatum_util（TC-442 切断对 tatum_asm 的反向依赖）。
 add_library(tatum_preproc STATIC
     lexer.c
     macro.c
@@ -103,7 +102,14 @@ add_library(tatum_preproc STATIC
     preproc_dep.c
     preproc_masm.c
 )
-target_link_libraries(tatum_preproc PUBLIC tatum_asm)
+target_link_libraries(tatum_preproc PUBLIC tatum_util)
+
+# 顶层流水线编排层（TC-442）：桥接 tatum_preproc 与 tatum_asm，提供公共
+# tatum_run_file / tatum_run_stream 入口。
+add_library(tatum_pipeline STATIC
+    pipeline.c
+)
+target_link_libraries(tatum_pipeline PUBLIC tatum_preproc tatum_asm)
 
 # 覆盖率引导 fuzz（ADR-0105 D5）：核心库只插桩、不链 libFuzzer 运行时——运行时
 # 由 tests/fuzz 的 harness 提供。此树下 tatum / tatum-dbg 不构建：它们链同一个
@@ -112,11 +118,12 @@ if(TATUM_FUZZ STREQUAL "ON")
     target_compile_options(tatum_util PRIVATE -fsanitize=fuzzer-no-link)
     target_compile_options(tatum_asm PRIVATE -fsanitize=fuzzer-no-link)
     target_compile_options(tatum_preproc PRIVATE -fsanitize=fuzzer-no-link)
+    target_compile_options(tatum_pipeline PRIVATE -fsanitize=fuzzer-no-link)
     return()
 endif()
 
 add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c config.c disasm_cmd.c)
-target_link_libraries(tatum PRIVATE tatum_preproc)
+target_link_libraries(tatum PRIVATE tatum_pipeline)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
 # 独立二进制：非 MSVC 平台静态链接；macOS 不支持 -static，保持系统默认。

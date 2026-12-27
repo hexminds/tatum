@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.510
+version: 0.511
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8677,3 +8677,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   - `TC-438` (`ADR-0268`): expanded `.github/workflows/ci.yml` to `ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` via Ninja presets, added `tools/check_inv08_golden.py` (5-format SHA-256 determinism gate, verified 5/5 on Debug & Release), and added weekly + manual `.github/workflows/sanitizers.yml`; synced `docs/technology-selection.md` (+ `zh-Hans`) and `docs/high-level-design.md`.
 - **Verification**: `python tools/format.py --check` (151 files OK); `python tools/verify.py` Debug 329/329 & Release 329/329 (0 warnings); `python tools/check_inv08_golden.py` 5/5 OK on Debug & Release; `python tools/verify.py --docs-only` 7/7 OK.
 - **Open**: left uncommitted for user review (no §9 commit authorization).
+
+
+## 2026-12-27 TC-441..TC-443 Wave 2 L1 structural cleanup and ADR-0269/0270 drafts
+
+- **Scope**: `TC-441` (`tools/check_arch_docs.py` architecture-doc drift gate), `TC-442` (decouple `tatum_preproc` from `tatum_asm` via `src/pipeline.c`), `TC-443` (split `emit_insn_form`, `enc_insn_db`, and `body_substitute`), plus `Proposed` drafts `ADR-0269` (`TatumOptions` ABI guard) and `ADR-0270` (`tatum-link` Wave 2). Zero changes to emitted bytes, diagnostics, or public API/CLI contracts (`INV-07`, `INV-08`).
+- **Changes**:
+  - `TC-441`: added `tools/check_arch_docs.py` (stdlib) verifying all `src/**/*.c` files appear in `src/CMakeLists.txt` and `docs/high-level-design.md`, and all executables use flat `${CMAKE_BINARY_DIR}/bin`; documented 5 previously missing files in `docs/high-level-design.md`.
+  - `TC-442`: extracted `src/pipeline.c` (`tatum_pipeline` static library) holding `tatum_run_file`/`tatum_run_stream`/`run_pipeline`/`dispatch_run`, removed `#include "lang_run.h"` from `src/preproc_internal.h`, and switched `tatum_preproc` to link `tatum_util` only.
+  - `TC-443`: split `emit_insn_form` (508 → ~130 lines) into `emit_form_preflight`/`emit_fixed_form`/`emit_evex_form`, `enc_insn_db` (566 → ~150 lines) into `enc_validate_prefix_selectors`/`enc_prepare_operands`/`enc_report_nomatch`, and `body_substitute` (196 → ~80 lines) into `body_sub_tok`/`body_sub_cond_code`/`body_sub_param`.
+  - Drafted `Proposed` `ADR-0269` and `ADR-0270` in `docs/adr/README.md`.
+- **Verification**: `python tools/format.py --check`; `python tools/verify.py` Debug 329/329 & Release 329/329 (0 warnings); `python tools/check_inv08_golden.py` 5/5 OK on Debug & Release; `python tools/check_arch_docs.py` OK (106 C files, 5 executables); `python tools/verify.py --docs-only` 7/7 OK.
+- **Open**: left uncommitted for user review (no §9 commit authorization); `ADR-0269` and `ADR-0270` remain `Proposed`.

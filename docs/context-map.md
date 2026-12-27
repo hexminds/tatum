@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -72,7 +72,7 @@ To look up by change type see §1; to locate by section see §2.
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) + Wave 1 governance/codec/lookup cleanup (`TC-433`–`TC-437`)` | 18 | 2.3 |
+| `## Current Phase: P29 complete (M1–M3) + Wave 1 governance/codec/lookup cleanup (`TC-433`–`TC-437`)` | 18 | 2.4 |
 | `## Status Highlights (basis for planning)` | 34 | 1.3 |
 | `## Next Steps (recommended order)` | 42 | 0.7 |
 | `## Open Items and Known Issues (unclosed items only)` | 48 | 2.4 |
@@ -80,11 +80,11 @@ To look up by change type see §1; to locate by section see §2.
 | `## Build and Test Commands` | 80 | 0.8 |
 | `## Document Map and Maintenance Rules` | 94 | 0.5 |
 
-### `docs/high-level-design.md` — 73 KB / 340 lines
+### `docs/high-level-design.md` — 74 KB / 340 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 39.4 |
+| `## 1. Module layout` | 14 | 39.9 |
 | `## 2. Token model (lexer)` | 90 | 3.7 |
 | `## 3. Expansion engine (preproc)` | 122 | 17.2 |
 | `## 4. Expression evaluation (expr)` | 228 | 0.8 |

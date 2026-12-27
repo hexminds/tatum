@@ -4,7 +4,7 @@
 # fuzz 树里直接返回，CTest 里只有 fuzz_short 一条。
 if(TATUM_FUZZ STREQUAL "ON")
     add_executable(fuzz_tatum fuzz/fuzz_tatum.c)
-    target_link_libraries(fuzz_tatum PRIVATE tatum_preproc)
+    target_link_libraries(fuzz_tatum PRIVATE tatum_pipeline)
     # 与核心库的 `fuzzer-no-link` 配套：本目标额外链 libFuzzer 运行时
     # （它自带 main）。注意不能与 fuzzer-no-link 同时出现在同一命令行。
     # 由 clang-cl 驱动链接（见顶层 CMakeLists 里对 CMAKE_C_LINK_EXECUTABLE

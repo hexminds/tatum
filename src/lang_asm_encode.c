@@ -1542,37 +1542,23 @@ static bool emit_rex2_imm_form(Asm *a, SBuf *b, const InsnForm *f, const InsnDef
     return true;
 }
 
-static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandList *ol, int vw,
-                           int gw, SBuf *b, int line, int col) {
-    /* 当前指令的操作数表与访问串（ADR-0065 D4）：内存操作数的位移在
-     * `mem_analyze()` 里求值，那里只有操作数指针，靠这里记下的表还原
-     * 序号；`asm_stmt_inner()` 每条语句开头清空。 */
+/* Pre-emission checks shared by all instruction form kinds (TC-443):
+ * ASM86 forward OFFSET phase, n64 mode guard, far-operand check, non-64 REX
+ * register check, and kind=1 ia address-size check. */
+static bool emit_form_preflight(Asm *a, const InsnDef *d, const InsnForm *f, OperandList *ol,
+                                SBuf *b, int line, int col) {
     a->cur_ol = ol;
     a->cur_acc = f->acc;
-    /* ASM86 前向 `OFFSET` 相位（TC-222 后续）：`MOV <非 AX 寄存器>,
-     * OFFSET <前向标签>` 后多写一个 `nop`。1981 BIOS 的
-     * `MOV SI,OFFSET J17` 与 1982 BIOS 的 `MOV SI/DI/BP/SP,OFFSET …`
-     * 都有该字节；`MOV AX,OFFSET D11` 与内存目的 `MOV var,OFFSET …`
-     * 没有。判据用 `MOV r16,imm16` 的操作码段 B8–BF，不比对助记符。 */
     if (a->compat_asm86 && a->pass == 1 && f->opc >= 0xB8 && f->opc <= 0xBF && ol->n == 2 &&
         ol->ops[0].kind == OP_REG && ol->ops[0].reg && ol->ops[0].reg->code != 0 &&
         ol->ops[1].kind == OP_IMM && asm86_expr_forward_offset(a, ol->ops[1].imm)) {
         a->nop_after = 1;
     }
-    /* n64：16/32 位合法、64 位拒绝。原本只属于 FIXED（push/pop 段寄存器
-     * 的单字节形式 06/07/0E/16/17/1E/1F），ADR-0020 D3 把它扩到 GPR
-     * 形式——`push eax`/`jmp eax` 的 32 位行在 64 位模式不可编码
-     * （`50` 在那里是 `push rax`，静默编错）。判据用 bits == 64 而不是
-     * 「列出 16 与 32」，因为 64 位是唯一让这些形式非法的模式；
-     * bits 32 落地后这些行天然放行，不必再改这里。 */
     if (f->n64 && a->bits == 64) {
         diag_error_c_at("AS202", a->file, line, col,
                         "instruction '%s' is not available in 64-bit mode", d->mn);
         return false;
     }
-    /* `far` 只能落在接受远指针的操作数上（mfar/mfarld 与 ptr1616）。
-     * 少了这条检查，`mov far word [bx], ax` 与 `jmp far dword [bx]` 会把
-     * far 丢掉、静默编成近传送/近跳转（ADR-0020）。 */
     for (unsigned i = 0; i < (unsigned)ol->n; i++) {
         if (!ol->ops[i].far) {
             continue;
@@ -1587,14 +1573,6 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
                         d->mn);
         return false;
     }
-    /* 16/32 位模式没有 REX：编号 ≥ 8 的寄存器（r8–r15、xmm8–xmm15、zmm16+…）
-     * 与必须 REX 的低 8 位（spl/bpl/sil/dil）在那个模式下不可编码。
-     *
-     * 校验放在这里而不是 `build_rex`：那是唯一的形式发射入口，GPR / SSE /
-     * MMX / AVX / x87 / FIXED 全都经过；而 `build_rex` 只有 GPR 路径调用，
-     * 且调用点传的操作数个数不一致（1 或 0），SSE 形式的 reg 字段因此完全
-     * 没被校验——`bits 32` 的 `pmovmskb r12d, xmm0` 静默编出 `66 0F D7 E0`
-     * （R12D 当 ESP），产物是有效机器码、只是操作数换了人（ADR-0041）。 */
     if (a->bits != 64) {
         for (unsigned i = 0; i < (unsigned)ol->n; i++) {
             const Operand *op = &ol->ops[i];
@@ -1609,19 +1587,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
             }
         }
     }
-    /* kind=1 的 ia（ADR-0126）：操作数即地址的 umonitor / movdir64b /
-     * enqcmd(s) 由数据行的 A16/A32/A64 指定地址尺寸。
-     *   ① 16 位地址在长模式不可用，64 位地址在 16/32 位模式不可用
-     *      （与 BR 的 ia 同口径，AS202/AS203）。
-     *   ② 有内存操作数时，地址寄存器宽度必须等于 ia——否则 ModRM 的
-     *      同一个编码在 67 前后会解出不同基址（NASM 在 bits 16 的
-     *      `movdir64b eax, [bx]` 就编成了 [edi]，本仓用 AS258 拒绝）。
-     *   ③ 没有内存操作数（umonitor）时，ia 与模式默认不同就在指令体
-     *      首部补 0x67；有内存操作数时语句级 emit_addr_prefix 已按
-     *      地址寄存器宽度发过，两处不会重复。 */
     if (f->kind == 1 && f->ia) {
         bool has_mem = false;
-
         if (f->ia == 16 && a->bits == 64) {
             diag_error_c_at("AS202", a->file, line, col,
                             "instruction '%s' is not available in 64-bit mode", d->mn);
@@ -1658,6 +1625,191 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
             put8(b, 0x67);
         }
     }
+    return true;
+}
+
+/* kind=2 FIXED form emission (TC-443). */
+static bool emit_fixed_form(Asm *a, SBuf *b, const InsnDef *d, const InsnForm *f, int line,
+                            int col) {
+    if (f->only64 && a->bits != 64) {
+        diag_error_c_at("AS203", a->file, line, col,
+                        "instruction '%s' is only available in 64-bit mode", d->mn);
+        return false;
+    }
+    if (f->op16 && a->bits != 16) {
+        put8(b, 0x66);
+    }
+    if (f->op32 && a->bits == 16) {
+        put8(b, 0x66);
+    }
+    if (a->enc_o64 && f->o64ok) {
+        put8(b, 0x48);
+    }
+    if (a->enc_rex2) {
+        unsigned skip = (f->nfix > 0 && f->fix[0] == 0x0F) ? 1u : 0u;
+        put8(b, 0xD5);
+        put8(b, skip ? 0x80u : 0x00u);
+        for (unsigned i = skip; i < f->nfix; i++) {
+            put8(b, f->fix[i]);
+        }
+        return true;
+    }
+    for (unsigned i = 0; i < f->nfix; i++) {
+        put8(b, f->fix[i]);
+    }
+    return true;
+}
+
+/* kind=6 EVEX form validation and emission (TC-443). */
+static bool emit_evex_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandList *ol, SBuf *b,
+                           int gw, int l, int vvvv, int reg_field, int reg_idx, int rm_idx,
+                           const Operand *rm, const InsnOpDesc *rmd, int rm_vec_w, int rm_mem_w,
+                           const unsigned char *opc, int line, int col) {
+    if (f->nomask) {
+        for (int i = 0; i < (int)ol->n; i++) {
+            if (ol->ops[i].mask || ol->ops[i].zeroing || ol->ops[i].bcst) {
+                diag_error_c_at("AS213", a->file, ol->ops[i].line, ol->ops[i].col,
+                                "instruction '%s' does not accept mask "
+                                "or broadcast decorators",
+                                d->mn);
+                return false;
+            }
+        }
+    }
+    if (f->role >= 1 && f->role <= 5) {
+        int vsrc = f->role == 3 ? 2 : (f->role == 1 ? 1 : 0);
+        bool kdest = f->role == 2 && ol->ops[vsrc].kind == OP_REG && ol->ops[vsrc].reg != NULL &&
+                     ol->ops[vsrc].reg->width == 0 && !ol->ops[vsrc].reg->mmx &&
+                     !ol->ops[vsrc].reg->tmm && ol->ops[vsrc].reg->code <= 7;
+        if (ol->ops[vsrc].kind != OP_REG ||
+            (!is_vec_reg_any(&ol->ops[vsrc]) && !reg_is_gpr(ol->ops[vsrc].reg) && !kdest)) {
+            diag_error_c_at("AS214", a->file, ol->ops[vsrc].line, ol->ops[vsrc].col,
+                            "VVVV source of '%s' must be an xmm, ymm or "
+                            "zmm register",
+                            d->mn);
+            return false;
+        }
+    }
+    int dest_idx = f->store ? rm_idx : (f->role == 2 || f->role == 4 || f->role == 5) ? 0 : reg_idx;
+    if (ol->ops[dest_idx].kind == OP_REG && ol->ops[dest_idx].reg->width == 0 &&
+        !ol->ops[dest_idx].reg->mmx && ol->ops[dest_idx].zeroing) {
+        diag_error_c_at("AS215", a->file, ol->ops[dest_idx].line, ol->ops[dest_idx].col,
+                        "'{z}' is not valid with a mask destination");
+        return false;
+    }
+    int mask = a->enc_nf ? 4 : 0;
+    bool z = false;
+    for (int i = 0; i < (int)ol->n; i++) {
+        if (ol->ops[i].mask || ol->ops[i].zeroing) {
+            if (i != dest_idx) {
+                diag_error_c_at("AS216", a->file, ol->ops[i].line, ol->ops[i].col,
+                                "mask decorator is only allowed on the "
+                                "destination operand");
+                return false;
+            }
+            if (ol->ops[i].zeroing && ol->ops[i].kind == OP_MEM) {
+                diag_error_c_at("AS217", a->file, ol->ops[i].line, ol->ops[i].col,
+                                "'{z}' is not valid with a memory "
+                                "destination");
+                return false;
+            }
+            mask = ol->ops[i].mask;
+            z = ol->ops[i].zeroing;
+        }
+    }
+    int rnd_idx = ol->ops[reg_idx].rc ? reg_idx : dest_idx;
+    for (int i = 0; i < (int)ol->n; i++) {
+        if (ol->ops[i].rc && i != dest_idx && i != reg_idx) {
+            diag_error_c_at("AS218", a->file, ol->ops[i].line, ol->ops[i].col,
+                            "rounding decorator is only allowed on the "
+                            "destination operand");
+            return false;
+        }
+        if (ol->ops[i].bcst && i != rm_idx) {
+            diag_error_c_at("AS219", a->file, ol->ops[i].line, ol->ops[i].col,
+                            "broadcast decorator is only allowed on the "
+                            "source operand");
+            return false;
+        }
+    }
+    if (form_is_vsib(f)) {
+        if (f->role != 0) {
+            diag_error_c_at("AS220", a->file, line, col, "'%s' uses VSIB and has no vvvv source",
+                            d->mn);
+            return false;
+        }
+        if (z) {
+            diag_error_c_at("AS221", a->file, line, col, "'{z}' is not valid with '%s'", d->mn);
+            return false;
+        }
+    }
+    int rcv = ol->ops[rnd_idx].rc;
+    Operand *rnd_op = &ol->ops[rnd_idx];
+    if (rcv) {
+        bool er = rcv >= 1 && rcv <= 4;
+        if (er && !f->er) {
+            diag_error_c_at("AS222", a->file, rnd_op->line, rnd_op->col,
+                            "'%s' does not accept embedded rounding", d->mn);
+            return false;
+        }
+        if (!er && !f->sae) {
+            diag_error_c_at("AS223", a->file, rnd_op->line, rnd_op->col,
+                            "'%s' does not accept a bare '{sae}'", d->mn);
+            return false;
+        }
+        if (!f->lig && l != 2) {
+            diag_error_c_at("AS224", a->file, rnd_op->line, rnd_op->col,
+                            "embedded rounding of '%s' requires a 512-bit "
+                            "or scalar form",
+                            d->mn);
+            return false;
+        }
+        if ((f->store ? &ol->ops[reg_idx] : rm)->kind == OP_MEM) {
+            diag_error_c_at("AS225", a->file, rnd_op->line, rnd_op->col,
+                            "embedded rounding of '%s' is available only "
+                            "with a register source",
+                            d->mn);
+            return false;
+        }
+        if (ol->ops[dest_idx].kind == OP_MEM) {
+            diag_error_c_at("AS226", a->file, rnd_op->line, rnd_op->col,
+                            "embedded rounding of '%s' is not valid with a "
+                            "memory destination",
+                            d->mn);
+            return false;
+        }
+    }
+    if (rm->bcst && !f->bcst) {
+        int elem = rmd->mem_w > 0 ? rmd->mem_w : 0;
+        if (elem <= 0 || rm->bcst * elem != (16 << l)) {
+            diag_error_c_at("AS227", a->file, rm->line, rm->col,
+                            "invalid broadcast count '{%dto%d}' for "
+                            "'%s' (vector width %d, element %d bytes)",
+                            rm->bcst ? 1 : 0, rm->bcst, d->mn, 16 << l, elem);
+            return false;
+        }
+    }
+    int rc = rcv;
+    int ll = rc ? (rc >= 5 ? 0 : rc - 1) : l;
+    bool br = rm->bcst != 0 || rc != 0 || f->evexb != 0;
+    int eff_mem_w = rm_mem_w;
+    if (f->scc && eff_mem_w == 0) {
+        eff_mem_w = rmd->reg_w;
+    }
+    if (!emit_evex_modrm(a, b, f->map, f->pp, f->w != 0, ll, vvvv, reg_field, opc, 1, rm,
+                         (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0, f->ops[rm_idx] == INSN_OP_K,
+                         rm_vec_w, eff_mem_w, f->tuple, z, mask, br, d->mn, line, col,
+                         f->scc ? a->enc_scc : -1, a->enc_dfv)) {
+        return false;
+    }
+    return emit_trailing_imm(a, f, ol, gw, b, d->mn, line, col);
+}
+
+static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandList *ol, int vw,
+                           int gw, SBuf *b, int line, int col) {
+    if (!emit_form_preflight(a, d, f, ol, b, line, col)) {
+        return false;
+    }
     if (f->kind == 7) {
         return emit_far_form(a, b, f, ol);
     }
@@ -1674,43 +1826,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         return emit_rex2_imm_form(a, b, f, d, ol);
     }
     if (f->kind == 2) {
-        /* FIXED：忽略操作数（如 ax），按序发射固定字节。
-         * o16/o32 是操作数大小限定：o16 形式在默认 32/64 位操作数的
-         * 模式下需要 0x66，o32 形式在默认 16 位操作数的模式下需要。 */
-        if (f->only64 && a->bits != 64) {
-            diag_error_c_at("AS203", a->file, line, col,
-                            "instruction '%s' is only available in 64-bit mode", d->mn);
-            return false;
-        }
-        /* n64 已提到函数入口统一判定（ADR-0020 D3）。 */
-        if (f->op16 && a->bits != 16) {
-            put8(b, 0x66);
-        }
-        if (f->op32 && a->bits == 16) {
-            put8(b, 0x66);
-        }
-        if (a->enc_o64 && f->o64ok) {
-            /* ADR-0249：`o64` 前缀注入 REX.W（0x48）。只对 O64OK 标记的
-             * FIXED 形式生效（v1 仅 sysret），避免 `o64 nop` 之类把 0x48
-             * 强加给 GPR 形式；`o64` 已在 asm_body 按 bits 64 放行。 */
-            put8(b, 0x48);
-        }
-        if (a->enc_rex2) {
-            /* ADR-0186：R2OK FIXED 的 REX2 前缀替换。payload 的 M0 位表示
-             * 0x0F 映射；固定字节里不再出现 0F。匹配过滤已保证只有 r2ok
-             * 形式能走到这里。`66`（若有）已在上面发出，仍在 D5 之前。 */
-            unsigned skip = (f->nfix > 0 && f->fix[0] == 0x0F) ? 1u : 0u;
-            put8(b, 0xD5);
-            put8(b, skip ? 0x80u : 0x00u);
-            for (unsigned i = skip; i < f->nfix; i++) {
-                put8(b, f->fix[i]);
-            }
-            return true;
-        }
-        for (unsigned i = 0; i < f->nfix; i++) {
-            put8(b, f->fix[i]);
-        }
-        return true;
+        return emit_fixed_form(a, b, d, f, line, col);
     }
     if (f->kind == 3) {
         return emit_x87_form(a, b, f, ol, line, col);
@@ -1722,7 +1838,6 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         return emit_branch_form(a, b, f, d, ol, line, col);
     }
     if (f->nops == 0 && !f->r0) {
-        /* /n：无 ModRM，直接发射前缀与操作码。 */
         if (f->kind == 11) {
             emit_xop_prefix(b, f->map, f->pp, f->w != 0, f->l, 0, false, false, false);
         } else {
@@ -1732,8 +1847,6 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         return true;
     }
     if (f->r0) {
-        /* R0（ADR-0159 D4）：ModRM 固定 mod=11、rm=0。tilezero 的
-         * reg=op0；tilerelease 没有操作数，reg=0（ModRM=C0）。 */
         int l = form_ll(f, ol, vw);
         int reg_field = 0;
         if (f->nops > 0) {
@@ -1753,14 +1866,10 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
     }
 
     int last = f->imm_lead ? f->nops - 1 : f->nops - 1 - f->ib;
-    /* 末尾的 cl（移位计数）不占 ModRM：rm 向前挪一格。与
-     * emit_gpr_form 的 modrm == 2 判定和生成器的「跳过 imm/cl」同口径。 */
     int rm_last = last;
     while (!f->store && rm_last >= 0 && op_is_trailing_fixed(f->ops[rm_last])) {
         rm_last--;
     }
-    /* NDS3：第三操作数进 vvvv，ModRM.rm 因此从末尾前移到第二操作数。
-     * is4：W 位选操作数顺序——W0 时 rm=第三、第四进 imm8[7:4]；W1 时相反。 */
     int is4_idx = -1;
     int rm_idx;
     if (f->store) {
@@ -1769,12 +1878,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         rm_idx = f->w ? last : last - 1;
         is4_idx = f->w ? last - 1 : last;
     } else {
-        /* NDS3 与 NDM 都把 ModRM.rm 从「末位」前移一格：前者末位进
-         * vvvv，后者末位进 ModRM.reg（ADR-0175 D1/D2）。 */
         rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : rm_last;
     }
-    /* NDD3（role 4）：vvvv = op0、reg = op1、rm = op2；
-     * NDM  （role 5）：vvvv = op0、rm = op1、reg = op2。 */
     int reg_idx = f->store ? last : f->role == 4 ? 1 : f->role == 5 ? last : 0;
 
     int l = form_ll(f, ol, vw);
@@ -1798,12 +1903,6 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
     unsigned char opc[1] = {f->opc};
 
     if (f->kind == 10) {
-        /* 3DNow!：`0F 0F /r` 之后跟一个**固定**后缀字节（指令身份），
-         * 它排在 ModRM/SIB/disp **之后**，所以既不能走 +ib（那是操作数），
-         * 也不能走 emit_trailing_imm（它从操作数取值）。`0F 0F` 就是
-         * 「0F 转义 + 操作码 0F」，因此 ModRM 发射直接复用 SSE 那条路径，
-         * 这里只补后缀一个字节。REX 不会发射（mm 只有 0–7），0x66 也不会
-         * 发射（pp=NP）。ADR-0043。 */
         if (!emit_legacy_modrm(a, b, 1, 0, false, reg_field, 0x0F, rm,
                                (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0, rmd->kind == OPK_MMX,
                                rm_vec_w, rm_mem_w, d->mn, line, col)) {
@@ -1812,9 +1911,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         put8(b, f->suffix);
         return true;
     }
-
     if (f->kind == 1) {
-        /* 传统 SSE 形式：reg/rm 角色与 VEX 的 /r、/N、/s 相同。 */
         if (!emit_legacy_modrm(a, b, f->map, f->pp, f->w != 0, reg_field, f->opc, rm,
                                (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0, rmd->kind == OPK_MMX,
                                rm_vec_w, rm_mem_w, d->mn, line, col)) {
@@ -1822,212 +1919,9 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         }
         return emit_trailing_imm(a, f, ol, gw, b, d->mn, line, col);
     }
-
     if (f->kind == 6) {
-        /* EVEX 形式：LL 随 l（0/1/2）；{k}/{z} 装饰符只允许出现在
-         * 目标操作数上（Intel 约定），内存 disp8 按元组 N 压缩。 */
-        /* 部分 EVEX 形式（VPMOVM2* / VPMOV*2M / VCOMIS* / VCVT*2SI）
-         * 不支持掩码，EVEX.aaa 等字段必须为保留值；数据行以 NM 标志
-         * 声明。NM 只管掩码与广播，舍入/SAE 另由 ER/SAE 单独授权——
-         * VCOMISS 与 VCVTSI2SS 都是「无掩码但可 {sae}/{rn-sae}」的
-         * 组合，两者不能合成一个开关。 */
-        if (f->nomask) {
-            for (int i = 0; i < (int)ol->n; i++) {
-                if (ol->ops[i].mask || ol->ops[i].zeroing || ol->ops[i].bcst) {
-                    diag_error_c_at("AS213", a->file, ol->ops[i].line, ol->ops[i].col,
-                                    "instruction '%s' does not accept mask "
-                                    "or broadcast decorators",
-                                    d->mn);
-                    return false;
-                }
-            }
-        }
-        /* vvvv 源必须是向量寄存器。掩码指令是 VEX 编码（k 源走 VEX
-         * 路径），EVEX 形式不把掩码寄存器放在 vvvv。
-         * 例外（TC-287）：NASM 省略中位源时把**目的寄存器号**写进
-         * vvvv；目的为 k 时该号码解释为同号向量寄存器（`vcmpph k1,
-         * [rax], 1` = `vcmpltph k1, xmm1, [rax]`）。NDD 形式的目的
-         * 就是 vvvv 来源，允许 k 目的以复现该字节。 */
-        if (f->role >= 1 && f->role <= 5) {
-            int vsrc = f->role == 3 ? 2 : (f->role == 1 ? 1 : 0);
-            bool kdest = f->role == 2 && ol->ops[vsrc].kind == OP_REG &&
-                         ol->ops[vsrc].reg != NULL && ol->ops[vsrc].reg->width == 0 &&
-                         !ol->ops[vsrc].reg->mmx && !ol->ops[vsrc].reg->tmm &&
-                         ol->ops[vsrc].reg->code <= 7;
-            if (ol->ops[vsrc].kind != OP_REG ||
-                (!is_vec_reg_any(&ol->ops[vsrc]) && !reg_is_gpr(ol->ops[vsrc].reg) && !kdest)) {
-                diag_error_c_at("AS214", a->file, ol->ops[vsrc].line, ol->ops[vsrc].col,
-                                "VVVV source of '%s' must be an xmm, ymm or "
-                                "zmm register",
-                                d->mn);
-                return false;
-            }
-        }
-        /* 目的操作数：/s 存储形式的目的在 ModRM.rm（第一操作数），
-         * 其余形式在 ModRM.reg（第一操作数）。{k}/{z} 只允许挂在
-         * 目的上。 */
-        int dest_idx = f->store                                         ? rm_idx
-                       : (f->role == 2 || f->role == 4 || f->role == 5) ? 0
-                                                                        : reg_idx;
-        /* 掩码目的（比较/测试类）：{z} 无意义，与 NASM 一致拒绝。 */
-        if (ol->ops[dest_idx].kind == OP_REG && ol->ops[dest_idx].reg->width == 0 &&
-            !ol->ops[dest_idx].reg->mmx && ol->ops[dest_idx].zeroing) {
-            diag_error_c_at("AS215", a->file, ol->ops[dest_idx].line, ol->ops[dest_idx].col,
-                            "'{z}' is not valid with a mask destination");
-            return false;
-        }
-        /* `{nf}`（ADR-0174）：APX 的 No Flags 落在 EVEX.aaa 的 bit2，
-         * 低两位仍是掩码位、必须为 0（NM 已保证操作数上不会挂掩码）。 */
-        int mask = a->enc_nf ? 4 : 0;
-        bool z = false;
-        for (int i = 0; i < (int)ol->n; i++) {
-            if (ol->ops[i].mask || ol->ops[i].zeroing) {
-                if (i != dest_idx) {
-                    diag_error_c_at("AS216", a->file, ol->ops[i].line, ol->ops[i].col,
-                                    "mask decorator is only allowed on the "
-                                    "destination operand");
-                    return false;
-                }
-                /* 零合并只对寄存器目的有效（内存目的写回无零合并
-                 * 语义），与 NASM 一致拒绝。 */
-                if (ol->ops[i].zeroing && ol->ops[i].kind == OP_MEM) {
-                    diag_error_c_at("AS217", a->file, ol->ops[i].line, ol->ops[i].col,
-                                    "'{z}' is not valid with a memory "
-                                    "destination");
-                    return false;
-                }
-                mask = ol->ops[i].mask;
-                z = ol->ops[i].zeroing;
-            }
-        }
-        /* 装饰符位置：舍入/SAE 只允许「被舍入的数据操作数」，广播只允许
-         * ModRM.rm 的内存操作数。挂错位置的装饰符不能静默忽略（NASM
-         * 同样拒绝）。
-         *
-         * 舍入位的两个候选：一般形式是目的（ModRM.reg），存储形式（/s）
-         * 的目的在 rm、被转换的数据源在 ModRM.reg——VCVTPS2PH 就属后者：
-         * NASM 要求把 {sae} 写成 imm8 之前的独立组，解析期摘下来后只能
-         * 落到目的位上，若只认目的位就会把 b 位静默丢掉。取值时以
-         * reg 位优先（存储形式的舍入语义确实作用在该操作数上）。 */
-        int rnd_idx = ol->ops[reg_idx].rc ? reg_idx : dest_idx;
-        for (int i = 0; i < (int)ol->n; i++) {
-            if (ol->ops[i].rc && i != dest_idx && i != reg_idx) {
-                diag_error_c_at("AS218", a->file, ol->ops[i].line, ol->ops[i].col,
-                                "rounding decorator is only allowed on the "
-                                "destination operand");
-                return false;
-            }
-            if (ol->ops[i].bcst && i != rm_idx) {
-                diag_error_c_at("AS219", a->file, ol->ops[i].line, ol->ops[i].col,
-                                "broadcast decorator is only allowed on the "
-                                "source operand");
-                return false;
-            }
-        }
-        if (form_is_vsib(f)) {
-            /* gather/scatter：VVVV 是保留值（EVEX.V' 已借给索引 bit4），
-             * 且没有零合并语义（SDM 无 z 行为，NASM 报 unsupported
-             * mode decorator）。 */
-            if (f->role != 0) {
-                diag_error_c_at("AS220", a->file, line, col,
-                                "'%s' uses VSIB and has no vvvv source", d->mn);
-                return false;
-            }
-            if (z) {
-                diag_error_c_at("AS221", a->file, line, col, "'{z}' is not valid with '%s'", d->mn);
-                return false;
-            }
-        }
-        /* 舍入/SAE 装饰符：权限由数据行声明（`ER`/`SAE`），不按 LL
-         * 猜。规则三条：
-         *   1. `{rn,rd,ru,rz}-sae` 要求形式标了 ER；裸 `{sae}` 要求标了
-         *      SAE——两者不是一回事（VMAXSS 只接受 `{sae}`，VADDSS 只
-         *      接受带舍入模式的形式，VRANGESS 两者都不接受）。
-         *   2. 打包形式只有 512 位能把舍入模式编码进 LL；128/256 位
-         *      没有空间（NASM：unsupported mode decorator）。
-         *   3. 源必须是寄存器——EVEX.b 已被舍入占用，不能再表示广播
-         *      （NASM：embedded rounding is available only with
-         *      register-register operations）。存储形式被转换的数据在
-         *      ModRM.reg，而 rm 侧是目的内存，判据因此按 rnd_idx
-         *      指向的操作数取，不能一律看 rm。 */
-        int rcv = ol->ops[rnd_idx].rc;
-        Operand *rnd_op = &ol->ops[rnd_idx];
-        if (rcv) {
-            bool er = rcv >= 1 && rcv <= 4;
-            if (er && !f->er) {
-                diag_error_c_at("AS222", a->file, rnd_op->line, rnd_op->col,
-                                "'%s' does not accept embedded rounding", d->mn);
-                return false;
-            }
-            if (!er && !f->sae) {
-                diag_error_c_at("AS223", a->file, rnd_op->line, rnd_op->col,
-                                "'%s' does not accept a bare '{sae}'", d->mn);
-                return false;
-            }
-            if (!f->lig && l != 2) {
-                diag_error_c_at("AS224", a->file, rnd_op->line, rnd_op->col,
-                                "embedded rounding of '%s' requires a 512-bit "
-                                "or scalar form",
-                                d->mn);
-                return false;
-            }
-            if ((f->store ? &ol->ops[reg_idx] : rm)->kind == OP_MEM) {
-                diag_error_c_at("AS225", a->file, rnd_op->line, rnd_op->col,
-                                "embedded rounding of '%s' is available only "
-                                "with a register source",
-                                d->mn);
-                return false;
-            }
-            /* 内存目的与舍入/SAE 不相容：EVEX.b 落在内存操作数上表示广播，
-             * 而存储形式的目的正在 rm 侧。NASM 会接受这类写法，但它的
-             * disp8 刻度取自 disp8.h 里标着「XXX: consider RC/SAE here?!」
-             * 的未处理分支（清 RC 时把 LL 一并清成 0，HVM 的 N 从 32 掉到
-             * 8），iced-x86 则直接把该编码判为非法。两侧都没有可信字节，
-             * 故明确拒绝（比 NASM 严格）。 */
-            if (ol->ops[dest_idx].kind == OP_MEM) {
-                diag_error_c_at("AS226", a->file, rnd_op->line, rnd_op->col,
-                                "embedded rounding of '%s' is not valid with a "
-                                "memory destination",
-                                d->mn);
-                return false;
-            }
-        }
-        if (rm->bcst && !f->bcst) {
-            /* {1toN}：N × 元素字节数必须等于形式向量宽度。半宽转换的
-             * 广播行源宽度≠向量宽度，校验公式不同，由数据行的 BC<N>
-             * 在匹配期确定数量（f->bcst），此处不重复推导。 */
-            int elem = rmd->mem_w > 0 ? rmd->mem_w : 0;
-            if (elem <= 0 || rm->bcst * elem != (16 << l)) {
-                diag_error_c_at("AS227", a->file, rm->line, rm->col,
-                                "invalid broadcast count '{%dto%d}' for "
-                                "'%s' (vector width %d, element %d bytes)",
-                                rm->bcst ? 1 : 0, rm->bcst, d->mn, 16 << l, elem);
-                return false;
-            }
-        }
-        {
-            /* {rn-sae}..{rz-sae}：b=1，LL 位编码舍入模式；{sae}：
-             * b=1，LL=00。 */
-            int rc = rcv;
-            int ll = rc ? (rc >= 5 ? 0 : rc - 1) : l;
-            /* B1（APX）：EVEX.b 固定为 1，但不是广播/舍入。 */
-            bool br = rm->bcst != 0 || rc != 0 || f->evexb != 0;
-            /* SCC 形式的 GPR 内存宽度由 reg_w 表达（gprm* 的 mem_w=0 是
-             * "共享宽度"）；EVEX 路径的 mem_w==0 分支按向量宽度解释，
-             * 这里补成实际 GPR 宽度，避免 word/dword/qword 被误判。 */
-            int eff_mem_w = rm_mem_w;
-            if (f->scc && eff_mem_w == 0) {
-                eff_mem_w = rmd->reg_w;
-            }
-            if (!emit_evex_modrm(a, b, f->map, f->pp, f->w != 0, ll, vvvv, reg_field, opc, 1, rm,
-                                 (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
-                                 f->ops[rm_idx] == INSN_OP_K, rm_vec_w, eff_mem_w, f->tuple, z,
-                                 mask, br, d->mn, line, col, f->scc ? a->enc_scc : -1,
-                                 a->enc_dfv)) {
-                return false;
-            }
-        }
-        return emit_trailing_imm(a, f, ol, gw, b, d->mn, line, col);
+        return emit_evex_form(a, d, f, ol, b, gw, l, vvvv, reg_field, reg_idx, rm_idx, rm, rmd,
+                              rm_vec_w, rm_mem_w, opc, line, col);
     }
 
     if (!emit_vex_modrm(a, b, f->map, f->pp, f->w != 0, l, vvvv, reg_field, opc, 1, rm,
@@ -2037,8 +1931,6 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         return false;
     }
     if (f->is4) {
-        /* VEX/XOP /is4：尾随 imm8 的高 4 位是 is4 寄存器号，低 4 位保留为 0。
-         * 非 EVEX 的 VEX/XOP 只有 0–15 号寄存器，不能静默截断。 */
         int code = ol->ops[is4_idx].reg->code;
         if (code < 0 || code > 15) {
             diag_error_c_at("AS187", a->file, ol->ops[is4_idx].line, ol->ops[is4_idx].col,
@@ -2381,53 +2273,34 @@ static const RegDef *mem_egpr_reg(const OperandList *ol, const Operand **at) {
     return NULL;
 }
 
-static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int line, int col,
-                        bool force_vex, int vex_line, int vex_col) {
-    /* 诊断一律用用户写的助记符原文（APX SCC 的 `ccmpnz` 不能退回
-     * `ccmp`）；只改本地副本的 mn，形式数据仍是同一份。 */
-    InsnDef d_alias;
-    if (a->enc_mn != NULL) {
-        d_alias = *d;
-        d_alias.mn = a->enc_mn;
-        d = &d_alias;
-    }
-    int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
-    bool imm_blocked = false;
-    /* 有形式形状全中、只是立即数值域放不下（ADR-0031 D2）。全部落空时
-     * 报值域错误——比「无匹配形式」更贴近用户写错的地方。 */
-    bool imm_range = false;
-    int64_t imm_range_v = 0;
-    bool high_skip = false; /* 有形式因 16..31 号向量寄存器被跳过 */
-    bool mode_skip = false; /* 有形式因模式门控（B16/B32/B64/n64）被跳过 */
-    /* 有形式因 EGPR（r16–r31）没有 REX2 编码位被跳过（ADR-0177 D7）。 */
-    bool egpr_skip = false;
-    const Operand *egpr = egpr_operand(ol);
-    /* 内存基址/变址里的 EGPR：只有 R2OK 传统 GPR 形式有 B4/X4 位
-     * （ADR-0184 D1/D3）。EVEX/VEX 形式必须跳过，不能静默截断。 */
-    const Operand *mem_egpr_at = NULL;
-    const RegDef *mem_egpr = mem_egpr_reg(ol, &mem_egpr_at);
-    /* 首个「内存显式宽度与形式声明冲突」的候选。全部落空时报这条，
-     * 而不是 best_pos 那条类型消息——`mov dword [rax], es` 若按 best_pos
-     * 会报「操作数 2 必须是 16/32/64 位通用寄存器」（命中的是 `mov gprW,
-     * imm` 一类在 pos 1 才失配的形式），与实际写错的地方完全无关
-     * （ADR-0054 §8 诊断分级的最小落地）。 */
-    const Operand *width_op = NULL;
-    int width_got = 0, width_want = 0;
-    bool high_vec = ol_uses_high_vec(ol);
-    bool bcst_mismatch = false;
-    /* 有形式操作数形状全中、只是当前 cpu 缺对应扩展。此时能力缺口比
-     * 「操作数类型不对」更贴近真实原因（`cpu avx512f` 下写
-     * `vaesenc zmm1, zmm2, zmm3`：形状对得上 EVEX 行，缺的是 vaes）。 */
-    bool feat_full = false;
-    int bcst_got = 0;
-    const Operand *bcst_op = NULL;
-    /* 首个因能力缺口被跳过的形式要求。以助记符级要求为初值：全形式都
-     * 落空时（例如操作数个数也不对）仍优先报能力缺口，与原行为一致。 */
-    CpuFeat feat_blocked = cpu_has(a, d->feat) ? cpu_feat_zero() : d->feat;
+/* Accumulated match/rejection state across the form loop of enc_insn_db (TC-443). */
+typedef struct {
+    int best_pos;
+    int best_tag;
+    int best_type;
+    int best_vw;
+    bool imm_blocked;
+    bool imm_range;
+    int64_t imm_range_v;
+    bool high_skip;
+    bool mode_skip;
+    bool egpr_skip;
+    const Operand *egpr;
+    const Operand *mem_egpr_at;
+    const RegDef *mem_egpr;
+    const Operand *width_op;
+    int width_got;
+    int width_want;
+    bool bcst_mismatch;
+    int bcst_got;
+    const Operand *bcst_op;
+    bool feat_full;
+    CpuFeat feat_blocked;
+} EncMatchState;
 
-    /* `{vex}` 要求本助记符至少有一条 VEX 形式（生成器里 VEX.* 的
-     * `.kind == 0`）。没有就直接报前缀错误，不要让后面的通用匹配
-     * 错误盖住真正原因，更不能在只有 EVEX 行时静默发 EVEX。ADR-0143 */
+/* Validate explicit {vex}, {evex}/{nf}, and {rex2} prefix selectors (TC-443). */
+static bool enc_validate_prefix_selectors(Asm *a, const InsnDef *d, const OperandList *ol, int line,
+                                          int col, bool force_vex, int vex_line, int vex_col) {
     if (force_vex) {
         bool has_vex = false;
         for (unsigned k = 0; k < d->n_forms; k++) {
@@ -2442,10 +2315,6 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
             return false;
         }
     }
-
-    /* `{evex}` / `{nf}`（ADR-0174）：先判「本助记符有没有可用形式」，让
-     * 缺形式与缺操作数两种错误分开报，不让通用匹配错误盖住真正原因
-     * （与 `{vex}` 同口径）。`{nf}` 隐含 `{evex}`，故只看 enc_evex。 */
     if (a->enc_evex) {
         bool has_evex = false, has_nf = false;
         for (unsigned k = 0; k < d->n_forms; k++) {
@@ -2471,11 +2340,6 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
             return false;
         }
     }
-
-    /* `{rex2}`（ADR-0177 D3）：仅 64 位模式，并要求本助记符存在**同
-     * 操作数个数**的 R2OK 传统形式。它与 `{vex}`/`{evex}`/`{nf}` 的冲突
-     * 已由调用方 encode_insn 统一拦下（ADR-0190 D2），这里不再重复判定。
-     * 先判这四项，避免落进 expect_nops 的静默零字节路径（BUG-021 同类）。 */
     if (a->enc_rex2) {
         if (a->bits != 64) {
             diag_error_c_at("AS270", a->file, line, col, "'{rex2}' requires 64-bit mode");
@@ -2496,21 +2360,17 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
                             d->mn, ol->n);
             return false;
         }
-        /* REX2 是 APX 编码；没有 apx 能力时按既有能力诊断报告。 */
         if (!cpu_has(a, CPU_FEAT_APX)) {
             cpu_allows(a, CPU_FEAT_APX, d->mn, line, col);
             return false;
         }
     }
+    return true;
+}
 
-    /* NASM 的可省略操作数（`insns.dat` 里打成 `xmmreg*` 的那一位）：省略时
-     * 取第一个操作数的值——
-     *     vpor     ymm0, ymm1   ≡ vpor ymm0, ymm0, ymm1
-     *     vpsrldq  xmm6, 8      ≡ vpsrldq xmm6, xmm6, 8
-     *     vpaddw   ymm2, [mem]  ≡ vpaddw ymm2, ymm2, [mem]
-     * tatum 的数据表用 `role` 记 vvvv 归属（0=保留、1=NDS、2=NDD、3=NDS3），
-     * 带 vvvv 的形式第二位正是 NASM 打 `*` 的那一位，所以这条规则不需要
-     * 给数据表加标记。ADR-0074 D3 */
+/* Dialect-specific operand preparation before form matching (TC-443):
+ * NASM omitted middle VVVV operand expansion and --compat asm86 reg,reg order. */
+static bool enc_prepare_operands(const Asm *a, const InsnDef *d, OperandList *ol) {
     if (a->nasm && ol->n >= 2 && ol->n < 4 && ol->ops[0].kind == OP_REG) {
         for (unsigned k = 0; k < d->n_forms; k++) {
             const InsnForm *f = &INSN_FORMS[d->first_form + k];
@@ -2521,8 +2381,6 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
                 ol->ops[p] = ol->ops[p - 1];
             }
             ol->ops[1] = ol->ops[0];
-            /* 装饰符只属于目的操作数，复制过来的那份必须清掉，否则
-             * `vpor ymm0{k1}, ymm1` 会按「两个操作数都带 mask」去匹配。 */
             ol->ops[1].mask = 0;
             ol->ops[1].zeroing = false;
             ol->ops[1].bcst = 0;
@@ -2531,11 +2389,6 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
             break;
         }
     }
-
-    /* `--compat asm86`：`op reg,reg` 时原汇编器把目的寄存器编进
-     * ModRM.reg（8B/2B/32 等「读」方向），而 tatum 形式表先列存储方向。
-     * 两个操作数都是寄存器且存在「首操作数只收寄存器」的形式时，只考虑
-     * 这类形式（ADR-0162 D3）。 */
     bool asm86_reg_first = false;
     if (a->compat_asm86 && ol->n == 2 && ol->ops[0].kind == OP_REG && ol->ops[1].kind == OP_REG) {
         for (unsigned k = 0; k < d->n_forms; k++) {
@@ -2547,11 +2400,6 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
             }
         }
     }
-    /* 形式表里没有「首操作数只收寄存器」的变体时（如 `TEST gprmW,gprW`
-     * 只有 `85 /r` 一个方向），ASM86 仍把**第一个**寄存器编进 ModRM.reg：
-     * 两个操作数交换后交给 `rm,reg` 形式即可得到同一字节（`TEST AX,CX`
-     * → `85 C1` 而非 `85 C8`）。TEST/XCHG 一类两个寄存器对称，交换不影响
-     * 语义。 */
     if (a->compat_asm86 && !asm86_reg_first && ol->n == 2 && ol->ops[0].kind == OP_REG &&
         ol->ops[1].kind == OP_REG) {
         for (unsigned k = 0; k < d->n_forms; k++) {
@@ -2565,261 +2413,23 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
             }
         }
     }
+    return asm86_reg_first;
+}
 
-    for (unsigned k = 0; k < d->n_forms; k++) {
-        const InsnForm *f = &INSN_FORMS[d->first_form + k];
-        if (asm86_reg_first && !(INSN_OP_DESCS[f->ops[0]].flags & 2)) {
-            continue;
-        }
-        /* `{vex}` 只选生成器里 `VEX.*` 对应的 kind 0；EVEX/legacy
-         * 行即使操作数匹配也不能参与首匹配（ADR-0143）。 */
-        if (force_vex && f->kind != 0) {
-            continue;
-        }
-        /* `{evex}`/`{nf}` 只选 EVEX 形式；`{nf}` 还要求该形式声明 NFOK。
-         * SEL 标记的形式（APX 与同名传统形式同签名）反过来只在显式选择
-         * 下可达——隐式匹配必须让给传统行，否则 `add rax, rbx` 会改用
-         * EVEX 编码、字节与 NASM 不同（ADR-0174 D5）。 */
-        if (a->enc_evex && f->kind != 6) {
-            continue;
-        }
-        if (a->enc_nf && !f->nfok) {
-            continue;
-        }
-        if (f->sel && !a->enc_evex) {
-            continue;
-        }
-        /* ADR-0177 D4：`{rex2}` 只命中 R2OK 传统形式；出现 EGPR 时，
-         * 非 EVEX 且非 R2OK 的形式没有 bit4 编码位，必须跳过（否则
-         * emit_modrm 只会发 code & 7，静默编成 r8）。 */
-        if (a->enc_rex2 && !f->r2ok) {
-            continue;
-        }
-        if (egpr && !a->enc_evex && f->kind != 6 && f->kind != 12 && !f->r2ok) {
-            egpr_skip = true;
-            continue;
-        }
-        /* 内存 EGPR 比寄存器 EGPR 更严：EVEX 的内存基址只有 3 位，
-         * kind 6/12 也接不住，只有传统 GPR 形式的 B4/X4 可用。 */
-        if (mem_egpr && !(f->kind == 4 && f->r2ok)) {
-            egpr_skip = true;
-            continue;
-        }
-        /* APX SCC（ADR-0196）：只有 ccmp/ctest 的助记符后缀能命中
-         * `SCC` 形式；反过来，SCC 助记符只允许命中 SCC 形式。 */
-        if (f->scc) {
-            if (a->enc_scc < 0) {
-                continue;
-            }
-        } else if (a->enc_scc >= 0) {
-            continue;
-        }
-        if (f->nops != ol->n) {
-            continue;
-        }
-        /* 模式限定的形式：push imm 的立即数长度跟着模式默认操作数尺寸
-         * 走（bits 16 → iw、bits 32 → id、bits 64 → is），三个形式不能
-         * 共用一行（ADR-0024 D3）。n64 是它的镜像
-         * （ADR-0020 D3）：GPR 形式的 r32 必须在**匹配阶段**就排除，
-         * 否则它会先接走 `jmp [rax]` 一类本应落到 rm64 的写法。
-         * FIXED（kind 2）的 n64 仍留在发射阶段判——它没有操作数、
-         * 接不走别的形式，而且「push es 在 64 位不可用」这句文案
-         * 比「操作数必须是 16 位寄存器」准确得多（TC-014 冻结）。
-         * MOFFS（kind 8）的 n64 也在匹配阶段排除：长模式的 A0–A3 是
-         * 8 字节绝对地址，与 16/32 位的「偏移」不是一回事，且 NASM 在
-         * 长模式也不走它，排除后回落 ModRM，字节不变（ADR-0024 §8.1）。 */
-        if ((f->b16 && a->bits != 16) || (f->b32 && a->bits != 32) || (f->b64 && a->bits != 64) ||
-            (f->n64 && a->bits == 64 && (f->kind == 4 || f->kind == 8)) ||
-            /* 传统 SSE 的 `.W.` 就是 REX.W（kind 1 是唯一把 f->w 当
-             * REX.W 用的种类；VEX/EVEX 的 W 位在 32 位模式下合法）。
-             * 16/32 位模式没有 REX，build_rex 会静默丢掉这一位，
-             * `fxsave64 [eax]` 于是编出与 `fxsave [eax]` 相同的字节
-             * 且不报错（TC-047 实测）。必须在匹配阶段排除，
-             * 才能落到下面「instruction ... not available in N-bit
-             * mode」这句准确文案上。 */
-            (f->kind == 1 && f->w && a->bits != 64) ||
-            /* EVEX（kind 6）只存在于长模式：32/16 位模式下 0x62 是
-             * BOUND 的操作码，绝不是前缀。此前没有这道门，`bits 32` 下
-             * `vaesenc zmm1, zmm2, zmm3` 会静默编出 `62 …` 这种在实机上
-             * 必然 #UD 的字节（TC-048 实测，连既有 AVX-512 行同病）。
-             * VEX（kind 2/7）在 32 位模式合法，不受影响。 */
-            (f->kind == 6 && a->bits != 64) ||
-            /* REX2（kind 12）只在长模式成立：bits 16/32 下的 D5 不是前缀。
-             * kind 13 是 REX2 立即数（`jmpabs`），同样只在长模式成立。 */
-            (f->kind == 12 && a->bits != 64) || (f->kind == 13 && a->bits != 64)) {
-            mode_skip = true;
-            continue;
-        }
-        /* {k}/{z} 装饰符只允许 EVEX 形式 */
-        if (f->kind != 6) {
-            bool decorated = false;
-            for (int p = 0; p < (int)ol->n; p++) {
-                if (ol->ops[p].mask || ol->ops[p].zeroing || ol->ops[p].bcst || ol->ops[p].rc) {
-                    decorated = true;
-                    break;
-                }
-            }
-            if (decorated) {
-                continue;
-            }
-        }
-        if ((f->kind == 0 || f->kind == 1) && high_vec) {
-            high_skip = true;
-            continue;
-        }
-        int vw = 0, gw = 0, pos = 0, tag = MATCH_OK;
-        for (; pos < f->nops; pos++) {
-            tag = match_insn_op(&ol->ops[pos], f->ops[pos], &vw, &gw);
-            if (tag != MATCH_OK) {
-                break;
-            }
-        }
-        if (tag == MATCH_OK) {
-            /* 64 位通用寄存器在非 64 位模式下没有编码路径（`bits 32`/`16`
-             * 没有 REX）。legacy/GPR 与 SSE 的发射路径已有自己的宽度/模式
-             * 判定（AS185、AS105 等；`umonitor rax` 的 AS234 更具体），
-             * 只有 VEX/EVEX/XOP 这条共用路径缺一道统一的模式门。只看
-             * OP_REG：`m64` 内存操作数（`fld qword [eax]` 等）在 32 位
-             * 模式合法，不能按 f->w 一刀切。 */
-            if ((f->kind == 0 || f->kind == 6 || f->kind == 11) && a->bits != 64) {
-                for (int p = 0; p < (int)ol->n; p++) {
-                    const Operand *op = &ol->ops[p];
-                    if (op->kind == OP_REG && op->reg && reg_is_gpr(op->reg) &&
-                        op->reg->width == 8) {
-                        diag_error_c_at("AS185", a->file, op->line, op->col,
-                                        "64-bit operand is not available in "
-                                        "%d-bit mode",
-                                        a->bits);
-                        return false;
-                    }
-                }
-            }
-            int sel = insn_imm_selectable(a, f, ol, gw, &imm_range_v);
-            if (sel != IMM_SEL_OK) {
-                if (sel == IMM_SEL_RANGE) {
-                    imm_range = true;
-                } else {
-                    imm_blocked = true;
-                }
-                continue;
-            }
-            /* 广播数量参与匹配：同一操作数签名下，半宽转换与 vfpclass 的
-             * L0/L1/L2 广播行只差 {1toN} 的数量，靠行序无法区分，必须按
-             * 数据行登记的 BC<N> 过滤。 */
-            if (f->bcst) {
-                bool bc_ok = false;
-                for (int p = 0; p < (int)ol->n; p++) {
-                    if (ol->ops[p].bcst == (int)f->bcst) {
-                        bc_ok = true;
-                        break;
-                    }
-                }
-                if (!bc_ok) {
-                    if (!bcst_mismatch) {
-                        bcst_mismatch = true;
-                        for (int p = 0; p < (int)ol->n; p++) {
-                            if (ol->ops[p].bcst) {
-                                bcst_got = ol->ops[p].bcst;
-                                bcst_op = &ol->ops[p];
-                            }
-                        }
-                    }
-                    continue;
-                }
-            }
-            /* 0F 及以上的操作码映射（0F / 0F38 / 0F3A）是 80286 才引入的
-             * 空间，8086 上没有这些字节。按**映射级**规则挡，而不是逐行
-             * 补 feature——42 条 0F 行漏标一条就漏放一条，将来新增的行
-             * 也要重新记得标。分支形式例外：jcc 的近形式（0F 8x）与短
-             * 形式（7x）共用一行（BR.jcc:8x:7x），在这里挡掉会把短形式
-             * 也一起弄丢；8086/286 的长分支由 emit_branch_form 展开处理。 */
-            if (f->map != 0 && f->br == 0 && !cpu_has(a, CPU_FEAT_I286)) {
-                /* 覆盖已记录的行级要求：8086 上「整个 0F 空间不存在」
-                 * 才是用户要先知道的事，比「movzx 要 386」更根本。 */
-                feat_blocked = CPU_FEAT_I286;
-                feat_full = true;
-                continue;
-            }
-            /* 逐形式能力检查：同一助记符可混有 VEX/EVEX 等不同扩展
-             * 要求的形式（InsnDef.feat 只登记首形式的最低要求）。
-             * 这里**不能**立即报错返回：非 EVEX 形式对向量宽度只做
-             * 「是不是向量寄存器」的形状匹配，xmm/ymm/zmm 都能命中，
-             * 真正的宽度校验在后面的 emit 阶段。若在此返回，同一助记符
-             * 的 EVEX 形式就永远轮不到——FMA 的 VEX 行要求 fma、EVEX
-             * 行只要 avx512f，而 avx512f 的能力闭包（父级 avx2）不含
-             * fma，`cpu avx512f` 会因此编不出任何 EVEX FMA。故记下首个
-             * 能力缺口继续试后面的形式，全部落空时再报。 */
-            if (!cpu_has(a, f->feat)) {
-                if (cpu_feat_is_zero(feat_blocked)) {
-                    feat_blocked = f->feat;
-                }
-                feat_full = true;
-                continue;
-            }
-            /* AVX512VL：128/256 位的 EVEX 形式在硬件上属于 VL 扩展，
-             * 即使数据行只登记了 avx512f 也必须再要求 avx512vl。
-             * 例外是 LL 被忽略的标量形式（.LIG.，如 vaddss xmm1{rz-sae}），
-             * 它们只属 AVX512F。无装饰符且存在 VEX 等价形式的输入在上一
-             * 轮循环里已命中 VEX 形式，不会走到这里。 */
-            if (f->kind == 6 && !f->lig && form_ll(f, ol, vw) < 2 &&
-                !cpu_allows(a, CPU_FEAT_AVX512VL, d->mn, line, col)) {
-                return false;
-            }
-            /* 段前缀与地址前缀都在语句级发射（ADR-0023 D2）：手写编码
-             * 路径同样需要它们，放在这里不必每条路径各写一遍。 */
-            return emit_insn_form(a, d, f, ol, vw, gw, b, line, col);
-        }
-        /* 同一失配位置上的两个候选里，「内存缺显式宽度」比「只收寄存器的
-         * 类型不符」更贴近用户要补的东西（ADR-0120 D1）：`cvtsi2sd xmm0,
-         * [eax]` 的首个形式是只收寄存器的 `r32`（报 KIND），同一助记符的
-         * `m32!/m64!` 形式在问尺寸（报 NEED_SIZE）；严格大于会让行序在前的
-         * 那条抢走诊断，把「补个 dword」说成「必须是通用寄存器」，而 VEX
-         * 形态（没有同位的只收寄存器候选）一直报得对。行序属于语义
-         * （INV-04），所以平局规则改在这里而不是重排数据行。 */
-        bool better = pos > best_pos;
-        if (!better && pos == best_pos && tag == MATCH_NEED_SIZE && best_tag == MATCH_KIND &&
-            pos < (int)ol->n && ol->ops[pos].kind == OP_MEM) {
-            better = true;
-        }
-        if (better) {
-            best_pos = pos;
-            best_tag = tag;
-            best_type = f->ops[pos];
-            best_vw = vw;
-        }
-        /* 宽度冲突单独记一份：它比「最靠后的失配位置」更贴近用户写错
-         * 的地方。只认内存的**显式**宽度（`op->width > 0`）与正数
-         * `mem_w` 的对比；随 L / 不限 / 远指针源（负值）交给既有路径。 */
-        if (tag == MATCH_WIDTH && !width_op && pos < (int)ol->n && ol->ops[pos].kind == OP_MEM &&
-            ol->ops[pos].width > 0) {
-            const InsnOpDesc *rd = &INSN_OP_DESCS[f->ops[pos]];
-            if (rd->mem_w > 0 && rd->mem_w != ol->ops[pos].width &&
-                form_matches_kinds_only(ol, f)) {
-                width_op = &ol->ops[pos];
-                width_got = ol->ops[pos].width;
-                width_want = rd->mem_w;
-            }
-        }
-    }
-
-    /* 有形式只差广播数量时，报广播数量错误比报操作数类型错误更贴近
-     * 实际写错的地方（类型是匹配的，错的是 {1toN} 的 N）。 */
-    if (bcst_mismatch) {
-        diag_error_c_at("AS231", a->file, bcst_op->line, bcst_op->col,
-                        "invalid broadcast count '{%dto%d}' for '%s'", 1, bcst_got, d->mn);
+/* Report the highest-priority diagnostic when no form in INSN_FORMS matched (TC-443). */
+static bool enc_report_nomatch(Asm *a, const InsnDef *d, OperandList *ol, const EncMatchState *st,
+                               int line, int col) {
+    if (st->bcst_mismatch) {
+        diag_error_c_at("AS231", a->file, st->bcst_op->line, st->bcst_op->col,
+                        "invalid broadcast count '{%dto%d}' for '%s'", 1, st->bcst_got, d->mn);
         return false;
     }
-
-    /* 有形式形状全中、只缺扩展：优先报能力缺口，否则用户会看到
-     * 「操作数必须是 xmm/ymm」这类误导性提示。 */
-    if (feat_full) {
-        cpu_allows(a, feat_blocked, d->mn, line, col);
+    if (st->feat_full) {
+        cpu_allows(a, st->feat_blocked, d->mn, line, col);
         return false;
     }
-
-    /* 全部形式失败。个数都不符时按首个形式的期望个数报告。 */
-    if (best_pos < 0) {
-        if (high_skip) {
+    if (st->best_pos < 0) {
+        if (st->high_skip) {
             for (int p = 0; p < (int)ol->n; p++) {
                 const Operand *op = &ol->ops[p];
                 if (op->kind == OP_REG && op->reg && op->reg->code > 15) {
@@ -2831,27 +2441,25 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
                 }
             }
         }
-        if (egpr_skip && (egpr || mem_egpr)) {
-            if (mem_egpr) {
-                /* 形式级拒收沿用 AS264：该形式没有能承载 EGPR 地址的
-                 * B4/X4 位（ADR-0184 D1）。 */
-                diag_error_c_at("AS264", a->file, mem_egpr_at->line, mem_egpr_at->col,
+        if (st->egpr_skip && (st->egpr || st->mem_egpr)) {
+            if (st->mem_egpr) {
+                diag_error_c_at("AS264", a->file, st->mem_egpr_at->line, st->mem_egpr_at->col,
                                 "extended general-purpose register '%s' is not "
                                 "usable as a memory base or index",
-                                mem_egpr->name);
+                                st->mem_egpr->name);
                 return false;
             }
-            diag_error_c_at("AS269", a->file, egpr->line, egpr->col,
+            diag_error_c_at("AS269", a->file, st->egpr->line, st->egpr->col,
                             "register '%s' is not encodable by '%s': "
                             "GPR 16-31 require an APX REX2 form",
-                            egpr->reg->name, d->mn);
+                            st->egpr->reg->name, d->mn);
             return false;
         }
-        if (!cpu_feat_is_zero(feat_blocked)) {
-            cpu_allows(a, feat_blocked, d->mn, line, col);
+        if (!cpu_feat_is_zero(st->feat_blocked)) {
+            cpu_allows(a, st->feat_blocked, d->mn, line, col);
             return false;
         }
-        if (imm_blocked) {
+        if (st->imm_blocked) {
             const Operand *iop = &ol->ops[ol->n - 1];
             diag_error_c_at("AS232", a->file, iop->line, iop->col,
                             "no immediate form of '%s' matches the strict %d-bit"
@@ -2859,9 +2467,6 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
                             d->mn, iop->width * 8);
             return false;
         }
-        /* 装饰符把同个数（且唯一同个数）的非 EVEX 形式全部过滤掉时，
-         * expect_nops 会静默返回 true（got==want），导致语句不报错、
-         * 零字节输出。此路径必须报装饰符错误。 */
         bool same_nops = false;
         for (unsigned k = 0; k < d->n_forms; k++) {
             if (INSN_FORMS[d->first_form + k].nops == ol->n) {
@@ -2881,46 +2486,28 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
                 }
             }
         }
-        /* 操作数个数对得上、却一个形式都没走到：只可能是模式门控
-         * （B16/B32/B64）把该助记符的全部形式排除了（`bits 32` 的
-         * `les`/`lds`、`bits 64` 的 `pusha` 一族）。少了这条，
-         * expect_nops 会因 got == want 静默返回 true——语句零字节输出
-         * 且不报错（BUG-021）。 */
-        if (same_nops && mode_skip) {
+        if (same_nops && st->mode_skip) {
             diag_error_c_at("AS234", a->file, line, col,
                             "instruction '%s' is not available in %d-bit mode", d->mn, a->bits);
             return false;
         }
         return expect_nops(a, d->mn, ol->n, INSN_FORMS[d->first_form].nops, line, col);
     }
-    /* 内存显式宽度与形式声明冲突。与 imm_range 同理放在 `best_pos < 0`
-     * 之外：其他形式的末位失配会留下针对**它自己**的提示，把真正的
-     * 原因盖掉（`mov dword [rax], es` → 「操作数 2 必须是通用寄存器」）。 */
-    if (width_op) {
-        diag_error_c_at("AS235", a->file, width_op->line, width_op->col,
+    if (st->width_op) {
+        diag_error_c_at("AS235", a->file, st->width_op->line, st->width_op->col,
                         "operand %d of '%s' must be a %d-byte memory operand "
                         "(explicit size is %d bytes)",
-                        (int)(width_op - ol->ops) + 1, d->mn, width_want, width_got);
+                        (int)(st->width_op - ol->ops) + 1, d->mn, st->width_want, st->width_got);
         return false;
     }
-    /* 形状全中、只有值放不进 32 位字段（ADR-0031 D2）。这条必须放在
-     * `best_pos < 0` 之外：否则其他形式（`mov gprmW,gprW` 之类）会先留下
-     * 「操作数 2 必须是通用寄存器」这种**针对另一个形式**的提示，把真正
-     * 的原因（值域）盖掉。 */
-    if (imm_range) {
+    if (st->imm_range) {
         const Operand *iop = &ol->ops[ol->n - 1];
         diag_error_c_at("AS200", a->file, iop->line, iop->col,
                         "value %" PRId64 " out of range for '%s': a 64-bit operand takes a "
                         "sign-extended 32-bit immediate",
-                        imm_range_v, d->mn);
+                        st->imm_range_v, d->mn);
         return false;
     }
-    /* 有形式只是因为「非 64 位模式才可编码」被排除（N64），且**操作数
-     * 本身是匹配的**：真实原因是模式，不是操作数写错。此时报「64 位模式
-     * 不可用」比报「必须是 16 位寄存器」更贴近用户意图。
-     * 判据必须是「忽略 n64 重跑一遍匹配也成立」——只看「有没有 r32
-     * 操作数」会把 `mov es, eax` 这类**形状**不对的写法也报成模式问题
-     * （`mov` 的 cr 行同样是 n64 + 2 操作数）。 */
     if (a->bits == 64) {
         for (unsigned k = 0; k < d->n_forms; k++) {
             const InsnForm *nf = &INSN_FORMS[d->first_form + k];
@@ -2944,8 +2531,186 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
             }
         }
     }
-    report_match_error(a, d, ol, best_pos, best_tag, best_type, best_vw, line, col);
+    report_match_error(a, d, ol, st->best_pos, st->best_tag, st->best_type, st->best_vw, line, col);
     return false;
+}
+
+static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int line, int col,
+                        bool force_vex, int vex_line, int vex_col) {
+    InsnDef d_alias;
+    if (a->enc_mn != NULL) {
+        d_alias = *d;
+        d_alias.mn = a->enc_mn;
+        d = &d_alias;
+    }
+    EncMatchState st;
+    memset(&st, 0, sizeof st);
+    st.best_pos = -1;
+    st.best_tag = MATCH_OK;
+    st.egpr = egpr_operand(ol);
+    st.mem_egpr = mem_egpr_reg(ol, &st.mem_egpr_at);
+    st.feat_blocked = cpu_has(a, d->feat) ? cpu_feat_zero() : d->feat;
+    bool high_vec = ol_uses_high_vec(ol);
+
+    if (!enc_validate_prefix_selectors(a, d, ol, line, col, force_vex, vex_line, vex_col)) {
+        return false;
+    }
+    bool asm86_reg_first = enc_prepare_operands(a, d, ol);
+
+    for (unsigned k = 0; k < d->n_forms; k++) {
+        const InsnForm *f = &INSN_FORMS[d->first_form + k];
+        if (asm86_reg_first && !(INSN_OP_DESCS[f->ops[0]].flags & 2)) {
+            continue;
+        }
+        if (force_vex && f->kind != 0) {
+            continue;
+        }
+        if (a->enc_evex && f->kind != 6) {
+            continue;
+        }
+        if (a->enc_nf && !f->nfok) {
+            continue;
+        }
+        if (f->sel && !a->enc_evex) {
+            continue;
+        }
+        if (a->enc_rex2 && !f->r2ok) {
+            continue;
+        }
+        if (st.egpr && !a->enc_evex && f->kind != 6 && f->kind != 12 && !f->r2ok) {
+            st.egpr_skip = true;
+            continue;
+        }
+        if (st.mem_egpr && !(f->kind == 4 && f->r2ok)) {
+            st.egpr_skip = true;
+            continue;
+        }
+        if (f->scc) {
+            if (a->enc_scc < 0) {
+                continue;
+            }
+        } else if (a->enc_scc >= 0) {
+            continue;
+        }
+        if (f->nops != ol->n) {
+            continue;
+        }
+        if ((f->b16 && a->bits != 16) || (f->b32 && a->bits != 32) || (f->b64 && a->bits != 64) ||
+            (f->n64 && a->bits == 64 && (f->kind == 4 || f->kind == 8)) ||
+            (f->kind == 1 && f->w && a->bits != 64) || (f->kind == 6 && a->bits != 64) ||
+            (f->kind == 12 && a->bits != 64) || (f->kind == 13 && a->bits != 64)) {
+            st.mode_skip = true;
+            continue;
+        }
+        if (f->kind != 6) {
+            bool decorated = false;
+            for (int p = 0; p < (int)ol->n; p++) {
+                if (ol->ops[p].mask || ol->ops[p].zeroing || ol->ops[p].bcst || ol->ops[p].rc) {
+                    decorated = true;
+                    break;
+                }
+            }
+            if (decorated) {
+                continue;
+            }
+        }
+        if ((f->kind == 0 || f->kind == 1) && high_vec) {
+            st.high_skip = true;
+            continue;
+        }
+        int vw = 0, gw = 0, pos = 0, tag = MATCH_OK;
+        for (; pos < f->nops; pos++) {
+            tag = match_insn_op(&ol->ops[pos], f->ops[pos], &vw, &gw);
+            if (tag != MATCH_OK) {
+                break;
+            }
+        }
+        if (tag == MATCH_OK) {
+            if ((f->kind == 0 || f->kind == 6 || f->kind == 11) && a->bits != 64) {
+                for (int p = 0; p < (int)ol->n; p++) {
+                    const Operand *op = &ol->ops[p];
+                    if (op->kind == OP_REG && op->reg && reg_is_gpr(op->reg) &&
+                        op->reg->width == 8) {
+                        diag_error_c_at("AS185", a->file, op->line, op->col,
+                                        "64-bit operand is not available in "
+                                        "%d-bit mode",
+                                        a->bits);
+                        return false;
+                    }
+                }
+            }
+            int sel = insn_imm_selectable(a, f, ol, gw, &st.imm_range_v);
+            if (sel != IMM_SEL_OK) {
+                if (sel == IMM_SEL_RANGE) {
+                    st.imm_range = true;
+                } else {
+                    st.imm_blocked = true;
+                }
+                continue;
+            }
+            if (f->bcst) {
+                bool bc_ok = false;
+                for (int p = 0; p < (int)ol->n; p++) {
+                    if (ol->ops[p].bcst == (int)f->bcst) {
+                        bc_ok = true;
+                        break;
+                    }
+                }
+                if (!bc_ok) {
+                    if (!st.bcst_mismatch) {
+                        st.bcst_mismatch = true;
+                        for (int p = 0; p < (int)ol->n; p++) {
+                            if (ol->ops[p].bcst) {
+                                st.bcst_got = ol->ops[p].bcst;
+                                st.bcst_op = &ol->ops[p];
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
+            if (f->map != 0 && f->br == 0 && !cpu_has(a, CPU_FEAT_I286)) {
+                st.feat_blocked = CPU_FEAT_I286;
+                st.feat_full = true;
+                continue;
+            }
+            if (!cpu_has(a, f->feat)) {
+                if (cpu_feat_is_zero(st.feat_blocked)) {
+                    st.feat_blocked = f->feat;
+                }
+                st.feat_full = true;
+                continue;
+            }
+            if (f->kind == 6 && !f->lig && form_ll(f, ol, vw) < 2 &&
+                !cpu_allows(a, CPU_FEAT_AVX512VL, d->mn, line, col)) {
+                return false;
+            }
+            return emit_insn_form(a, d, f, ol, vw, gw, b, line, col);
+        }
+        bool better = pos > st.best_pos;
+        if (!better && pos == st.best_pos && tag == MATCH_NEED_SIZE && st.best_tag == MATCH_KIND &&
+            pos < (int)ol->n && ol->ops[pos].kind == OP_MEM) {
+            better = true;
+        }
+        if (better) {
+            st.best_pos = pos;
+            st.best_tag = tag;
+            st.best_type = f->ops[pos];
+            st.best_vw = vw;
+        }
+        if (tag == MATCH_WIDTH && !st.width_op && pos < (int)ol->n && ol->ops[pos].kind == OP_MEM &&
+            ol->ops[pos].width > 0) {
+            const InsnOpDesc *rd = &INSN_OP_DESCS[f->ops[pos]];
+            if (rd->mem_w > 0 && rd->mem_w != ol->ops[pos].width &&
+                form_matches_kinds_only(ol, f)) {
+                st.width_op = &ol->ops[pos];
+                st.width_got = ol->ops[pos].width;
+                st.width_want = rd->mem_w;
+            }
+        }
+    }
+
+    return enc_report_nomatch(a, d, ol, &st, line, col);
 }
 
 /* 操作数类别不符的文案。MATCH_KIND 与 MATCH_WIDTH 各查一列诊断类别

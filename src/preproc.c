@@ -929,8 +929,9 @@ bool pp_define_cmdline(PP *pp, const char *def) {
 /* Scan expanded NASM text for `incbin "<path>"` directives and add resolved paths
  * to pp->deps so `tatum --syntax=nasm -M` tracks binary assets (ADR-0266). */
 static void preproc_collect_incbin_deps(PP *pp, const char *src_file, const char *text,
-                                        const char *const *incdirs, int n_incdirs) {
-    if (!text) {
+                                        const char *const *incdirs, int n_incdirs,
+                                        PreprocIncbinResolver resolver) {
+    if (!text || !resolver) {
         return;
     }
     const char *p = text;
@@ -978,7 +979,7 @@ static void preproc_collect_incbin_deps(PP *pp, const char *src_file, const char
                     }
                     memcpy(raw, s, n);
                     raw[n] = '\0';
-                    char *resolved = lang_incbin_resolve(src_file, raw, incdirs, n_incdirs);
+                    char *resolved = resolver(src_file, raw, incdirs, n_incdirs);
                     if (resolved) {
                         dep_add(pp, resolved);
                         free(resolved);
@@ -991,9 +992,9 @@ static void preproc_collect_incbin_deps(PP *pp, const char *src_file, const char
     }
 }
 
-static int run_stream_into(FILE *in, const char *input_name, const char *output, FILE *sink,
-                           SBuf *sink_mem, const TatumOptions *opt, int pass,
-                           TatumPragmas *pragmas) {
+int preproc_run_stream_into(FILE *in, const char *input_name, const char *output, FILE *sink,
+                            SBuf *sink_mem, const TatumOptions *opt, int pass,
+                            TatumPragmas *pragmas, PreprocIncbinResolver incbin_resolver) {
     diag_reset();
 
     bool emit_deps = !sink && !sink_mem && opt && opt->emit_dependencies != 0;
@@ -1121,7 +1122,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
 
     if (capture_dep_mem && ok) {
         preproc_collect_incbin_deps(&pp, input_name, dep_buf.data, opt ? opt->include_dirs : NULL,
-                                    opt ? opt->n_include_dirs : 0);
+                                    opt ? opt->n_include_dirs : 0, incbin_resolver);
     }
     sbuf_free(&dep_buf);
 
@@ -1242,200 +1243,4 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
     }
     sbuf_free(&listing);
     return ok ? 0 : 1;
-}
-
-/* 传统前端的常规入口：产物与清单按 output / list_file 落盘，行为与引入
- * 流水线之前完全一致。 */
-static int run_stream(FILE *in, const char *input_name, const char *output,
-                      const TatumOptions *opt) {
-    return run_stream_into(in, input_name, output, NULL, NULL, opt, 3, NULL);
-}
-
-/* 两段串联（ADR-0071 D3）：预处理写进内存 SBuf，再交给 lang 阶段。
- * 中间结果不落盘、也不经过临时文件；第一段失败立即返回，不级联到汇编
- * 阶段（ADR-0039 D2）。 */
-static int run_pipeline(FILE *in, const char *input_name, const char *output,
-                        const TatumOptions *opt) {
-    /* 第一段：只做预处理。行标记恒开（ADR-0071 D4）——汇编清单与符号表的
-     * 行号要回指源文件；清单属于汇编阶段，这里必须清空。 */
-    TatumOptions pp_opt = *opt;
-    pp_opt.mode = TATUM_MODE_PREPROCESS;
-    pp_opt.emit_line_markers = 1;
-    pp_opt.list_file = NULL;
-    pp_opt.emit_dependencies = 0;
-    pp_opt.emit_asm = 0;
-    pp_opt.dump_tokens = 0;
-
-    /* 第一段写、第二段读的 `%pragma` 状态（ADR-0094 D6）；两个阶段在同一个
-     * 进程里，结构体放在栈上就够，不需要全局。 */
-    TatumPragmas pragmas = {0};
-
-    SBuf mid;
-    sbuf_init(&mid);
-    int rc = run_stream_into(in, input_name, NULL, NULL, &mid, &pp_opt, 2, &pragmas);
-    if (rc != 0) {
-        sbuf_free(&mid);
-        return rc;
-    }
-
-    /* 第二段：输入名仍是源文件——诊断与清单表头都按用户的视角写。 */
-    TatumOptions ln_opt = *opt;
-    ln_opt.mode = TATUM_MODE_ASSEMBLE;
-    rc = lang_run_text(input_name, mid.data ? mid.data : "", output, &ln_opt, &pragmas);
-    for (size_t i = 0; i < pragmas.n_deps; i++) {
-        free(pragmas.deps[i]);
-    }
-    free(pragmas.deps);
-    sbuf_free(&mid);
-    return rc;
-}
-
-/* 按调用方配置创建并绑定诊断上下文；返回之前绑定的上下文。
- * 错误上限（ADR-0039 D6）：0 = 内置默认，-1 = 不限制，N > 0 = 上限。
- *
- * 上限只作用于 lang 前端。`%` 前端是逐行扫、逐行报，行循环不查
- * `diag_over_limit()`；若在这里给它设上限，达到上限后只是「不再打印」而
- * 处理还在继续，与终止说明 `stopping` 不符（ADR-0039 §5 把「% 前端接入
- * 上限」列为复审触发条件，本次不做）。 */
-static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
-    int max_errors = opt ? opt->max_errors : 0;
-    DiagSuppressStatus bad = DIAG_SUPPRESS_OK;
-    const char *bad_spec = NULL;
-    DiagWarnStatus bad_warn = DIAG_WARN_OK;
-    const char *bad_warn_spec = NULL;
-
-    diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL, opt ? opt->diag_user : NULL);
-
-    /* 抑制表（ADR-0057）：先收进 Diag，非法规格等 bind 之后再报，
-     * 否则诊断会落到 fallback sink 上。 */
-    if (opt && opt->suppress) {
-        for (int i = 0; i < opt->n_suppress; i++) {
-            DiagSuppressStatus st = diag_add_suppress(d, opt->suppress[i]);
-            if (st != DIAG_SUPPRESS_OK && bad == DIAG_SUPPRESS_OK) {
-                bad = st;
-                bad_spec = opt->suppress[i];
-            }
-        }
-    }
-
-    /* 警告提升（ADR-0100 D5）：库调用方给非法规格时报 CL023，但不阻断
-     * 运行；与抑制规格的既有口径一致。 */
-    if (opt && opt->warn_error) {
-        diag_set_warn_error_all(d, 1);
-    }
-    if (opt && opt->warn_error_specs) {
-        for (int i = 0; i < opt->n_warn_error_specs; i++) {
-            const char *spec = opt->warn_error_specs[i];
-            int demote = spec && spec[0] == '-';
-            DiagWarnStatus st = diag_add_warn_op(d, demote ? spec + 1 : spec, demote ? 0 : 1);
-            if (st != DIAG_WARN_OK && bad_warn == DIAG_WARN_OK) {
-                bad_warn = st;
-                bad_warn_spec = spec;
-            }
-        }
-    }
-
-    Diag *prev;
-    /* 纯文本预处理路径（syntax != tatum 且 mode == PREPROCESS）逐行
-     * 扫描、不设错误上限；其余路径（tatum 或 pipeline/--no-preprocess 的
-     * lang 段）都要设上限（ADR-0039 D6 / ADR-0260 D5）。 */
-    bool lang_path =
-        !opt || opt->syntax == TATUM_SYNTAX_TATUM || opt->mode != TATUM_MODE_PREPROCESS;
-    if (!lang_path) {
-        prev = diag_bind(d);
-    } else {
-        if (max_errors == 0) {
-            max_errors = TATUM_DEFAULT_MAX_ERRORS;
-        } else if (max_errors < 0) {
-            max_errors = 0; /* 不限制 */
-        }
-        diag_set_max_errors(d, max_errors);
-        prev = diag_bind(d);
-    }
-
-    /* 库调用方给的规格非法：报错但继续（错误计数令退出码为 1）。 */
-    if (bad == DIAG_SUPPRESS_IS_ERROR) {
-        diag_error_c("CL017", NULL, 0, "suppress '%s': error codes cannot be suppressed", bad_spec);
-    } else if (bad == DIAG_SUPPRESS_FULL) {
-        diag_error_c("CL019", NULL, 0, "too many suppress specs (limit %d)", DIAG_MAX_SUPPRESS);
-    } else if (bad != DIAG_SUPPRESS_OK) {
-        diag_error_c("CL018", NULL, 0, "invalid suppress spec '%s'", bad_spec);
-    }
-    if (bad_warn == DIAG_WARN_FULL) {
-        diag_error_c("CL023", NULL, 0, "too many warning specs (limit %d)",
-                     (int)TATUM_MAX_SUPPRESS);
-    } else if (bad_warn != DIAG_WARN_OK) {
-        diag_error_c("CL023", NULL, 0,
-                     "invalid warning spec '%s' (expected a warning code or prefix)",
-                     bad_warn_spec ? bad_warn_spec : "");
-    }
-    return prev;
-}
-
-/* 收尾：按需输出抑制统计（ADR-0059 D5），再解绑。汇总必须发生在解绑
- * 之前——它读的是本次运行绑定的那个 Diag 上的计数。 */
-static void finish_diag(Diag *prev, const TatumOptions *opt) {
-    if (opt && opt->show_suppressed) {
-        diag_report_suppressed();
-    }
-    diag_unbind(prev);
-}
-
-/* ADR-0260 D5：按 mode + syntax 选择执行路径。四套方言对称支持 -E/-M/
- * --no-preprocess，宏系统与流水线完全绑定到 --syntax 单轴。 */
-static int dispatch_run(FILE *in, const char *input_name, const char *output,
-                        const TatumOptions *opt) {
-    int mode = opt ? opt->mode : TATUM_MODE_ASSEMBLE;
-    int syntax = opt ? opt->syntax : TATUM_SYNTAX_TATUM;
-    if (syntax == TATUM_SYNTAX_TATUM) {
-        /* 原生 tatum：宏在 lang 前端内部完成；-E 走卫生展开后把 IR 渲染
-         * 成纯汇编文本（复用 --emit-asm 的渲染路径，ADR-0260 D3）。 */
-        if (mode == TATUM_MODE_PREPROCESS) {
-            TatumOptions eopt = *opt;
-            eopt.emit_asm = 1;
-            return lang_run_stream(in, input_name, output, &eopt, NULL);
-        }
-        return lang_run_stream(in, input_name, output, opt, NULL);
-    }
-    /* NASM / MASM / ASM86：文本预处理 + lang 汇编的两段流水线。 */
-    if (mode == TATUM_MODE_PREPROCESS) {
-        return run_stream(in, input_name, output, opt);
-    }
-    if (mode == TATUM_MODE_ASSEMBLE_NO_PREPROC) {
-        return lang_run_stream(in, input_name, output, opt, NULL);
-    }
-    if (opt && opt->emit_dependencies) {
-        return run_stream(in, input_name, output, opt);
-    }
-    return run_pipeline(in, input_name, output, opt);
-}
-
-int tatum_run_file(const char *input, const char *output, const TatumOptions *opt) {
-    Diag diag;
-    Diag *prev = bind_diag(opt, &diag);
-    if (input && output && outfile_same(input, output)) {
-        diag_error_c("CL010", NULL, 0, "input and output are the same file '%s'", output);
-        finish_diag(prev, opt);
-        return 1;
-    }
-    FILE *in = fopen_utf8(input, "r");
-    if (!in) {
-        diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", input);
-        finish_diag(prev, opt);
-        return 1;
-    }
-    int rc = dispatch_run(in, input, output, opt);
-    fclose(in);
-    finish_diag(prev, opt);
-    return rc;
-}
-
-int tatum_run_stream(FILE *input, const char *input_name, const char *output,
-                     const TatumOptions *opt) {
-    Diag diag;
-    Diag *prev = bind_diag(opt, &diag);
-    const char *name = input_name ? input_name : "<stdin>";
-    int rc = dispatch_run(input, name, output, opt);
-    finish_diag(prev, opt);
-    return rc;
 }
