@@ -166,6 +166,7 @@
 - `tatum-link` 新 CLI 选项的校验放进 `link_main.c` 按格式的校验块（非法组合 `LK009` + exit 2），布局期地址溢出才是 `LK008`（exit 1）：`--lma-base` 只在静态 ELF 生效，校验时动态性看 `libs.n > 0`（`-l` 导入在更后解析）；`LinkImage` 默认 `lma_base = image_base`、`has_lma = false` 保证缺省输出逐字节不变；溢出判断用无符号 `image_base > limit - image_end`，直接写 `base + end` 会回绕成 0。出处：TC-382、ADR-0240、`link_elf_out.c`。
 - 链接器要合成「被引用但未定义」的符号时，必须在**导入解析之前**把它们从候选里排除：`link_elf_imports_resolve` / `link_imports_resolve` 在布局前遍历 `sec == -1 && used` 并直接报 `LK005`，布局函数根本不会执行（症状：在布局入口加日志也看不到，只看到加载期的符号登记）。格式门控用 `img->coff`（COFF→PE）与 `!elf_dynamic`（静态 ELF），OMF/Mach-O 保持原错误。出处：TC-391、ADR-0245、`link_import.c`。
 - **flat binary 里多个输入节各自按自身对齐拼接，不是首尾相接**：`--oformat=binary` 的输出中，同一输出节（如 `.text`）的多个输入节各按节对齐（`.text`=16）就位——`boot.o`/`kern.o` 各一条 `ret` 时镜像是 `C3`@16 与 `C3`@32（中间 15 字节零），不是相邻的 `C3 C3`。写逐字节夹具前先按「输出节顺序 + 每输入节对齐」手推，再用 Debug/Release 两个构建带字节核对；`.bss` 只占内存不写文件，`_end` 仍按内存 VMA 计。出处：ADR-0246 D3、TC-396、`tests/link/bin_e2e.py`。
+- 含内部点号的节名在 `asm_section()` 记号层拼名并校验（ADR-0274 / TC-454）：tatum 切成 `.`/`text`/`.`/`boot`，masm 切成 `.text`/`.`/`boot`，nasm 已把点号留在标识符里；词法器还会把 `..boot` 整体扫成单个 `IDENT`，所以校验必须覆盖以 `..` 开头的标识符，否则 `.text..boot` 会错报 AS153 而不是 AS295。COFF 长名写出器发 `<Zeros=0><Offset>`（不是 `/<offset>`，但 `objfmt_coff_name()` 两种都解），字符串表首 4 字节是表长，名字在 `strtab + offset`；`tatum-link` 的 PE 输出会按 `coff_canon()` 规范化自定义 COFF 节名。出处：ADR-0274、`src/lang_asm_directive.c`、`src/lang_obj_coff.c`、`src/link/link_coff.c`。
 
 ## 6. 诊断
 

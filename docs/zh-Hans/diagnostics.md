@@ -616,6 +616,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS292` | error | `reflect` 的起始与结束标签不在同一节 |
 | `AS293` | error | `reflect` 的结束标签位于起始标签之前 |
 | `AS294` | error | `reflect` 的输出格式不支持（仅 -f bin / elf64 / win64） |
+| `AS295` | error | section 名称非法（语法 ^\.?[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$） |
 
 ### SY — 符号表
 

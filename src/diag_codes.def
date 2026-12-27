@@ -574,6 +574,7 @@ DIAG_CODE(AS291, error, `reflect` 的操作数声明为 extern，未在本目标
 DIAG_CODE(AS292, error, `reflect` 的起始与结束标签不在同一节)
 DIAG_CODE(AS293, error, `reflect` 的结束标签位于起始标签之前)
 DIAG_CODE(AS294, error, `reflect` 的输出格式不支持（仅 -f bin / elf64 / win64）)
+DIAG_CODE(AS295, error, section 名称非法（语法 ^\.?[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

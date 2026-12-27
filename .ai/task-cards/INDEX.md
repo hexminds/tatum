@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 452 张：Confirmed 229、Done 165、Completed 57、Complete 1。
+> 收录 453 张：Confirmed 230、Done 165、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（229）
+### Confirmed（230）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -239,6 +239,7 @@
 | TC-451 | Align Mach-O LC_SEGMENT[_64].fileoff to maximum section alignment | L2 | 2026-12-27 | [TC-451-macho-seg-fileoff.md](TC-451-macho-seg-fileoff.md) |
 | TC-452 | Emit empty LC_DYLD_INFO_ONLY in static MH_EXECUTE images for macOS dyld | L2 | 2026-12-27 | [TC-452-static-macho-dyld-info.md](TC-452-static-macho-dyld-info.md) |
 | TC-453 | Resolve macOS system libraries from SDK .tbd text stubs | L2 | 2026-12-27 | [TC-453-macho-sdk-tbd-stub.md](TC-453-macho-sdk-tbd-stub.md) |
+| TC-454 | Support internal dots in tatum/masm section names | L2 | 2026-12-27 | [TC-454-dotted-section-names.md](TC-454-dotted-section-names.md) |
 
 ### Done（165）
 

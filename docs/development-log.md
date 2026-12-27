@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.514
+version: 0.515
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8721,3 +8721,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   - `TC-453` / `ADR-0273`: `-l system` falls back to SDK TAPI `.tbd` text stubs when `/usr/lib/libSystem.B.dylib` is not a file on disk (macOS 11+); bounded `--- !tapi-tbd` parser added in `src/link/link_macho_dyn.c`, SDK/`-L` probing in `src/link/link_main.c`; `test_link_macho_dyn` gains v3/v4/malformed stub cases (62 checks); `macho64_e2e` static and dynamic both run and exit 42.
 - **Verification**: Debug/Release clean builds 0 warnings; Debug and Release CTest 329/329 each (6 documented SKIPs: `nasm_unimplemented_gen`, `web_demo_smoke`, `link_pe64_e2e`, `link_pe32_e2e`, `elf32_e2e`, `iced_check_8086`); `python tools/verify.py --docs-only` 7/7; `docs/diagnostics.md` regenerated (606 codes / 1705/1705).
 - **Open**: committed after §9 authorization; zh-Hans mirrors for ADR-0266–0270 remain missing (pre-existing).
+
+## 2026-12-27 — TC-454 (ADR-0274 dotted section names)
+
+- **Source**: cross-repo handoff from Matum (`#[section("NAME")]`, ADR-0053 S1 / TC-0177). Owner decision: keep `CL006` (`--syntax=masm` cannot combine with `-f elf64`); provide reply text for Matum.
+- **ADR-0274 (L2, Accepted)**: grammar `^\.?[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$` (<= 255 bytes) assembled at token level in `asm_section()`; lexer DFA, local-label merging, quoted names and `CL006` unchanged. Added zh-Hans mirror and ADR README entry (v1.242).
+- **TC-454**: `src/lang_asm_directive.c` gains `parse_section_name()` / `section_name_valid()` / `section_name_append()` handling tatum (`.`/`text`/`.`/`boot`), masm (`.text`/`.`/`boot`), nasm (`.text.boot`) and the lexer's `..boot` IDENT quirk; new `AS295` error for malformed names, `AS149` retained for missing names, `AS153` for trailing tokens. Regenerated `src/diag_codes_table.h` and `docs/diagnostics.md` (607 codes / 1707/1707 sites); synced `docs/zh-Hans/diagnostics.md` and `docs/syntax-v0.1.md` §9.3 (v1.128).
+- **Tests**: `tests/unit/test_lang_obj.c` adds `test_section_dotted_names` (805 checks total; 26 checks red before implementation) covering tatum+elf64/win64, masm+win64, nasm+elf64, COFF long-name string table `<Zeros=0><Offset=4>` for `.text.boot_entry`, flags/alignment, backward compatibility, and `AS295`/`AS149`/`AS153` boundaries.
+- **End-to-end**: `tatum -f elf64 --syntax=tatum` section table verified; `tatum -f win64 --syntax=masm` `.text.boot_entry` → `tatum-link -e _start` PE64 → exit 42; `tatum-link` ELF64 dotted-section object links cleanly.
+- **Verification**: `python tools/verify.py` Debug 329/329 & Release 329/329 (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`); `python tools/format.py --check` 152 files OK; `python tools/verify.py --docs-only` 7/7 OK.
+- **Open**: left uncommitted for owner §9 authorization; receipt written to `matum/.ai/inbox/`.

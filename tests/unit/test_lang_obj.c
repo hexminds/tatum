@@ -132,21 +132,19 @@ static void test_bin_writer_nasm_section_align(void) {
 /* ---------- 全链路 harness：lex -> parse -> exec -> assemble ---------- */
 
 /* 汇编源码为 LangObj；aopt 为 NULL 时默认 bin。 */
-static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt,
-                        LangObj *obj) {
-    LangLexOptions lex_opt;
-    LangTokVec     tv;
-    LangModule     mod;
-    LangIr         ir;
-    TatumOptions   opt;
-    bool           ok;
+static bool asm_obj_lex_opt(const char *src, const LangLexOptions *lex_opt,
+                            const LangAsmOptions *aopt, LangObj *obj) {
+    LangTokVec   tv;
+    LangModule   mod;
+    LangIr       ir;
+    TatumOptions opt;
+    bool         ok;
 
     memset(&opt, 0, sizeof opt);
     lang_obj_init(obj);
-    lang_lex_options_init(&lex_opt);
     lang_tokvec_init(&tv);
     diag_reset();
-    if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
+    if (!lang_lex("<test>", src, lex_opt, g_pool, &tv)) {
         lang_tokvec_free(&tv);
         return false;
     }
@@ -165,6 +163,13 @@ static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt,
     lang_ir_free(&ir);
     lang_module_free(&mod);
     return ok;
+}
+
+static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt,
+                        LangObj *obj) {
+    LangLexOptions lex_opt;
+    lang_lex_options_init(&lex_opt);
+    return asm_obj_lex_opt(src, &lex_opt, aopt, obj);
 }
 
 static bool asm_obj(const char *src, LangObj *obj) {
@@ -421,6 +426,206 @@ static void test_section_attr_errors(void) {
     /* D10：nobits 节内数据报错 */
     elf64_fail("section .bss\ndb 1\n");
     elf64_fail("section .bss\nnop\n");
+}
+
+/* ADR-0274 / TC-454：含内部点号的节名（tatum / masm / nasm）。 */
+typedef enum { SEC_DIALECT_TATUM, SEC_DIALECT_NASM, SEC_DIALECT_MASM } SecDialect;
+
+static bool asm_obj_dialect(const char *src, SecDialect d, LangAsmFormat fmt, LangObj *obj) {
+    LangLexOptions lex_opt;
+    LangAsmOptions aopt;
+
+    lang_lex_options_init(&lex_opt);
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = fmt;
+    if (d == SEC_DIALECT_NASM) {
+        lex_opt.nasm = true;
+        aopt.nasm = 1;
+    } else if (d == SEC_DIALECT_MASM) {
+        lex_opt.masm = true;
+        aopt.asm86 = 1;
+        aopt.masm = 1;
+    }
+    return asm_obj_lex_opt(src, &lex_opt, &aopt, obj);
+}
+
+static char g_last_diag_code[16];
+
+static void code_capture_sink(void *user, int level, const char *code,
+                              const char *file, int line, int col,
+                              const char *message) {
+    (void)user; (void)level; (void)file; (void)line; (void)col; (void)message;
+    if (code && *code) {
+        snprintf(g_last_diag_code, sizeof g_last_diag_code, "%s", code);
+    }
+}
+
+static void expect_section_name_error(const char *src, SecDialect d, LangAsmFormat fmt,
+                                      const char *expected_code) {
+    Diag   capture;
+    Diag  *prev;
+    LangObj obj;
+
+    memset(&capture, 0, sizeof capture);
+    diag_init(&capture, code_capture_sink, NULL);
+    prev = diag_bind(&capture);
+    g_last_diag_code[0] = '\0';
+    bool ok = asm_obj_dialect(src, d, fmt, &obj);
+    diag_bind(prev);
+    CHECK(!ok);
+    CHECK_STR(g_last_diag_code, expected_code);
+    lang_obj_free(&obj);
+}
+
+static void test_section_dotted_names(void) {
+    static const char *const src =
+        "section .text.boot(exec, alloc, align=16)\n"
+        "nop\n"
+        "section .data.init(write, alloc)\n"
+        "db 1\n"
+        "section .bss.boot(nobits, write, alloc)\n"
+        "resb 8\n"
+        "section .rodata.str1.1\n"
+        "db 2\n";
+
+    /* tatum + elf64 */
+    LangObj obj;
+    CHECK(asm_obj_dialect(src, SEC_DIALECT_TATUM, LANG_FMT_ELF64, &obj));
+    CHECK_I64(obj.n_secs, 4);
+    if (obj.n_secs == 4) {
+        CHECK_STR(obj.secs[0].name, ".text.boot");
+        CHECK_I64(obj.secs[0].flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+        CHECK_I64(obj.secs[0].align, 16);
+        CHECK_I64(obj.secs[0].bytes.len, 1);
+        CHECK_STR(obj.secs[1].name, ".data.init");
+        CHECK_I64(obj.secs[1].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+        CHECK(obj.secs[1].type == LANG_SEC_PROGBITS);
+        CHECK_STR(obj.secs[2].name, ".bss.boot");
+        CHECK(obj.secs[2].type == LANG_SEC_NOBITS);
+        CHECK_I64(obj.secs[2].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+        CHECK_I64(obj.secs[2].size, 8);
+        CHECK_I64(obj.secs[2].bytes.len, 0);
+        CHECK_STR(obj.secs[3].name, ".rodata.str1.1");
+        CHECK_I64(obj.secs[3].flags, ELF64_SHF_ALLOC);
+    }
+    lang_obj_free(&obj);
+
+    /* tatum + win64 */
+    CHECK(asm_obj_dialect(src, SEC_DIALECT_TATUM, LANG_FMT_WIN64, &obj));
+    CHECK_I64(obj.n_secs, 4);
+    if (obj.n_secs == 4) {
+        CHECK_STR(obj.secs[0].name, ".text.boot");
+        CHECK_I64(obj.secs[0].align, 16);
+        CHECK_I64(obj.secs[0].flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+        CHECK_STR(obj.secs[1].name, ".data.init");
+        CHECK_I64(obj.secs[1].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+        CHECK_STR(obj.secs[2].name, ".bss.boot");
+        CHECK(obj.secs[2].type == LANG_SEC_NOBITS);
+        CHECK_I64(obj.secs[2].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+        CHECK_STR(obj.secs[3].name, ".rodata.str1.1");
+    }
+    lang_obj_free(&obj);
+
+    /* masm + win64 */
+    CHECK(asm_obj_dialect(src, SEC_DIALECT_MASM, LANG_FMT_WIN64, &obj));
+    CHECK_I64(obj.n_secs, 4);
+    if (obj.n_secs == 4) {
+        CHECK_STR(obj.secs[0].name, ".text.boot");
+        CHECK_I64(obj.secs[0].align, 16);
+        CHECK_STR(obj.secs[1].name, ".data.init");
+        CHECK_STR(obj.secs[2].name, ".bss.boot");
+        CHECK(obj.secs[2].type == LANG_SEC_NOBITS);
+        CHECK_STR(obj.secs[3].name, ".rodata.str1.1");
+    }
+    lang_obj_free(&obj);
+
+    /* nasm + elf64（既有行为不变） */
+    CHECK(asm_obj_dialect("section .text.boot(exec, alloc, align=16)\nnop\n",
+                          SEC_DIALECT_NASM, LANG_FMT_ELF64, &obj));
+    CHECK_I64(obj.n_secs, 1);
+    CHECK_STR(obj.secs[0].name, ".text.boot");
+    CHECK_I64(obj.secs[0].align, 16);
+    lang_obj_free(&obj);
+
+    /* 无前导点 / 更多层级 / 点后数字段 */
+    CHECK(asm_obj_dialect("section text.boot_2.entry.1(exec)\nnop\n",
+                          SEC_DIALECT_TATUM, LANG_FMT_ELF64, &obj));
+    CHECK_I64(obj.n_secs, 1);
+    CHECK_STR(obj.secs[0].name, "text.boot_2.entry.1");
+    lang_obj_free(&obj);
+    CHECK(asm_obj_dialect("section .text.boot_2.entry.1(exec)\nnop\n",
+                          SEC_DIALECT_MASM, LANG_FMT_WIN64, &obj));
+    CHECK_I64(obj.n_secs, 1);
+    CHECK_STR(obj.secs[0].name, ".text.boot_2.entry.1");
+    lang_obj_free(&obj);
+
+    /* COFF64 >8 字节节名：/offset 长名表 */
+    CHECK(asm_obj_dialect("section .text.boot_entry(exec, alloc, align=16)\n"
+                          "nop\n",
+                          SEC_DIALECT_MASM, LANG_FMT_WIN64, &obj));
+    CHECK_I64(obj.n_secs, 1);
+    if (obj.n_secs == 1) {
+        CHECK_STR(obj.secs[0].name, ".text.boot_entry");
+        SBuf out;
+        sbuf_init(&out);
+        CHECK(lang_obj_write_win64(&obj, &out));
+        if (out.len >= COFF_FILE_HEADER_LEN + COFF_SECTION_HDR_LEN) {
+            const uint8_t *raw = (const uint8_t *)out.data;
+            /* 长名：COFF 写 <Zeros=0><Offset=4>（objfmt_coff_name 同时
+             * 兼容 GNU/NASM 的 "/<offset>" 记法）。 */
+            size_t sh = COFF_FILE_HEADER_LEN;
+            CHECK_I64(raw[sh], 0);
+            CHECK_I64(raw[sh + 1], 0);
+            CHECK_I64(raw[sh + 2], 0);
+            CHECK_I64(raw[sh + 3], 0);
+            uint32_t str_off = (uint32_t)raw[sh + 4] | ((uint32_t)raw[sh + 5] << 8) |
+                               ((uint32_t)raw[sh + 6] << 16) | ((uint32_t)raw[sh + 7] << 24);
+            CHECK_I64(str_off, 4);
+            uint32_t sym_off = (uint32_t)raw[8] | ((uint32_t)raw[9] << 8) |
+                               ((uint32_t)raw[10] << 16) | ((uint32_t)raw[11] << 24);
+            uint32_t n_syms = (uint32_t)raw[12] | ((uint32_t)raw[13] << 8) |
+                              ((uint32_t)raw[14] << 16) | ((uint32_t)raw[15] << 24);
+            size_t strtab = sym_off + (size_t)n_syms * COFF_SYM_LEN;
+            if (strtab + str_off < out.len) {
+                CHECK(strcmp((const char *)raw + strtab + str_off, ".text.boot_entry") == 0);
+            }
+            uint32_t chars = (uint32_t)raw[sh + 36] | ((uint32_t)raw[sh + 37] << 8) |
+                             ((uint32_t)raw[sh + 38] << 16) | ((uint32_t)raw[sh + 39] << 24);
+            CHECK_I64(chars, COFF_SCN_ALIGN_16BYTES | COFF_SCN_CNT_CODE |
+                                 COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ);
+        }
+        sbuf_free(&out);
+    }
+    lang_obj_free(&obj);
+
+    /* 既有单点前缀 / 无点节名完全兼容 */
+    CHECK(asm_obj_dialect("section .boot_text(exec)\nnop\nsection code\nnop\n",
+                          SEC_DIALECT_TATUM, LANG_FMT_ELF64, &obj));
+    CHECK_I64(obj.n_secs, 2);
+    CHECK_STR(obj.secs[0].name, ".boot_text");
+    CHECK_STR(obj.secs[1].name, "code");
+    lang_obj_free(&obj);
+
+    /* 非法形态 */
+    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_ELF64, "AS295");
+    expect_section_name_error("section .text.\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64,
+                              "AS295");
+    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_MASM,
+                              LANG_FMT_WIN64, "AS295");
+    expect_section_name_error("section .text.\n", SEC_DIALECT_MASM, LANG_FMT_WIN64,
+                              "AS295");
+    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_NASM,
+                              LANG_FMT_ELF64, "AS295");
+    expect_section_name_error("section .text.\n", SEC_DIALECT_NASM, LANG_FMT_ELF64,
+                              "AS295");
+    /* 缺名沿用 AS149；合法名之后的额外记号沿用 AS153 */
+    expect_section_name_error("section .\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64, "AS149");
+    expect_section_name_error("section 123\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64, "AS149");
+    expect_section_name_error("section \".text.boot\"\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64,
+                              "AS149");
+    expect_section_name_error("section .text.boot nop\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64,
+                              "AS153");
 }
 
 /* bin 模式下节属性（含 D5 默认）不生效：.bss 仍为 progbits，
@@ -1909,6 +2114,7 @@ static void run_tests(void) {
     test_global_extern_errors();
     test_section_attrs();
     test_section_attr_errors();
+    test_section_dotted_names();
     test_section_bin_mode_unchanged();
     test_elf64_writer_minimal();
     test_win64_writer_minimal();

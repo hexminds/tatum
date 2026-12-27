@@ -476,24 +476,146 @@ dup:
     return false;
 }
 
-bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
+/* ADR-0274 / TC-454：节名语法 ^\.?[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$
+ * （总长 <= 255）。tatum/masm 把内部点号切成独立标点，nasm 则把点号
+ * 保留在标识符里；这里统一在记号层拼名后再按语法校验，不动词法 DFA。 */
+static bool is_sec_name_char(int c, bool first) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' ||
+           (!first && c >= '0' && c <= '9');
+}
+
+static bool section_name_valid(const char *s) {
+    size_t len = strlen(s);
+    if (len == 0 || len > 255) {
+        return false;
+    }
+    size_t i = 0;
+    if (s[i] == '.') {
+        i++;
+    }
+    if (i >= len || !is_sec_name_char((unsigned char)s[i], true)) {
+        return false;
+    }
+    while (i < len && is_sec_name_char((unsigned char)s[i], false)) {
+        i++;
+    }
+    while (i < len) {
+        if (s[i++] != '.') {
+            return false;
+        }
+        if (i >= len || !is_sec_name_char((unsigned char)s[i], false)) {
+            return false;
+        }
+        while (i < len && is_sec_name_char((unsigned char)s[i], false)) {
+            i++;
+        }
+    }
+    return true;
+}
+
+/* 追加一个名字段（标识符，或点号后允许的全十进制数字段，如 .rodata.str1.1）。 */
+static bool section_name_append(const LangTok *t, char *buf, size_t cap, size_t *pos) {
+    const char *p = NULL;
+    if (t->kind == LANG_TOK_IDENT) {
+        p = t->text;
+    } else if (t->kind == LANG_TOK_NUMBER) {
+        bool digits = *t->text != '\0';
+        for (const char *q = t->text; *q; q++) {
+            if (*q < '0' || *q > '9') {
+                digits = false;
+                break;
+            }
+        }
+        if (digits) {
+            p = t->text;
+        }
+    }
+    if (!p) {
+        return false;
+    }
+    size_t n = strlen(p);
+    if (*pos + n >= cap) {
+        return false;
+    }
+    memcpy(buf + *pos, p, n);
+    *pos += n;
+    buf[*pos] = '\0';
+    return true;
+}
+
+static bool parse_section_name(Asm *a, const LangIrStmt *s, size_t *body, char *buf, size_t cap) {
     const LangTok *v = s->v;
     size_t n = s->n;
-    char namebuf[256];
-    const char *name = NULL;
+    size_t i = *body;
+    size_t pos = 0;
+    const LangTok *bad = NULL;
+    buf[0] = '\0';
 
-    if (body < n && v[body].kind == LANG_TOK_IDENT) {
-        name = v[body].text;
-        body++;
-    } else if (body + 1 < n && is_punct(&v[body], ".") && v[body + 1].kind == LANG_TOK_IDENT) {
-        snprintf(namebuf, sizeof namebuf, ".%s", v[body + 1].text);
-        name = namebuf;
-        body += 2;
+    if (i < n && is_punct(&v[i], ".")) {
+        buf[pos++] = '.';
+        buf[pos] = '\0';
+        i++;
+        if (i >= n) {
+            diag_error_c_at("AS149", a->file, s->line, s->col, "section requires a name");
+            return false;
+        }
+        if (!section_name_append(&v[i], buf, cap, &pos)) {
+            bad = &v[i];
+            goto invalid;
+        }
+        i++;
+    } else if (i < n && v[i].kind == LANG_TOK_IDENT) {
+        if (!section_name_append(&v[i], buf, cap, &pos)) {
+            bad = &v[i];
+            goto invalid;
+        }
+        i++;
     } else {
         diag_error_c_at("AS149", a->file, s->line, s->col, "section requires a name");
         return false;
     }
 
+    while (i < n && (is_punct(&v[i], ".") || is_punct(&v[i], "..") ||
+                     (v[i].kind == LANG_TOK_IDENT && strncmp(v[i].text, "..", 2) == 0))) {
+        if (!is_punct(&v[i], ".") || pos + 1 >= cap) {
+            bad = &v[i];
+            goto invalid;
+        }
+        buf[pos++] = '.';
+        buf[pos] = '\0';
+        i++;
+        if (i >= n || !section_name_append(&v[i], buf, cap, &pos)) {
+            bad = i < n ? &v[i] : &v[i - 1];
+            goto invalid;
+        }
+        i++;
+    }
+    if (!section_name_valid(buf)) {
+        bad = &v[i - 1];
+        goto invalid;
+    }
+    *body = i;
+    return true;
+
+invalid:
+    diag_error_c_at("AS295", a->file, bad->line, bad->col,
+                    "invalid section name near '%s' (expected "
+                    "^\\.?[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)*$)",
+                    bad->text);
+    return false;
+}
+
+bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
+    char namebuf[256];
+    const char *name = NULL;
+
+    if (!parse_section_name(a, s, &body, namebuf, sizeof namebuf)) {
+        return false;
+    }
+    name = namebuf;
+
+    const LangTok *v = s->v;
+    size_t n = s->n;
     LangSecType atype;
     uint32_t aflags;
     uint64_t aalign;
