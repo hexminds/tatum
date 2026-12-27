@@ -63,6 +63,14 @@ mode; only the explicitly configured sanitizer tree links dynamically.
    - `src/CMakeLists.txt`: the five `if(NOT MSVC AND NOT APPLE)` blocks that add
      `-static` become `if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)`.
    - `.github/workflows/sanitizers.yml`: configure with `-DTATUM_STATIC_LINK=OFF`.
+   - `.github/workflows/ci.yml` (second round): install the official NASM 3.02 win64 zip
+     (SHA-256 pinned) in the Windows cell and prepend it to `PATH`. The runner image ships an
+     old NASM that the comparison scripts pick up through `shutil.which("nasm")` without a
+     version check, and that NASM cannot write its output object into a temporary directory
+     whose name contains non-ASCII characters.
+   - `tests/compare_nasm/coff_struct.py` (second round): derive the per-case directory name from
+     the case index instead of the (Chinese) case name, matching the convention already used by
+     `macho_struct.py` and `obj32_struct.py`.
    - Docs: `docs/high-level-design.md` (standalone-binary link policy),
      `docs/operations.md` (CI environment + sanitizer tree), `docs/development-status.md`,
      `docs/development-log.md`, `.ai/handoff-practices.md`.
@@ -103,10 +111,10 @@ mode; only the explicitly configured sanitizer tree links dynamically.
 
 ## Files Allowed to Change
 `.github/workflows/ci.yml`, `.github/workflows/sanitizers.yml`, `CMakeLists.txt`,
-`src/CMakeLists.txt`, `docs/high-level-design.md`, `docs/zh-Hans/high-level-design.md`,
-`docs/operations.md`, `docs/zh-Hans/operations.md`, `docs/development-status.md`,
-`docs/development-log.md`, `.ai/handoff-practices.md`, `.ai/task-cards/TC-459-*`,
-`.ai/task-cards/INDEX.md`, `.ai/sessions/*`.
+`src/CMakeLists.txt`, `tests/compare_nasm/coff_struct.py`, `docs/high-level-design.md`,
+`docs/zh-Hans/high-level-design.md`, `docs/operations.md`, `docs/zh-Hans/operations.md`,
+`docs/development-status.md`, `docs/development-log.md`, `.ai/handoff-practices.md`,
+`.ai/bug-log.md`, `.ai/task-cards/TC-459-*`, `.ai/task-cards/INDEX.md`, `.ai/sessions/*`.
 
 ## Explicitly Forbidden
 - No change to the default tree's `-static` link mode, to the instruction tables, to the
@@ -141,4 +149,54 @@ mode; only the explicitly configured sanitizer tree links dynamically.
 - [ ] `.ai/handoff-practices.md` (CI pitfalls)
 
 ## Actual Changes / Deviations
-(filled in at close-out)
+
+**Round 1 — the two defects that kept the matrix red**
+
+1. `.github/workflows/ci.yml`: workflow-level `env: PYTHONIOENCODING: utf-8`. Measured effect on
+   the Windows cells: the 17 `UnicodeEncodeError` failures dropped to 5.
+2. `CMakeLists.txt`: new cache option `TATUM_STATIC_LINK` (`ON`/`OFF`, default `ON`), validated
+   with the same `MATCHES` guard as `TATUM_SANITIZE` / `TATUM_FUZZ`.
+3. `src/CMakeLists.txt`: the five `if(NOT MSVC AND NOT APPLE)` blocks that add `-static` became
+   `if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)`.
+4. `.github/workflows/sanitizers.yml`: configure with `-DTATUM_STATIC_LINK=OFF`.
+
+**Round 2 — deviation: the Windows failures were not only the encoding defect**
+
+The original design assumed the Windows failures were exactly the 17 encoding failures. The first
+run after the encoding fix (`ci` 52140553516, head `5871d345`) showed 5 remaining failures, all
+NASM-dependent, with two distinct causes:
+
+- The runner image ships an old NASM (Strawberry Perl's `C:\Strawberry\c\bin\nasm.EXE`) and the
+  comparison scripts discover NASM through `shutil.which("nasm")` without a version check, so
+  the differential cases compared against NASM 2.x instead of the 3.02 baseline the `EXPECT` tags
+  assume.
+- With NASM 3.02 installed, one case still failed (`win64_coff_struct`): its per-case directory
+  name is derived from the Chinese case name, and NASM on Windows writes through the ANSI code
+  page, which is cp1252 on the runner. The ASCII-only path is the precondition, not the NASM
+  version.
+
+Accepted resolution: install the official NASM 3.02 win64 zip (SHA-256 pinned) in the Windows cell
+and prepend it to `PATH`, and derive `coff_struct.py`'s per-case directory name from the case
+index — the convention `macho_struct.py` and `obj32_struct.py` already follow, with the same
+rationale in their comments. The rejected alternative was to make the comparison scripts refuse a
+non-3.02 NASM or skip on a non-ASCII locale: that silently downgrades the Windows cells to SKIP
+and loses the differential coverage the matrix exists to provide. `tests/compare_nasm/coff_struct.py`
+was added to the whitelist for this reason; the acceptance criteria are unchanged.
+
+**Out of scope discovered by the round: three memory-safety defects**
+
+With the link error fixed, the sanitizer job finally runs the C suite and reports three genuine
+memory-safety defects that the link error had been hiding. They are reproduced, root-caused and
+handed to the next card (see "Handover" below); this card does not fix them, because the fixes
+touch product code and need their own design and card.
+
+## Handover: three memory-safety defects found by the sanitizer job
+
+Reproduced on the remote Ubuntu host (26.04.1, GCC 15.2.0) with `-fsanitize=address`; the remote
+has no clang, so the CI job stays the only Clang witness.
+
+| # | Site | ASan report | Trigger | Root cause |
+| --- | --- | --- | --- | --- |
+| A | `src/lang_asm_data.c:317` `check_nobits_write` | heap-buffer-overflow, 4-byte read 96 bytes before the section array | `bits 64` + a standalone `o64` (`tests/unit/test_lang_asm_reloc.c:12662`) | `a->cur == -1` (no section entered yet) still indexes `a->secs[a->cur]`; the only call site that can see `cur == -1` is the standalone `o64` path (`src/lang_asm.c:349`), which calls `check_nobits_write` before `sec_current()` |
+| B | `src/macro.c:272` `remove_key` + `src/preproc_directive.c:375` `handle_undefalias` | heap-use-after-free in `strcmp` | `%undefalias NAME` | the directive passes `m->name` — the name buffer owned by the macro that `ms_remove` frees — so the next bucket comparison reads freed memory |
+| C | `tests/unit/test_link_bin.c:525` | stack-buffer-overflow, 25-byte read from a 24-byte buffer | the malformed-input case of the reflect-metadata test | the case passes `len = 25` for a 24-byte stack buffer to exercise the "record length is not a multiple of 24" path, but `link_section_append` copies `len` bytes eagerly |

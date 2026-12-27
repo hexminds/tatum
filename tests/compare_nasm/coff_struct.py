@@ -305,14 +305,15 @@ def main() -> int:
 
     failures: list[str] = []
     with tempfile.TemporaryDirectory() as workdir:
-        for case in CASES:
+        for idx, case in enumerate(CASES):
             name = case[0]
             src = case[1]
             nasm_src = case[2] if len(case) > 2 else None
             tatum_extra = case[3] if len(case) > 3 else []
-            case_dir = os.path.join(
-                workdir,
-                name.replace(" ", "_").replace("+", "p").replace(":", "_"))
+            # 目录名只用 ASCII：用例名含中文，Windows runner 的 ANSI 代码页是
+            # cp1252，NASM 写不出目标文件（unable to open output file）。
+            # 与 macho_struct.py / obj32_struct.py 的做法一致。
+            case_dir = os.path.join(workdir, "case_%d" % idx)
             os.makedirs(case_dir, exist_ok=True)
             try:
                 failures.extend(
