@@ -314,7 +314,10 @@ void sbuf_fill(SBuf *b, unsigned char v, uint64_t n) {
 
 /* nobits 节不允许产生文件字节（D10；resb/align 填充除外，已特殊处理）。 */
 bool check_nobits_write(Asm *a, int line, int col) {
-    if (a->pass == 2 && a->secs[a->cur].type == LANG_SEC_NOBITS) {
+    /* a->cur is -1 until a section is entered, and the standalone `o64` path
+     * reaches this check before sec_current() creates the default section —
+     * the guard keeps that case from reading a->secs[-1] (BUG-070). */
+    if (a->pass == 2 && a->cur >= 0 && a->secs[a->cur].type == LANG_SEC_NOBITS) {
         diag_error_c_at("AS126", a->file, line, col, "cannot emit data in nobits section '%s'",
                         a->secs[a->cur].name);
         return false;
