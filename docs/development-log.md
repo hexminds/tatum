@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.529
+version: 0.530
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9087,3 +9087,24 @@ calls only. Red phase: `test_link_coff` 2/105 failed (`.text` size 19 != 3, lead
 0x800/0x801 VMA check: `.data` RVA 0x2000), full Debug/Release CTest **334/334**.
 `docs/design-linker.md` 0.30 records the deferred merge and the archive boundary; `BUG-073`
 is marked fixed for direct inputs.
+
+## 2026-12-28 · P30 Batch 3A draft — ADR-0279 (linker script subset + `--keep-section`) and TC-463
+
+Document-only draft round, no implementation code. `ADR-0279` (`Proposed`, version 0.1)
+decides a self-contained linker script subset for `tatum-link` (`-T`/`--script`:
+`ENTRY(sym)`, `SECTIONS { .out [VMA] [AT(LMA)] [ALIGN(N)] : { *(.in) } }`, location-counter
+`.` and absolute symbol assignments, `/* */` comments) plus `--keep-section <name>` closing
+`ADR-0246` D5. The script applies to static ELF64/ELF32 and `--oformat=binary`; gated off
+PE/Mach-O/OMF/KEX/dynamic ELF/`-g`/`--lma-base`/`--section-first` with `LK009`. Per-section
+64-bit `vma`/`lma` are added to `LinkOutSection` (all address math becomes VMA-aware in
+script mode), script ELF emits one `PT_LOAD` per non-empty output section with page-congruent
+file offsets, and script binary lays out by ascending LMA. `--keep-section` preserves the
+named section in binary/static-ELF output and synthesizes `__start_<stem>`/`__stop_<stem>`
+with a sanitized stem (`__start_drivers`, not GNU ld's unreferenceable `__start_.drivers`,
+which the native tatum lexer reads as local label `.drivers` — measured `AS025`), PROVIDE
+semantics, absent section → image end. New diagnostics `LK031` (script read/syntax), `LK032`
+(script semantics/orphan/mixed bss/keep placement/stem collision), `LK033` (alignment or
+VMA/LMA overlap). `TC-463` (`Draft`, L2) carries the full whitelist, TDD plan and acceptance.
+`docs/adr/README.md` 1.251, `docs/plan/p30-toolchain-maturity-plan.md` 0.5 (Batch 3A points at
+`ADR-0279`), `docs/development-status.md` 2.348; `ADR-0279` and `TC-463` await owner
+`Accepted`/`Confirmed` before any code.

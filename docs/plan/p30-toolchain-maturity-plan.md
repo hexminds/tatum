@@ -1,7 +1,7 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -131,7 +131,7 @@ Every L2 batch requires its ADR to reach `status: Accepted` (owner approval) and
 
 Addresses the primary product-level gap between `tatum`'s assembler and its surrounding toolchain.
 
-### Batch 3A (`TC-463`, L2, new ADR TBD, P26-M2): Lightweight Declarative Linker Script
+### Batch 3A (`TC-463`, L2, `ADR-0279`, P26-M2): Lightweight Declarative Linker Script
 - **Scope**:
   - `-T <script>` supporting a clean, self-contained layout subset for kernels and firmware: `ENTRY(sym)`, `SECTIONS { .out [VMA] [AT(LMA)] [ALIGN(N)] : { *(.in) } }`, location counter `.` symbol assignments, and `--keep-section` (closing `ADR-0246` D5).
   - Applies to ELF64, ELF32, and `--oformat=binary`.
