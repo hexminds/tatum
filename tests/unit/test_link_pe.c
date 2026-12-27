@@ -666,6 +666,121 @@ static void test_boundary_pe32_override(void) {
     diag_unbind(prev);
 }
 
+/* TC-445 / ADR-0270 Slice A: COFF short import by ordinal (NameType=0) for PE64 and PE32. */
+static size_t build_short_import_ordinal(uint8_t *buf, uint16_t machine, uint16_t ordinal,
+                                         const char *sym, const char *dll) {
+    memset(buf, 0, 0x100);
+    size_t slen = strlen(sym) + 1;
+    size_t dlen = strlen(dll) + 1;
+    link_wr16(buf + 0, 0x0000);
+    link_wr16(buf + 2, 0xFFFF);
+    link_wr16(buf + 6, machine);
+    link_wr32(buf + 12, (uint32_t)(slen + dlen));
+    link_wr16(buf + 16, ordinal);
+    link_wr16(buf + 18, 0); /* code, IMPORT_OBJECT_ORDINAL (NameType=0) */
+    memcpy(buf + 20, sym, slen);
+    memcpy(buf + 20 + slen, dll, dlen);
+    return 20 + slen + dlen;
+}
+
+static void test_coff_ordinal_import_pe64(void) {
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+
+    uint8_t imp[0x100];
+    size_t imp_len = build_short_import_ordinal(imp, 0x8664, 42, "OrdFn", "ord.dll");
+    SBuf libbuf;
+    build_one_member_lib(&libbuf, "ord.dll/", imp, imp_len, "OrdFn");
+
+    LinkLib lib;
+    CHECK(link_lib_load_mem("ord64.lib", (const uint8_t *)libbuf.data, libbuf.len, &lib));
+
+    LinkImage img;
+    link_image_init(&img, 0x140000000ull);
+    img.bits = 64;
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t code[8] = {0xE8, 0, 0, 0, 0, 0xC3};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    int sym = link_sym_add(&img, "OrdFn", -1, 0, 1, false);
+    img.syms[sym].used = true;
+    CHECK(link_reloc_add(&img, text, LINK_R_REL32, 1, 0, "OrdFn", -1));
+
+    CHECK(link_lib_resolve_coff(&img, &lib, 1));
+    CHECK(link_imports_resolve(&img, NULL, 0));
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.imports[0].by_ordinal);
+    CHECK_I64(img.imports[0].hint, 42);
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_import_fixup(&img));
+    CHECK(link_relocs_apply(&img));
+
+    int idata = link_section_find_or_add(&img, ".idata", 0xC0000040u, 4, false);
+    uint64_t ilt = link_rd64(img.secs[idata].data + img.imports[0].ilt_off);
+    uint64_t iat = link_rd64(img.secs[idata].data + img.imports[0].iat_off);
+    CHECK(ilt == (0x8000000000000000ull | 42ull));
+    CHECK(iat == (0x8000000000000000ull | 42ull));
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    sbuf_free(&out);
+    sbuf_free(&libbuf);
+    link_lib_free(&lib);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void test_coff_ordinal_import_pe32(void) {
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+
+    uint8_t imp[0x100];
+    size_t imp_len = build_short_import_ordinal(imp, 0x014C, 7, "OrdFn32", "ord32.dll");
+    SBuf libbuf;
+    build_one_member_lib(&libbuf, "ord32.dll/", imp, imp_len, "OrdFn32");
+
+    LinkLib lib;
+    CHECK(link_lib_load_mem("ord32.lib", (const uint8_t *)libbuf.data, libbuf.len, &lib));
+
+    LinkImage img;
+    link_image_init(&img, 0x400000ull);
+    img.bits = 32;
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t code[8] = {0xE8, 0, 0, 0, 0, 0xC3};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    int sym = link_sym_add(&img, "OrdFn32", -1, 0, 1, false);
+    img.syms[sym].used = true;
+    CHECK(link_reloc_add(&img, text, LINK_R_REL32, 1, 0, "OrdFn32", -1));
+
+    CHECK(link_lib_resolve_coff(&img, &lib, 1));
+    CHECK(link_imports_resolve(&img, NULL, 0));
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.imports[0].by_ordinal);
+    CHECK_I64(img.imports[0].hint, 7);
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_import_fixup(&img));
+    CHECK(link_relocs_apply(&img));
+
+    int idata = link_section_find_or_add(&img, ".idata", 0xC0000040u, 4, false);
+    uint32_t ilt = link_rd32(img.secs[idata].data + img.imports[0].ilt_off);
+    uint32_t iat = link_rd32(img.secs[idata].data + img.imports[0].iat_off);
+    CHECK(ilt == (0x80000000u | 7u));
+    CHECK(iat == (0x80000000u | 7u));
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    sbuf_free(&out);
+    sbuf_free(&libbuf);
+    link_lib_free(&lib);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_plain_pe();
     test_import();
@@ -674,6 +789,8 @@ static void run_tests(void) {
     test_pdata_multi();
     test_coff_lib();
     test_coff_two_libs();
+    test_coff_ordinal_import_pe64();
+    test_coff_ordinal_import_pe32();
     test_boundary_pe64();
     test_boundary_pe32_override();
 }

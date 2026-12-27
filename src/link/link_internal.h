@@ -34,13 +34,16 @@ typedef enum {
     LINK_R_ABS32S, /* 符号扩展的 32 位绝对地址 */
     LINK_R_ABS16,
     LINK_R_ABS8,
-    LINK_R_PC16,  /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
-    LINK_R_SEG16, /* 16 位段基址：目标节 rva / 16 + A（OMF，ADR-0223 D7） */
-    LINK_R_FAR16, /* 16:16 远指针：偏移 + 段落号（OMF，ADR-0229） */
-    LINK_R_FAR32, /* 48 位远指针：偏移写 VA、选择子写 0（OMF，ADR-0229） */
-    LINK_R_SEG32, /* 32 位模块的选择子半条：只校验目标，字段写 0 */
-    LINK_R_BASE32 /* 32 位段基址（LOC=13）：PE32 平坦模型写 4 字节 0
-                   * （OMF，ADR-0230） */
+    LINK_R_PC16,     /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
+    LINK_R_SEG16,    /* 16 位段基址：目标节 rva / 16 + A（OMF，ADR-0223 D7） */
+    LINK_R_FAR16,    /* 16:16 远指针：偏移 + 段落号（OMF，ADR-0229） */
+    LINK_R_FAR32,    /* 48 位远指针：偏移写 VA、选择子写 0（OMF，ADR-0229） */
+    LINK_R_SEG32,    /* 32 位模块的选择子半条：只校验目标，字段写 0 */
+    LINK_R_BASE32,   /* 32 位段基址（LOC=13）：PE32 平坦模型写 4 字节 0
+                      * （OMF，ADR-0230） */
+    LINK_R_GOTPCREL, /* ELF64 GOTPCREL/GOTPCRELX/REX_GOTPCRELX (ADR-0270 Slice D) */
+    LINK_R_GOTPC32,  /* ELF64 GOTPC32: GOT + A - P */
+    LINK_R_GOTOFF64  /* ELF64 GOTOFF64: S + A - GOT */
 } LinkRelocKind;
 
 /* OMF FIXUPP 的 frame（ADR-0223 D9）：target 取目标自身的 frame（组内
@@ -93,8 +96,9 @@ typedef struct {
 
 typedef struct {
     char *dll;  /* 导入描述中的 DLL 名 */
-    char *name; /* 导入函数名 */
+    char *name; /* 导入函数名；按序号导入时为 NULL */
     uint32_t hint;
+    bool by_ordinal;       /* true = 按序号导入（hint 存 16 位 ordinal） */
     uint32_t thunk_off;    /* .text 内的桩偏移 */
     uint32_t ilt_off;      /* .idata 内的 ILT 槽偏移 */
     uint32_t iat_off;      /* .idata 内的 IAT 槽偏移 */
@@ -130,9 +134,27 @@ typedef struct {
     uint64_t size;
 } LinkDbgSym;
 
+/* COFF COMDAT selection record (ADR-0270 Slice C / TC-447). */
+typedef struct {
+    char *name;
+    uint8_t sel;
+    uint32_t size;
+    uint8_t *data; /* owned copy of raw bytes for EXACT_MATCH; NULL for bss */
+} LinkComdat;
+
+/* ELF64 GOT slot entry (ADR-0270 Slice D / TC-448). */
+typedef struct {
+    char *sym;
+    uint32_t slot_off;
+} LinkGotEntry;
+
 typedef struct {
     LinkOutSection *secs;
     size_t n_secs, cap_secs;
+    LinkComdat *comdats;
+    size_t n_comdats, cap_comdats;
+    LinkGotEntry *got_entries;
+    size_t n_got_entries, cap_got_entries;
     LinkSym *syms;
     size_t n_syms, cap_syms;
     LinkGroup *groups;
@@ -248,6 +270,7 @@ bool link_dll_has(const LinkDll *dll, const char *sym);
 /* 把仍未被定义的引用符号解析为导入：生成 IAT 槽与 .text 桩。
  * 返回 false 表示有符号无法解析（已报 LK005）。 */
 bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const char *export_name);
+bool link_add_import_ordinal(LinkImage *img, LinkSym *s, const char *dll_name, uint16_t ordinal);
 bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls);
 
 /* 布局：分配各节 RVA/文件偏移，构造 .idata 的尺寸与偏移，

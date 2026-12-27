@@ -46,7 +46,9 @@ enum {
     ELF_R_X86_64_8 = 14,
     ELF_R_X86_64_GOTOFF64 = 25,
     ELF_R_X86_64_GOTPC32 = 26,
-    ELF_R_X86_64_GOT64 = 27
+    ELF_R_X86_64_GOT64 = 27,
+    ELF_R_X86_64_GOTPCRELX = 41,
+    ELF_R_X86_64_REX_GOTPCRELX = 42
 };
 
 typedef struct {
@@ -132,12 +134,23 @@ static bool reloc_kind(uint32_t type, LinkRelocKind *kind, size_t *width) {
         *kind = LINK_R_ABS8;
         *width = 1;
         return true;
-    case ELF_R_X86_64_GOT32:
     case ELF_R_X86_64_GOTPCREL:
-    case ELF_R_X86_64_GOTOFF64:
+    case ELF_R_X86_64_GOTPCRELX:
+    case ELF_R_X86_64_REX_GOTPCRELX:
+        *kind = LINK_R_GOTPCREL;
+        *width = 4;
+        return true;
     case ELF_R_X86_64_GOTPC32:
+        *kind = LINK_R_GOTPC32;
+        *width = 4;
+        return true;
+    case ELF_R_X86_64_GOTOFF64:
+        *kind = LINK_R_GOTOFF64;
+        *width = 8;
+        return true;
+    case ELF_R_X86_64_GOT32:
     case ELF_R_X86_64_GOT64:
-        return false; /* GOT 系列不支持（LK016） */
+        return false; /* 仍不支持（LK016） */
     default:
         return false;
     }

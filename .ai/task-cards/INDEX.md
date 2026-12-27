@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 443 张：Confirmed 220、Done 165、Completed 57、Complete 1。
+> 收录 447 张：Confirmed 224、Done 165、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（220）
+### Confirmed（224）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -230,6 +230,10 @@
 | TC-402 | Emit opt-in label-range metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
+| TC-445 | ADR-0270 Slice A: COFF short-import ordinal imports and Hint propagation | - | 2026-12-27 | [TC-445-coff-ordinal-imports.md](TC-445-coff-ordinal-imports.md) |
+| TC-446 | ADR-0270 Slice B: ELF32 .a static archives in tatum-ar and tatum-link | - | 2026-12-27 | [TC-446-elf32-static-archives.md](TC-446-elf32-static-archives.md) |
+| TC-447 | ADR-0270 Slice C: COFF COMDAT selection rules | - | 2026-12-27 | [TC-447-coff-comdat-selection.md](TC-447-coff-comdat-selection.md) |
+| TC-448 | ADR-0270 Slice D: ELF64 GOT-family relocations and .got synthesis | - | 2026-12-27 | [TC-448-elf-got-relocs.md](TC-448-elf-got-relocs.md) |
 
 ### Done（165）
 

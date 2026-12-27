@@ -318,6 +318,10 @@ static bool import_layout(LinkImage *img) {
 
     cursor = link_align_up(cursor, 2);
     for (size_t i = 0; i < img->n_imports; i++) {
+        if (img->imports[i].by_ordinal) {
+            img->imports[i].hintname_off = 0;
+            continue;
+        }
         img->imports[i].hintname_off = cursor;
         uint32_t len = (uint32_t)strlen(img->imports[i].name) + 3;
         cursor += link_align_up(len, 2);
@@ -360,9 +364,22 @@ bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const cha
     imp->dll = str_dup(dll_name);
     imp->name = str_dup(export_name ? export_name : s->name);
     imp->hint = 0;
+    imp->by_ordinal = false;
     imp->thunk_off = thunk;
     s->sec = text;
     s->off = thunk;
+    return true;
+}
+
+bool link_add_import_ordinal(LinkImage *img, LinkSym *s, const char *dll_name, uint16_t ordinal) {
+    if (!link_add_import(img, s, dll_name, "")) {
+        return false;
+    }
+    LinkImport *imp = &img->imports[img->n_imports - 1];
+    free(imp->name);
+    imp->name = str_dup("");
+    imp->hint = (uint32_t)ordinal;
+    imp->by_ordinal = true;
     return true;
 }
 
@@ -410,27 +427,39 @@ bool link_import_fixup(LinkImage *img) {
     LinkOutSection *ids = &img->secs[idata];
     for (size_t i = 0; i < img->n_imports; i++) {
         LinkImport *imp = &img->imports[i];
-        if ((size_t)imp->hintname_off + 2 + strlen(imp->name) + 1 > ids->size) {
-            diag_error_c("LK008", "tatum-link", 0, "import name is out of range");
-            return false;
-        }
-        uint8_t *hn = ids->data + imp->hintname_off;
-        link_wr16(hn, (uint16_t)imp->hint);
-        memcpy(hn + 2, imp->name, strlen(imp->name) + 1);
-
-        /* ILT/IAT 槽存 hint/name 的 RVA（不是 VA）。 */
-        uint64_t hint_rva = ids->rva + imp->hintname_off;
         if ((size_t)imp->ilt_off + (img->bits == 32 ? 4u : 8u) > ids->size ||
             (size_t)imp->iat_off + (img->bits == 32 ? 4u : 8u) > ids->size) {
             diag_error_c("LK008", "tatum-link", 0, "import slot is out of range");
             return false;
         }
-        if (img->bits == 32) {
-            link_wr32(ids->data + imp->ilt_off, (uint32_t)hint_rva);
-            link_wr32(ids->data + imp->iat_off, (uint32_t)hint_rva);
+        if (imp->by_ordinal) {
+            if (img->bits == 32) {
+                uint32_t entry = 0x80000000u | (imp->hint & 0xFFFFu);
+                link_wr32(ids->data + imp->ilt_off, entry);
+                link_wr32(ids->data + imp->iat_off, entry);
+            } else {
+                uint64_t entry = 0x8000000000000000ull | (uint64_t)(imp->hint & 0xFFFFu);
+                link_wr64(ids->data + imp->ilt_off, entry);
+                link_wr64(ids->data + imp->iat_off, entry);
+            }
         } else {
-            link_wr64(ids->data + imp->ilt_off, hint_rva);
-            link_wr64(ids->data + imp->iat_off, hint_rva);
+            if ((size_t)imp->hintname_off + 2 + strlen(imp->name) + 1 > ids->size) {
+                diag_error_c("LK008", "tatum-link", 0, "import name is out of range");
+                return false;
+            }
+            uint8_t *hn = ids->data + imp->hintname_off;
+            link_wr16(hn, (uint16_t)imp->hint);
+            memcpy(hn + 2, imp->name, strlen(imp->name) + 1);
+
+            /* ILT/IAT 槽存 hint/name 的 RVA（不是 VA）。 */
+            uint64_t hint_rva = ids->rva + imp->hintname_off;
+            if (img->bits == 32) {
+                link_wr32(ids->data + imp->ilt_off, (uint32_t)hint_rva);
+                link_wr32(ids->data + imp->iat_off, (uint32_t)hint_rva);
+            } else {
+                link_wr64(ids->data + imp->ilt_off, hint_rva);
+                link_wr64(ids->data + imp->iat_off, hint_rva);
+            }
         }
 
         uint64_t iat_va = img->image_base + ids->rva + imp->iat_off;

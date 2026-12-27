@@ -1,8 +1,8 @@
 ---
 title: "tatum-link Wave 2 upgrades: MSVC COFF import libs, ELF GOT relocs, ELF32 .a, and COMDAT selection (L2)"
 adr_id: ADR-0270
-version: 0.1
-status: Proposed
+version: 1.0
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
 category: decision
@@ -11,7 +11,7 @@ source_of_truth: false
 
 # ADR-0270 `tatum-link` Wave 2 Upgrades: MSVC `.lib` Import Libs, ELF GOT, ELF32 `.a`, and COMDAT Selection (L2)
 
-- **Status**: Proposed (2026-12-27)
+- **Status**: Accepted (2026-12-27; owner-authorized)
 - **Date**: 2026-12-27
 - **Scope**: `src/link/` (`link_lib.c`, `link_import.c`, `link_coff.c`, `link_elf.c`, `link_elf_out.c`, `link_main.c`), `docs/design-linker.md`, linker unit & e2e tests.
 - **Related**: `ADR-0219` (`tatum-link`), `ADR-0238` (COFF `.lib` archives), `ADR-0248` (ELF64 `.a` archives), `ADR-0257` (linker non-goals).

@@ -933,7 +933,9 @@ static bool link_run_elf(LinkCli *o, LinkImage *img) {
                 }
                 continue;
             }
-            char *apath = img->bits == 64 ? resolve_elf_archive(&o->paths, o->libs.items[i]) : NULL;
+            char *apath = (img->bits == 64 || img->bits == 32)
+                              ? resolve_elf_archive(&o->paths, o->libs.items[i])
+                              : NULL;
             if (apath) {
                 ok = link_lib_load_file(apath, &alibs[n_alibs]);
                 free(apath);

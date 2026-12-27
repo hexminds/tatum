@@ -39,9 +39,10 @@ enum {
     ELF_PF_R = 0x4
 };
 
-static const char *const k_order[] = {
-    ".interp",  ".text",   ".plt",    ".rodata",   ".tatum.symtab", ".tatum.strtab", ".data",
-    ".got.plt", ".dynsym", ".dynstr", ".rela.plt", ".rel.plt",      ".dynamic",      ".bss"};
+static const char *const k_order[] = {".interp",       ".text",         ".plt",    ".rodata",
+                                      ".tatum.symtab", ".tatum.strtab", ".data",   ".got",
+                                      ".got.plt",      ".dynsym",       ".dynstr", ".rela.plt",
+                                      ".rel.plt",      ".dynamic",      ".bss"};
 #define ORDER_N (sizeof k_order / sizeof k_order[0])
 #define RW_FIRST 6 /* ".data" 在 k_order 中的下标 */
 
@@ -157,12 +158,80 @@ static bool set_section_offsets(LinkImage *img, const int *ord, size_t n, bool r
     return true;
 }
 
+static int got_slot_find(const LinkImage *img, const char *sym) {
+    if (!sym) {
+        return -1;
+    }
+    for (size_t i = 0; i < img->n_got_entries; i++) {
+        if (strcmp(img->got_entries[i].sym, sym) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static bool elf_got_prepare(LinkImage *img) {
+    if (img->bits != 64) {
+        return true;
+    }
+    bool need_got = false;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        const LinkOutSection *s = &img->secs[i];
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            const LinkReloc *rel = &s->relocs[r];
+            if (rel->kind == LINK_R_GOTPCREL || rel->kind == LINK_R_GOTPC32 ||
+                rel->kind == LINK_R_GOTOFF64) {
+                need_got = true;
+                if (rel->kind == LINK_R_GOTPCREL && rel->sym && got_slot_find(img, rel->sym) < 0) {
+                    if (img->n_got_entries == img->cap_got_entries) {
+                        size_t cap = img->cap_got_entries ? img->cap_got_entries * 2 : 8;
+                        img->got_entries = (LinkGotEntry *)tatum_xrealloc(
+                            img->got_entries, cap * sizeof *img->got_entries);
+                        img->cap_got_entries = cap;
+                    }
+                    LinkGotEntry *ge = &img->got_entries[img->n_got_entries++];
+                    ge->sym = str_dup(rel->sym);
+                    ge->slot_off = 0;
+                }
+            }
+        }
+    }
+    if (!need_got) {
+        return true;
+    }
+    int got = link_section_find_or_add(img, ".got", ELF_SHF_WRITE | ELF_SHF_ALLOC, 8, false);
+    if (got < 0) {
+        diag_error_c("LK008", "tatum-link", 0, "cannot create .got");
+        return false;
+    }
+    for (size_t i = 0; i < img->n_got_entries; i++) {
+        uint8_t zero[8] = {0};
+        img->got_entries[i].slot_off = (uint32_t)img->secs[got].size;
+        if (!link_section_append(img, got, zero, sizeof zero, 8)) {
+            diag_error_c("LK008", "tatum-link", 0, "cannot grow .got");
+            return false;
+        }
+    }
+    /* Ensure .got has non-zero size when only GOTPC32/GOTOFF64 are used. */
+    if (img->secs[got].size == 0) {
+        uint8_t zero[8] = {0};
+        if (!link_section_append(img, got, zero, sizeof zero, 8)) {
+            diag_error_c("LK008", "tatum-link", 0, "cannot grow .got");
+            return false;
+        }
+    }
+    return true;
+}
+
 bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
     /* ADR-0251 D5：动态 ELF 不支持 reflect 元数据（静态链接与边界符号是其前提）。 */
     if (elf_dynamic(img) &&
         (sec_by_name(img, ".tatum.symtab") >= 0 || sec_by_name(img, ".tatum.strtab") >= 0)) {
         diag_error_c("LK009", "tatum-link", 0,
                      "'.tatum.symtab' is not supported with dynamic ELF output");
+        return false;
+    }
+    if (!elf_got_prepare(img)) {
         return false;
     }
     if (elf_dynamic(img)) {
@@ -371,10 +440,10 @@ bool link_elf_relocs_apply(LinkImage *img) {
         LinkOutSection *s = &img->secs[i];
         for (size_t r = 0; r < s->n_relocs; r++) {
             LinkReloc *rel = &s->relocs[r];
-            size_t width = rel->kind == LINK_R_ADDR64  ? 8
-                           : rel->kind == LINK_R_ABS16 ? 2
-                           : rel->kind == LINK_R_ABS8  ? 1
-                                                       : 4;
+            size_t width = (rel->kind == LINK_R_ADDR64 || rel->kind == LINK_R_GOTOFF64) ? 8
+                           : rel->kind == LINK_R_ABS16                                  ? 2
+                           : rel->kind == LINK_R_ABS8                                   ? 1
+                                                                                        : 4;
             if (!s->data || (uint64_t)rel->offset + width > s->size) {
                 diag_error_c("LK008", "tatum-link", 0, "relocation outside section '%s'", s->name);
                 return false;
@@ -449,6 +518,52 @@ bool link_elf_relocs_apply(LinkImage *img) {
                     return false;
                 }
                 link_wr32(field, (uint32_t)(int32_t)v);
+                break;
+            }
+            case LINK_R_GOTPCREL: {
+                int got_sec = sec_by_name(img, ".got");
+                int ge_idx = got_slot_find(img, rel->sym);
+                if (got_sec < 0 || ge_idx < 0) {
+                    diag_error_c("LK008", "tatum-link", 0, "missing .got slot for '%s'",
+                                 rel->sym ? rel->sym : "?");
+                    return false;
+                }
+                uint32_t slot_off = img->got_entries[ge_idx].slot_off;
+                link_wr64(img->secs[got_sec].data + slot_off, (uint64_t)S);
+                int64_t got_slot_va = base + img->secs[got_sec].rva + (int64_t)slot_off;
+                int64_t v = got_slot_va + rel->addend - P;
+                if (v < INT32_MIN || v > INT32_MAX) {
+                    diag_error_c("LK008", "tatum-link", 0, "GOTPCREL relocation overflows in '%s'",
+                                 s->name);
+                    return false;
+                }
+                link_wr32(field, (uint32_t)(int32_t)v);
+                break;
+            }
+            case LINK_R_GOTPC32: {
+                int got_sec = sec_by_name(img, ".got");
+                if (got_sec < 0) {
+                    diag_error_c("LK008", "tatum-link", 0, "missing .got for GOTPC32");
+                    return false;
+                }
+                int64_t got_va = base + img->secs[got_sec].rva;
+                int64_t v = got_va + rel->addend - P;
+                if (v < INT32_MIN || v > INT32_MAX) {
+                    diag_error_c("LK008", "tatum-link", 0, "GOTPC32 relocation overflows in '%s'",
+                                 s->name);
+                    return false;
+                }
+                link_wr32(field, (uint32_t)(int32_t)v);
+                break;
+            }
+            case LINK_R_GOTOFF64: {
+                int got_sec = sec_by_name(img, ".got");
+                if (got_sec < 0) {
+                    diag_error_c("LK008", "tatum-link", 0, "missing .got for GOTOFF64");
+                    return false;
+                }
+                int64_t got_va = base + img->secs[got_sec].rva;
+                link_wr64(field, (uint64_t)(S + rel->addend - got_va));
                 break;
             }
             default:

@@ -53,6 +53,15 @@ void link_image_free(LinkImage *img) {
         free(s->relocs);
     }
     free(img->secs);
+    for (size_t i = 0; i < img->n_comdats; i++) {
+        free(img->comdats[i].name);
+        free(img->comdats[i].data);
+    }
+    free(img->comdats);
+    for (size_t i = 0; i < img->n_got_entries; i++) {
+        free(img->got_entries[i].sym);
+    }
+    free(img->got_entries);
     for (size_t i = 0; i < img->n_syms; i++) {
         free(img->syms[i].name);
     }

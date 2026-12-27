@@ -627,7 +627,7 @@ static void test_errors(void) {
     uint8_t obj[4096];
     const uint8_t code[] = {0xC3};
     const ESym syms[] = {{"_start", 1, 0, 1, 2}};
-    const ERel got[] = {{0, 1, 9 /* R_X86_64_GOTPCREL */, 0}};
+    const ERel got[] = {{0, 1, 27 /* R_X86_64_GOT64: still unsupported */, 0}};
     size_t len = build_erel(obj, code, 1, syms, 1, got, 1);
 
     LinkImage img;
@@ -1332,6 +1332,156 @@ static void test_elf_archive_unused_and_bad_member(void) {
     diag_unbind(prev);
 }
 
+/* TC-446 / ADR-0270 Slice B: ELF32 .a static archive on-demand pull and class mismatch LK030. */
+static void test_elf32_archive_pull(void) {
+    uint8_t main_o[4096], liba_o[4096], libb_o[4096], bad64_o[4096], ar[16384];
+    const uint8_t main_code[] = {0xE8, 0, 0, 0, 0, 0xC3};
+    const uint8_t a_code[] = {0xE8, 0, 0, 0, 0, 0xC3};
+    const uint8_t b_code[] = {0xC3};
+    const ESym main_syms[] = {{"_start", 1, 0, 1, 2}, {"fa", 0, 0, 1, 2}};
+    const ERel main_rels[] = {{1, 2, 2, -4}}; /* R_386_PC32 */
+    const ESym a_syms[] = {{"fa", 1, 0, 1, 2}, {"fb", 0, 0, 1, 2}};
+    const ERel a_rels[] = {{1, 2, 2, -4}};
+    const ESym b_syms[] = {{"fb", 1, 0, 1, 2}};
+    size_t len_main = build_erel32(main_o, main_code, sizeof main_code, main_syms, 2, main_rels, 1);
+    size_t len_a = build_erel32(liba_o, a_code, sizeof a_code, a_syms, 2, a_rels, 1);
+    size_t len_b = build_erel32(libb_o, b_code, sizeof b_code, b_syms, 1, NULL, 0);
+
+    const char *const names[] = {"liba.o", "libb.o"};
+    const uint8_t *const datas[] = {liba_o, libb_o};
+    const size_t lens[] = {len_a, len_b};
+    const char *const sym_names[] = {"fa", "fb"};
+    const size_t sym_member[] = {0, 1};
+    size_t ar_len = build_gnu_ar(ar, names, datas, lens, 2, sym_names, sym_member, 2);
+
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    LinkImage img;
+    link_image_init(&img, 0x08048000);
+    CHECK(link_elf_load_mem("main32.o", main_o, len_main, &img));
+    CHECK_I64(img.bits, 32);
+    LinkLib lib;
+    CHECK(link_lib_load_mem("libx32.a", ar, ar_len, &lib));
+    CHECK(link_lib_resolve_elf(&img, &lib, 1));
+    CHECK_I64(cap.errors, 0);
+    CHECK(lib.members[0].loaded);
+    CHECK(lib.members[1].loaded);
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_fixup(&img));
+    CHECK(link_elf_relocs_apply(&img));
+    SBuf via;
+    sbuf_init(&via);
+    CHECK(link_elf_build(&img, &via));
+    link_lib_free(&lib);
+    link_image_free(&img);
+
+    LinkImage direct;
+    link_image_init(&direct, 0x08048000);
+    CHECK(link_elf_load_mem("main32.o", main_o, len_main, &direct));
+    CHECK(link_elf_load_mem("liba.o", liba_o, len_a, &direct));
+    CHECK(link_elf_load_mem("libb.o", libb_o, len_b, &direct));
+    CHECK(link_elf_layout(&direct, "_start", NULL));
+    CHECK(link_elf_fixup(&direct));
+    CHECK(link_elf_relocs_apply(&direct));
+    SBuf ref;
+    sbuf_init(&ref);
+    CHECK(link_elf_build(&direct, &ref));
+    CHECK_I64(via.len, ref.len);
+    CHECK(via.len > 0 && memcmp(via.data, ref.data, via.len) == 0);
+    sbuf_free(&via);
+    sbuf_free(&ref);
+    link_image_free(&direct);
+
+    /* ELF64 member pulled into ELF32 link must fail with LK030. */
+    size_t len_bad64 = build_erel(bad64_o, b_code, sizeof b_code, a_syms, 1, NULL, 0);
+    const char *const bnames[] = {"bad64.o"};
+    const uint8_t *const bdatas[] = {bad64_o};
+    const size_t blens[] = {len_bad64};
+    const char *const bsyms[] = {"fa"};
+    const size_t bmem[] = {0};
+    size_t bad_len = build_gnu_ar(ar, bnames, bdatas, blens, 1, bsyms, bmem, 1);
+    link_image_init(&img, 0x08048000);
+    CHECK(link_elf_load_mem("main32.o", main_o, len_main, &img));
+    CHECK(link_lib_load_mem("bad64.a", ar, bad_len, &lib));
+    CHECK(!link_lib_resolve_elf(&img, &lib, 1));
+    CHECK_STR(cap.last_code, "LK030");
+    link_lib_free(&lib);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+/* TC-448 / ADR-0270 Slice D: ELF64 GOT relocations synthesize .got slots. */
+static void test_elf64_got_relocs(void) {
+    uint8_t obj[4096];
+    uint8_t code[24];
+    memset(code, 0, sizeof code);
+    /* offset 0: GOTPCREL(target, -4)
+     * offset 4: GOTPCRELX(target, -4)
+     * offset 8: GOTPC32(_GLOBAL_OFFSET_TABLE_, 0)
+     * offset 12: GOTOFF64(target, 0) [8 bytes]
+     * offset 20: target label (ret) */
+    code[20] = 0xC3;
+    const ESym syms[] = {{"_start", 1, 0, 1, 2}, {"target", 1, 20, 1, 2}};
+    const ERel rels[] = {
+        {0, 2, 9 /* GOTPCREL */, -4},
+        {4, 2, 41 /* GOTPCRELX */, -4},
+        {8, 2, 26 /* GOTPC32 */, 0},
+        {12, 2, 25 /* GOTOFF64 */, 0},
+    };
+    size_t len = build_erel(obj, code, sizeof code, syms, 2, rels, 4);
+
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    const uint64_t base = 0x400000;
+    LinkImage img;
+    link_image_init(&img, base);
+    CHECK(link_elf_load_mem("got.o", obj, len, &img));
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_fixup(&img));
+    CHECK(link_elf_relocs_apply(&img));
+    CHECK_I64(cap.errors, 0);
+
+    int text = -1, got = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".text") == 0) {
+            text = (int)i;
+        } else if (strcmp(img.secs[i].name, ".got") == 0) {
+            got = (int)i;
+        }
+    }
+    CHECK(text >= 0 && got >= 0);
+    if (text >= 0 && got >= 0) {
+        uint64_t text_va = base + img.secs[text].rva;
+        uint64_t target_va = text_va + 20;
+        uint64_t got_va = base + img.secs[got].rva;
+        /* Single deduplicated GOT slot holding target_va. */
+        CHECK_I64(img.n_got_entries, 1);
+        CHECK(link_rd64(img.secs[got].data) == target_va);
+        /* Verify each relocated field. */
+        int32_t d0 = (int32_t)link_rd32(img.secs[text].data + 0);
+        int32_t d1 = (int32_t)link_rd32(img.secs[text].data + 4);
+        int32_t d2 = (int32_t)link_rd32(img.secs[text].data + 8);
+        int64_t d3 = (int64_t)link_rd64(img.secs[text].data + 12);
+        CHECK(d0 == (int32_t)((int64_t)got_va - 4 - (int64_t)(text_va + 0)));
+        CHECK(d1 == (int32_t)((int64_t)got_va - 4 - (int64_t)(text_va + 4)));
+        CHECK(d2 == (int32_t)((int64_t)got_va - (int64_t)(text_va + 8)));
+        CHECK(d3 == (int64_t)(target_va - got_va));
+    }
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_elf_build(&img, &out));
+    CHECK(out.len > 0);
+    sbuf_free(&out);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_merge_pc32();
     test_abs_relocs();
@@ -1347,6 +1497,8 @@ static void run_tests(void) {
     test_elf64_emit_debug_off();
     test_elf_archive_pull();
     test_elf_archive_unused_and_bad_member();
+    test_elf32_archive_pull();
+    test_elf64_got_relocs();
 }
 
 TEST_MAIN()

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.512
+version: 0.513
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8700,3 +8700,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   - Migrated all callers (`cli_run.c`, `lang_exec.c`, `lang_exec_expr.c`, `lang_run.c`, `preproc.c`, `test_diag.c`, `test_lang_exec.c`, `fuzz_tatum.c`), added ABI boundary tests in `test_diag.c`, regenerated `docs/diagnostics.md` / `src/diag_codes_table.h` (606 codes / 1694/1694), and updated `docs/high-level-design.md`.
 - **Verification**: `python tools/format.py --check` (152 files OK); `python tools/verify.py` Debug 329/329 & Release 329/329 (0 warnings); `python tools/check_inv08_golden.py` 5/5 OK on Debug & Release; `python tools/check_arch_docs.py` OK; `python tools/verify.py --docs-only` 7/7 OK.
 - **Open**: left uncommitted for user review (no §9 commit authorization).
+
+## 2026-12-27 — TC-445..TC-448 (ADR-0270 `tatum-link` Wave 2 upgrades)
+
+- Promoted `ADR-0270` (`docs/adr/0270-linker-wave2-import-lib-got-elf32-comdat.md`) to `Accepted` (owner-authorized).
+- **TC-445 (Slice A)**: Extended COFF short-import handling (`src/link/link_internal.h`, `link_import.c`, `link_lib.c`) to support `IMPORT_OBJECT_ORDINAL` (`NameType == 0`) by-ordinal PE32/PE32+ imports (high-bit flag in ILT/IAT, skipping hint/name allocation) and propagate 16-bit `Hint` for named imports. Added `test_coff_ordinal_import_pe64` and `test_coff_ordinal_import_pe32` in `tests/unit/test_link_pe.c`.
+- **TC-446 (Slice B)**: Extended `tatum-ar` (`src/ar/ar_elf.c`) and `tatum-link` (`src/link/link_lib.c`, `link_main.c`) to support ELF32 (`EM_386`, LE, `ET_REL`) `.a` static archives symmetrically with ELF64 (`ADR-0248`), including `-l` archive fallback for 32-bit ELF and `LK030` class-mismatch rejection. Added `test_elf32_archive_pull` in `tests/unit/test_link_elf.c`.
+- **TC-447 (Slice C)**: Added `LinkComdat` tracking on `LinkImage` (`link_internal.h`, `link_image.c`) and enforced COFF COMDAT selection rules 1–6 (`NODUPLICATES`, `ANY`, `SAME_SIZE`, `EXACT_MATCH`, `ASSOCIATIVE`, `LARGEST`) in `src/link/link_coff.c`. Added `test_comdat_selection_rules` in `tests/unit/test_link_coff.c`.
+- **TC-448 (Slice D)**: Added `LINK_R_GOTPCREL`, `LINK_R_GOTPC32`, and `LINK_R_GOTOFF64` plus `LinkGotEntry` synthesis in `src/link/link_elf.c` and `src/link/link_elf_out.c` (`.got` section in R+W segment). Updated `test_errors()` `LK016` check to `R_X86_64_GOT64` and added `test_elf64_got_relocs` in `tests/unit/test_link_elf.c`.
+- Regenerated `docs/diagnostics.md` & `src/diag_codes_table.h` (606 codes / 1704/1704 sites).

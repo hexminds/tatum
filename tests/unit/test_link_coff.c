@@ -358,9 +358,184 @@ static void test_objfmt_coff_name_boundaries(void) {
     CHECK(objfmt_coff_name(raw_slash, strtab, 10, short_name) == NULL);
 }
 
+/* TC-447 / ADR-0270 Slice C: COFF COMDAT selection rules (1..6). */
+static size_t build_comdat_sel_obj(uint8_t *buf, uint8_t sel, const uint8_t *payload,
+                                   uint32_t payload_len, const char *sym_name) {
+    memset(buf, 0, 512);
+    put16(buf + 0, 0x8664); /* AMD64 */
+    put16(buf + 2, 1);      /* NumberOfSections */
+    uint32_t raw_off = 60;
+    uint32_t sym_off = raw_off + payload_len;
+    put32(buf + 8, sym_off);
+    put32(buf + 12, 3); /* section sym + aux + external leader */
+    uint8_t *sh = buf + 20;
+    put_name8(sh + 0, ".text$f");
+    put32(sh + 16, payload_len);
+    put32(sh + 20, raw_off);
+    put32(sh + 36, 0x60501020u); /* CODE|EXECUTE|READ|ALIGN16|LNK_COMDAT */
+    if (payload && payload_len) {
+        memcpy(buf + raw_off, payload, payload_len);
+    }
+    uint8_t *s0 = buf + sym_off;
+    put_name8(s0 + 0, ".text$f");
+    put16(s0 + 12, 1);
+    s0[16] = 3; /* STATIC */
+    s0[17] = 1; /* 1 aux */
+    uint8_t *aux = s0 + 18;
+    put32(aux + 0, payload_len);
+    aux[14] = sel;
+    uint8_t *s2 = s0 + 36;
+    put_name8(s2 + 0, sym_name);
+    put16(s2 + 12, 1);
+    s2[16] = 2; /* EXTERNAL */
+    s2[17] = 0;
+    put32(s2 + 18, 4);
+    return (size_t)(sym_off + 54 + 4);
+}
+
+static size_t build_comdat_assoc_obj(uint8_t *buf, uint8_t primary_sel,
+                                     const uint8_t *primary_bytes, uint32_t primary_len,
+                                     const char *primary_sym, const char *assoc_sym) {
+    memset(buf, 0, 512);
+    put16(buf + 0, 0x8664);
+    put16(buf + 2, 2); /* sec 1: primary, sec 2: associative */
+    uint32_t raw1 = 100;
+    uint32_t raw2 = raw1 + primary_len;
+    uint32_t sym_off = raw2 + 4;
+    put32(buf + 8, sym_off);
+    put32(buf + 12, 6);
+    uint8_t *sh1 = buf + 20;
+    put_name8(sh1 + 0, ".text$p");
+    put32(sh1 + 16, primary_len);
+    put32(sh1 + 20, raw1);
+    put32(sh1 + 36, 0x60501020u);
+    uint8_t *sh2 = buf + 60;
+    put_name8(sh2 + 0, ".rdata$a");
+    put32(sh2 + 16, 4);
+    put32(sh2 + 20, raw2);
+    put32(sh2 + 36, 0x40501040u); /* INIT|READ|ALIGN16|LNK_COMDAT */
+    if (primary_bytes && primary_len) {
+        memcpy(buf + raw1, primary_bytes, primary_len);
+    }
+    put32(buf + raw2, 0x11223344u);
+
+    uint8_t *s = buf + sym_off;
+    put_name8(s + 0, ".text$p");
+    put16(s + 12, 1);
+    s[16] = 3;
+    s[17] = 1;
+    put32(s + 18, primary_len);
+    s[18 + 14] = primary_sel;
+    s += 36;
+    put_name8(s + 0, primary_sym);
+    put16(s + 12, 1);
+    s[16] = 2;
+    s += 18;
+    put_name8(s + 0, ".rdata$a");
+    put16(s + 12, 2);
+    s[16] = 3;
+    s[17] = 1;
+    put32(s + 18, 4);
+    put16(s + 18 + 12, 1); /* associated with section 1 */
+    s[18 + 14] = 5;        /* IMAGE_COMDAT_SELECT_ASSOCIATIVE */
+    s += 36;
+    put_name8(s + 0, assoc_sym);
+    put16(s + 12, 2);
+    s[16] = 2;
+    s += 18;
+    put32(s, 4);
+    return (size_t)(sym_off + 6 * 18 + 4);
+}
+
+static void test_comdat_selection_rules(void) {
+    uint8_t o1[512], o2[512];
+    const uint8_t p4a[4] = {0x90, 0x90, 0x90, 0xC3};
+    const uint8_t p4b[4] = {0xCC, 0xCC, 0xCC, 0xC3};
+    const uint8_t p8[8] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0xC3};
+
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    /* SAME_SIZE (3): equal size succeeds, different size fails LK004. */
+    size_t l1 = build_comdat_sel_obj(o1, 3, p4a, 4, "fn_ss");
+    size_t l2 = build_comdat_sel_obj(o2, 3, p4b, 4, "fn_ss");
+    LinkImage img;
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+
+    l2 = build_comdat_sel_obj(o2, 3, p8, 8, "fn_ss");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(!link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK_STR(cap.last_code, "LK004");
+    link_image_free(&img);
+
+    /* EXACT_MATCH (4): identical bytes succeed, differing bytes fail LK004. */
+    cap.errors = 0;
+    l1 = build_comdat_sel_obj(o1, 4, p4a, 4, "fn_em");
+    l2 = build_comdat_sel_obj(o2, 4, p4a, 4, "fn_em");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+
+    l2 = build_comdat_sel_obj(o2, 4, p4b, 4, "fn_em");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(!link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK_STR(cap.last_code, "LK004");
+    link_image_free(&img);
+
+    /* LARGEST (6): newer strictly larger section redirects leader symbol. */
+    cap.errors = 0;
+    l1 = build_comdat_sel_obj(o1, 6, p4a, 4, "fn_lg");
+    l2 = build_comdat_sel_obj(o2, 6, p8, 8, "fn_lg");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    int si = link_sym_find(&img, "fn_lg");
+    CHECK(si >= 0);
+    uint64_t off_first = img.syms[si].off;
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK_I64(cap.errors, 0);
+    si = link_sym_find(&img, "fn_lg");
+    CHECK(si >= 0 && img.syms[si].off > off_first);
+    link_image_free(&img);
+
+    /* ASSOCIATIVE (5): dropped iff associated primary section is dropped. */
+    cap.errors = 0;
+    l1 = build_comdat_assoc_obj(o1, 2, p4a, 4, "fn_as", "aux_a1");
+    l2 = build_comdat_assoc_obj(o2, 2, p4b, 4, "fn_as", "aux_a2");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK_I64(cap.errors, 0);
+    CHECK(link_sym_find(&img, "aux_a1") >= 0);
+    CHECK(link_sym_find(&img, "aux_a2") < 0);
+    link_image_free(&img);
+
+    /* NODUPLICATES (1): duplicate fails LK004. */
+    cap.errors = 0;
+    l1 = build_comdat_sel_obj(o1, 1, p4a, 4, "fn_nd");
+    l2 = build_comdat_sel_obj(o2, 1, p4a, 4, "fn_nd");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(!link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK_STR(cap.last_code, "LK004");
+    link_image_free(&img);
+
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_read();
     test_comdat();
+    test_comdat_selection_rules();
     test_long_symbols();
     test_bounded_string_table_name();
     test_objfmt_coff_name_boundaries();

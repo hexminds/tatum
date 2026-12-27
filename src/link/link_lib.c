@@ -445,6 +445,7 @@ static bool coff_short_import(LinkImage *img, LinkSym *sym, const uint8_t *data,
     if (machine != want) {
         return lib_bad(who, "COFF import library machine mismatch");
     }
+    uint16_t ord_hint = link_rd16(data + 16);
     uint16_t flags = link_rd16(data + 18);
     unsigned name_type = (unsigned)((flags >> 2) & 7u);
     size_t pos = 20;
@@ -453,6 +454,9 @@ static bool coff_short_import(LinkImage *img, LinkSym *sym, const uint8_t *data,
     if (!lib_next_name(who, data, len, &pos, &imp_sym) ||
         !lib_next_name(who, data, len, &pos, &dll_name)) {
         return false;
+    }
+    if (name_type == 0) {
+        return link_add_import_ordinal(img, sym, dll_name, ord_hint);
     }
     const char *exp_name = imp_sym;
     char *owned = NULL;
@@ -472,6 +476,9 @@ static bool coff_short_import(LinkImage *img, LinkSym *sym, const uint8_t *data,
         exp_name = owned;
     }
     bool ok = link_add_import(img, sym, dll_name, exp_name);
+    if (ok && img->n_imports > 0) {
+        img->imports[img->n_imports - 1].hint = (uint32_t)ord_hint;
+    }
     free(owned);
     return ok;
 }
@@ -480,7 +487,7 @@ static bool coff_short_import(LinkImage *img, LinkSym *sym, const uint8_t *data,
  * 是未定义且被重定位引用（used）、非公共，则拉取其所在成员并读入
  * LinkImage，直到不动点。 */
 bool link_lib_resolve_elf(LinkImage *img, LinkLib *libs, size_t n_libs) {
-    if (!img || img->bits != 64) {
+    if (!img || (img->bits != 32 && img->bits != 64)) {
         return true;
     }
     bool changed = true;
@@ -503,14 +510,28 @@ bool link_lib_resolve_elf(LinkImage *img, LinkLib *libs, size_t n_libs) {
                     continue;
                 }
                 const char *who = m->name[0] ? m->name : lib->path;
-                if (m->len < 64 ||
-                    memcmp(m->data,
-                           "\x7f"
-                           "ELF",
-                           4) != 0 ||
-                    m->data[4] != 2 || m->data[5] != 1 || link_rd16(m->data + 16) != 1 ||
-                    link_rd16(m->data + 18) != 62) {
-                    diag_error_c("LK030", who, 0, "library member is not an ELF64 ET_REL object");
+                bool ok_hdr = false;
+                if (img->bits == 64) {
+                    ok_hdr = m->len >= 64 &&
+                             memcmp(m->data,
+                                    "\x7f"
+                                    "ELF",
+                                    4) == 0 &&
+                             m->data[4] == 2 && m->data[5] == 1 && link_rd16(m->data + 16) == 1 &&
+                             link_rd16(m->data + 18) == 62;
+                } else {
+                    ok_hdr = m->len >= 52 &&
+                             memcmp(m->data,
+                                    "\x7f"
+                                    "ELF",
+                                    4) == 0 &&
+                             m->data[4] == 1 && m->data[5] == 1 && link_rd16(m->data + 16) == 1 &&
+                             link_rd16(m->data + 18) == 3;
+                }
+                if (!ok_hdr) {
+                    diag_error_c("LK030", who, 0,
+                                 img->bits == 64 ? "library member is not an ELF64 ET_REL object"
+                                                 : "library member is not an ELF32 ET_REL object");
                     return false;
                 }
                 m->loaded = true;

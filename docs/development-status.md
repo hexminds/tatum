@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.328
+version: 2.329
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -19,15 +19,15 @@ source_of_truth: true
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/`win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20 coverage/audit; P23–P25 `matum` self-hosting (P24 M7 deferred); P26-M1 bare-metal ELF; P27-M1–M5 `lang` frontend; P28-M1–M5 `sysretq`/boundary symbols/flat binary/ELF64 `.symtab`+DWARF/ELF64 `.a`; P29-M1–M3 cross-repo governance; `tatum-link`/`tatum-ar`/MASM B1–B6/OMF; `tatum-nm` ELF+archives+COFF (`TC-416`/`TC-424`/`TC-426`); architecture remediation (`TC-417`–`TC-423`, see [`plan/architecture-remediation-plan.md`](plan/architecture-remediation-plan.md)); tri-repo governance & env tooling (`TC-428`–`TC-432`); Wave 1 cleanup (`TC-433`–`TC-437`).
 - **Deferred**: `o16`/`o32` prefix-modifies-instruction (ADR-0168 §4); `o64` standalone prefix delivered by TC-398 / ADR-0249.
-- **Pending Proposed ADRs (awaiting owner decision)**: `ADR-0256`, `ADR-0261` (code landed in `d57c5dd3`), `ADR-0270` (`tatum-link` Wave 2). (`ADR-0269` promoted to `Accepted` and delivered in `TC-444`.)
+- **Pending Proposed ADRs (awaiting owner decision)**: `ADR-0256`, `ADR-0261` (code landed in `d57c5dd3`). (`ADR-0269` delivered in `TC-444`; `ADR-0270` delivered in `TC-445`–`TC-448`.)
 
 | Date | Card | Summary |
 | --- | --- | --- |
+| 2026-12-27 | TC-445–448 | Delivered `ADR-0270` (`tatum-link` Wave 2): COFF short-import ordinal imports & `Hint` (`TC-445`); ELF32 `.a` static archives in `tatum-ar` & `tatum-link` (`TC-446`); COFF COMDAT selection rules 1–6 (`TC-447`); ELF64 GOT relocations & `.got` synthesis (`TC-448`). |
 | 2026-12-27 | TC-444 | Delivered `ADR-0269` (closing F-11): added `size_t struct_size` ABI guard, `tatum_options_init()`, and 4 grouped sub-structs (`preproc`/`asm_opt`/`output`/`diag`) in `TatumOptions`; migrated all callers and added ABI boundary unit tests. Debug/Release 329/329. |
 | 2026-12-27 | TC-441–443 | Wave 2 L1 structural cleanup: added `tools/check_arch_docs.py` (106 C files, 5 exes); decoupled `tatum_preproc → tatum_util` via `src/pipeline.c` (`tatum_pipeline`); split `emit_insn_form`, `enc_insn_db`, `body_substitute`. |
 | 2026-12-27 | TC-438–440 | Delivered `ADR-0266`/`0267`/`0268`: native `tatum` `incbin` + `-M` asset deps (`TC-439`); `-MD`/`-MF`/`-MT` compile-and-emit deps (`TC-440`); 3-OS Ninja CI matrix + `tools/check_inv08_golden.py` + `sanitizers.yml` (`TC-438`). |
 | 2026-12-27 | TC-433–437 | Wave 1 cleanup: doc drift alignment & snapshot slimming (`TC-433`); unified `.githooks/pre-commit` (`TC-434`); shared `objfmt_coff_name` (`TC-435`/`BUG-065`); binary-searched `STR_INSNS` & `RENAME_ALIASES` (`TC-436`); wired `TATUM_NASM_INSNS` in CI (`TC-437`). |
-| 2026-12-26 | TC-432 | Upgraded `dev-test-playbook.md` to 8-step lifecycle with Code Review and Push order. |
 
 *(Earlier batches `TC-415`–`TC-428` are archived in [`development-log.md`](./development-log.md) and `.ai/task-cards/INDEX.md`.)*
 
@@ -36,7 +36,7 @@ source_of_truth: true
 - **Instruction data**: `tools/insns.dat` 4947 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115 `[isa]` keys (128-bit mask, append-only). Only `x87` and `avx512vl` lack a `feat` data row. Check both data table and hand-written dispatch before claiming gaps (ADR-0026 §6).
 - **Hand-written encoders**: `in`/`out`, descriptor instructions, string instructions (`movs`/`stos`/`lods`/`cmps`/`scas`), and 13 remaining 80286 members (`design-insn-tables.md` §5).
 - **Modes & encoding**: `bits 16`/`32`/`64` and 8086/286/386 gating closed at mnemonic level; 13 encoding kinds (VEX/EVEX/REX2/XOP/etc.); AVX-512 F/BW/DQ/CD/ER/PF/VL + decorators verified against SDM. Disassembler shares `insns.dat`, with 4 residual `rip-rel` expressiveness boundaries (`design-disassembler.md` §8).
-- **Dialects & diagnostics**: one pipeline bound to `--syntax` (`tatum` default, `nasm`, `masm`, `asm86`; ADR-0260); `-E` stops after expansion, `--no-preprocess` assembles pre-expanded text; `--emit-doc` from native doc comments (ADR-0253). Diagnostics cover **606 codes with 1684/1684 call sites (100%)**, a hard gate.
+- **Dialects & diagnostics**: one pipeline bound to `--syntax` (`tatum` default, `nasm`, `masm`, `asm86`; ADR-0260); `-E` stops after expansion, `--no-preprocess` assembles pre-expanded text; `--emit-doc` from native doc comments (ADR-0253). Diagnostics cover **606 codes with 1704/1704 call sites (100%)**, a hard gate.
 - **Artifacts**: 5 executables — `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` (ELF objects/archives + COFF objects).
 
 ## Next Steps (recommended order)
@@ -70,7 +70,7 @@ source_of_truth: true
 | Executables | 5: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` |
 | Unit tests (selected updated) | 35 binaries; `test_link_coff` **61**, `test_ar_lib` **169**, `test_theme` **290**, `test_lang_asm_*` **15205**, `test_lang_disasm` **11193**, `test_exec` **248** (full table in `testing.md`) |
 | Python black box | `tatum` **505** cases, `tatum-dbg` 70 cases; lexer diff corpus 107 cases |
-| Diagnostic error codes | **606**; coverage **1694/1694 (100%)**, hard gate |
+| Diagnostic error codes | **606**; coverage **1704/1704 (100%)**, hard gate |
 | Controlled docs / ID refs / ADRs | **366** / **7509** / **270** (`check_docs.py`; `docs/zh-Hans/` is translation mirror, not counted) |
 | zh-Hans mirror parity | **360** mirrored pairs: **137** aligned, **223** behind baseline (`tests/zh_hans_mirror_baseline.txt`), **0** ahead |
 | Requirements / risks | 106 FR + 8 NFR (all traced in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
