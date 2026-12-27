@@ -522,7 +522,12 @@ static void test_bin_tatum_metadata(void) {
     bad.bits = 64;
     CHECK(add_sec(&bad, ".text", 6, 16, false, text, sizeof text) >= 0);
     bad.n_inputs = 0;
-    CHECK(add_sec(&bad, ".tatum.symtab", 2, 8, false, rec0, 25) >= 0);
+    /* link_section_append() copies the declared length, so the buffer must
+     * actually hold those bytes — the malformed part is the length value
+     * (25 is not a multiple of 24), not the buffer size (BUG-072). */
+    uint8_t badlen[25];
+    memcpy(badlen, rec0, sizeof rec0);
+    CHECK(add_sec(&bad, ".tatum.symtab", 2, 8, false, badlen, sizeof badlen) >= 0);
     CHECK(add_sec(&bad, ".tatum.strtab", 2, 1, false, (const uint8_t *)"alpha\0", 6) >= 0);
     CHECK(!link_bin_layout(&bad, NULL));
     CHECK_STR(cap.last_code, "LK008");
