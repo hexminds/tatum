@@ -583,8 +583,8 @@
   interrupted run, re-run that case solo first before suspecting product code — no other CTest case writes
   that path. Here it passed solo and then passed both full Debug and Release runs. Source: `SESSION-20261228-06.md`.
 
-- **改内部结构体（`Section`/`LangObjSection`）后必须整树重编，增量 Ninja 可能留下不一致目标文件**：
-  在 `src/lang_asm_internal.h` 新增字段后直接增量构建，测试会出现与改动完全无关的字节错值（本例：`dw t` 取到 0x10、`dw $` 报 `AS023` 且值是指针量级），而源码逻辑正确。判据：同一份源码用全新构建树（`rm -rf build/debug`，或 `--asan` 树）跑同一用例结果正确，即可判定为陈旧目标文件而非产品缺陷。出处：TC-462 实施轮。
+- **改内部结构体（`Section`/`LangObjSection`/`LinkImage`/`LinkComdat`）后必须整树重编，增量 Ninja 可能留下不一致目标文件**：
+  在 `src/lang_asm_internal.h` 新增字段后直接增量构建，测试会出现与改动完全无关的字节错值（本例：`dw t` 取到 0x10、`dw $` 报 `AS023` 且值是指针量级），而源码逻辑正确。在 `src/link/link_internal.h` 的 `LinkImage` 加字段后增量构建，只有 `link_coff.c.obj` 被重编而 `link_image.c.obj` 仍是旧布局：`link_sym_find` 返回 0 后写 `img->syms[si].used` 崩溃（访问 0x21，即 `syms` 被读成 NULL），`test_link_bin` 的 ELF 用例也报与改动无关的字节/布局错值。判据：同一份源码用全新构建树（`rm -rf build/debug` / `rm -rf build/release`，或 `--asan` 树）跑同一用例结果正确，即可判定为陈旧目标文件而非产品缺陷。出处：TC-462、TC-468 实施轮。
 
 - **在 `docs/syntax-v0.1.md` §9.3 新增反引号词要同步 `tests/check_doc_cpu_names.py` 的 `NOT_NAMES`**：
   该门禁把 `### 9.3` 到下一个 `###` 之间所有反引号记号当成 cpu/isa 名，不认识就判红（`'AS299' is not an isa or cpu name`）。新增属性名、选择名、COFF 字段名与相关诊断码时把它们加入 `NOT_NAMES` 的分类注释里；不要改扫描范围或放宽比较。出处：TC-462（`comdat=/leader=/assoc=`）。

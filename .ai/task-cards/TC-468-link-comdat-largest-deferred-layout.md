@@ -2,7 +2,7 @@
 card_id: TC-468
 title: Defer COFF section merges so IMAGE_COMDAT_SELECT_LARGEST emits exactly one copy
 level: L1
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-28
 related_adr: [ADR-0270]
@@ -128,6 +128,8 @@ or generated-artifact contract changes; `LK004` keeps its wording and trigger se
 - `src/link/link_main.c`
 - `src/link/link_lib.c`
 - `tests/unit/test_link_coff.c`
+- `tests/unit/test_link_merge.c` (flush calls only — owner-approved whitelist extension)
+- `tests/unit/test_link_bin.c` (flush call only — owner-approved whitelist extension)
 - `tests/link/coff_comdat_e2e.py`
 - `docs/design-linker.md` (one implementation/boundary sentence)
 - `docs/development-status.md`, `docs/development-log.md`, `docs/test-cases.md` (generated only)
@@ -158,23 +160,54 @@ or generated-artifact contract changes; `LK004` keeps its wording and trigger se
 
 ## Acceptance
 
-- [ ] Red phase: the new unit/e2e assertions fail first (record command + failure counts)
-- [ ] Green phase: `test_link_coff` and `link_coff_comdat_e2e` pass (record pass counts)
-- [ ] Full verification per `AGENTS.md` §2.2 row "编码器/词法/解析器/执行器核心代码":
-      red test first + module tests + full Debug/Release `ctest` 0 failures, 0 warnings
-- [ ] No generated artifact hand-edited; `gen_test_docs --check` green
-- [ ] `BUG-073` updated to `fixed` for direct inputs, archive-member boundary recorded
-- [ ] Controlled documents bumped once (`+0.1`), one commit with `TC-468` anchor
-- [ ] No new compiler warnings
+- [x] Red phase: the new unit/e2e assertions fail first (record command + failure counts)
+      — `test_link_coff` 2/105 failed (`19 != 3`, `16 != 0`); `coff_comdat_e2e` failed
+      `largest` bytes `aac3…bb90c3`
+- [x] Green phase: `test_link_coff` 125 checks, `test_link_merge` 46, `test_link_bin` 139,
+      `link_coff_comdat_e2e` pass (including the 0x800/0x801 VMA check, `.data` RVA 0x2000)
+- [x] Full verification per `AGENTS.md` §2.2 row "编码器/词法/解析器/执行器核心代码":
+      red test first + module tests + full Debug/Release `ctest` 334/334, 0 warnings
+- [x] No generated artifact hand-edited; `gen_test_docs --check` green
+- [x] `BUG-073` updated to `fixed` for direct inputs, archive-member boundary recorded
+- [x] Controlled documents bumped once (`+0.1`), one commit with `TC-468` anchor (pending
+      owner §9 commit authorization; nothing committed yet)
+- [x] No new compiler warnings
 
 ## Documents to Sync
 
-- [ ] `docs/design-linker.md` (deferred merge + archive boundary)
-- [ ] `docs/development-status.md` (snapshot), `docs/development-log.md` (entry)
-- [ ] `.ai/bug-log.md` (`BUG-073` status), `.ai/sessions/` handoff, card indexes regenerated
-- [ ] `docs/test-cases.md` only if the CTest list changes
+- [x] `docs/design-linker.md` (0.29 → 0.30; deferred merge + archive boundary)
+- [x] `docs/development-status.md` (2.347), `docs/development-log.md` (0.529 entry)
+- [x] `.ai/bug-log.md` (`BUG-073` status), `.ai/sessions/` handoff, card indexes regenerated
+- [x] `docs/test-cases.md` unchanged (no CTest list change)
 
 ## Actual Changes / Deviations (fill in when done)
 
-Not started — this card is `Draft`; implementation may begin only after the owner confirms it
-(`status: Confirmed`).
+- Implemented as planned in `src/link/link_coff.c`: `coff_parse()` builds a `CoffPending`
+  node (owned section bytes, `CoffPendSym` list, per-section `CoffPendReloc` list, COMDAT
+  selection/leader metadata); `link_coff_load_mem()` queues it on `img->pending_coff` and
+  clears the queue when a parse fails; `link_coff_flush()` runs `coff_select()` over all
+  pending inputs and then `coff_merge_node()` in input order; `coff_pending_clear()` frees
+  the queue array because `link_image_free()` (`link_image.c`, not whitelisted) does not know
+  about it.
+- Deviation from the file-list note: `LinkComdat` stores `CoffPendSec *winner` instead of the
+  proposed `img_sec` image-section index, because selection runs before layout and the winner
+  is a pending section; the pointer is cleared at the end of flush.
+- Archive-member boundary: when a `LARGEST` replacement arrives after the earlier winner was
+  already merged (`rec->winner == NULL`, i.e. `.lib` member flush), the section is marked
+  `replace_leader` and the existing leader symbol is redirected exactly like the old
+  `comdat_replace` branch, so no `LK004` and both copies remain — `BUG-073` stays open for
+  archive members only.
+- Associative drops: `coff_propagate_assoc()` runs per input during selection and once more
+  across all pending inputs afterwards, so associative sections of an earlier `LARGEST` loser
+  are dropped too.
+- Whitelist extension approved by the owner: `tests/unit/test_link_merge.c` (flush calls plus
+  the duplicate-strong-definition case moved to flush-time `LK004`) and
+  `tests/unit/test_link_bin.c` (one flush call). `tests/unit/test_link_coff.c` existing cases
+  gained flush calls; the old `LARGEST` redirect-offset assertion became "one copy, leader
+  offset 0".
+- Stale incremental objects: touching `LinkImage` in `link_internal.h` required `rm -rf
+  build/debug` and `rm -rf build/release`; without it `link_image.c.obj` kept the old struct
+  offsets and the unit tests crashed writing `img->syms[si].used` (recorded in
+  `.ai/handoff-practices.md`).
+- Mixed-error diagnostic ordering (card item 3): no existing test pins a COMDAT error mixed
+  with a relocation/import error; none changed.

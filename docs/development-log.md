@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.528
+version: 0.529
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9061,3 +9061,29 @@ forbids touching `src/link/`). Debug and Release both pass **334/334** CTest cas
 phase failed 46/822 (`test_lang_exec`), 28/674 (`test_lang_asm_data`) and 53/924
 (`test_lang_obj`) checks, and two pre-existing expectations that pinned the old "tatum rejects
 `dd 1.5`" behaviour were rewritten as the only changed pins.
+
+## 2026-12-28 · TC-468 (BUG-073) — deferred COFF COMDAT merge so LARGEST emits one copy
+
+`TC-468` (L1, owner-confirmed; no new ADR — the target behaviour was already defined by
+`ADR-0270` Slice C and `docs/design-linker.md`) fixes `BUG-073`: `tatum-link` now emits
+exactly one copy for `IMAGE_COMDAT_SELECT_LARGEST` on direct COFF inputs. `link_coff_load_mem()`
+was split into a parse phase that queues a `CoffPending` node on `img->pending_coff` (owned
+section bytes, parsed symbol list, per-section relocation list; structural validation stays in
+the parse phase) and `link_coff_flush()`, which first runs COMDAT selection across all pending
+inputs (`coff_select()`, using a pending-input definition scan instead of `img->syms`) and then
+merges each input in order through the existing section/symbol/relocation path
+(`coff_merge_node()`). A `LARGEST` winner strictly larger than the recorded copy marks the
+earlier pending section `dropped` before layout, so its bytes, symbols and relocations never
+enter the image; ties and larger-first keep the first copy. `link_main.c` flushes after each of
+the three COFF input loops (PE, binary, KEX) and `link_lib.c` flushes after each archive member,
+so member symbols stay visible to the following resolution rounds; cross-member `LARGEST`
+keeps the old redirect-only behaviour (`replace_leader`), recorded as the `BUG-073` boundary.
+`LinkComdat` gained a `winner` pointer (cleared after flush) instead of the card's proposed
+`img_sec` index because selection precedes layout. The owner approved extending the card
+whitelist to `tests/unit/test_link_merge.c` and `tests/unit/test_link_bin.c` for the flush
+calls only. Red phase: `test_link_coff` 2/105 failed (`.text` size 19 != 3, leader offset
+16 != 0) and `coff_comdat_e2e`'s `largest` bytes were `aac3…bb90c3`; green: `test_link_coff`
+125, `test_link_merge` 46, `test_link_bin` 139, `coff_comdat_e2e` pass (including the new
+0x800/0x801 VMA check: `.data` RVA 0x2000), full Debug/Release CTest **334/334**.
+`docs/design-linker.md` 0.30 records the deferred merge and the archive boundary; `BUG-073`
+is marked fixed for direct inputs.

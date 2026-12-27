@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: design
 source_of_truth: true
 ---
@@ -91,7 +91,7 @@ read MH_OBJECT (possibly multiple; merge four section kinds by segname/sectname 
   to avoid cross-object conflicts; duplicate strong definitions report `LK004`.
 - Relocations: `ADDR64`, `ADDR32`, `ADDR32NB`, `REL32`, `SECTION`,
   `SECREL`; other types report `LK008`. Addends are read back from the field, per COFF semantics.
-- COMDAT: deduplicated by symbol name (`link_coff.c`); the `IMAGE_COMDAT_SELECT_*` selection rules are honored (ADR-0270 Slice C): `NODUPLICATES` (a duplicate strong definition reports `LK004`), `ANY`, `SAME_SIZE`, `EXACT_MATCH`, `ASSOCIATIVE` and `LARGEST` (the larger section wins).
+- COMDAT: deduplicated by symbol name (`link_coff.c`); the `IMAGE_COMDAT_SELECT_*` selection rules are honored (ADR-0270 Slice C): `NODUPLICATES` (a duplicate strong definition reports `LK004`), `ANY`, `SAME_SIZE`, `EXACT_MATCH`, `ASSOCIATIVE` and `LARGEST` (the larger section wins). Section merges are deferred until all direct inputs are parsed (`link_coff_load_mem()` queues, `link_coff_flush()` selects across the queue and then merges), so a `LARGEST` loser is dropped before layout and only the larger copy is emitted (TC-468); archive (`.lib`) members are still flushed one member at a time because the resolution loop needs each member's symbols immediately, so a `LARGEST` key spread across archive members keeps the earlier redirect-only behaviour (`BUG-073` boundary).
 
 ## 4. PE32+ layout
 

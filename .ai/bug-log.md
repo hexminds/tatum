@@ -1032,7 +1032,7 @@
 - **现象**：两个 `-f win64` 对象各声明 `section .text(exec, comdat=largest, leader=f)`，先 2 字节（`AA C3`）后 3 字节（`BB 90 C3`），`tatum-link -o out.exe -e f a.obj b.obj` 退出码 0、不报错，但输出 `.text` 的 VirtualSize 为 19：先按 16 字节对齐放第一份 2 字节，再放第二份 3 字节——两份副本都在镜像里；leader `f` 被重定向到较新副本。
 - **触发条件**：同一 COMDAT key（leader 符号名）在**不同输入对象**里出现，且选择号为 `largest`(6)、后出现的副本严格更大。
 - **根因**：`src/link/link_coff.c` 的 COMDAT 处理在 `sel == 6 && cs[i].size > rec->size` 时只更新 `LinkComdat` 记录并把 `comdat_replace[i]` 置位、`continue`，**没有把较早副本标记为 `dropped`**；而每个输入对象在解析后立刻走 `link_section_append` 布局（`src/link/link_coff.c` 的 section 循环），较早输入的节已经写进 `LinkImage`，此后无法撤回。即「保留较大者」在即时布局架构下只做到了「leader 指向较大者」，字节层面仍是二次发射。
-- **修复**：**未修复（2026-12-28 登记，TC-462 白名单禁止改 `src/link/`）** —— 正确做法是把 COMDAT 节的布局延迟到全部输入读入之后（或先登记候选、布局前统一裁决），再丢弃落选副本；属于链接器布局结构调整，需单独立卡。
-- **验证**：`tests/link/coff_comdat_e2e.py` 的 `largest` 用例当前只断言「不误报 LK004」，并在用例注释与 `TC-462` 偏离项里指向本条；选择 1/2/3/4/5 的端到端断言均为严格字节/退出码判据。
+- **修复**：**已修复（2026-12-28，TC-468，L1）** —— `src/link/link_coff.c` 拆成解析队列与合并两阶段：`link_coff_load_mem()` 只解析并把输入节点挂到 `img->pending_coff`（拥有节字节、符号表与重定位副本），`link_coff_flush()` 先跨全部待合并输入跑 COMDAT 选择（`LARGEST` 胜出时把较早副本的待合并节标记为 `dropped`），再按输入顺序走原合并路径；`link_main.c` 的三个输入循环与 `link_lib.c` 的归档成员加载后调用 flush。**边界（仍保留）**：归档（`.lib`）成员逐成员 flush，跨归档成员的 `LARGEST` 仍只做 leader 重定向（旧副本已合并、无法撤回），`rec->winner == NULL` 时走 `replace_leader` 分支保持原行为。
+- **验证**：`tests/unit/test_link_coff.c` 新增 `test_comdat_largest_deferred`（2/3 字节、等长、先大后小、单副本字节与符号偏移）；`tests/link/coff_comdat_e2e.py` 的 `largest` 用例改为严格字节断言（`BB 90 C3`、两次链接逐字节一致）并增加大节 + 后续 `.data` 的 VMA 前移检查（`.data` RVA `0x2000`）；全量 Debug/Release CTest 334/334。选择 1/2/3/4/5 的端到端断言仍为严格字节/退出码判据。
 - **教训**：「即时布局 + 后到者裁决」的组合会让任何「保留较大/替换较早」规则只能做到符号重定向；写选择规则测试时要区分「符号指向正确」与「字节只发射一次」。
-- **跟踪卡**：`.ai/task-cards/TC-468-link-comdat-largest-deferred-layout.md`（`Draft`，2026-12-28，L1）——把 COFF 输入的节合并延迟到全部直接输入解析完之后，跨输入统一裁决 `largest` 再合并，使直接输入的产物只留较大的一份；归档（`.lib`）成员因解析循环需要立即登记符号，仍保留今日行为，作为卡内明确记录的边界。
+- **跟踪卡**：`.ai/task-cards/TC-468-link-comdat-largest-deferred-layout.md`（`Done`，2026-12-28，L1）——把 COFF 输入的节合并延迟到全部直接输入解析完之后，跨输入统一裁决 `largest` 再合并，使直接输入的产物只留较大的一份；归档（`.lib`）成员因解析循环需要立即登记符号，仍保留今日行为，作为卡内明确记录的边界。
