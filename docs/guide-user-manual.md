@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.54
+version: 0.55
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 category: guide
 source_of_truth: false
 ---
@@ -2374,6 +2374,7 @@ tatum -f macho32 -o app32.o app32.asm
 tatum-link -o app32 -e _start app32.o
 
 # Mach-O 64 dynamic: function imports resolved from /usr/lib/libSystem.B.dylib
+# (on macOS 11+ where the dylib is not on disk, from the SDK libSystem.B.tbd stub)
 tatum-link -o app -e _start -l system app.o
 ./app
 ```
@@ -2399,11 +2400,17 @@ binding and imports functions only; data and TLS symbols report `LK017`, and
 GOT-family relocations report `LK016`.
 
 Mach-O dylib search: `-l system` (or `System`/`libSystem`) resolves to
-`/usr/lib/libSystem.B.dylib`; other names search `-L` first, then `/usr/lib`,
-`/usr/local/lib` and `/System/Library/Frameworks`. Dynamic linking uses eager
-binding and imports functions only; data and TLS symbols report `LK017`; both
-forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and an ad-hoc
-signature.
+`/usr/lib/libSystem.B.dylib`; if that path is not a file on disk (macOS 11+),
+`tatum-link` falls back to `libSystem.B.tbd` under `$SDKROOT/usr/lib`, the
+Command Line Tools/Xcode SDKs, or a `-L` directory, and reads exports from that
+TAPI text stub (the recorded load name stays `/usr/lib/libSystem.B.dylib`). Other
+names search `-L` first, then `/usr/lib`, `/usr/local/lib` and
+`/System/Library/Frameworks`. Dynamic linking uses eager binding and imports
+functions only; data and TLS symbols report `LK017`; both forms write
+`LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION`, an empty
+`LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` set and an ad-hoc signature (a
+static image also records `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib` so macOS
+`dyld` accepts `LC_MAIN`).
 
 Exit codes: `0` success, `1` link error, `2` usage error; diagnostics use the
 `LK` prefix and go to stderr. CRT, archive libraries, debug information, ASLR,

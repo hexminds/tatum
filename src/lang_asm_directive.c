@@ -884,7 +884,7 @@ static bool masm_slice_has_dup(const LangIrStmt *s, Slice sl) {
 #define MASM_DUP_MAX_DEPTH 32
 
 /* 判断切片是否形如 `n DUP(...)`。
- * 返回 1 = 是（*count/*begin/*end 填好内层列表范围与重复次数），
+ * 返回 1 = 是（count/begin/end 三个出参填好内层列表范围与重复次数），
  *      0 = 不是，-1 = 形如 DUP 但结构非法（已报诊断）。 */
 static int masm_dup_inner(Asm *a, const LangIrStmt *s, Slice it, int64_t *count, size_t *begin,
                           size_t *end, int depth) {

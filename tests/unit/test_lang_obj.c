@@ -1074,6 +1074,47 @@ static void test_win64_errors(void) {
 
 /* ---------- macho64（ADR-0047） ---------- */
 
+/* ADR-0271: segment fileoff is aligned up to the maximum section alignment,
+ * and filesize is measured from that fileoff, so filesize <= vmsize always
+ * holds and the virtual/file mapping stays consistent
+ * (sec_off[i] - fileoff == sec_addr[i] when no ZEROFILL precedes it). */
+static void macho_segment_invariants(const unsigned char *p, bool is64) {
+    uint64_t vmsize, fileoff, filesize;
+    uint32_t nsects;
+    size_t sh_base, sh_len;
+    if (is64) {
+        vmsize = rd_u64(p + 64);
+        fileoff = rd_u64(p + 72);
+        filesize = rd_u64(p + 80);
+        nsects = rd_u32(p + 96);
+        sh_base = 104;
+        sh_len = MACHO_SECTION_LEN;
+    } else {
+        vmsize = rd_u32(p + 56);
+        fileoff = rd_u32(p + 60);
+        filesize = rd_u32(p + 64);
+        nsects = rd_u32(p + 76);
+        sh_base = 84;
+        sh_len = MACHO_SECTION_LEN_32;
+    }
+    CHECK(filesize <= vmsize);
+    uint64_t max_align = 1;
+    for (uint32_t i = 0; i < nsects; i++) {
+        const unsigned char *sh = p + sh_base + (size_t)i * sh_len;
+        uint64_t addr = is64 ? rd_u64(sh + 32) : rd_u32(sh + 32);
+        uint32_t align = is64 ? rd_u32(sh + 52) : rd_u32(sh + 44);
+        if (align < 31 && (1u << align) > max_align) {
+            max_align = 1u << align;
+        }
+        uint32_t sflags = rd_u32(sh + (is64 ? 64 : 56));
+        uint32_t off = is64 ? rd_u32(sh + 48) : rd_u32(sh + 40);
+        if (i == 0 && (sflags & 0xFFu) != MACHO_S_ZEROFILL) {
+            CHECK_I64(off - fileoff, addr);
+        }
+    }
+    CHECK_I64(fileoff % max_align, 0);
+}
+
 static void test_macho64_writer_minimal(void) {
     LangObj obj;
     macho64_ok("nop\n", &obj); /* 单节 .text，1 字节 */
@@ -1100,8 +1141,9 @@ static void test_macho64_writer_minimal(void) {
     }
     CHECK_I64(rd_u64(p + 56), 0);   /* vmaddr */
     CHECK_I64(rd_u64(p + 64), 1);   /* vmsize = 1 */
-    CHECK_I64(rd_u64(p + 72), 184); /* fileoff = 32 + 152 */
-    CHECK_I64(rd_u64(p + 80), 9);   /* filesize：含首节前的 8 字节对齐填充 */
+    CHECK_I64(rd_u64(p + 72), 192); /* fileoff = align_up(32 + 152, 16) */
+    CHECK_I64(rd_u64(p + 80), 1);   /* filesize = 193 - 192 */
+    macho_segment_invariants(p, true);
     CHECK_I64(rd_u32(p + 88), 7);   /* maxprot */
     CHECK_I64(rd_u32(p + 92), 7);   /* initprot */
     CHECK_I64(rd_u32(p + 96), 1);   /* nsects */
@@ -1185,6 +1227,7 @@ static void test_macho64_full_chain(void) {
     CHECK_I64(rd_u64(s1 + 32), 0x10);
     CHECK_I64(rd_u64(s2 + 32), 0x20);
     CHECK_I64(rd_u64(p + 64), 0x30); /* 段 vmsize = 末节 addr + size */
+    macho_segment_invariants(p, true);
 
     /* 重定位：call g → BRANCH/pcrel/len4/extern；[g] → SIGNED */
     const uint32_t reloff = rd_u32(s0 + 56);
@@ -1734,8 +1777,9 @@ static void test_macho32_writer_minimal(void) {
     CHECK_I64(rd_u32(p + 32), 124);
     CHECK_I64(rd_u32(p + 52), 0);   /* vmaddr */
     CHECK_I64(rd_u32(p + 56), 1);   /* vmsize */
-    CHECK_I64(rd_u32(p + 60), 152); /* fileoff = 28 + 124 */
-    CHECK_I64(rd_u32(p + 64), 9);   /* filesize：含首节前的填充 */
+    CHECK_I64(rd_u32(p + 60), 160); /* fileoff = align_up(28 + 124, 16) */
+    CHECK_I64(rd_u32(p + 64), 1);   /* filesize = 161 - 160 */
+    macho_segment_invariants(p, false);
     CHECK_I64(rd_u32(p + 68), 7);   /* maxprot */
     CHECK_I64(rd_u32(p + 72), 7);   /* initprot */
     CHECK_I64(rd_u32(p + 76), 1);   /* nsects */
@@ -1781,6 +1825,7 @@ static void test_macho32_full_chain(void) {
     CHECK_I64(rd_u32(p + 16), 2);   /* ncmds：段 + LC_SYMTAB */
     CHECK_I64(rd_u32(p + 20), 216); /* 56 + 68*2 + 24 */
     CHECK_I64(rd_u32(p + 76), 2);   /* nsects */
+    macho_segment_invariants(p, false);
 
     const unsigned char *s0 = p + 84;
     const unsigned char *s1 = s0 + MACHO_SECTION_LEN_32;

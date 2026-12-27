@@ -297,8 +297,7 @@ def golden_statements_roundtrip() -> None:
                 try:
                     txt = disasm_one(body, bits, tmp)
                     asm = tmp / "rt.asm"
-                    asm.write_text(f"bits {bits}\n{txt}\n", encoding="utf-8",
-                                   newline="\n")
+                    asm.write_bytes((f"bits {bits}\n{txt}\n").encode("utf-8"))
                     proc = run(["-f", "bin", "-o",
                                 str(tmp / "b.bin"), str(asm)])
                     if proc.returncode != 0:

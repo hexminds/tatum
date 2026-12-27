@@ -223,7 +223,7 @@ def main():
         return check()
     data = DATA.read_text(encoding="utf-8")
     entries = parse_entries(data)
-    DOC.write_text(render(entries), encoding="utf-8", newline="\n")
+    DOC.write_bytes((render(entries)).encode("utf-8"))
     print(f"已生成 {DOC.relative_to(ROOT)}：{len(entries)} 个用例")
     return 0
 

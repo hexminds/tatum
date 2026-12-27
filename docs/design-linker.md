@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -19,7 +19,7 @@ source_of_truth: true
 - Outputs: PE32+/PE32 console or GUI programs, fixed-base ELF64/ELF32 ET_EXEC, fixed-base Mach-O 64/32 MH_EXECUTE, or DOS MZ EXE / `.COM` (from 16-bit OMF input), PE32 (from 32-bit OMF input).
 - PE dynamic linking: resolve undefined symbol names against the export table of the DLL named by `-l <dll>`, generate ILT/IAT and `FF 25` jump stubs; forwarded exports (`DLL.Function`) are resolved by the system loader — the linker only checks that the forward string exists.
 - ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`, bound eagerly; only functions are imported (data and TLS symbols report `LK017`).
-- Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`; undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
+- Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`, or to the SDK TAPI text stub `libSystem.B.tbd` when that dylib is not on disk (macOS 11+, ADR-0273); undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
 - Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
 - Not doing: archive libraries, debug info, exception/unwind tables, incremental linking, ASLR, ordinal imports, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads.
 
@@ -205,9 +205,11 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
 - `test_link_macho`: MH_OBJECT merging, symbol offsets, pcrel addend normalization,
   `BRANCH`/`UNSIGNED` relocations, MH_EXECUTE layout, `LC_MAIN`, signature structure and
   reproducibility; `LK018/LK021/LK010`.
-- `test_link_macho_dyn`: fake MH_DYLIB exports, `__stubs`/`__got`, eager-bind
+- `test_link_macho_dyn`: fake MH_DYLIB exports, TAPI v3/v4 `.tbd` text stubs
+  (`install-name`, function/data symbols, `$ld$` skip, malformed stub), `__stubs`/`__got`, eager-bind
   opcodes, `LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`; `LK017/LK019/LK020`.
-- `macho64_e2e`: structural checks on all hosts (segments, entry, signature, first-page hash),
+- `macho64_e2e`: structural checks on all hosts (segments, entry, signature, first-page hash,
+  empty `LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` and `LC_LOAD_DYLIB` in static images),
   macOS adds `-l system` dynamic checks and static/dynamic runs (exit code 42);
   on non-macOS exits 77 as skipped.
 - `test_link_coff`/`test_link_pe`/`test_link_elf`/`test_link_elf_dyn`/
@@ -302,15 +304,23 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   (`__data`, `__bss`, `__got`) → `__LINKEDIT` (bind opcodes, signature).
 - Both forms emit `LC_LOAD_DYLINKER(/usr/lib/dyld)`, `LC_MAIN`,
   `LC_BUILD_VERSION(platform macOS, minos 11.0)`, `MH_NOUNDEFS` and
-  `LC_CODE_SIGNATURE`; the dynamic form additionally emits `LC_LOAD_DYLIB` and
-  `LC_DYLD_INFO_ONLY`, and sets `MH_DYLDLINK|MH_TWOLEVEL`.
+  `LC_CODE_SIGNATURE`, plus an all-zero `LC_DYLD_INFO_ONLY`, `LC_DYSYMTAB` and
+  `LC_SYMTAB` (ADR-0272; macOS dyld rejects images without them); a static image
+  (`n_imports == 0`) additionally emits `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib`
+  because dyld refuses `LC_MAIN` without libdyld. The dynamic form emits a
+  populated `LC_DYLD_INFO_ONLY` bind stream and sets `MH_DYLDLINK|MH_TWOLEVEL`.
 - Shared-library search: `-l system`/`System`/`libSystem` special-cased to
-  `/usr/lib/libSystem.B.dylib`; other names first `-L`, then `/usr/lib`,
+  `/usr/lib/libSystem.B.dylib`; when that file is absent (macOS 11+) it falls back to
+  `libSystem.B.tbd` in `$SDKROOT/usr/lib`, the CommandLineTools/Xcode SDKs, then each `-L`
+  directory (ADR-0273); other names first `-L`, then `/usr/lib`,
   `/usr/local/lib`, `/System/Library/Frameworks`, with candidate names of the original,
   `<name>.dylib`, `lib<name>.dylib`, `lib<name>.B.dylib`.
 - Export lookup linearly scans `LC_SYMTAB`'s `nlist_64` by name: `N_SECT` classified as function/data by its
   section; `N_INDR` (reexport stubs such as libSystem) treated as function;
-  `N_ABS` as data. Only functions are imported; data and TLS report `LK017`.
+  `N_ABS` as data. A TAPI text stub (`--- !tapi-tbd`) instead fills the same export
+  table: `install-name:` is the recorded name, `symbols:`/`weak-symbols:` are functions,
+  `data:`/`thread-local:` are data (ADR-0273); a stub yielding no symbols reports `LK019`.
+  Only functions are imported; data and TLS report `LK017`.
 - Each import gets a 6-byte `FF 25 <disp32>` stub in `__TEXT,__stubs`, pointing to an 8-byte slot in
   `__DATA,__got`; eager-bind opcodes in order are
   `SET_DYLIB_ORDINAL_IMM`, `SET_SYMBOL_TRAILING_FLAGS_IMM`,

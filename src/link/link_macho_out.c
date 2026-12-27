@@ -22,8 +22,8 @@
  * LC_DYLD_INFO_ONLY 的立即绑定 opcodes；两种形态都写 ad-hoc 签名。 */
 
 enum {
-    MACHO_MAGIC_64 = 0xFEEDFACFu,
-    MACHO_MAGIC_32 = 0xFEEDFACEu,
+#define MACHO_MAGIC_64 0xFEEDFACFu
+#define MACHO_MAGIC_32 0xFEEDFACEu
     MACHO_CPU_TYPE_X86_64 = 0x01000007,
     MACHO_CPU_SUBTYPE_X86_64_ALL = 3,
     MACHO_CPU_TYPE_I386 = 7,
@@ -36,9 +36,11 @@ enum {
     MACHO_LC_SEGMENT = 0x1,
     MACHO_LC_LOAD_DYLINKER = 0x0E,
     MACHO_LC_LOAD_DYLIB = 0x0C,
-    MACHO_LC_MAIN = 0x80000028u,
+#define MACHO_LC_MAIN 0x80000028u
     MACHO_LC_BUILD_VERSION = 0x32,
-    MACHO_LC_DYLD_INFO_ONLY = 0x80000022u,
+#define MACHO_LC_DYLD_INFO_ONLY 0x80000022u
+    MACHO_LC_SYMTAB = 0x02,
+    MACHO_LC_DYSYMTAB = 0x0B,
     MACHO_LC_CODE_SIGNATURE = 0x1D,
     MACHO_HEADER_LEN = 32,
     MACHO_HEADER_LEN_32 = 28,
@@ -47,7 +49,7 @@ enum {
     MACHO_SECTION_LEN = 80,
     MACHO_SECTION_LEN_32 = 68,
     MACHO_S_ZEROFILL = 0x01,
-    MACHO_S_ATTR_PURE_INSTRUCTIONS = 0x80000000u,
+#define MACHO_S_ATTR_PURE_INSTRUCTIONS 0x80000000u
     MACHO_S_ATTR_SOME_INSTRUCTIONS = 0x00000400,
     MACHO_PROT_READ = 1,
     MACHO_PROT_WRITE = 2,
@@ -310,8 +312,11 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
     }
     ncmds += 3; /* dylinker + main + build version */
     ncmds += (uint32_t)img->n_needed;
-    if (img->n_imports > 0) {
-        ncmds++;
+    ncmds++; /* LC_DYLD_INFO_ONLY (ADR-0272: required by dyld even with no imports) */
+    ncmds++; /* LC_DYSYMTAB (ADR-0272: required by dyld next) */
+    ncmds++; /* LC_SYMTAB (ADR-0272: otool requires it with LC_DYSYMTAB) */
+    if (img->n_imports == 0) {
+        ncmds++; /* LC_LOAD_DYLIB libSystem.B.dylib for LC_MAIN (ADR-0272) */
     }
     ncmds++; /* LC_CODE_SIGNATURE */
     uint32_t sizeofcmds = seglen * 2 + text_nsects * seclen;
@@ -325,8 +330,11 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
     for (size_t i = 0; i < img->n_needed; i++) {
         sizeofcmds += str_cmd_size(24, img->needed[i]);
     }
-    if (img->n_imports > 0) {
-        sizeofcmds += 48;
+    sizeofcmds += 48; /* LC_DYLD_INFO_ONLY (ADR-0272) */
+    sizeofcmds += 80; /* LC_DYSYMTAB (ADR-0272) */
+    sizeofcmds += 24; /* LC_SYMTAB (ADR-0272) */
+    if (img->n_imports == 0) {
+        sizeofcmds += str_cmd_size(24, "/usr/lib/libSystem.B.dylib");
     }
     sizeofcmds += 16; /* LC_CODE_SIGNATURE */
 
@@ -683,6 +691,12 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
                     L.linkedit_off, L.link_filesize, MACHO_PROT_READ, MACHO_PROT_READ, 0, 0);
 
     put_dylinker(out);
+    if (img->n_imports == 0) {
+        /* ADR-0272: macOS dyld requires libSystem's libdyld support for
+         * LC_MAIN; declaring libSystem.B.dylib adds no bind opcodes. */
+        put_dylib(out, "/usr/lib/libSystem.B.dylib",
+                  str_cmd_size(24, "/usr/lib/libSystem.B.dylib"));
+    }
     objfmt_put_u32(out, (uint32_t)MACHO_LC_MAIN);
     objfmt_put_u32(out, 24);
     objfmt_put_u64(out, entry);
@@ -696,19 +710,33 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
     for (size_t i = 0; i < img->n_needed; i++) {
         put_dylib(out, img->needed[i], str_cmd_size(24, img->needed[i]));
     }
-    if (img->n_imports > 0) {
-        objfmt_put_u32(out, (uint32_t)MACHO_LC_DYLD_INFO_ONLY);
-        objfmt_put_u32(out, 48);
-        objfmt_put_u32(out, 0);           /* rebase_off */
-        objfmt_put_u32(out, 0);           /* rebase_size */
-        objfmt_put_u32(out, L.bind_off);  /* bind_off */
-        objfmt_put_u32(out, L.bind_size); /* bind_size */
-        objfmt_put_u32(out, 0);           /* weak_bind_off */
-        objfmt_put_u32(out, 0);           /* weak_bind_size */
-        objfmt_put_u32(out, 0);           /* lazy_bind_off */
-        objfmt_put_u32(out, 0);           /* lazy_bind_size */
-        objfmt_put_u32(out, 0);           /* export_off */
-        objfmt_put_u32(out, 0);           /* export_size */
+    /* ADR-0272: dyld requires LC_SYMTAB, LC_DYLD_INFO or
+     * LC_DYLD_CHAINED_FIXUPS even for a static MH_EXECUTE. Always emit an
+     * LC_DYLD_INFO_ONLY; its ten fields are all zero when there are no imports. */
+    objfmt_put_u32(out, (uint32_t)MACHO_LC_DYLD_INFO_ONLY);
+    objfmt_put_u32(out, 48);
+    objfmt_put_u32(out, 0);                                   /* rebase_off */
+    objfmt_put_u32(out, 0);                                   /* rebase_size */
+    objfmt_put_u32(out, img->n_imports > 0 ? L.bind_off : 0); /* bind_off */
+    objfmt_put_u32(out, L.bind_size);                         /* bind_size */
+    objfmt_put_u32(out, 0);                                   /* weak_bind_off */
+    objfmt_put_u32(out, 0);                                   /* weak_bind_size */
+    objfmt_put_u32(out, 0);                                   /* lazy_bind_off */
+    objfmt_put_u32(out, 0);                                   /* lazy_bind_size */
+    objfmt_put_u32(out, 0);                                   /* export_off */
+    objfmt_put_u32(out, 0);                                   /* export_size */
+    /* ADR-0272: otool rejects LC_DYSYMTAB unless LC_SYMTAB precedes it. */
+    objfmt_put_u32(out, (uint32_t)MACHO_LC_SYMTAB);
+    objfmt_put_u32(out, 24);
+    for (int i = 0; i < 4; i++) {
+        objfmt_put_u32(out, 0);
+    }
+    /* ADR-0272: dyld next requires LC_DYSYMTAB (80 bytes); all-zero for a
+     * symbol-less static image. */
+    objfmt_put_u32(out, (uint32_t)MACHO_LC_DYSYMTAB);
+    objfmt_put_u32(out, 80);
+    for (int i = 0; i < 18; i++) {
+        objfmt_put_u32(out, 0);
     }
     objfmt_put_u32(out, MACHO_LC_CODE_SIGNATURE);
     objfmt_put_u32(out, 16);

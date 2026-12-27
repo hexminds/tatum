@@ -928,6 +928,7 @@ static bool parse_params(const char *s, MasmParam **out, size_t *n_out, const ch
 
 /* 捕获到匹配的 ENDM（不含结束行）。`name MACRO` 也算开启一层。 */
 static bool masm_capture(PP *pp, Src *src, const char *file, int line, StrVec *out) {
+    (void)pp;
     int depth = 1;
     for (;;) {
         int ln = 0;

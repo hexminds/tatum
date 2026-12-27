@@ -238,7 +238,7 @@ def probe_one(job):
     if bits == 64:
         source = source.replace("[eax]", "[rax]")
     text = f"bits {bits}\n{mnemonic} {source}\n"
-    src.write_text(text, encoding="utf-8", newline="\n")
+    src.write_bytes((text).encode("utf-8"))
     rn = subprocess.run([nasm, "-f", "bin", "-o", str(nbin), str(src)],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if rn.returncode != 0:

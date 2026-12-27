@@ -871,6 +871,10 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         }
         return lang_eval_binary(a->file, e->line, e->col, op, l, r, out);
     }
+
+    case LANG_EXPR_SCOPE:
+        /* 命名空间成员只在执行期解析（ADR-0241 D3.3），汇编期求值不支持。 */
+        break;
     }
     diag_error_c_at("AS014", a->file, e->line, e->col, "unsupported expression");
     return false;
@@ -1074,6 +1078,11 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc
         }
         return lang_eval_binary(a->file, e->line, e->col, op, l.value, r.value, &out->value);
     }
+
+    case LANG_EXPR_MEMBER:
+    case LANG_EXPR_SCOPE:
+        /* 成员访问与命名空间成员不进入可重定位引用求值路径。 */
+        break;
     }
     diag_error_c_at("AS014", a->file, e->line, e->col, "unsupported expression");
     return false;

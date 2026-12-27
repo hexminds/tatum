@@ -2,19 +2,6 @@
 
 /* lang_asm_mem.c: 内存操作数与地址表达式解析（TC-269 从 lang_asm_parse.c 拆出）。 */
 
-static bool slice_single_reg(const LangTok *v, size_t n, const RegDef **out) {
-    if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
-        const RegDef *r = reg_lookup(v[0].text);
-        if (reg_is_gpr(r)) {
-            if (out) {
-                *out = r;
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool slice_has_reg(const LangTok *v, size_t n) {
     for (size_t i = 0; i < n; i++) {
         const RegDef *r = v[i].kind == LANG_TOK_IDENT ? reg_lookup(v[i].text) : NULL;

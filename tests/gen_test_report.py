@@ -635,10 +635,10 @@ def render(cases, ctx):
         page = (case_tpl.replace("{{STYLE}}", style)
                         .replace("{{NAME}}", esc(case["name"]))
                         .replace("{{BODY}}", case_page(case, ctx)))
-        (cases_dir / f"{case['name']}.html").write_text(page, encoding="utf-8", newline="\n")
+        (cases_dir / f"{case['name']}.html").write_bytes((page).encode("utf-8"))
 
     ctx["report"].parent.mkdir(parents=True, exist_ok=True)
-    ctx["report"].write_text(template, encoding="utf-8", newline="\n")
+    ctx["report"].write_bytes((template).encode("utf-8"))
     return total, passed, failed, skipped, total_ms, rate
 
 

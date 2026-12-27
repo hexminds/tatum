@@ -50,7 +50,7 @@ def verify(bochs: str, config: str) -> int:
         src = src.replace("log: bochs.log", f"log: {log}")
         src = src.replace('dev="serial.out"', f'dev="{serial}"')
         cfg = tmp / "bochsrc.nogui"
-        cfg.write_text(src, encoding="utf-8", newline="\n")
+        cfg.write_bytes((src).encode("utf-8"))
 
         cmd = [bochs, "-q", "-f", str(cfg)]
         print("verifying:", " ".join(cmd))

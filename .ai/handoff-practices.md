@@ -48,6 +48,10 @@
 - `tests/unit_tests.py` 与同目录的 `tests/unit_tests/` 包同名时，Python 优先导入**包**（`import unit_tests` 命中 `tests/unit_tests/__init__.py`），所以薄入口里的 `from unit_tests import main` 拿到的是包内实现，不是那个薄入口文件。出处：TC-423。
 - 远程 Ubuntu 主机 `ubuntu` 的 `/usr/local/nasm/bin` 由 `~/.bashrc` 追加到 PATH，仅交互 shell 生效（Ubuntu 默认 `.bashrc` 对非交互提前 `return`）：`ssh ubuntu 'which nasm'` 为空，需 `bash -ic 'which nasm; nasm -v'` 或显式路径。那台机上 `~/software/nasm-3.02*` 是用户自己的源码/构建目录，别动；临时构建只放 `/tmp/` 自建目录。出处：TC-425 会话 20261225-10。
 
+- **macOS 11 主机的构建基线（系统工具链偏旧）**：系统 CMake 3.21 低于项目要求（≥3.23），系统 Python 是 3.9.8（CMake 预设会钉它，脚本不得用 3.10+ 的 `pathlib` 参数，见 BUG-066），AppleClang 11 打开 `-Wpedantic/-Wmissing-field-initializers` 等告警（基线可达数百条，零告警是硬要求）。macOS 11+ 上 `/usr/lib/libSystem.B.dylib` 不在磁盘而只在共享缓存，Mach-O 静态 `MH_EXECUTE` 需要空 `LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` 与 `LC_LOAD_DYLIB libSystem` 才会被 dyld 接受，动态 `-l system` 依赖 SDK 的 `libSystem.B.tbd`。出处：TC-449–TC-453、ADR-0271/0272/0273、`docs/operations.md` §1.3。
+- **macOS 上 `Path.write_text(..., newline="\n")` 在 Python 3.9 直接 TypeError**：写 LF-only UTF-8 文本统一用 `Path.write_bytes(text.encode("utf-8"))`；改生成器后既要 `python3.9 -m py_compile` 也要跑对应 `--check` 门禁。出处：BUG-066、TC-449。
+- **Mach-O 对象写入器改段映射时先查不变量**：`LC_SEGMENT[_64]` 必须有 `filesize <= vmsize` 且 `sec_addr == sec_off - fileoff`；`fileoff` 自身要按最大节对齐上抬，而不是只对齐各节。`otool`/`ld -r` 的报错文案可作为判据。出处：BUG-067、ADR-0271。
+
 ## 2. 测试与门禁
 
 - 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。

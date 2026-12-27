@@ -250,7 +250,7 @@ def write_or_check(path: Path, content: str, check: bool) -> bool:
         print(f"  现有 {len(old_lines)} 行，应为 {len(new_lines)} 行", file=sys.stderr)
         print("  修复：python tools/gen_ai_index.py", file=sys.stderr)
         return False
-    path.write_text(content, encoding="utf-8", newline="\n")
+    path.write_bytes((content).encode("utf-8"))
     print(f"↻ {path.relative_to(ROOT).as_posix()} 已重写")
     return True
 

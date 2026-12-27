@@ -252,11 +252,106 @@ static void test_missing_export(void) {
     diag_unbind(prev);
 }
 
+static void test_tbd_v3_stub(void) {
+    static const char tbd[] =
+        "--- !tapi-tbd-v3\n"
+        "archs:           [ x86_64 ]\n"
+        "install-name:    '/usr/lib/libSystem.B.dylib'\n"
+        "exports:\n"
+        "  - archs:           [ x86_64 ]\n"
+        "    re-exports:      [ '/usr/lib/system/libcache.dylib',\n"
+        "                       '/usr/lib/system/libsystem_c.dylib' ]\n"
+        "    symbols:         [ _exit, '$ld$hide$os10.15$_foo', _puts ]\n";
+    LinkMachLib lib;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    CHECK(link_macho_lib_load_mem("libSystem.B.tbd", (const uint8_t *)tbd,
+                                  strlen(tbd), &lib));
+    CHECK_STR(lib.name, "/usr/lib/libSystem.B.dylib");
+    int type = 0;
+    CHECK(link_macho_lib_has(&lib, "_exit", &type));
+    CHECK_I64(type, 2);
+    CHECK(link_macho_lib_has(&lib, "_puts", &type));
+    CHECK_I64(type, 2);
+    CHECK(!link_macho_lib_has(&lib, "$ld$hide$os10.15$_foo", NULL));
+    CHECK(!link_macho_lib_has(&lib, "R8289209$_close", NULL));
+    CHECK_I64(cap.errors, 0);
+
+    LinkImage img;
+    make_image(&img, "_exit", true);
+    CHECK(link_macho_imports_resolve(&img, &lib, 1));
+    CHECK_I64(img.n_imports, 1);
+    link_image_free(&img);
+    link_macho_lib_free(&lib);
+    diag_unbind(prev);
+}
+
+static void test_tbd_v4_and_data(void) {
+    static const char tbd[] =
+        "--- !tapi-tbd\n"
+        "tbd-version: 4\n"
+        "targets: [ x86_64-macos, arm64-macos ]\n"
+        "install-name: '/usr/lib/libSystem.B.dylib'\n"
+        "exports:\n"
+        "  - targets: [ x86_64-macos ]\n"
+        "    symbols: [ _exit, _puts ]\n"
+        "    data: [ _errno, _environ ]\n"
+        "    thread-local: [ _tls_slot ]\n";
+    LinkMachLib lib;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    CHECK(link_macho_lib_load_mem("libSystem.B.tbd", (const uint8_t *)tbd,
+                                  strlen(tbd), &lib));
+    CHECK_STR(lib.name, "/usr/lib/libSystem.B.dylib");
+    int type = 0;
+    CHECK(link_macho_lib_has(&lib, "_exit", &type));
+    CHECK_I64(type, 2);
+    CHECK(link_macho_lib_has(&lib, "_errno", &type));
+    CHECK_I64(type, 1);
+    CHECK(link_macho_lib_has(&lib, "_tls_slot", &type));
+    CHECK_I64(type, 1);
+
+    LinkImage img;
+    make_image(&img, "_errno", true);
+    CHECK(!link_macho_imports_resolve(&img, &lib, 1));
+    CHECK_STR(cap.last_code, "LK017");
+    link_image_free(&img);
+    link_macho_lib_free(&lib);
+    diag_unbind(prev);
+}
+
+static void test_tbd_malformed(void) {
+    static const char tbd[] =
+        "--- !tapi-tbd-v3\n"
+        "install-name: '/usr/lib/libSystem.B.dylib'\n"
+        "exports:\n";
+    LinkMachLib lib;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    CHECK(!link_macho_lib_load_mem("libSystem.B.tbd", (const uint8_t *)tbd,
+                                   strlen(tbd), &lib));
+    CHECK_STR(cap.last_code, "LK019");
+    link_macho_lib_free(&lib);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_exports();
     test_import_ok();
     test_data_import();
     test_missing_export();
+    test_tbd_v3_stub();
+    test_tbd_v4_and_data();
+    test_tbd_malformed();
 }
 
 TEST_MAIN()

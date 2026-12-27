@@ -14,7 +14,7 @@
  * pcrel 字段值在读取时归一化为 addend = A - 4，供通用公式 S + A - P 使用。 */
 
 enum {
-    MACHO_MAGIC_64 = 0xFEEDFACFu,
+#define MACHO_MAGIC_64 0xFEEDFACFu
     MACHO_CPU_TYPE_X86_64 = 0x01000007,
     MACHO_CPU_SUBTYPE_X86_64_ALL = 3,
     MACHO_FILETYPE_OBJECT = 1,
@@ -28,7 +28,7 @@ enum {
     MACHO_S_ZEROFILL = 0x01,
     MACHO_S_ATTR_DEBUG = 0x02000000u,
     MACHO_S_ATTR_SOME_INSTRUCTIONS = 0x00000400,
-    MACHO_S_ATTR_PURE_INSTRUCTIONS = 0x80000000u,
+#define MACHO_S_ATTR_PURE_INSTRUCTIONS 0x80000000u
     MACHO_N_STAB = 0xE0,
     MACHO_N_PEXT = 0x10,
     MACHO_N_TYPE = 0x0E,
@@ -117,7 +117,7 @@ static int64_t read_field(const uint8_t *p, size_t width) {
 /* ---------------- Mach-O 32 MH_OBJECT 读取（ADR-0222 D4） ---------------- */
 
 enum {
-    MACHO_MAGIC_32 = 0xFEEDFACEu,
+#define MACHO_MAGIC_32 0xFEEDFACEu
     MACHO_CPU_TYPE_I386 = 7,
     MACHO_CPU_SUBTYPE_I386_ALL = 3,
     MACHO_LC_SEGMENT = 0x1,

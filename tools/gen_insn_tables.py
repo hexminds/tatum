@@ -2305,8 +2305,8 @@ def main() -> int:
     forms = parse()
     accs = pack_xref_acc(forms)
     header, source = generate(forms, accs)
-    OUT_HDR.write_text(header, encoding="utf-8", newline="\n")
-    OUT_SRC.write_text(source, encoding="utf-8", newline="\n")
+    OUT_HDR.write_bytes((header).encode("utf-8"))
+    OUT_SRC.write_bytes((source).encode("utf-8"))
     mnemonics = len({f.mn for f in forms})
     print("generated %s + %s: %d mnemonics, %d forms"
           % (OUT_HDR.as_posix(), OUT_SRC.as_posix(), mnemonics, len(forms)))

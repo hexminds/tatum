@@ -113,7 +113,7 @@ static bool asm_src(const char *src, SBuf *out) {
 /* 汇编源码并取清单（listing）文本。lst 由本函数初始化、调用方释放；
  * bin 为 NULL 时只取清单，否则同时返回 flat binary 字节（同样由调用方
  * 释放）。 */
-static bool asm_listing(const char *src, LangAsmFormat fmt, SBuf *lst,
+static TATUM_TEST_UNUSED bool asm_listing(const char *src, LangAsmFormat fmt, SBuf *lst,
                         SBuf *bin) {
     LangAsmOptions aopt;
     SBuf           tmp;
@@ -129,7 +129,7 @@ static bool asm_listing(const char *src, LangAsmFormat fmt, SBuf *lst,
 }
 
 /* 同 asm_listing，但走 `--syntax=nasm`（TC-298 的 [list] 用例）。 */
-static bool asm_listing_nasm(const char *src, LangAsmFormat fmt, SBuf *lst,
+static TATUM_TEST_UNUSED bool asm_listing_nasm(const char *src, LangAsmFormat fmt, SBuf *lst,
                              SBuf *bin) {
     LangAsmOptions aopt;
     SBuf           tmp;
@@ -162,7 +162,7 @@ static const char *list_nth_line(const char *text, size_t n) {
  *
  * 附录是「逐段追加」的结构（ADR-0028 加了两节、ADR-0060 又加一节），
  * 断言若写死「第 N 行」，每加一节都得改一遍——所以从这里起按节头定位。 */
-static int list_find_section(const char *text, const char *prefix) {
+static TATUM_TEST_UNUSED int list_find_section(const char *text, const char *prefix) {
     size_t plen = strlen(prefix);
     for (size_t i = 0;; i++) {
         const char *p = list_nth_line(text, i);
@@ -177,7 +177,7 @@ static int list_find_section(const char *text, const char *prefix) {
 
 /* 清单第 n 行的文本副本（去掉行尾换行；超长截断）。返回静态缓冲区，
  * 仅用于比较与打印，下一次调用即失效。 */
-static const char *list_line_copy(const char *text, size_t n) {
+static TATUM_TEST_UNUSED const char *list_line_copy(const char *text, size_t n) {
     static char buf[512];
     const char *p = list_nth_line(text, n);
     if (!p) {
@@ -195,7 +195,7 @@ static const char *list_line_copy(const char *text, size_t n) {
 }
 
 /* 行是否以 want 结尾（不含换行）。 */
-static bool line_ends_with(const char *line, const char *want) {
+static TATUM_TEST_UNUSED bool line_ends_with(const char *line, const char *want) {
     if (!line) {
         return false;
     }
@@ -246,7 +246,7 @@ static void asm_ok(const char *src, const unsigned char *want,
 
 /* warn 档（--number-overflow warn，ADR-0068）：断言产物字节、警告条数，
  * 且**没有错误**。A 族越界在这一档报 AS241 后按字段宽度截断，照常出产物。 */
-static void asm_warn_ok(const char *src, const LangAsmOptions *aopt,
+static TATUM_TEST_UNUSED void asm_warn_ok(const char *src, const LangAsmOptions *aopt,
                         const unsigned char *want, size_t want_len,
                         int n_warn) {
     SBuf out;
@@ -270,7 +270,7 @@ static void asm_warn_ok(const char *src, const LangAsmOptions *aopt,
     sbuf_free(&out);
 }
 
-static void asm_fail(const char *src) {
+static TATUM_TEST_UNUSED void asm_fail(const char *src) {
     SBuf out;
     bool ok = asm_src(src, &out);
 
@@ -283,7 +283,7 @@ static void asm_fail(const char *src) {
 }
 
 /* 断言恰好 n 条汇编期错误（多错误恢复：一条失败语句只报一条）。 */
-static void asm_fail_n(const char *src, int n) {
+static TATUM_TEST_UNUSED void asm_fail_n(const char *src, int n) {
     SBuf out;
     bool ok = asm_src(src, &out);
 
@@ -350,7 +350,7 @@ static void asm_fail_code_pos_opt(const char *src, const LangAsmOptions *aopt,
     sbuf_free(&out);
 }
 
-static void asm_fail_code_pos(const char *src, const char *code, int line, int col,
+static TATUM_TEST_UNUSED void asm_fail_code_pos(const char *src, const char *code, int line, int col,
                               const char *needle) {
     asm_fail_code_pos_opt(src, NULL, code, line, col, needle);
 }
@@ -387,7 +387,7 @@ static void asm_fail_msg(const char *src, const char *needle) {
 }
 
 /* 汇编成功，并断言诊断里出现/不出现 needle（用于 AS241 一类警告开关）。 */
-static void asm_ok_diag_opt(const char *src, const LangAsmOptions *aopt,
+static TATUM_TEST_UNUSED void asm_ok_diag_opt(const char *src, const LangAsmOptions *aopt,
                             const char *needle, bool present) {
     SBuf out;
     g_last_diag[0] = '\0';
@@ -411,7 +411,7 @@ static void asm_ok_diag_opt(const char *src, const LangAsmOptions *aopt,
 
 /* Assemble into a LangObj without writing it (TC-402): lets a test inspect
  * section contents, attributes and relocations directly. */
-static bool asm_src_obj(const char *src, const LangAsmOptions *aopt, LangObj *obj) {
+static TATUM_TEST_UNUSED bool asm_src_obj(const char *src, const LangAsmOptions *aopt, LangObj *obj) {
     LangLexOptions lex_opt;
     LangTokVec tv;
     LangModule mod;
@@ -456,7 +456,7 @@ static bool asm_src_obj(const char *src, const LangAsmOptions *aopt, LangObj *ob
     return ok;
 }
 
-static LangObjSection *obj_find_sec(LangObj *obj, const char *name) {
+static TATUM_TEST_UNUSED LangObjSection *obj_find_sec(LangObj *obj, const char *name) {
     for (size_t i = 0; i < obj->n_secs; i++) {
         if (strcmp(obj->secs[i].name, name) == 0) {
             return &obj->secs[i];
@@ -470,7 +470,7 @@ static uint32_t obj_rd32(const char *p) {
            ((uint32_t)(unsigned char)p[2] << 16) | ((uint32_t)(unsigned char)p[3] << 24);
 }
 
-static uint64_t obj_rd64(const char *p) {
+static TATUM_TEST_UNUSED uint64_t obj_rd64(const char *p) {
     return (uint64_t)obj_rd32(p) | ((uint64_t)obj_rd32(p + 4) << 32);
 }
 

@@ -118,7 +118,7 @@ def compute_hashes(tatum_bin: Path) -> dict[str, str]:
         for name, flags, src in FIXTURES:
             in_path = tmp_dir / f"{name}.asm"
             out_path = tmp_dir / f"{name}.out"
-            in_path.write_text(src, encoding="utf-8", newline="\n")
+            in_path.write_bytes((src).encode("utf-8"))
             cmd = [str(tatum_bin), "--no-config", *flags, "-o", str(out_path), str(in_path)]
             proc = subprocess.run(cmd, capture_output=True, text=True)
             if proc.returncode != 0:

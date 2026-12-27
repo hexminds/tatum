@@ -14,7 +14,7 @@
  * 桩与 8 字节 __got 槽，采用立即绑定。 */
 
 enum {
-    MACHO_MAGIC_64 = 0xFEEDFACFu,
+#define MACHO_MAGIC_64 0xFEEDFACFu
     MACHO_CPU_TYPE_X86_64 = 0x01000007,
     MACHO_FILETYPE_DYLIB = 6,
     MACHO_FILETYPE_DYLIB_STUB = 9,
@@ -25,7 +25,7 @@ enum {
     MACHO_SECTION_LEN = 80,
     MACHO_NLIST_LEN = 16,
     MACHO_S_ATTR_SOME_INSTRUCTIONS = 0x00000400,
-    MACHO_S_ATTR_PURE_INSTRUCTIONS = 0x80000000u,
+#define MACHO_S_ATTR_PURE_INSTRUCTIONS 0x80000000u
     MACHO_N_STAB = 0xE0,
     MACHO_N_PEXT = 0x10,
     MACHO_N_TYPE = 0x0E,
@@ -67,7 +67,7 @@ static bool lib_add_export(LinkMachLib *lib, const char *name, int type) {
 /* ---------------- Mach-O 32 dylib 导出读取（ADR-0222 D4） ---------------- */
 
 enum {
-    MACHO_MAGIC_32 = 0xFEEDFACEu,
+#define MACHO_MAGIC_32 0xFEEDFACEu
     MACHO_CPU_TYPE_I386 = 7,
     MACHO_LC_SEGMENT = 0x1,
     MACHO_HEADER_LEN_32 = 28,
@@ -215,9 +215,151 @@ static bool macho32_lib_load(const char *name, const uint8_t *data, size_t len, 
     return true;
 }
 
+/* ---------------- TAPI .tbd 文本存根（ADR-0273） ---------------- */
+
+/* macOS 11+ 把系统库收进 dyld shared cache 后，磁盘上只剩 SDK 的
+ * libSystem.B.tbd 文本存根。这里只解析链接需要的子集：install-name 与
+ * 导出符号数组（symbols/weak-symbols 为函数，data/thread-local 为数据），
+ * 不引入通用 YAML 解析器。 */
+
+static bool tbd_is_marker(const uint8_t *data, size_t len) {
+    static const char magic[] = "--- !tapi-tbd";
+    return data && len >= sizeof magic - 1 && memcmp(data, magic, sizeof magic - 1) == 0;
+}
+
+static bool tbd_space(unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+static bool tbd_array_key(const char *key, size_t klen, int *kind) {
+    if ((klen == 7 && memcmp(key, "symbols", 7) == 0) ||
+        (klen == 12 && memcmp(key, "weak-symbols", 12) == 0)) {
+        *kind = 2;
+        return true;
+    }
+    if ((klen == 4 && memcmp(key, "data", 4) == 0) ||
+        (klen == 12 && memcmp(key, "thread-local", 12) == 0)) {
+        *kind = 1;
+        return true;
+    }
+    return false;
+}
+
+static char *tbd_dup(const char *s, size_t n) {
+    char *out = (char *)tatum_xmalloc(n + 1);
+    memcpy(out, s, n);
+    out[n] = '\0';
+    return out;
+}
+
+static void tbd_add_token(LinkMachLib *lib, const char *tok, size_t n, int kind, size_t *count) {
+    while (n > 0 && tbd_space((unsigned char)tok[0])) {
+        tok++;
+        n--;
+    }
+    while (n > 0 && tbd_space((unsigned char)tok[n - 1])) {
+        n--;
+    }
+    if (n >= 2 &&
+        ((tok[0] == '\'' && tok[n - 1] == '\'') || (tok[0] == '"' && tok[n - 1] == '"'))) {
+        tok++;
+        n -= 2;
+    }
+    if (n == 0 || (n >= 4 && memcmp(tok, "$ld$", 4) == 0)) {
+        return;
+    }
+    char *s = tbd_dup(tok, n);
+    lib_add_export(lib, s, kind);
+    free(s);
+    (*count)++;
+}
+
+static bool macho_tbd_load(const uint8_t *data, size_t len, LinkMachLib *out) {
+    const char *p = (const char *)data;
+    const char *end = p + len;
+    bool have_inst = false;
+    size_t count = 0;
+    while (p < end) {
+        const char *le = p;
+        while (le < end && *le != '\n') {
+            le++;
+        }
+        const char *nl = le < end ? le + 1 : end;
+        const char *q = p;
+        while (q < le && tbd_space((unsigned char)*q)) {
+            q++;
+        }
+        const char *ks = q;
+        while (q < le && ((*q >= 'a' && *q <= 'z') || *q == '-')) {
+            q++;
+        }
+        const char *ke = q;
+        while (q < le && (*q == ' ' || *q == '\t')) {
+            q++;
+        }
+        if (ke == ks || q >= le || *q != ':') {
+            p = nl;
+            continue;
+        }
+        size_t klen = (size_t)(ke - ks);
+        const char *v = q + 1;
+        while (v < le && (*v == ' ' || *v == '\t')) {
+            v++;
+        }
+        int kind = 0;
+        if (klen == 12 && memcmp(ks, "install-name", 12) == 0) {
+            if (!have_inst) {
+                const char *ve = le;
+                while (ve > v && tbd_space((unsigned char)ve[-1])) {
+                    ve--;
+                }
+                if (ve - v >= 2 &&
+                    ((v[0] == '\'' && ve[-1] == '\'') || (v[0] == '"' && ve[-1] == '"'))) {
+                    v++;
+                    ve--;
+                }
+                if (ve > v) {
+                    free(out->name);
+                    out->name = tbd_dup(v, (size_t)(ve - v));
+                    have_inst = true;
+                }
+            }
+        } else if (tbd_array_key(ks, klen, &kind) && v < le && *v == '[') {
+            const char *s = v + 1;
+            const char *ts = s;
+            while (s < end) {
+                if (*s == ',' || *s == ']') {
+                    tbd_add_token(out, ts, (size_t)(s - ts), kind, &count);
+                    ts = s + 1;
+                    if (*s == ']') {
+                        s++;
+                        break;
+                    }
+                }
+                s++;
+            }
+            p = s;
+            while (p < end && *p != '\n') {
+                p++;
+            }
+            if (p < end) {
+                p++;
+            }
+            continue;
+        }
+        p = nl;
+    }
+    if (!have_inst || count == 0) {
+        diag_error_c("LK019", out->name, 0, "empty or invalid TAPI stub");
+        return false;
+    }
+    return true;
+}
+
 bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkMachLib *out) {
     memset(out, 0, sizeof *out);
     out->name = str_dup(name ? name : "");
+    if (tbd_is_marker(data, len)) {
+        return macho_tbd_load(data, len, out);
+    }
     if (data && len >= 28 && link_rd32(data) == MACHO_MAGIC_32) {
         return macho32_lib_load(name, data, len, out);
     }

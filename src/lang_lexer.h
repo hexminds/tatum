@@ -61,7 +61,8 @@ typedef struct {
 } LangTokVec;
 
 /* 文档注释片段（ADR-0253 D2）：由词法侧通道记录，不进入记号流。
- * text 借用 LangPool，line/col 为 '/**' 或 '///' 起点，end_* 为结束符起点。 */
+ * text 借用 LangPool，line/col 为文档注释起始符（斜杠双星号或三斜杠）
+ * 的起点，end_* 为结束符起点。 */
 typedef struct {
     int line;
     int col;

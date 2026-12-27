@@ -642,8 +642,8 @@ const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap) {
 def main() -> int:
     validate()
     header, source = generate()
-    OUT_HDR.write_text(header, encoding="utf-8", newline="\n")
-    OUT_SRC.write_text(source, encoding="utf-8", newline="\n")
+    OUT_HDR.write_bytes((header).encode("utf-8"))
+    OUT_SRC.write_bytes((source).encode("utf-8"))
     print("generated %s + %s: %d features, %d cpus, %d registers"
           % (OUT_HDR.as_posix(), OUT_SRC.as_posix(), len(FEATURES),
              len(CPUS), len(REGS)))

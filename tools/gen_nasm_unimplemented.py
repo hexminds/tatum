@@ -191,9 +191,8 @@ def main(argv: list[str] | None = None) -> int:
         print("gen_nasm_unimplemented: OK (%d missing)" % len(missing))
         return 0
 
-    Path(args.dat_out).write_text(dat_text, encoding="utf-8", newline="\n")
-    Path(args.header_out).write_text(header_text, encoding="utf-8",
-                                     newline="\n")
+    Path(args.dat_out).write_bytes((dat_text).encode("utf-8"))
+    Path(args.header_out).write_bytes((header_text).encode("utf-8"))
     print("generated %s and %s: %d missing"
           % (Path(args.dat_out).as_posix(), Path(args.header_out).as_posix(),
              len(missing)))

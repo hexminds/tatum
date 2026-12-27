@@ -185,10 +185,9 @@ def build_cases(workdir: Path) -> list[Case]:
     # 超长行：整个数据在一行里，词法器按行切、没有行长上限。
     for mib in (1, 4):
         src = workdir / ("longline-%d.asm" % mib)
-        src.write_text(
+        src.write_bytes((
             "bits 64\norg 0x1000\ndb "
-            + ",".join(["0x90"] * (mib * 1024 * 1024)) + "\n",
-            encoding="utf-8", newline="\n")
+            + ",".join(["0x90"] * (mib * 1024 * 1024)) + "\n").encode("utf-8"))
         cases.append(Case("超长行 %d MiB" % mib,
                           "1 行 / %.1f MB" % (src.stat().st_size / MIB),
                           ["--syntax", "tatum", "-f", "bin",
@@ -197,8 +196,7 @@ def build_cases(workdir: Path) -> list[Case]:
     # 巨量宏展开：等于上限允许（§3 的 1e6），超过必须带码拒绝。
     for count, label in ((1_000_000, "恰好上限"), (1_000_001, "超过上限")):
         src = workdir / ("rep-%d.asm" % count)
-        src.write_text("%%rep %d\n    nop\n%%endrep\n" % count,
-                       encoding="utf-8", newline="\n")
+        src.write_bytes(("%%rep %d\n    nop\n%%endrep\n" % count).encode("utf-8"))
         cases.append(Case("%%rep %d（%s）" % (count, label),
                           "展开后 %d 条 nop" % count,
                           ["-f", "bin", "-o", str(out), str(src)]))

@@ -137,7 +137,7 @@ def probe_one(job: tuple[str, str, str, str]) -> tuple[str, dict]:
         for template in TEMPLATES:
             text = f"bits {bits}\n{mnemonic} {template}\n" if template \
                 else f"bits {bits}\n{mnemonic}\n"
-            src.write_text(text, encoding="utf-8", newline="\n")
+            src.write_bytes((text).encode("utf-8"))
             rn = subprocess.run([nasm, "-f", "bin", "-o", str(nbin), str(src)],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if rn.returncode != 0:

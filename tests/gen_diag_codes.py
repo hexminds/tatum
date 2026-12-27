@@ -502,8 +502,8 @@ def main(argv):
         for e in errs:
             print(f"FAIL {e}")
         return 1
-    DOC.write_text(text, encoding="utf-8", newline="\n")
-    TABLE.write_text(table, encoding="utf-8", newline="\n")
+    DOC.write_bytes((text).encode("utf-8"))
+    TABLE.write_bytes((table).encode("utf-8"))
     print(f"已生成 {DOC.relative_to(ROOT)} 与 {TABLE.relative_to(ROOT)}："
           f"{len(entries)} 个码 / 覆盖率 "
           f"{stats['coded']}/{stats['total']}")

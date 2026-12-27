@@ -2967,7 +2967,7 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol, OperandLi
     if (ra) {
         if (ra->vec_w != 0) {
             bool saw_vec = false;
-            for (size_t i = 0; i < ol->n; i++) {
+            for (size_t i = 0; i < (size_t)ol->n; i++) {
                 const Operand *op = &ol->ops[i];
                 if (op->kind == OP_REG && op->reg && op->reg->width >= 16) {
                     saw_vec = true;

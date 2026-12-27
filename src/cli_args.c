@@ -134,8 +134,8 @@ void usage(FILE *fp) {
                 " or warn and\n"
                 "                           truncate them to the field width"
                 " (default: error)\n"
-                "      --show-config <default|actual>\n"
-                "                           print the built-in default configuration"
+                "      --show-config <default|actual>\n");
+    fprintf(fp, "                           print the built-in default configuration"
                 " or the effective configuration as JSON\n"
                 "      --color <auto|always|never>\n"
                 "                           colourise diagnostics and --disasm"
@@ -191,8 +191,8 @@ void usage(FILE *fp) {
                 "      --dump-tokens        assembling modes: dump the token stream"
                 " after\n"
                 "                           lexing\n"
-                "      --emit-doc <html|markdown|json>\n"
-                "                           --syntax=tatum: scan documentation comments\n"
+                "      --emit-doc <html|markdown|json>\n");
+    fprintf(fp, "                           --syntax=tatum: scan documentation comments\n"
                 "                           and write an API reference instead of assembling\n"
                 "      --disasm             disassemble a flat binary instead of "
                 "assembling\n"

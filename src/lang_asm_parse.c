@@ -93,19 +93,6 @@ bool expr_has_wrt(const LangExpr *e) {
  * 引号字面量
  * ================================================================ */
 
-static int hex_val(int c) {
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return -1;
-}
-
 /* 解码带引号的字面量（text 含首尾引号）。成功时 *bytes 为 malloc 分配的
  * 字节串（长度 0 时为 NULL），*n 为字节数，*quote 为引号字符。
  *
@@ -321,20 +308,9 @@ bool merge_local_refs(Asm *a, const LangTok *v, size_t n, const LangTok **out, s
  * tools/gen_cpu_tables.py 生成于 lang_cpu_tables.h；新增寄存器只需
  * 修改数据文件，C 源码无需改动。 */
 
-/* x87 栈寄存器 st / st(i)。width 0 表示非通用宽度，仅由 x87 编码
- * 逻辑解释。不经 reg_lookup 查找，避免被当作地址寄存器或普通操作数。 */
-static const RegDef ST_REGS[8] = {
-    {"st(0)", 0, 0, false, false}, {"st(1)", 1, 0, false, false}, {"st(2)", 2, 0, false, false},
-    {"st(3)", 3, 0, false, false}, {"st(4)", 4, 0, false, false}, {"st(5)", 5, 0, false, false},
-    {"st(6)", 6, 0, false, false}, {"st(7)", 7, 0, false, false},
-};
-
 /* 通用寄存器：宽度 1/2/4/8。xmm（16）、ymm（32）与 st（0）不是地址寄存器。
  * 段寄存器（es/cs/ss/ds）宽度同为 2，但编码域独立，必须按 sreg 标志排除。 */
 bool reg_is_gpr(const RegDef *r) { return r && r->width >= 1 && r->width <= 8 && !r->sreg; }
-
-/* 地址寄存器宽度上限：16 位模式用 16 位基址/变址，64 位模式用 64 位。 */
-static int addr_reg_width(const Asm *a) { return a->bits == 16 ? 2 : 8; }
 
 /* 某个操作数的访问类（ADR-0065 D4）：按指针差取序号，再解 3 位一档
  * 的 `acc`。不在当前指令的操作数表里（分支目标、数据初值等）返回 `A`；

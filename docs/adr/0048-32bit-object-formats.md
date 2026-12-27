@@ -1,10 +1,10 @@
 ---
 title: Add 32-bit object file output (elf32 / win32 / macho32)
 adr_id: ADR-0048
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
@@ -94,6 +94,8 @@ macho64 rejects 32-bit absolute addresses (unlinkable in a 64-bit image, ADR-004
 | Symbol | 16 (`name/val/size/info/other/shndx`) | 18 (same as 64-bit) | 12 (`strx/type/sect/desc/value`) |
 | String table | `.strtab`, `\0`-prefixed | 4-byte length prefix | same as macho64 |
 | Other | `.rel.<sec>` separate section: `link`=`.symtab` index, `info`=target section index, `entsize`=8 | `TimeDateStamp = 0` (reproducible) | `flags 0`, `LC_SYMTAB` not emitted when no symbols |
+
+> **Revised by [ADR-0271](0271-macho-seg-fileoff-align.md)**: for `macho32`, `LC_SEGMENT.fileoff` is `align_up(28 + sizeofcmds, max_align)` and `filesize = foff - fileoff` (`vmsize` stays `addr`); the `macho32` row above and the shared `macho_write()` path follow the same rule as `macho64` (ADR-0047 D3 as revised).
 
 ELF32's section order follows **the ELF64 writer's set**: NULL → user sections (IR first-appearance order) → `.rel.<name>` (immediately after the user section) → `.symtab` → `.strtab` → `.shstrtab`. NASM's order differs (`.text`/`.data`/`.shstrtab`/`.symtab`/`.strtab`/`.rel.text`/`.rel.data`), but section indices have no semantics in ELF, so the comparison does not compare indices, only the "section name → content" mapping. `macho32`'s `vmsize` rounds up to 16 per NASM's measurement (`__text` 11 + `__data` 4 → `0x10`) — **not copied**, still written as "last section addr + size", same reason as ADR-0047 D3.
 

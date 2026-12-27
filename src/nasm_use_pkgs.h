@@ -1,7 +1,8 @@
 /* NASM standard macro package sources, embedded for %use.
  *
  * Copied verbatim (comments and USE: markers removed) from NASM 3.02
- * macros/*.mac; the two leading __?USE...?__ lines reproduce macros.pl.
+ * macros/ (the *.mac files); the two leading __?USE...?__ lines
+ * reproduce macros.pl.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright 1996-2025 The NASM Authors - All Rights Reserved

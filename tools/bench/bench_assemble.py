@@ -72,7 +72,7 @@ def build_source(path: Path, lines: int, profile: str) -> int:
         for tpl in block:
             out.append(tpl.replace("{n}", str(i)))
         i += 1
-    path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    path.write_bytes(("\n".join(out) + "\n").encode("utf-8"))
     return len(out)
 
 

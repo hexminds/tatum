@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 447 张：Confirmed 224、Done 165、Completed 57、Complete 1。
+> 收录 452 张：Confirmed 229、Done 165、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（224）
+### Confirmed（229）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -234,6 +234,11 @@
 | TC-446 | ADR-0270 Slice B: ELF32 .a static archives in tatum-ar and tatum-link | - | 2026-12-27 | [TC-446-elf32-static-archives.md](TC-446-elf32-static-archives.md) |
 | TC-447 | ADR-0270 Slice C: COFF COMDAT selection rules | - | 2026-12-27 | [TC-447-coff-comdat-selection.md](TC-447-coff-comdat-selection.md) |
 | TC-448 | ADR-0270 Slice D: ELF64 GOT-family relocations and .got synthesis | - | 2026-12-27 | [TC-448-elf-got-relocs.md](TC-448-elf-got-relocs.md) |
+| TC-449 | Make Python scripts compatible with Python 3.9 by replacing write_text(newline=) | L0 | 2026-12-27 | [TC-449-python39-compat.md](TC-449-python39-compat.md) |
+| TC-450 | Eliminate all AppleClang 11 compilation warnings across C sources and unit tests | L1 | 2026-12-27 | [TC-450-appleclang-zero-warnings.md](TC-450-appleclang-zero-warnings.md) |
+| TC-451 | Align Mach-O LC_SEGMENT[_64].fileoff to maximum section alignment | L2 | 2026-12-27 | [TC-451-macho-seg-fileoff.md](TC-451-macho-seg-fileoff.md) |
+| TC-452 | Emit empty LC_DYLD_INFO_ONLY in static MH_EXECUTE images for macOS dyld | L2 | 2026-12-27 | [TC-452-static-macho-dyld-info.md](TC-452-static-macho-dyld-info.md) |
+| TC-453 | Resolve macOS system libraries from SDK .tbd text stubs | L2 | 2026-12-27 | [TC-453-macho-sdk-tbd-stub.md](TC-453-macho-sdk-tbd-stub.md) |
 
 ### Done（165）
 

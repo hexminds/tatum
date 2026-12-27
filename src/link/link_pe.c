@@ -279,6 +279,19 @@ bool link_relocs_apply(LinkImage *img) {
                 link_wr32(field, 0);
                 break;
             }
+            case LINK_R_PC32:
+            case LINK_R_PLT32:
+            case LINK_R_ABS32S:
+            case LINK_R_ABS16:
+            case LINK_R_ABS8:
+            case LINK_R_PC16:
+            case LINK_R_SEG16:
+            case LINK_R_FAR16:
+            case LINK_R_GOTPCREL:
+            case LINK_R_GOTPC32:
+            case LINK_R_GOTOFF64:
+                /* 这些重定位类型不产生于 PE32/COFF 输入路径；保持既有的忽略语义。 */
+                break;
             }
         }
     }

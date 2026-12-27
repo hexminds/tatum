@@ -97,8 +97,8 @@ for ncase, src in enumerate(CASES):
         print(f"  .. {ncase}/{len(CASES)} ok={ok} bad={bad}", flush=True)
     if not src.strip():
         continue
-    pathlib.Path(str(W / "rte.asm")).write_text(
-        src if src.endswith("\n") else src + "\n", encoding="utf-8", newline="\n")
+    pathlib.Path(str(W / "rte.asm")).write_bytes((
+        src if src.endswith("\n") else src + "\n").encode("utf-8"))
     p = run([T, "--syntax", "tatum", "-f", "bin", "-o", str(W / "rte.bin"),
                         "-l", "-", str(W / "rte.asm")], capture_output=True, text=True,
                        errors="replace", stdin=subprocess.DEVNULL, timeout=120)
@@ -152,7 +152,7 @@ for ncase, src in enumerate(CASES):
             if not ok_lines or rr:
                 continue
             asm = f"bits {mode}\n" + "\n".join(texts) + "\n"
-            pathlib.Path(str(W / "rts2.asm")).write_text(asm, encoding="utf-8", newline="\n")
+            pathlib.Path(str(W / "rts2.asm")).write_bytes((asm).encode("utf-8"))
             q = run([T, "--syntax", "tatum", "-f", "bin", "-o", str(W / "rts2.bin"),
                                 str(W / "rts2.asm")], capture_output=True, text=True,
                                errors="replace", stdin=subprocess.DEVNULL, timeout=120)

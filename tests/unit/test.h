@@ -5,6 +5,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/* 共享测试头中的助手函数只被部分翻译单元使用：带属性标记避免
+ * AppleClang/GCC 的 -Wunused-function 误报，MSVC 无需属性。 */
+#if defined(__GNUC__) || defined(__clang__)
+#define TATUM_TEST_UNUSED __attribute__((unused))
+#else
+#define TATUM_TEST_UNUSED
+#endif
+
 static int g_checks = 0;
 static int g_failures = 0;
 

@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         print("context-map: ok")
         return 0
 
-    OUT.write_text(rendered, encoding="utf-8", newline="\n")
+    OUT.write_bytes((rendered).encode("utf-8"))
     print(f"context-map: 已写入 {OUT.relative_to(ROOT)}（{len(rendered.encode('utf-8'))} 字节）")
     return 0
 

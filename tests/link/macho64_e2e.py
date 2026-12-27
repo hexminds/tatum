@@ -33,6 +33,8 @@ LC_LOAD_DYLIB = 0x0C
 LC_MAIN = 0x80000028
 LC_BUILD_VERSION = 0x32
 LC_DYLD_INFO_ONLY = 0x80000022
+LC_SYMTAB = 0x02
+LC_DYSYMTAB = 0x0B
 LC_CODE_SIGNATURE = 0x1D
 
 BASE = 0x100000000
@@ -83,6 +85,8 @@ class MachO:
         self.dylinker = None
         self.dylibs: list[str] = []
         self.dyld_info = None
+        self.symtab = None
+        self.dysymtab = None
         self.code_signature = None
         off = 32
         for _ in range(ncmds):
@@ -142,6 +146,12 @@ class MachO:
                     ("rebase_off", "rebase_size", "bind_off", "bind_size",
                      "weak_off", "weak_size", "lazy_off", "lazy_size",
                      "export_off", "export_size"), vals))
+            elif cmd == LC_SYMTAB:
+                need(cmdsize >= 24, "short LC_SYMTAB")
+                self.symtab = struct.unpack_from("<4I", d, off + 8)
+            elif cmd == LC_DYSYMTAB:
+                need(cmdsize >= 80, "short LC_DYSYMTAB")
+                self.dysymtab = struct.unpack_from("<18I", d, off + 8)
             elif cmd == LC_CODE_SIGNATURE:
                 need(cmdsize >= 16, "short LC_CODE_SIGNATURE")
                 self.code_signature = {"dataoff": u32(d, off + 8),
@@ -242,8 +252,19 @@ def check_common(m: MachO) -> None:
 
 def check_static(m: MachO) -> None:
     check_common(m)
-    need(not m.dylibs, "static image has LC_LOAD_DYLIB")
-    need(m.dyld_info is None, "static image has LC_DYLD_INFO_ONLY")
+    # ADR-0272: dyld needs the libSystem runtime support for LC_MAIN, and
+    # all-zero LC_DYLD_INFO_ONLY / LC_SYMTAB / LC_DYSYMTAB load commands.
+    need(m.dylibs == ["/usr/lib/libSystem.B.dylib"],
+         f"unexpected static image dylibs: {m.dylibs}")
+    need(m.dyld_info is not None, "static image lacks LC_DYLD_INFO_ONLY")
+    need(all(v == 0 for v in m.dyld_info.values()),
+         "static image LC_DYLD_INFO_ONLY is not all zero")
+    need(m.symtab is not None, "static image lacks LC_SYMTAB")
+    need(all(v == 0 for v in m.symtab),
+         "static image LC_SYMTAB is not all zero")
+    need(m.dysymtab is not None, "static image lacks LC_DYSYMTAB")
+    need(all(v == 0 for v in m.dysymtab),
+         "static image LC_DYSYMTAB is not all zero")
 
 
 def check_dynamic(m: MachO) -> None:

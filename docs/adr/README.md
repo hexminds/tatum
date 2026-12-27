@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.240
+version: 1.241
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -317,6 +317,9 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0268](0268-ci-multi-platform-and-sanitizer-jobs.md) | Multi-platform CI matrix (Windows/macOS/Linux) and scheduled sanitizer jobs (L2) | Accepted | — |
 | [ADR-0269](0269-tatum-options-abi-versioning.md) | Version `TatumOptions` with `struct_size` ABI guard and grouped sub-structs (L2) | Accepted | — |
 | [ADR-0270](0270-linker-wave2-import-lib-got-elf32-comdat.md) | `tatum-link` Wave 2 upgrades: MSVC `.lib` import libs, ELF GOT, ELF32 `.a`, and COMDAT selection (L2) | Accepted | — |
+| [ADR-0271](0271-macho-seg-fileoff-align.md) | Align Mach-O `LC_SEGMENT[_64].fileoff` to maximum section alignment (L2) | Accepted | — |
+| [ADR-0272](0272-static-macho-dyld-info.md) | Emit empty `LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` in static `MH_EXECUTE` images and declare `libSystem.B.dylib` for `LC_MAIN` (L2) | Accepted | — |
+| [ADR-0273](0273-macho-sdk-tbd-stub.md) | Resolve macOS system libraries from SDK `.tbd` text stubs when the dylib is not on disk (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules

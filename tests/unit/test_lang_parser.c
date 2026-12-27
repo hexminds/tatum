@@ -93,9 +93,28 @@ static void check_parse_fail_code(const char *src, const char *code,
 static void render_expr(const LangExpr *e, SBuf *b) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
+    case LANG_EXPR_FLOAT:
     case LANG_EXPR_STRING:
     case LANG_EXPR_IDENT:
         sbuf_puts(b, e->u.text);
+        break;
+    case LANG_EXPR_CURRENT:
+        sbuf_puts(b, "$");
+        break;
+    case LANG_EXPR_SECBASE:
+        sbuf_puts(b, "$$");
+        break;
+    case LANG_EXPR_WRT:
+        sbuf_puts(b, "(wrt ");
+        sbuf_puts(b, e->u.wrt.special);
+        sbuf_putc(b, ' ');
+        render_expr(e->u.wrt.expr, b);
+        sbuf_putc(b, ')');
+        break;
+    case LANG_EXPR_MEMBER:
+        render_expr(e->u.member.base, b);
+        sbuf_putc(b, '.');
+        sbuf_puts(b, e->u.member.field);
         break;
     case LANG_EXPR_CALL:
         if (e->u.call.ns) {

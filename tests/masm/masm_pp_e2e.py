@@ -179,7 +179,7 @@ def main():
             d = tmp / name
             d.mkdir()
             for fn, content in files.items():
-                (d / fn).write_text(content, encoding="utf-8", newline="\n")
+                (d / fn).write_bytes((content).encode("utf-8"))
             out = d / "out.bin"
             r = run([args.tatum, "--syntax", "masm", "-f", "bin",
                      "-o", str(out), "a.asm"], d)
@@ -195,7 +195,7 @@ def main():
         for name, src, code in ERR_CASES:
             d = tmp / name
             d.mkdir()
-            (d / "a.asm").write_text(src, encoding="utf-8", newline="\n")
+            (d / "a.asm").write_bytes((src).encode("utf-8"))
             r = run([args.tatum, "--syntax", "masm", "-f", "bin",
                      "-o", "out.bin", "a.asm"], d)
             if r.returncode == 0:

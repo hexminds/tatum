@@ -230,7 +230,18 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
     uint32_t sizeofcmds = seg_cmdsize + (has_symtab ? MACHO_SYMTAB_CMD_LEN : 0);
 
     uint64_t addr = 0;
-    uint64_t foff = hdr_len + sizeofcmds;
+    /* ADR-0271 D1: align the segment's fileoff up to the largest section
+     * alignment so the leading padding is part of neither filesize nor the
+     * virtual/file mapping offset. */
+    uint64_t max_align = 1;
+    for (size_t i = 0; i < n_secs; i++) {
+        uint64_t al = obj->secs[i].align >= 1 ? obj->secs[i].align : 1;
+        if (al > max_align) {
+            max_align = al;
+        }
+    }
+    uint64_t seg_fileoff = align_up(hdr_len + sizeofcmds, max_align);
+    uint64_t foff = seg_fileoff;
     for (size_t i = 0; ok && i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         if (!macho_section_names(s, sec_name[i], seg_name[i], &sec_flags[i])) {
@@ -250,7 +261,7 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
         }
     }
     uint64_t vmsize = addr;
-    uint64_t filesize = foff - (hdr_len + sizeofcmds);
+    uint64_t filesize = foff - seg_fileoff;
 
     /* 重定位与符号表位置 */
     uint64_t rel_base = foff;
@@ -308,7 +319,7 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
     }
     put_ptr(out, 0, is64); /* vmaddr */
     put_ptr(out, vmsize, is64);
-    put_ptr(out, hdr_len + sizeofcmds, is64); /* fileoff */
+    put_ptr(out, seg_fileoff, is64); /* fileoff（ADR-0271 D1） */
     put_ptr(out, filesize, is64);
     objfmt_put_u32(out, 7); /* maxprot: rwx */
     objfmt_put_u32(out, 7); /* initprot */

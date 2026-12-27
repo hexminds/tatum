@@ -111,17 +111,6 @@ static void pad4(SBuf *b) {
     }
 }
 
-/* 子节封装：kind + size（回填）+ payload。 */
-static void subsec_begin(SBuf *b, uint32_t kind) {
-    put_u32(b, kind);
-    put_u32(b, 0); /* size 回填位置 = b->len - 4 */
-}
-static void subsec_end(SBuf *b) {
-    uint32_t size = (uint32_t)(b->len & 0xffffffffu);
-    /* begin 后记录的位置由调用方保存，这里用整体长度差回填。见下方宏。 */
-    (void)size;
-}
-
 /* f3 STRTAB：00 + 源文件路径 + 00。size 恰为 payload 长度。 */
 static SBuf make_strtab(const char *name) {
     SBuf b;

@@ -1,10 +1,10 @@
 ---
 title: Mach-O 64 executable linking (static and libSystem dynamic)
 adr_id: ADR-0221
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
@@ -43,11 +43,12 @@ Questions this stage must answer:
 - Segment order: `__PAGEZERO` (vmaddr 0, vmsize `0x100000000`, taking no file space) → `__TEXT` (the Mach-O header and load commands, `__text`, `__const`) → `__DATA` (`__data`, `__bss`) → `__LINKEDIT` (dyld info and the signature).
 - Even without linking libSystem it emits `LC_LOAD_DYLINKER` (`/usr/lib/dyld`) and `LC_MAIN` (the entry is `entryoff` within `__TEXT`), avoiding the stack and thread-state hardcoding of `LC_UNIXTHREAD`; a static program can exit directly through the BSD `syscall`.
 - Emits `LC_BUILD_VERSION` (platform macOS, min OS configurable on demand, default `11.0`) and `MH_NOUNDEFS`; no `LC_SYMTAB` unless debugging is needed later.
-- Static output generates no `__stubs`/`__got`/`LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`.
+- Static output generates no `__stubs`/`__got` and no bind opcodes. **Revised by [ADR-0272](0272-static-macho-dyld-info.md)**: static and dynamic images both emit an all-zero 48-byte `LC_DYLD_INFO_ONLY`, an all-zero 80-byte `LC_DYSYMTAB` and an all-zero 24-byte `LC_SYMTAB` (dynamic images gain the last two, static images all three, in `ncmds`/`sizeofcmds` and bytes); a static image additionally emits `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib` because macOS dyld refuses `LC_MAIN` without libdyld, while remaining statically linked (no bind opcodes, no stubs).
 
 ### D3 Dynamic linking (libSystem)
 
 - `-l system`, `-l System` and `-l libSystem` are special-cased to `/usr/lib/libSystem.B.dylib`; other names are searched in `-L`, `/usr/lib`, `/usr/local/lib` and `/System/Library/Frameworks`, with the candidates being the name itself, `lib<name>.dylib`, `lib<name>.B.dylib` and `<name>.dylib`.
+- **Revised by [ADR-0273](0273-macho-sdk-tbd-stub.md)**: on macOS 11+ `/usr/lib/libSystem.B.dylib` is not a file on disk. When that path is not a readable regular file, the `system`/`System`/`libSystem` lookup falls back to the TAPI text stub `libSystem.B.tbd` (probed at `$SDKROOT/usr/lib/`, the CommandLineTools and Xcode SDK paths, then each `-L` directory). A `.tbd` (`--- !tapi-tbd`) is read as a bounded text subset: `install-name:` becomes the recorded library name (so `LC_LOAD_DYLIB` stays `/usr/lib/libSystem.B.dylib`), `symbols:`/`weak-symbols:` are function exports, `data:`/`thread-local:` are data exports (preserving `LK017`), `$ld$...$` directives are skipped, and a stub with no parseable symbols reports `LK019`. Disk `.dylib` files remain the first choice.
 - Opening a `.dylib` reads the export range from `LC_SYMTAB` + `LC_DYSYMTAB` (preferring `LC_DYSYMTAB`'s external-definition ranges as the `SHT` equivalent) and scans `nlist_64` linearly by name; only functions are imported, and data or TLS symbols report `LK017`.
 - Each import gets a 6-byte `FF 25 disp32` stub in `__TEXT,__stubs` pointing at an 8-byte slot in `__DATA,__got`; binding is **immediate**, and dyld writes the real address into the `__got` slot at load time.
 - Emits `LC_LOAD_DYLIB` (libSystem) and `LC_DYLD_INFO_ONLY` bind opcodes: `SET_DYLIB_ORDINAL_IMM`, `SET_SYMBOL_TRAILING_FLAGS_IMM`, `SET_TYPE_IMM(BIND_TYPE_POINTER)`, `SET_SEGMENT_AND_OFFSET_ULEB` (`__DATA,__got` slots), `DO_BIND`, `DONE`; lazy bind, weak bind and the export trie are not written.

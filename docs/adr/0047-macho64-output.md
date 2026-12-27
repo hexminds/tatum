@@ -1,10 +1,10 @@
 ---
 title: Add macho64 (Mach-O x86-64) object file output
 adr_id: ADR-0047
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
@@ -54,6 +54,8 @@ Same policy as win64: `bits 16`/`bits 32` report `format 'macho64' requires bits
 The MH_OBJECT convention is a single unnamed segment covering the whole file: `vmaddr = 0`, `vmsize = last section addr + last section size` (including zerofill and inter-section padding), `fileoff = 32 + sizeofcmds`, `filesize = sum of each section's file footprint` (including alignment padding before the first section), `maxprot = initprot = 7`. Section headers immediately follow `LC_SEGMENT_64`, 80 bytes each.
 
 **Section addresses and file offsets are both bumped up by the section `align`** (`.text`/executable sections 16, others 8). `addr` is the section's offset in address space, `offset` is its offset in the file, and the two use the same alignment value so the mapping within the segment stays consistent; the `align` field stores `log2(align)`, and a zerofill section has `offset = 0`.
+
+> **Revised by [ADR-0271](0271-macho-seg-fileoff-align.md)**: `fileoff` is now `align_up(32 + sizeofcmds, max_align)` (the maximum section alignment) rather than `32 + sizeofcmds`, and `filesize = foff - fileoff`; `vmsize` stays `addr`. This keeps `filesize <= vmsize` and `sec_addr == sec_off - fileoff` when `32 + sizeofcmds` is not aligned. The rest of D3 is unchanged.
 
 **Deliberate difference from NASM**: `nasm -f macho64` writes every section's `align` as 0 and leaves no gap between sections, so `addr`/`offset`/`vmsize`/`filesize` are all smaller. This implementation takes "real alignment + zero padding": the output is friendlier to the linker (ld64 aligns itself anyway), and it is consistent with the existing policy of the elf64/win64 writers. The cost is these four fields cannot be compared against NASM, and the comparison script skips them per D6's policy. Likewise, a pure `.bss` source does **not** get a `size 0` `__text` added (NASM adds one), and an empty source emits only a segment command with `nsects = 0`.
 

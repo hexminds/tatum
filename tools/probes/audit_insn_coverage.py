@@ -247,7 +247,7 @@ def _probe_one(index: int, mn: str, nasm: str, tatum: str,
     nbin = src.with_suffix(".nasm.bin")
     tbin = src.with_suffix(".tatum.bin")
     for tpl in TEMPLATES:
-        src.write_text(f"bits 64\n{mn} {tpl}\n", encoding="utf-8", newline="\n")
+        src.write_bytes((f"bits 64\n{mn} {tpl}\n").encode("utf-8"))
         rn = subprocess.run(
             [nasm, "-f", "bin", "-o", str(nbin), str(src)],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -343,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if not args.out:
         raise SystemExit("pass --out <file> or --check --report <file>")
-    Path(args.out).write_text(report, encoding="utf-8", newline="\n")
+    Path(args.out).write_bytes((report).encode("utf-8"))
     m = re.findall(r"\| (?:候选缺口|未定（模板未覆盖）) \| (\d+) \|", report)
     print(f"report: {args.out}; candidate={m[0] if m else '?'}, undetermined={m[1] if len(m)>1 else '?'}")
     return 0

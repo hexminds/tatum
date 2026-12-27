@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.54
+version: 0.55
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 category: guide
 source_of_truth: false
 ---
@@ -2355,6 +2355,7 @@ tatum -f macho32 -o app32.o app32.asm
 tatum-link -o app32 -e _start app32.o
 
 # Mach-O 64 动态：从 /usr/lib/libSystem.B.dylib 解析函数导入
+# （在 macOS 11+ 磁盘上没有该 dylib 时，从 SDK 的 libSystem.B.tbd 存根读取）
 tatum-link -o app -e _start -l system app.o
 ./app
 ```
@@ -2380,11 +2381,15 @@ ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64`
 数据与 TLS 符号报 `LK017`；GOT 系列重定位报 `LK016`。
 
 Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）
-解析到 `/usr/lib/libSystem.B.dylib`；其他名字先 `-L`，
-再 `/usr/lib`、`/usr/local/lib`、
-`/System/Library/Frameworks`。动态链接采用立即绑定，只导入函数，
-数据与 TLS 符号报 `LK017`；两种形态都写 `LC_LOAD_DYLINKER`、
-`LC_MAIN`、`LC_BUILD_VERSION` 与 ad-hoc 签名。
+解析到 `/usr/lib/libSystem.B.dylib`；若该路径不是磁盘上的文件（macOS 11+），
+`tatum-link` 回退到 `$SDKROOT/usr/lib`、Command Line Tools/Xcode SDK 或某个
+`-L` 目录下的 `libSystem.B.tbd`，并从这个 TAPI 文本存根读取导出（记录的加载名
+仍是 `/usr/lib/libSystem.B.dylib`）。其他名字先 `-L`，再 `/usr/lib`、
+`/usr/local/lib`、`/System/Library/Frameworks`。动态链接采用立即绑定，
+只导入函数，数据与 TLS 符号报 `LK017`；两种形态都写 `LC_LOAD_DYLINKER`、
+`LC_MAIN`、`LC_BUILD_VERSION`、一组空的
+`LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` 与 ad-hoc 签名（静态映像还记录
+`LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib`，让 macOS `dyld` 接受 `LC_MAIN`）。
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；
 诊断前缀 `LK`，输出到 stderr。不支持 CRT、归档库、调试信息、

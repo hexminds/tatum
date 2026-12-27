@@ -20,9 +20,8 @@ from pathlib import Path
 def write_synthetic(directory):
     short = directory / "bench_short.asm"
     long_ = directory / "bench_long.asm"
-    short.write_text("db 1\n" * 20000, encoding="utf-8", newline="\n")
-    long_.write_text("; " + "x" * 10000 + "\ndb 1\n" + "db 2\n" * 100,
-                     encoding="utf-8", newline="\n")
+    short.write_bytes(("db 1\n" * 20000).encode("utf-8"))
+    long_.write_bytes(("; " + "x" * 10000 + "\ndb 1\n" + "db 2\n" * 100).encode("utf-8"))
     return short, long_
 
 

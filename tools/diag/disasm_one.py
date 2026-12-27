@@ -36,7 +36,7 @@ def show(hexs, bits=64):
         text = " ".join(toks[k:])
         if not text:
             return
-        asm.write_text(f"bits {bits}\n{text}\n", encoding="utf-8", newline="\n")
+        asm.write_bytes((f"bits {bits}\n{text}\n").encode("utf-8"))
         q = subprocess.run([T, "--syntax", "tatum", "-f", "bin", "-o", str(out),
                             str(asm)], capture_output=True, text=True, errors="replace")
         if q.returncode != 0:

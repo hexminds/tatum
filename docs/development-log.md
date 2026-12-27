@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.513
+version: 0.514
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8709,3 +8709,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **TC-447 (Slice C)**: Added `LinkComdat` tracking on `LinkImage` (`link_internal.h`, `link_image.c`) and enforced COFF COMDAT selection rules 1–6 (`NODUPLICATES`, `ANY`, `SAME_SIZE`, `EXACT_MATCH`, `ASSOCIATIVE`, `LARGEST`) in `src/link/link_coff.c`. Added `test_comdat_selection_rules` in `tests/unit/test_link_coff.c`.
 - **TC-448 (Slice D)**: Added `LINK_R_GOTPCREL`, `LINK_R_GOTPC32`, and `LINK_R_GOTOFF64` plus `LinkGotEntry` synthesis in `src/link/link_elf.c` and `src/link/link_elf_out.c` (`.got` section in R+W segment). Updated `test_errors()` `LK016` check to `R_X86_64_GOT64` and added `test_elf64_got_relocs` in `tests/unit/test_link_elf.c`.
 - Regenerated `docs/diagnostics.md` & `src/diag_codes_table.h` (606 codes / 1704/1704 sites).
+
+## 2026-12-27 — TC-449..TC-453 (macOS platform verification; ADR-0271/0272/0273)
+
+- **Scope**: Close the previously unmeasured macOS half of NFR-01 (OS dimension) on macOS 11.7.11 / AppleClang 11.0.3 / Python 3.9.8 / NASM 3.02 (built from source). Zero language-visible or CLI changes.
+- **Changes**:
+  - `TC-449` (L0): replaced 61 `Path.write_text(..., newline="\n")` calls in 22 Python scripts with `Path.write_bytes((...).encode("utf-8"))` (`BUG-066`).
+  - `TC-450` (L1): eliminated all AppleClang 11 warnings (491 raw / 184 unique / 12 classes → 0) in `src/` and `tests/unit/` at source (`#define` for out-of-int enums, initializer fields, explicit switch arms, dead static helpers removed, `-Wcomment` wording, trailing newlines, `usage()` string split); `tatum --help` output byte-identical; no `-Wno-*` flags.
+  - `TC-451` / `ADR-0271`: `macho_write()` aligns `LC_SEGMENT[_64].fileoff` to the maximum section alignment (`filesize <= vmsize`, `sec_addr == sec_off - fileoff`); `macho_segment_invariants()` added in `test_lang_obj`; verified with `otool`, `ld -r` (x86_64/i386) and `clang` link+run.
+  - `TC-452` / `ADR-0272`: static `MH_EXECUTE` images emit all-zero `LC_DYLD_INFO_ONLY` (48B), `LC_DYSYMTAB` (80B), `LC_SYMTAB` (24B) and `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib`; macOS dyld accepts the image and the static run exits 42.
+  - `TC-453` / `ADR-0273`: `-l system` falls back to SDK TAPI `.tbd` text stubs when `/usr/lib/libSystem.B.dylib` is not a file on disk (macOS 11+); bounded `--- !tapi-tbd` parser added in `src/link/link_macho_dyn.c`, SDK/`-L` probing in `src/link/link_main.c`; `test_link_macho_dyn` gains v3/v4/malformed stub cases (62 checks); `macho64_e2e` static and dynamic both run and exit 42.
+- **Verification**: Debug/Release clean builds 0 warnings; Debug and Release CTest 329/329 each (6 documented SKIPs: `nasm_unimplemented_gen`, `web_demo_smoke`, `link_pe64_e2e`, `link_pe32_e2e`, `elf32_e2e`, `iced_check_8086`); `python tools/verify.py --docs-only` 7/7; `docs/diagnostics.md` regenerated (606 codes / 1705/1705).
+- **Open**: committed after §9 authorization; zh-Hans mirrors for ADR-0266–0270 remain missing (pre-existing).

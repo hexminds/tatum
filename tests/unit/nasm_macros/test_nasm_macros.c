@@ -1,6 +1,6 @@
 /* NASM 测试套件移植用例（宏 / 预处理器分类）
  *
- * 用例源自 NASM 测试套件（nasm/test/*.asm，BSD-2-Clause），已按 tatum 的
+ * 用例源自 NASM 测试套件（nasm/test/ 下的 .asm 文件，BSD-2-Clause），已按 tatum 的
  * 语义与语法改写，不是逐字复制：只验证预处理输出的文本行（保留 db、mov
  * 等普通行作为可观测结果），不涉及指令编码；NASM 专有语法不移植。
  *

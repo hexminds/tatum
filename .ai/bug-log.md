@@ -947,3 +947,47 @@
 - **Fix**: **Fixed (TC-435, 2026-12-27)** — consolidated COFF 8-byte `Name` decoding into a single bounded leaf helper `objfmt_coff_name()` in `src/objfmt/objfmt.{h,c}` (checking `strtab != NULL`, `4 <= off < str_size`, and `memchr(strtab + off, 0, str_size - off) != NULL`, plus overflow-safe `/decimal` parsing with short-name fallback for non-numeric `/foo`). `link_coff.c`, `nm_coff.c`, and `ar_coff.c` now all delegate to `objfmt_coff_name()`.
 - **Verification**: TDD Red (`test_link_coff` 3/46 failed on `test_bounded_string_table_name`; `test_ar_lib` 1/169 failed on `test_coff_slash_long_symbol_scan`, got `"/4"` want `"long_archive_fn"`) → Green (`test_link_coff`, `test_ar_lib`, `nm_e2e` all pass, plus direct `objfmt_coff_name` boundary checks); full Debug/Release `ctest`.
 - **Lesson**: Shared binary format field decoders (not just endian primitives) belong in `src/objfmt/` so writers and all readers (`link`, `ar`, `nm`) enforce identical bounds and encoding rules.
+
+## BUG-066 Repository Python scripts crash under Python 3.9 (`write_text(newline=)`)
+
+- **Date**: 2026-12-27
+- **Category**: Developer tooling / test-platform bug (`Path.write_text(newline=)` is Python 3.10+).
+- **Symptom**: On macOS 11.7.11 where CMake pins Python 3.9.8 (`/usr/local/bin/python3.9`), CTest cases `insn_tables_gen`, `masm_pp_e2e`, `unit_python` and `unit_disasm` fail with `TypeError: write_text() got an unexpected keyword argument 'newline'`.
+- **Trigger**: Running any repository Python generator/gate/test that writes LF-only text via `Path.write_text(..., newline="\n")` under Python 3.9.
+- **Root Cause**: `Path.write_text` gained the `newline` parameter only in Python 3.10; the documented minimum is 3.9 (`docs/operations.md` §1.3).
+- **Fix**: **Fixed (TC-449, 2026-12-27)** — replaced all 61 call sites in 22 scripts with `Path.write_bytes((text).encode("utf-8"))` (identical LF-only UTF-8 bytes on every platform).
+- **Verification**: `python3.9 -m py_compile` on all changed scripts; Debug `ctest -R "insn_tables_gen|masm_pp_e2e|unit_python|unit_disasm"` 4/4 pass; full Debug/Release `ctest` green with Python 3.9.8.
+- **Lesson**: Newer `pathlib` keyword arguments are a compatibility hazard for the documented minimum Python; write bytes explicitly when LF-only output matters.
+
+## BUG-067 `LC_SEGMENT[_64].fileoff` unaligned made `filesize > vmsize` in Mach-O objects
+
+- **Date**: 2026-12-27
+- **Category**: Product bug (object writer; malformed Mach-O rejected by macOS tools).
+- **Symptom**: `tatum -f macho64` (and `macho32`) emits objects with `filesize > vmsize` whenever `hdr_len + sizeofcmds` is not a multiple of the maximum section alignment; even minimal `nop` yields `vmsize = 1`, `filesize = 9`. macOS `otool` and `ld -r` reject them (`filesize field in LC_SEGMENT_64 greater than vmsize field`).
+- **Trigger**: Every `-f macho64`/`-f macho32` output whose header plus load commands is not aligned to the largest section alignment.
+- **Root Cause**: `macho_write()` used `fileoff = hdr_len + sizeofcmds` while section layouts were aligned up from `hdr_len + sizeofcmds`, pushing the leading gap into `filesize` but not into `vmsize`.
+- **Fix**: **Fixed (TC-451 / ADR-0271, 2026-12-27)** — align the segment `fileoff`/`foff` start to `max_align`; `filesize = foff - seg_fileoff`; `vmsize = addr` unchanged.
+- **Verification**: TDD red (11 failed checks in `test_lang_obj`) → green (725 checks); `otool -tv`/`otool -l`/`ld -arch x86_64 -r`/`ld -arch i386 -r` accept outputs; `clang` links and runs a `macho64` hello object.
+- **Lesson**: Segment `fileoff` must itself honour the segment's internal alignment; otherwise the virtual-to-file mapping (`sec_addr == sec_off - fileoff`) breaks even when every section is aligned.
+
+## BUG-068 Static `MH_EXECUTE` images rejected by macOS dyld (missing symbol/bind commands)
+
+- **Date**: 2026-12-27
+- **Category**: Product bug (Mach-O executable writer; runtime abort on macOS).
+- **Symptom**: `tatum-link` static `MH_EXECUTE` output aborts under macOS 11.7.11 dyld (exit -6) with `dyld: malformed mach-o image: missing LC_SYMTAB, LC_DYLD_INFO, or LC_DYLD_CHAINED_FIXUPS`; iteratively `missing LC_DYSYMTAB`, `otool` requiring `LC_SYMTAB`, and `dyld: libdyld.dylib support not present for LC_MAIN` after `LC_MAIN` was accepted.
+- **Trigger**: Linking any Mach-O 64 static image without `-l` on macOS.
+- **Root Cause**: `link_macho_out.c` emitted `LC_DYLD_INFO_ONLY` only when `n_imports > 0`, and wrote neither `LC_DYSYMTAB`/`LC_SYMTAB` nor any dylib dependency that provides libdyld for `LC_MAIN`.
+- **Fix**: **Fixed (TC-452 / ADR-0272, 2026-12-27)** — unconditional all-zero 48-byte `LC_DYLD_INFO_ONLY`, 80-byte `LC_DYSYMTAB` and 24-byte `LC_SYMTAB`; static images also emit `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib` while staying import-free.
+- **Verification**: Red (`macho64_e2e`: static exited -6, want 42) → green (static structure ok + exit 42); `macho64_struct` green.
+- **Lesson**: macOS dyld's load-command validation is layered; fix each reported gap at the contract level (ADR-0272) rather than suppressing the runtime check.
+
+## BUG-069 `-l system` dynamic link fails on macOS 11+ because libSystem is not on disk
+
+- **Date**: 2026-12-27
+- **Category**: Product bug (Mach-O dynamic library lookup; system cache-only libraries).
+- **Symptom**: On macOS 11.7.11, `tatum-link -l system` reports `/usr/lib/libSystem.B.dylib: error[LK019]: cannot open dynamic library`; `/usr/lib/libSystem.B.dylib` does not exist as a file (only in the dyld shared cache), blocking the dynamic half of `macho64_e2e`.
+- **Trigger**: Any Mach-O dynamic link with `-l system`/`System`/`libSystem` on macOS 11 or later.
+- **Root Cause**: `resolve_macho_lib()` and `link_macho_lib_load_mem()` assumed a readable `.dylib` file on disk and had no TAPI text-stub path.
+- **Fix**: **Fixed (TC-453 / ADR-0273, 2026-12-27)** — `resolve_macho_lib()` keeps the disk dylib first and otherwise probes `libSystem.B.tbd` (`$SDKROOT`, CommandLineTools/Xcode SDKs, `-L` directories); `link_macho_lib_load_mem()` parses the bounded `--- !tapi-tbd` subset (`install-name`, `symbols`/`weak-symbols`, `data`/`thread-local`, `$ld$` skip, `LK019` on empty/invalid).
+- **Verification**: Red (`test_link_macho_dyn` 18 of 62 checks failed; `macho64_e2e` LK019) → green (`test_link_macho_dyn` 62 checks passed; `macho64_e2e` static and dynamic structure ok + exit 42); `docs/diagnostics.md` coverage 1705/1705.
+- **Lesson**: On modern macOS, system-library export information lives in SDK `.tbd` stubs; reading the text stub keeps export validation (`LK017`/`LK020`) intact instead of bypassing it.

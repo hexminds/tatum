@@ -247,13 +247,49 @@ static char *resolve_elf_archive(const StrList *paths, const char *name) {
     return found;
 }
 
+static char *find_system_tbd(const StrList *paths) {
+    const char *sdkroot = getenv("SDKROOT");
+    if (sdkroot && sdkroot[0]) {
+        char *p = join3(sdkroot, "/usr/lib/", "libSystem.B.tbd");
+        if (file_exists(p)) {
+            return p;
+        }
+        free(p);
+    }
+    static const char *const sdk_dirs[] = {
+        "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/"
+        "MacOSX.sdk",
+    };
+    for (size_t i = 0; i < sizeof sdk_dirs / sizeof sdk_dirs[0]; i++) {
+        char *p = join3(sdk_dirs[i], "/usr/lib/", "libSystem.B.tbd");
+        if (file_exists(p)) {
+            return p;
+        }
+        free(p);
+    }
+    for (size_t i = 0; i < paths->n; i++) {
+        char *p = join3(paths->items[i], "/", "libSystem.B.tbd");
+        if (file_exists(p)) {
+            return p;
+        }
+        free(p);
+    }
+    return NULL;
+}
+
 static char *resolve_macho_lib(const StrList *paths, const char *name) {
     if (strchr(name, '/') || strchr(name, '\\')) {
         return file_exists(name) ? str_dup(name) : NULL;
     }
     if (strcmp(name, "system") == 0 || strcmp(name, "System") == 0 ||
         strcmp(name, "libSystem") == 0 || strcmp(name, "libSystem.B.dylib") == 0) {
-        return str_dup("/usr/lib/libSystem.B.dylib");
+        /* ADR-0273: macOS 11+ keeps libSystem only in the dyld shared cache;
+         * fall back to the SDK text stub when the disk dylib is absent. */
+        if (file_exists("/usr/lib/libSystem.B.dylib")) {
+            return str_dup("/usr/lib/libSystem.B.dylib");
+        }
+        return find_system_tbd(paths);
     }
     char *cand[4];
     int nc = 0;
@@ -1126,7 +1162,8 @@ static bool link_dispatch(LinkCli *o, LinkImage *img, InputFmt fmt, unsigned bit
         for (size_t i = 0; ok && i < o->inputs.n; i++) {
             ok = link_coff_load_file(o->inputs.items[i], img);
         }
-        LinkKexLayout layout = {0};
+        LinkKexLayout layout;
+        memset(&layout, 0, sizeof layout);
         if (ok) {
             ok = link_kex_layout(img, o->entry, &layout);
         }

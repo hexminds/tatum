@@ -17,10 +17,6 @@ static void put32(uint8_t *p, uint32_t v) {
     p[2] = (uint8_t)((v >> 16) & 0xFF);
     p[3] = (uint8_t)((v >> 24) & 0xFF);
 }
-static void put64(uint8_t *p, uint64_t v) {
-    put32(p, (uint32_t)v);
-    put32(p + 4, (uint32_t)(v >> 32));
-}
 static void put_name8(uint8_t *p, const char *s) {
     size_t n = strlen(s);
     memset(p, 0, 8);

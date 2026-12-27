@@ -311,7 +311,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
                     /* 渲染失败时游标停在第一个读不到的字节上，或直接标了
                      * `oob`：这条指令「读不完」而不是「不认识」（`B8 01 00`
                      * 曾报成「没有形式匹配 0xB8」，ADR-0058 D2）。 */
-                    if (trial.oob || trial.i >= (int)trial.avail) {
+                    if (trial.oob || trial.i >= trial.avail) {
                         truncated = 1;
                     }
                     continue;

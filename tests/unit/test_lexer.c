@@ -174,7 +174,7 @@ static void run_tests(void) {
     check_tok(&tv.v[2], TK_IDENT, "b");
     tv_free(&tv);
 
-    /* 嵌套开启：内层可换用其他块注释规则（/** **\/ 丢弃规则） */
+    /* 嵌套开启：内层可换用其他块注释规则（斜杠双星号、**\/ 丢弃规则） */
     CHECK(lex_def_nest("a /* x /** y **/ z */ b", &tv) == 3);
     check_tok(&tv.v[1], TK_BCOMMENT, "/* x /** y **/ z */");
     tv_free(&tv);
@@ -191,7 +191,7 @@ static void run_tests(void) {
     CHECK(lex_def_nest("a /* x /* y */ z", &tv) == -1);
     tv_free(&tv);
 
-    /* 字符串内的 /* 不开启注释 */
+    /* 字符串内的斜杠星不开启注释 */
     CHECK(lex_def("db \"/*\", 'x'", &tv) == 4);
     check_tok(&tv.v[1], TK_STRING, "\"/*\"");
     check_tok(&tv.v[2], TK_PUNCT, ",");
@@ -218,7 +218,7 @@ static void run_tests(void) {
         tv_free(&bv);
     }
 
-    /* 最长匹配：行注释 "//" 与块注释 "/*" 共存 */
+    /* 最长匹配：行注释 "//" 与块注释（斜杠星）共存 */
     {
         TatumComment rules[2];
         memset(rules, 0, sizeof rules);

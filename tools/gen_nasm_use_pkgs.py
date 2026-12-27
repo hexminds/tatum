@@ -77,5 +77,5 @@ for pkg in PKGS:
         parts.append(f'    "{cstr(line)}",')
     parts.extend(["    NULL", "};", ""])
 parts.extend(["#endif /* TATUM_NASM_USE_PKGS_H */", ""])
-OUT.write_text("\n".join(parts), encoding="utf-8", newline="\n")
+OUT.write_bytes(("\n".join(parts)).encode("utf-8"))
 print(f"wrote {OUT} ({OUT.stat().st_size} bytes)")

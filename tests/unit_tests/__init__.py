@@ -625,7 +625,7 @@ class TestDialectCli(unittest.TestCase):
         assert BINARY is not None, "BINARY 未初始化"
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / name
-            src.write_text(source, encoding="utf-8", newline="\n")
+            src.write_bytes((source).encode("utf-8"))
             out = Path(d) / "t.bin"
             proc = subprocess.run(
                 [BINARY, "--no-config", *args, "-o", str(out), str(src)],
@@ -708,7 +708,7 @@ class TestDialectCli(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.ttm"
-            src.write_text(source, encoding="utf-8", newline="\n")
+            src.write_bytes((source).encode("utf-8"))
             proc = subprocess.run(
                 [BINARY, "--no-config", "-E", str(src)],
                 capture_output=True,
@@ -1305,7 +1305,7 @@ class TestDiagSourceMap(TatumTestCase):
         for rel, text in files.items():
             f = Path(d) / rel
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(text, encoding="utf-8", newline="\n")
+            f.write_bytes((text).encode("utf-8"))
         argv = [BINARY, "--no-config", *args,
                 str(Path(d) / name) if name else "-"]
         proc = subprocess.run(
@@ -1433,7 +1433,7 @@ class TestLexSourceMap(TatumTestCase):
         for rel, text in files.items():
             f = Path(d) / rel
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(text, encoding="utf-8", newline="\n")
+            f.write_bytes((text).encode("utf-8"))
         argv = [BINARY, "--no-config", *args,
                 str(Path(d) / name) if name else "-"]
         proc = subprocess.run(
@@ -1546,7 +1546,7 @@ class TestMacroDefinitionNote(TatumTestCase):
         for rel, text in files.items():
             f = Path(d) / rel
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(text, encoding="utf-8", newline="\n")
+            f.write_bytes((text).encode("utf-8"))
         argv = [BINARY, "--no-config", *args,
                 str(Path(d) / name) if name else "-"]
         proc = subprocess.run(
@@ -1713,7 +1713,7 @@ class TestListingChain(TatumTestCase):
         for rel, text in files.items():
             f = Path(d) / rel
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(text, encoding="utf-8", newline="\n")
+            f.write_bytes((text).encode("utf-8"))
         argv = [BINARY, "--no-config", *args,
                 str(Path(d) / name) if name else "-"]
         proc = subprocess.run(
@@ -1781,7 +1781,7 @@ class TestNasmSyntax(TatumTestCase):
         source = "".join(line + "\n" for line in lines)
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(source, encoding="utf-8", newline="\n")
+            src.write_bytes((source).encode("utf-8"))
             out = Path(d) / "t.bin"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-f", "bin", "-o", str(out), *args,
@@ -1800,7 +1800,7 @@ class TestNasmSyntax(TatumTestCase):
         source = "".join(line + "\n" for line in lines)
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(source, encoding="utf-8", newline="\n")
+            src.write_bytes((source).encode("utf-8"))
             out = Path(d) / "t.o"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-f", fmt, "-o", str(out), *args,
@@ -3479,7 +3479,7 @@ class TestMasmSyntax(TatumTestCase):
         source = "".join(line + "\n" for line in lines)
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(source, encoding="utf-8", newline="\n")
+            src.write_bytes((source).encode("utf-8"))
             out = Path(d) / "t.bin"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-f", "bin", "-o", str(out), *args,
@@ -3521,7 +3521,7 @@ class TestMasmSyntax(TatumTestCase):
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
             out = Path(d) / "t.obj"
-            src.write_text(src_text, encoding="utf-8", newline="\n")
+            src.write_bytes((src_text).encode("utf-8"))
             proc = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
                  "-o", str(out), str(src)],
@@ -3551,7 +3551,7 @@ class TestMasmSyntax(TatumTestCase):
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
             out = Path(d) / "t.obj"
-            src.write_text(src_text, encoding="utf-8", newline="\n")
+            src.write_bytes((src_text).encode("utf-8"))
             proc = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
                  "-o", str(out), str(src)],
@@ -3583,7 +3583,7 @@ class TestMasmSyntax(TatumTestCase):
         with tempfile.TemporaryDirectory() as d:
             p64 = Path(d) / "p64.asm"
             o64 = Path(d) / "p64.obj"
-            p64.write_text(src64, encoding="utf-8", newline="\n")
+            p64.write_bytes((src64).encode("utf-8"))
             proc64 = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
                  "-o", str(o64), str(p64)],
@@ -3607,7 +3607,7 @@ class TestMasmSyntax(TatumTestCase):
             )
             p32 = Path(d) / "p32.asm"
             o32 = Path(d) / "p32.obj"
-            p32.write_text(src32, encoding="utf-8", newline="\n")
+            p32.write_bytes((src32).encode("utf-8"))
             proc32 = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win32",
                  "-o", str(o32), str(p32)],
@@ -3619,8 +3619,7 @@ class TestMasmSyntax(TatumTestCase):
             # 64-bit negative: `call eax` is illegal in 64-bit mode, must NOT report AS012
             pbad = Path(d) / "pbad.asm"
             obad = Path(d) / "pbad.obj"
-            pbad.write_text(".code\nfoo PROC\n  call eax\nfoo ENDP\nEND\n",
-                            encoding="utf-8", newline="\n")
+            pbad.write_bytes((".code\nfoo PROC\n  call eax\nfoo ENDP\nEND\n").encode("utf-8"))
             proc_bad = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
                  "-o", str(obad), str(pbad)],
@@ -3635,8 +3634,7 @@ class TestMasmSyntax(TatumTestCase):
             # 64-bit: and rax, NOT 7 -> 48 83 E0 F8 (NOT 48 25 F8 00 00 00)
             p64 = Path(d) / "n64.asm"
             o64 = Path(d) / "n64.obj"
-            p64.write_text(".code\nfoo PROC\n  and rax, NOT 7\n  ret\nfoo ENDP\nEND\n",
-                           encoding="utf-8", newline="\n")
+            p64.write_bytes((".code\nfoo PROC\n  and rax, NOT 7\n  ret\nfoo ENDP\nEND\n").encode("utf-8"))
             r64 = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
                  "-o", str(o64), str(p64)],
@@ -3647,8 +3645,7 @@ class TestMasmSyntax(TatumTestCase):
             # 32-bit: and eax, NOT 3 -> 83 E0 FC
             p32 = Path(d) / "n32.asm"
             o32 = Path(d) / "n32.obj"
-            p32.write_text(".386\n.model flat\n.code\nbar PROC\n  and eax, NOT 3\n  ret\nbar ENDP\nEND\n",
-                           encoding="utf-8", newline="\n")
+            p32.write_bytes((".386\n.model flat\n.code\nbar PROC\n  and eax, NOT 3\n  ret\nbar ENDP\nEND\n").encode("utf-8"))
             r32 = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win32",
                  "-o", str(o32), str(p32)],
@@ -3684,7 +3681,7 @@ class TestMasmSyntax(TatumTestCase):
         with tempfile.TemporaryDirectory() as d:
             ps = Path(d) / "ps.asm"
             os_ = Path(d) / "ps.obj"
-            ps.write_text(src_small, encoding="utf-8", newline="\n")
+            ps.write_bytes((src_small).encode("utf-8"))
             rs = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
                  "-o", str(os_), str(ps)],
@@ -3696,7 +3693,7 @@ class TestMasmSyntax(TatumTestCase):
 
             pl = Path(d) / "pl.asm"
             ol = Path(d) / "pl.obj"
-            pl.write_text(src_large, encoding="utf-8", newline="\n")
+            pl.write_bytes((src_large).encode("utf-8"))
             rl = subprocess.run(
                 [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
                  "-o", str(ol), str(pl)],
@@ -3832,8 +3829,7 @@ class TestDwarfDebugInfo(TatumTestCase):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(self.SRC if source is None else source,
-                           encoding="utf-8", newline="\n")
+            src.write_bytes((self.SRC if source is None else source).encode("utf-8"))
             out = Path(d) / "t.o"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-g", "-f", fmt, "-o", str(out),
@@ -4024,7 +4020,7 @@ class TestDwarfDebugInfo(TatumTestCase):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(self.SRC, encoding="utf-8", newline="\n")
+            src.write_bytes((self.SRC).encode("utf-8"))
             out = Path(d) / "t.o"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-f", "elf64", "-o", str(out),
@@ -4088,8 +4084,7 @@ class TestReadBuffer(TatumTestCase):
         assert BINARY is not None, "BINARY 未初始化"
         d = tempfile.mkdtemp()
         cfg = Path(d) / "tatum.jsonc"
-        cfg.write_text('{\n  "read-buffer": 64\n}\n', encoding="utf-8",
-                       newline="\n")
+        cfg.write_bytes(('{\n  "read-buffer": 64\n}\n').encode("utf-8"))
         argv = [BINARY, "--config", str(cfg), "--syntax=nasm", "-E", "-o", "-", "-"]
         proc = subprocess.run(argv, cwd=d, input=self.SIMPLE,
                               capture_output=True, text=True,
@@ -4110,10 +4105,8 @@ class TestReadBuffer(TatumTestCase):
     def test_include_line_markers_match(self):
         assert BINARY is not None, "BINARY 未初始化"
         d = tempfile.mkdtemp()
-        (Path(d) / "inc.asm").write_text("db 3\n", encoding="utf-8",
-                                        newline="\n")
-        (Path(d) / "t.asm").write_text('%include "inc.asm"\n',
-                                       encoding="utf-8", newline="\n")
+        (Path(d) / "inc.asm").write_bytes(("db 3\n").encode("utf-8"))
+        (Path(d) / "t.asm").write_bytes(('%include "inc.asm"\n').encode("utf-8"))
         base = subprocess.run(
             [BINARY, "--no-config", "--syntax=nasm", "-E", "--line-markers", "-o", "-",
              str(Path(d) / "t.asm")],
@@ -4349,8 +4342,7 @@ class TestMachoDebugInfo(TestDwarfDebugInfo):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(self.SRC64 if source is None else source,
-                           encoding="utf-8", newline="\n")
+            src.write_bytes((self.SRC64 if source is None else source).encode("utf-8"))
             out = Path(d) / "t.o"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-g", "-f", fmt, "-o", str(out),
@@ -4518,8 +4510,7 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(self.SRC64 if source is None else source,
-                           encoding="utf-8", newline="\n")
+            src.write_bytes((self.SRC64 if source is None else source).encode("utf-8"))
             out = Path(d) / "t.obj"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-g", "-f", fmt, "-o", str(out),
@@ -4676,7 +4667,7 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text(self.SRC64, encoding="utf-8", newline="\n")
+            src.write_bytes((self.SRC64).encode("utf-8"))
             out = Path(d) / "t.obj"
             proc = subprocess.run(
                 [BINARY, "--no-config", "-f", "win64", "-o", str(out),
@@ -4839,7 +4830,7 @@ class TestWarningErrorPolicy(TatumTestCase):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "t.asm"
-            src.write_text("%warning hello\n", encoding="utf-8", newline="\n")
+            src.write_bytes(("%warning hello\n").encode("utf-8"))
             out = Path(d) / "t.pp"
             proc = subprocess.run(
                 [BINARY, "--no-config", "--syntax=nasm", "-E", "-Werror", "-o", str(out),
@@ -5118,7 +5109,7 @@ class TestLangImportNamespaces(unittest.TestCase):
     def _write(self, base: Path, rel: str, text: str) -> Path:
         p = base / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8", newline="\n")
+        p.write_bytes((text).encode("utf-8"))
         return p
 
     def _build(self, d: str, main_f: Path, *extra: str):
@@ -5367,7 +5358,7 @@ class TestLangMacroExpansionChain(unittest.TestCase):
 
     def _write(self, base: Path, rel: str, text: str) -> Path:
         p = base / rel
-        p.write_text(text, encoding="utf-8", newline="\n")
+        p.write_bytes((text).encode("utf-8"))
         return p
 
     def test_asm_diag_traceback_inner_outer_and_defs(self):
@@ -5488,7 +5479,7 @@ class TestLangOperandCategories(unittest.TestCase):
 
     def _write(self, base: Path, rel: str, text: str) -> Path:
         p = base / rel
-        p.write_text(text, encoding="utf-8", newline="\n")
+        p.write_bytes((text).encode("utf-8"))
         return p
 
     def test_categories_compile_and_emit_bytes(self):

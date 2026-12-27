@@ -1943,26 +1943,31 @@ static const RtCase RT_CASES[] = {
     {16,
      "mov ax, 0x1234\n"
      "int 0x21\n"
-     "nop\n"},
+     "nop\n",
+     NULL},
     {16,
      "add ax, word [bx+si+0x4]\n"
      "add ax, word [0x1234]\n"
      "mov al, [bx]\n"
-     "mov [0x1234], ax\n"},
+     "mov [0x1234], ax\n",
+     NULL},
     {16,
      "l1: nop\n"
      "jmp l1\n"
      "jcxz l1\n"
-     "loop l1\n"},
+     "loop l1\n",
+     NULL},
     {64,
      "mov rax, 1\n"
      "mov eax, 1\n"
-     "ret\n"},
+     "ret\n",
+     NULL},
     {64,
      "addsd xmm0, xmm1\n"
      "addss xmm0, xmm1\n"
      "paddb xmm0, xmm1\n"
-     "xorps xmm0, xmm1\n"},
+     "xorps xmm0, xmm1\n",
+     NULL},
     /* TC-165 / ADR-0117：0F 52/53 一族往返，SSE 两操作数与 VEX 三操作数。 */
     {64,
      "rsqrtps xmm0, xmm1\n"
@@ -1970,29 +1975,34 @@ static const RtCase RT_CASES[] = {
      "rcpps xmm4, [eax]\n"
      "rcpss xmm5, xmm6\n"
      "vrcpss xmm0, xmm1, xmm2\n"
-     "vrsqrtps ymm0, ymm1\n"},
+     "vrsqrtps ymm0, ymm1\n",
+     NULL},
     /* TC-167 / ADR-0119：0F 38 37 的 W0 形态往返（SSE 两操作数 + VEX 三操作数）。 */
     {64,
      "pcmpgtq xmm0, xmm1\n"
      "pcmpgtq xmm2, [eax]\n"
      "vpcmpgtq xmm0, xmm1, xmm2\n"
-     "vpcmpgtq ymm3, ymm4, ymm5\n"},
+     "vpcmpgtq ymm3, ymm4, ymm5\n",
+     NULL},
     {64,
      "rep movsb\n"
      "movsq\n"
-     "lock add dword [rcx], eax\n"},
+     "lock add dword [rcx], eax\n",
+     NULL},
     /* VEX 整段：L 与 pp 各自独立，前一条的宽度不能串到后一条。 */
     {64,
      "vaddps xmm1, xmm2, xmm3\n"
      "vaddps ymm1, ymm2, ymm3\n"
      "vmovdqa ymm0, ymm1\n"
      "vpsllw xmm1, xmm2, 3\n"
-     "bextr eax, ecx, edx\n"},
+     "bextr eax, ecx, edx\n",
+     NULL},
     {64,
      "vmovss dword [rax], xmm1\n"
      "vaddps xmm1, xmm2, [rax+0x10]\n"
      "vaddps xmm1, xmm2, [rbx+rcx*4+0x1234]\n"
-     "vzeroupper\n"},
+     "vzeroupper\n",
+     NULL},
     /* TC-170 / ADR-0122：x87 控制字 / BCD / 整数比较族。`fstcw` 的 0x9B
      * 在解码侧仍是独立的 `fwait`（不合成一条），整段要能逐条还原；
      * `fbld`/`fbstp` 走 80 位 `tword`，`ficom`/`ficomp` 靠转义字节分宽度。 */
@@ -2002,7 +2012,8 @@ static const RtCase RT_CASES[] = {
      "fbld tword [rax]\n"
      "fbstp tword [rax]\n"
      "ficom word [rax]\n"
-     "ficomp dword [rax]\n"},
+     "ficomp dword [rax]\n",
+     NULL},
     /* TC-171 / ADR-0123：VEX 遗留移动与 MXCSR 状态族（VEX.128）整段往返。 */
     {64,
      "vmovhlps xmm0, xmm1, xmm2\n"
@@ -2018,7 +2029,8 @@ static const RtCase RT_CASES[] = {
      "vmovntdqa xmm2, [eax]\n"
      "vmaskmovdqu xmm3, xmm4\n"
      "vldmxcsr [eax]\n"
-     "vstmxcsr [eax]\n"},
+     "vstmxcsr [eax]\n",
+     NULL},
     /* TC-172 / ADR-0124：系统新指令小族整段往返。rdpid/lkgs 的宽度别名
      * 解码为规范写法（r64/r32），重装配字节不变。 */
     {64,
@@ -2038,7 +2050,8 @@ static const RtCase RT_CASES[] = {
      "lkgs eax\n"
      "lkgs ax\n"
      "lkgs word [rax]\n"
-     "lkgs [eax]\n"},
+     "lkgs [eax]\n",
+     NULL},
     /* TC-174 / ADR-0126：操作数即地址的三条指令。地址尺寸前缀与寄存器
      * 宽度逐条还原；16/32 位模式按默认地址尺寸选择 r16/r32。 */
     {64,
@@ -2049,21 +2062,24 @@ static const RtCase RT_CASES[] = {
      "enqcmd rax, [rbx]\n"
      "enqcmd eax, [ebx]\n"
      "enqcmds rax, [rbx]\n"
-     "enqcmds eax, [ebx]\n"},
+     "enqcmds eax, [ebx]\n",
+     NULL},
     {32,
      "umonitor eax\n"
      "umonitor ax\n"
      "movdir64b eax, [ebx]\n"
      "movdir64b ax, [bx]\n"
      "enqcmd eax, [ebx]\n"
-     "enqcmd ax, [bx]\n"},
+     "enqcmd ax, [bx]\n",
+     NULL},
     {16,
      "umonitor ax\n"
      "umonitor eax\n"
      "movdir64b ax, [bx]\n"
      "movdir64b eax, [ebx]\n"
      "enqcmd ax, [bx]\n"
-     "enqcmd eax, [ebx]\n"},
+     "enqcmd eax, [ebx]\n",
+     NULL},
     /* TC-185 / ADR-0129：AVX-512 整数补口。覆盖寄存器、disp8×N、
      * 广播、掩码与立即数五种形态，整段往返必须逐字节一致。 */
     {64,
@@ -2099,7 +2115,8 @@ static const RtCase RT_CASES[] = {
      "vpshldvq xmm0, xmm1, xmm2\n"
      "vpshrdvw xmm0, xmm1, xmm2\n"
      "vpshrdvd xmm0, xmm1, xmm2\n"
-     "vpshrdvq xmm0, xmm1, xmm2\n"},
+     "vpshrdvq xmm0, xmm1, xmm2\n",
+     NULL},
     /* TC-186 / ADR-0130：AVX-512 浮点补口。插入/抽取的 L1/L2 载体、
      * disp8×16/32、修约广播与标量元素压缩都要逐字节往返。 */
     {64,
@@ -2127,7 +2144,8 @@ static const RtCase RT_CASES[] = {
      "vrcp14ss xmm0, xmm1, [rax+4]\n"
      "vrcp14sd xmm0, xmm1, [rax+8]\n"
      "vrsqrt14ss xmm0, xmm1, xmm2\n"
-     "vrsqrt14sd xmm0, xmm1, [rax+8]\n"},
+     "vrsqrt14sd xmm0, xmm1, [rax+8]\n",
+     NULL},
     /* TC-187 / ADR-0131：标量浮点六行 + BUG-037 的 sd 元组（T8）往返。 */
     {64,
      "vfixupimmss xmm0, xmm1, xmm2, 3\n"
@@ -2138,7 +2156,8 @@ static const RtCase RT_CASES[] = {
      "vgetmantss xmm0, xmm1, [rax+0x4], 3\n"
      "vgetmantsd xmm0, xmm1, [rax+0x8], 3\n"
      "vrcp28sd xmm0, xmm1, [rax+0x8]\n"
-     "vrsqrt28sd xmm0, xmm1, [rax+0x40]\n"},
+     "vrsqrt28sd xmm0, xmm1, [rax+0x40]\n",
+     NULL},
     /* TC-188 / ADR-0132：VEX 修约与 EVEX 无符号转换（含 ER/SAE 装饰符）。 */
     {64,
      "vroundss xmm0, xmm1, xmm2, 3\n"
@@ -2149,7 +2168,8 @@ static const RtCase RT_CASES[] = {
      "vcvtss2usi eax, [rax+4]\n"
      "vcvtsd2usi rax, xmm0\n"
      "vcvttss2usi rax, xmm0, {sae}\n"
-     "vcvtsd2usi eax, xmm0, {rn-sae}\n"},
+     "vcvtsd2usi eax, xmm0, {rn-sae}\n",
+     NULL},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */
@@ -2158,7 +2178,8 @@ static const RtCase RT_CASES[] = {
      "fstenv [rax]\n"
      "pause\n"
      "repe cmpsb\n"
-     "rep movsb\n"},
+     "rep movsb\n",
+     NULL},
     /* TC-189 / ADR-0133：EVEX map 5/6 与 FP16/BF16 的整段往返，含 T2 广播
      * 与标量、嵌入舍入/SAE、高位寄存器。 */
     {64,
@@ -2181,7 +2202,8 @@ static const RtCase RT_CASES[] = {
      "vsqrtsh xmm1, xmm2, word [rax+4]\n"
      "vdpbf16ps zmm1, zmm2, dword [rax+4]{1to16}\n"
      "vdpbf16ps ymm1, ymm2, ymm3\n"
-     "vdpbf16ps xmm1, xmm2, xmm3\n"},
+     "vdpbf16ps xmm1, xmm2, xmm3\n",
+     NULL},
     /* TC-190 / ADR-0134：FP16 向量转换整段往返（22 个助记符各一条）。 */
     {64,
      "vcvtph2psx zmm0{sae}, ymm1\n"
@@ -2205,7 +2227,8 @@ static const RtCase RT_CASES[] = {
      "vcvtudq2ph ymm0{rn-sae}, zmm1\n"
      "vcvtpd2ph xmm0{rn-sae}, zmm1\n"
      "vcvtqq2ph xmm0{rn-sae}, zmm1\n"
-     "vcvtuqq2ph xmm0{rn-sae}, zmm1\n"},
+     "vcvtuqq2ph xmm0{rn-sae}, zmm1\n",
+     NULL},
     /* TC-191 / ADR-0134：FP16 FMA 整段往返（30 个助记符各一条）。 */
     {64,
      "vfmadd132ph zmm0{rn-sae}, zmm1, zmm2\n"
@@ -2237,7 +2260,8 @@ static const RtCase RT_CASES[] = {
      "vfmadd231sh xmm0{rn-sae}, xmm1, xmm2\n"
      "vfmsub231sh xmm0{rn-sae}, xmm1, xmm2\n"
      "vfnmadd231sh xmm0{rn-sae}, xmm1, xmm2\n"
-     "vfnmsub231sh xmm0{rn-sae}, xmm1, xmm2\n"},
+     "vfnmsub231sh xmm0{rn-sae}, xmm1, xmm2\n",
+     NULL},
     /* TC-192 / ADR-0135：FP16 标量转换整段往返（10 个助记符各一条）。 */
     {64,
      "vcvtsh2ss xmm0{sae}, xmm1, xmm2\n"
@@ -2249,7 +2273,8 @@ static const RtCase RT_CASES[] = {
      "vcvttsh2si eax{sae}, xmm1\n"
      "vcvttsh2usi rax{sae}, xmm1\n"
      "vcvtsi2sh xmm0{rn-sae}, xmm1, eax\n"
-     "vcvtusi2sh xmm0{rn-sae}, xmm1, rax\n"},
+     "vcvtusi2sh xmm0{rn-sae}, xmm1, rax\n",
+     NULL},
     /* TC-193 / ADR-0136：26 个助记符整段往返。 */
     {64,
      "vcvt2ps2phx zmm0, zmm1, zmm2\n"
@@ -2277,7 +2302,8 @@ static const RtCase RT_CASES[] = {
      "vcvtbf162ibs zmm0, zmm1\n"
      "vcvtbf162iubs zmm0, zmm1\n"
      "vcvttbf162ibs zmm0, zmm1\n"
-     "vcvttbf162iubs zmm0, zmm1\n"},
+     "vcvttbf162iubs zmm0, zmm1\n",
+     NULL},
     /* TC-194 / ADR-0137：8 个助记符整段往返。 */
     {64,
      "vcvtne2ps2bf16 zmm0, zmm1, zmm2\n"
@@ -2287,7 +2313,8 @@ static const RtCase RT_CASES[] = {
      "vcvtneeph2ps xmm0, [rax]\n"
      "vcvtneoph2ps ymm0, [rax]\n"
      "vbcstnebf162ps xmm0, word [rax]\n"
-     "vbcstnesh2ps ymm0, word [rax]\n"},
+     "vbcstnesh2ps ymm0, word [rax]\n",
+     NULL},
     /* TC-195 / ADR-0138：AVX10.2 浮点非转换整段往返。 */
     {64,
      "vaddbf16 zmm0, zmm1, zmm2\n"
@@ -2296,7 +2323,8 @@ static const RtCase RT_CASES[] = {
      "vminmaxsh xmm0{sae}, xmm1, xmm2, 0x1\n"
      "vfpclassbf16 k1, zmm0, 0x1\n"
      "vcomxsh xmm0, xmm1\n"
-     "vucomxsd xmm0{sae}, xmm1\n"},
+     "vucomxsd xmm0{sae}, xmm1\n",
+     NULL},
     /* TC-196 / ADR-0139：AVX10.2 整数 VNNI 与媒体整段往返。 */
     {64,
      "vpdpbssd zmm0, zmm1, zmm2\n"
@@ -2304,7 +2332,8 @@ static const RtCase RT_CASES[] = {
      "vpdpwsud zmm0, zmm1, zmm2\n"
      "vdpphps zmm0, zmm1, dword [rax]{1to16}\n"
      "vmpsadbw xmm0, xmm1, xmm2, 0x1\n"
-     "vmpsadbw ymm0{k1}, ymm1, ymm2, 0x1\n"},
+     "vmpsadbw ymm0{k1}, ymm1, ymm2, 0x1\n",
+     NULL},
     /* TC-197 / ADR-0140：AVX-512 FP16 遗留非转换整段往返。 */
     {64,
      "vcomish xmm0, xmm1\n"
@@ -2317,7 +2346,8 @@ static const RtCase RT_CASES[] = {
      "vrndscalesh xmm0, xmm0, xmm1, 0x1\n"
      "vfcmulcsh xmm0, xmm1, xmm2\n"
      "vfcmulcph zmm0, zmm1, zmm2\n"
-     "vfmulcph zmm0{k1}{z}, zmm1, zmm2\n"},
+     "vfmulcph zmm0{k1}{z}, zmm1, zmm2\n",
+     NULL},
     /* TC-203 / ADR-0146：AVX-512 FP16 遗留非转换第二批整段往返。 */
     {64,
      "vgetexpph zmm0, zmm1\n"
@@ -2338,7 +2368,8 @@ static const RtCase RT_CASES[] = {
      "vmovsh xmm1{k1}{z}, xmm2, xmm3\n"
      "vmovsh xmm0, word [rax]\n"
      "vmovsh word [rax], xmm0\n"
-     "vmovsh word [rax]{k1}, xmm1\n"},
+     "vmovsh word [rax]{k1}, xmm1\n",
+     NULL},
     /* TC-255 / ADR-0192：vgetexpss/sd 三操作数 NDS 整段往返；末行是旧
      * 两操作数写法的字节，按 NDS 重解为 xmm0 源后仍原样往返。 */
     {64,
@@ -2346,7 +2377,8 @@ static const RtCase RT_CASES[] = {
      "vgetexpss xmm0, xmm1, dword [rax]\n"
      "vgetexpsd xmm3, xmm4, xmm5\n"
      "vgetexpsd xmm3, xmm4, qword [rax]\n"
-     "vgetexpss xmm0, xmm0, xmm1\n"},
+     "vgetexpss xmm0, xmm0, xmm1\n",
+     NULL},
     /* TC-256 / ADR-0193：标量 reduce/rndscale 三操作数 NDS 整段往返；
      * 末两行是旧三操作数字节的再汇编形式（vvvv=0 即 xmm0 源）。 */
     {64,
@@ -2356,7 +2388,8 @@ static const RtCase RT_CASES[] = {
      "vrndscaless xmm0, xmm1, xmm2, 1\n"
      "vrndscalesd xmm3, xmm4, xmm5, 4\n"
      "vreducess xmm0, xmm0, xmm1, 3\n"
-     "vrndscaless xmm0, xmm0, xmm1, 1\n"},
+     "vrndscaless xmm0, xmm0, xmm1, 1\n",
+     NULL},
     /* TC-204 / ADR-0147：AVX-512 FP16 收尾补码整段往返。 */
     {64,
      "vgetmantph xmm0, xmm1, 0x0\n"
@@ -2379,7 +2412,8 @@ static const RtCase RT_CASES[] = {
      "vcmpsh k1, xmm2, xmm3, 0x0\n"
      "vcmpsh k1{sae}, xmm2, xmm3, 0x5\n"
      "vcmpsh k1, xmm2, word [rax], 0x0\n"
-     "vcmpsh k1{k2}, xmm2, word [rax], 0x5\n"},
+     "vcmpsh k1{k2}, xmm2, word [rax], 0x5\n",
+     NULL},
     /* TC-198 / ADR-0141：HINT_NOP 整段往返，跨 opcode 组防前缀串味。 */
     {64,
      "hint_nop21 ax\n"
@@ -2392,7 +2426,8 @@ static const RtCase RT_CASES[] = {
      "hint_nop32 ax\n"
      "hint_nop39 eax\n"
      "hint_nop40 ax\n"
-     "hint_nop43 rax\n"},
+     "hint_nop43 rax\n",
+     NULL},
     /* TC-199 / ADR-0142：XSAVE64 + MOVRS 整段往返，跨 0FAE/0FC7/0F38。 */
     {64,
      "xsaveopt64 [rax]\n"
@@ -2405,7 +2440,8 @@ static const RtCase RT_CASES[] = {
      "movrs al, byte [ebx]\n"
      "movrs ax, word [ebx]\n"
      "movrs eax, dword [ebx]\n"
-     "movrs rax, qword [rbx]\n"},
+     "movrs rax, qword [rbx]\n",
+     NULL},
     /* TC-201 / ADR-0144：三组 VEX VNNI 各自整段往返；反汇编文本不保留
      * cpu 指令，重编时用 reasm_prefix 恢复同一能力门控。 */
     {64,
@@ -2473,7 +2509,8 @@ static const RtCase RT_CASES[] = {
      "hint_nop8 word [rax]\n"
      "hint_nop15 eax\n"
      "hint_nop16 rax\n"
-     "hint_nop20 ax\n"},
+     "hint_nop20 ax\n",
+     NULL},
     /* TC-209 / ADR-0152：HINT_NOP 收尾整段往返，跨 0F18/0F1D/0F1E/0F1F 四组。 */
     {64,
      "hint_nop0 ax\n"
@@ -2491,7 +2528,8 @@ static const RtCase RT_CASES[] = {
      "hint_nop56 eax\n"
      "hint_nop56 dword [rax]\n"
      "hint_nop63 rax\n"
-     "hint_nop63 word [rax]\n"},
+     "hint_nop63 word [rax]\n",
+     NULL},
     /* TC-210 / ADR-0153：XOP（TBM/LWP）整段往返，覆盖两种宽度与内存形。 */
     {64,
      "blcfill eax, ebx\n"
@@ -2508,7 +2546,8 @@ static const RtCase RT_CASES[] = {
      "llwpcb eax\n"
      "llwpcb rax\n"
      "slwpcb eax\n"
-     "slwpcb rax\n"},
+     "slwpcb rax\n",
+     NULL},
     /* TC-212 / ADR-0154：XOP 向量族整段往返，覆盖 rmv/rvm/imm8 与两宽度。 */
     {64,
      "vfrczps xmm0, xmm1\n"
@@ -2536,7 +2575,8 @@ static const RtCase RT_CASES[] = {
      "vpshlb xmm0, xmm1, xmm2\n"
      "vpshlw xmm0, xmm1, xmm2\n"
      "vpshld xmm0, xmm1, xmm2\n"
-     "vpshlq xmm0, xmm1, xmm2\n"},
+     "vpshlq xmm0, xmm1, xmm2\n",
+     NULL},
     /* TC-213 / ADR-0155：XOP 比较族整段往返（8 个 map 8 谓词 + 内存第三源）。 */
     {64,
      "vpcomb xmm0, xmm1, xmm2, 3\n"
@@ -2547,7 +2587,8 @@ static const RtCase RT_CASES[] = {
      "vpcomuw xmm0, xmm1, xmm2, 3\n"
      "vpcomud xmm0, xmm1, xmm2, 3\n"
      "vpcomuq xmm0, xmm1, xmm2, 3\n"
-     "vpcomb xmm0, xmm1, [rax], 3\n"},
+     "vpcomb xmm0, xmm1, [rax], 3\n",
+     NULL},
     /* TC-214 / ADR-0156：XOP /is4 四操作数族整段往返（W0/W1、内存、ymm）。 */
     {64,
      "vpcmov xmm0, xmm1, xmm2, xmm3\n"
@@ -2558,14 +2599,16 @@ static const RtCase RT_CASES[] = {
      "vpperm xmm0, xmm1, [rax], xmm3\n"
      "vpmacssww xmm0, xmm1, xmm2, xmm3\n"
      "vpmacssdqh xmm0, xmm1, [rax], xmm3\n"
-     "vpmadcswd xmm0, xmm1, xmm2, xmm3\n"},
+     "vpmadcswd xmm0, xmm1, xmm2, xmm3\n",
+     NULL},
     /* TC-215 / ADR-0157：TBM bextr（XOP M10 + imm32）整段往返。 */
     {64,
      "bextr eax, ebx, 0x12345678\n"
      "bextr rax, rbx, 0x12345678\n"
      "bextr eax, dword [rbx], 0x12345678\n"
      "bextr rax, qword [rbx], 0x12345678\n"
-     "bextr r8, r9, 0x12345678\n"},
+     "bextr r8, r9, 0x12345678\n",
+     NULL},
     /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
      * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
     {64,
@@ -2590,7 +2633,8 @@ static const RtCase RT_CASES[] = {
      "fcmovnb\n"
      "fcmovne\n"
      "fcmovnbe\n"
-     "fcmovnu\n"},
+     "fcmovnu\n",
+     NULL},
     /* TC-229 / ADR-0169：三条新指令整段往返；vbitrev 由 avx512bmm 放行。 */
     {64,
      "urdmsr rax, rbx\n"
