@@ -43,6 +43,9 @@ void lang_expr_free(LangExpr *e) {
         break;
     case LANG_EXPR_SCOPE:
         break;
+    case LANG_EXPR_QUALIFIED:
+        free(e->u.qualified.parts); /* ADR-0276 D2: segment array owned by this node */
+        break;
     }
     free(e);
 }
@@ -131,6 +134,10 @@ void lang_stmt_free(LangStmt *s) {
         break;
     case LANG_STMT_ASSERT:
         free((void *)s->u.assert_stmt.cond);
+        break;
+    case LANG_STMT_STRUCT:
+        lang_expr_free(s->u.struct_decl.align_expr);
+        free(s->u.struct_decl.fields);
         break;
     case LANG_STMT_RAW:
         /* 只有语句实参（lang_parse_stmt_tokens）的数组归本节点；

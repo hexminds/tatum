@@ -71,6 +71,7 @@ add_library(tatum_asm STATIC
     lang_exec_value.c
     lang_exec_expr.c
     lang_exec_macro.c
+    lang_exec_struct.c
     lang_run.c
     lang_obj.c
     lang_obj_elf.c

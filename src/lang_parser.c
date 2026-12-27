@@ -27,6 +27,11 @@ typedef struct {
     bool masm;
     /* true = NASM 方言切片：解析 `SEG` 一元运算（ADR-0223 D7）。 */
     bool nasm;
+    /* true = allow dotted qualified names `A.b.c` (ADR-0276 D2). Enabled only
+     * in the native macro layer: module parsing (lang_parse) and macro-slice
+     * parsing (lang_parse_expr_tokens_tatum) set it, while assembler-level
+     * expression parsing leaves it clear so `A.b` keeps its existing meaning. */
+    bool dotted_names;
 } Parser;
 
 typedef struct {
@@ -441,6 +446,38 @@ static bool parse_atom(Parser *p, LangExpr **out) {
                 lang_expr_free(e);
                 return false;
             }
+            *out = e;
+            return true;
+        }
+        /* ADR-0276 D2: dotted qualified name `A.b.c`. The lexer emits '.' as a
+         * separate token and float literals only follow numbers, so `IDENT '.' IDENT`
+         * is unambiguous in the native dialect. The whole qualified name is one scope key
+         * ("A.b.c"). */
+        if (p->dotted_names && is_punct(peek(p, 1), ".") && peek(p, 2)->kind == LANG_TOK_IDENT) {
+            const char **parts = NULL;
+            size_t n_parts = 0, cap = 0;
+            LangExpr *e;
+
+            for (;;) {
+                if (n_parts == cap) {
+                    size_t ncap = cap ? cap * 2 : 4;
+                    const char **np = (const char **)realloc(parts, ncap * sizeof *np);
+                    if (!np) {
+                        diag_oom();
+                    }
+                    parts = np;
+                    cap = ncap;
+                }
+                parts[n_parts++] = cur(p)->text;
+                p->i++;
+                if (!is_punct(cur(p), ".") || peek(p, 1)->kind != LANG_TOK_IDENT) {
+                    break;
+                }
+                p->i++; /* '.' */
+            }
+            e = new_expr(LANG_EXPR_QUALIFIED, t->line, t->col);
+            e->u.qualified.parts = parts;
+            e->u.qualified.n_parts = n_parts;
             *out = e;
             return true;
         }
@@ -1283,6 +1320,120 @@ static LangStmt *parse_assert(Parser *p, const LangTok *kw) {
     return s;
 }
 
+/* ADR-0276 D2: `#struct [packed] [align(N)] Name { f: type, ... }`.
+ * Modifier vs struct-name rule: `packed` is a modifier only when immediately
+ * followed by an identifier, and `align` only when immediately followed by '('.
+ * A struct may therefore itself be named packed or align (with '{' following directly). */
+static LangStmt *parse_struct(Parser *p, const LangTok *kw) {
+    LangStmt *s = new_stmt(LANG_STMT_STRUCT, kw->line, kw->col);
+    const LangTok *name_tok;
+    LangStructField *fields = NULL;
+    size_t n_fields = 0, cap = 0;
+
+    for (;;) {
+        const LangTok *t = cur(p);
+        if (t->kind == LANG_TOK_IDENT && strcmp(t->text, "packed") == 0 &&
+            peek(p, 1)->kind == LANG_TOK_IDENT) {
+            if (s->u.struct_decl.packed) {
+                fail(p, t, "PA004", "duplicate 'packed' modifier");
+                goto err;
+            }
+            s->u.struct_decl.packed = true;
+            p->i++;
+            continue;
+        }
+        if (t->kind == LANG_TOK_IDENT && strcmp(t->text, "align") == 0 &&
+            is_punct(peek(p, 1), "(")) {
+            if (s->u.struct_decl.has_align) {
+                fail(p, t, "PA004", "duplicate 'align' modifier");
+                goto err;
+            }
+            p->i++; /* 'align' */
+            p->i++; /* '(' */
+            if (!parse_expr(p, &s->u.struct_decl.align_expr)) {
+                goto err;
+            }
+            if (!expect_punct(p, ")")) {
+                goto err;
+            }
+            s->u.struct_decl.has_align = true;
+            continue;
+        }
+        break;
+    }
+
+    name_tok = cur(p);
+    if (name_tok->kind != LANG_TOK_IDENT) {
+        fail(p, name_tok, "PA019", "expected struct name");
+        goto err;
+    }
+    p->i++;
+    s->u.struct_decl.name = name_tok->text;
+
+    if (!expect_punct(p, "{")) {
+        goto err;
+    }
+    for (;;) {
+        const LangTok *fname;
+        const LangTok *ftype;
+
+        skip_seps(p);
+        if (is_punct(cur(p), "}")) {
+            break;
+        }
+        fname = cur(p);
+        if (fname->kind != LANG_TOK_IDENT) {
+            fail(p, fname, "PA019", "expected field name");
+            goto err;
+        }
+        p->i++;
+        if (!expect_punct(p, ":")) {
+            goto err;
+        }
+        ftype = cur(p);
+        if (ftype->kind != LANG_TOK_IDENT) {
+            fail(p, ftype, "PA019", "expected field type");
+            goto err;
+        }
+        p->i++;
+        if (n_fields == cap) {
+            size_t ncap = cap ? cap * 2 : 8;
+            LangStructField *nf = (LangStructField *)realloc(fields, ncap * sizeof *nf);
+            if (!nf) {
+                diag_oom();
+            }
+            fields = nf;
+            cap = ncap;
+        }
+        fields[n_fields].name = fname->text;
+        fields[n_fields].type = ftype->text;
+        n_fields++;
+        skip_seps(p);
+        if (is_punct(cur(p), ",")) {
+            p->i++;
+            continue;
+        }
+        if (is_punct(cur(p), "}")) {
+            break;
+        }
+        fail(p, cur(p), "PA007", "expected ',' or '}' after field");
+        goto err;
+    }
+    p->i++; /* '}' */
+    s->u.struct_decl.fields = fields;
+    s->u.struct_decl.n_fields = n_fields;
+    if (!expect_stmt_end(p)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+
+err:
+    free(fields);
+    lang_stmt_free(s);
+    return NULL;
+}
+
 static bool parse_meta_stmt(Parser *p, LangStmt **out) {
     const LangTok *meta = cur(p);
     const LangTok *kw;
@@ -1325,6 +1476,8 @@ static bool parse_meta_stmt(Parser *p, LangStmt **out) {
         s = parse_import(p, kw);
     } else if (!strcmp(kw->text, "assert")) {
         s = parse_assert(p, kw);
+    } else if (!strcmp(kw->text, "struct")) {
+        s = parse_struct(p, kw);
     } else if (!strcmp(kw->text, "ident") || !strcmp(kw->text, "sym")) {
         /* ADR-0261 D1：`#ident(...)` / `#sym(...)` 是普通语句内的标识符
          * 合成（标签位、操作数位或助记符位），不是元语句。回退两个记号
@@ -1473,7 +1626,13 @@ bool lang_parse(const char *file, LangTokVec *toks, LangModule *out) {
     p.i = 0;
     p.borrow_raw = true;
     p.asm86 = false;
+    p.nasm = false;
     p.masm = toks->masm != 0;
+    /* ADR-0276 D2: module-level expressions only occur in meta-statements,
+     * which only exist in the native dialect (ADR-0260 D2), so enabling dotted
+     * qualified names here is safe. MASM `base.field` belongs to member-access
+     * syntax (ADR-0231 B4) and must stay in the parser's member branch. */
+    p.dotted_names = !p.masm;
 
     int before = diag_error_count();
     if (!parse_stmt_list(&p, &vec, false)) {
@@ -1507,6 +1666,8 @@ static void init_slice_parser(const char *file, const LangTok *v, size_t n, Lang
     p->asm86 = false;
     p->masm = false;
     p->nasm = false;
+    p->dotted_names = false; /* Slice parsing does not accept dotted qualified names by default (see
+                                lang_parse) */
 }
 
 static bool parse_expr_slice(const char *file, const LangTok *v, size_t n, LangExpr **out,
@@ -1545,6 +1706,40 @@ static bool parse_expr_slice(const char *file, const LangTok *v, size_t n, LangE
 
 bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n, LangExpr **out) {
     return parse_expr_slice(file, v, n, out, false, false, false);
+}
+
+/* ADR-0276 D2: macro-layer-only expression slice entry point. Its sole
+ * difference from lang_parse_expr_tokens is allowing dotted qualified names
+ * `A.b.c`; the assembler keeps using the non-qualified entry point so its
+ * existing interpretation of `A.b` is unchanged. */
+bool lang_parse_expr_tokens_tatum(const char *file, const LangTok *v, size_t n, LangExpr **out) {
+    LangTok *buf;
+    Parser p;
+    LangExpr *e = NULL;
+
+    if (n == 0) {
+        diag_error_c_at("PA002", file, 1, 1, "expected expression");
+        return false;
+    }
+    buf = (LangTok *)malloc((n + 1) * sizeof *buf);
+    if (!buf) {
+        diag_oom();
+    }
+    init_slice_parser(file, v, n, buf, &p);
+    p.dotted_names = true;
+    if (!parse_expr(&p, &e)) {
+        free(buf);
+        return false;
+    }
+    if (cur(&p)->kind != LANG_TOK_EOF) {
+        fail(&p, cur(&p), "PA006", "unexpected token '%s' after expression", cur(&p)->text);
+        lang_expr_free(e);
+        free(buf);
+        return false;
+    }
+    free(buf);
+    *out = e;
+    return true;
 }
 
 bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n, LangExpr **out) {

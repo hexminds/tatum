@@ -165,6 +165,25 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, LVal *out) {
         return binding_as_value(ex, mb, e->line, e->col, out);
     }
 
+    case LANG_EXPR_QUALIFIED: {
+        /* ADR-0276 D2: a dotted qualified name is one scope key ("A.b.c"). */
+        SBuf key;
+        const Binding *b;
+        bool ok;
+
+        sbuf_init(&key);
+        exec_qualified_key(&key, e->u.qualified.parts, e->u.qualified.n_parts);
+        b = scope_lookup(scope, key.data ? key.data : "");
+        if (!b) {
+            ok = exec_fail(ex, e->line, e->col, "EX007", "undefined identifier '%s'",
+                           key.data ? key.data : "");
+            sbuf_free(&key);
+            return ok;
+        }
+        sbuf_free(&key);
+        return binding_as_value(ex, b, e->line, e->col, out);
+    }
+
     case LANG_EXPR_CALL:
         return eval_call(ex, e, scope, out);
 
@@ -550,11 +569,30 @@ static bool eval_string_builtin(Exec *ex, const LangExpr *e, Scope *scope, LVal 
     return false;
 }
 
+/* ADR-0276 D2: sizeof(Name) returns the struct size in bytes. */
+static bool eval_sizeof_builtin(Exec *ex, const LangExpr *e, LVal *out) {
+    const LangStructInfo *info;
+
+    if (e->u.call.n_args != 1 || e->u.call.args[0]->kind != LANG_EXPR_IDENT) {
+        return exec_fail(ex, e->line, e->col, "EX024", "sizeof() expects one identifier");
+    }
+    info = struct_find(ex, e->u.call.args[0]->u.text);
+    if (!info) {
+        return exec_fail(ex, e->line, e->col, "EX007", "undefined identifier '%s'",
+                         e->u.call.args[0]->u.text);
+    }
+    *out = mk_int(info->size);
+    return true;
+}
+
 static bool eval_special_form(Exec *ex, const LangExpr *e, Scope *scope, LVal *out) {
     const char *name = e->u.call.name;
     LangOperandClass want;
     QueryKind qk;
 
+    if (strcmp(name, "sizeof") == 0) {
+        return eval_sizeof_builtin(ex, e, out);
+    }
     if (operand_pred_class(name, &want)) {
         return eval_operand_predicate(ex, e, scope, want, out);
     }
@@ -597,7 +635,7 @@ static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller, const LangPar
             return exec_fail(ex, line, col, "EX025", "missing argument for parameter '%s'",
                              p->name);
         }
-        if (!lang_parse_expr_tokens(ex->file, p->defaults, p->n_defaults, &def_expr)) {
+        if (!lang_parse_expr_tokens_tatum(ex->file, p->defaults, p->n_defaults, &def_expr)) {
             return false;
         }
         arg = def_expr;
@@ -689,8 +727,8 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, LVal *out) {
         QueryKind qk;
         if (strcmp(name, "defined") == 0 || strcmp(name, "is_macro") == 0 ||
             !strcmp(name, "has_isa") || !strcmp(name, "str") || !strcmp(name, "hex") ||
-            !strcmp(name, "strlen") || !strcmp(name, "substr") || operand_pred_class(name, &pred) ||
-            query_kind(name, &qk)) {
+            !strcmp(name, "strlen") || !strcmp(name, "substr") || !strcmp(name, "sizeof") ||
+            operand_pred_class(name, &pred) || query_kind(name, &qk)) {
             return eval_special_form(ex, e, scope, out);
         }
         if (introspect_assembly_context(name)) {

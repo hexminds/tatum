@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.522
+version: 0.523
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8902,3 +8902,40 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   from commits.
 - **Verification**: `python tools/verify.py --docs-only` **8/8**; `python tools/doc_version.py --check`
   OK; `python tools/gen_ai_index.py` regenerated.
+
+## 2026-12-28 TC-458 native `#struct` layout directive (P30 Batch 2B / ADR-0276)
+
+- **Scope**: L2 language feature for `--syntax tatum` (`ADR-0276`, promoted to `Accepted` by the
+  owner on 2026-12-28; `TC-458` `Confirmed`). No lexer, instruction-table, encoder, assembler-core
+  or object-writer change; NASM/MASM dialect behaviour unchanged (`INV-01`, `INV-08`).
+- **Change**: added `#struct [packed] [align(N)] Name { field: type, ... }` parsed into
+  `LANG_STMT_STRUCT` (`parse_struct` in `src/lang_parser.c`) and laid out at definition time by the
+  new `src/lang_exec_struct.c` (registered in `tatum_asm`), binding flattened `Name.field`,
+  `Name.__size__`, `Name.__align__` and full nested paths plus `sizeof(Name)` in macro expressions
+  and operand position. Dotted qualified names (`LANG_EXPR_QUALIFIED`) are a parser-only addition
+  (`dotted_names` flag enabled only for native module/macro-slice expressions; the lexer is
+  untouched); a dotted name that misses scope falls back to per-identifier substitution so
+  macro-parameter `.name` expansion is byte-identical to HEAD. New diagnostics `EX077`–`EX080`
+  (plus existing `EX016` for duplicate struct/flattened-name collisions); layout cross-checked by
+  new CTest `nasm_struct_layout` (`tests/compare_nasm/nasm_struct_layout.py`, 6 cases).
+- **Takeover note**: an earlier session was interrupted mid-closeout after recording 58 failing
+  checks against pristine `HEAD` in scratch worktree `temp/wt-head` and 741 passing unit checks.
+  On owner instruction ("接手工作，继续") this session preserved all uncommitted changes, swept all
+  newly added Chinese comments/messages to English per `AGENTS.md` §1 (pre-existing Chinese comments
+  only re-aligned by clang-format were left untouched), completed the whitelist-amendment record in
+  the card, bumped `high-level-design.md` (0.59 → 0.60) and regenerated `context-map.md`.
+- **Verification**: `test_lang_exec` **741/741**; `nasm_struct_layout` all 6 cases match native vs
+  NASM 3.02 (`struc` cases byte-identical; natural-align cases cross-checked against expected MASM
+  layout with MASM leg skipped without `ML64_EXE`); `python tools/verify.py` (T3 full Debug +
+  Release build and CTest) exit 0 — Debug **330/330** (15.5 s) and Release **330/330** (15.4 s),
+  2 expected Windows skips each (`elf32_e2e`, `macho64_e2e`), 0 compiler warnings (full log in
+  `temp/tc458-verify.log`). Diagnostic codes **611**, coverage **1723/1723**.
+- **Docs**: `syntax-v0.1.md` (1.130) + zh-Hans mirror, `high-level-design.md` (0.60),
+  `diagnostics.md` regenerated + zh-Hans mirror, `docs/test-cases.md` regenerated (`test-cases.cmake`
+  331 descriptions / 330 default CTest cases + fuzz-only), `development-status.md` (2.340),
+  `development-log.md` (this entry), `adr/README.md` (1.247, ADR-0276 row `Accepted`).
+- **Open**: uncommitted pending owner §9 commit authorization. ADR-0276 §4 doc-comment model
+  (`src/lang_doc.c` was outside whitelist: `///` before `#struct` currently binds to the next
+  documentable declaration without `DC001`) awaits owner choice between a follow-up card and an
+  ADR amendment. Separate incoming handoff `.ai/inbox/2026-12-28-tatum-playground-c11-embedding-api.md`
+  awaits triage (P1 WASM C11 embedding API; requires L2 ADR before implementation).

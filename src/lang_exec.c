@@ -1021,6 +1021,9 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     case LANG_STMT_ASSERT:
         return exec_assert(ex, s, scope);
 
+    case LANG_STMT_STRUCT:
+        return exec_struct_stmt(ex, s, scope);
+
     case LANG_STMT_RAW:
         return exec_raw(ex, s, scope, ctrl);
     }
@@ -1197,6 +1200,7 @@ bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt,
     diag_set_trace(NULL, NULL);
 
     scope_free(&ex.global);
+    exec_struct_free(&ex);
     free_defs(&ex);
     for (size_t i = 0; i < ex.n_children; i++) {
         lang_module_free(&ex.children[i]);

@@ -820,6 +820,264 @@ static void run_ident_sym_tests(void) {
     }
 }
 
+/* ADR-0276 D2 / TC-458: native #struct compile-time layout and flattened constants. */
+static void run_struct_tests(void) {
+    /* Natural alignment: fields sit at multiples of their alignment; flattened constants are field
+     * offsets. */
+    exec_ok("#struct Point { x: dword, y: dword }\n"
+            "db Point.x\n"
+            "db Point.y\n"
+            "db Point.__size__\n"
+            "db Point.__align__\n",
+            "db 0\n"
+            "db 4\n"
+            "db 8\n"
+            "db 4\n");
+
+    /* Mixed widths: word is 2-byte aligned and lands at offset 2. */
+    exec_ok("#struct M { a: byte, b: word, c: dword }\n"
+            "db M.a\n"
+            "db M.b\n"
+            "db M.c\n"
+            "db M.__size__\n"
+            "db M.__align__\n",
+            "db 0\n"
+            "db 2\n"
+            "db 4\n"
+            "db 8\n"
+            "db 4\n");
+
+    /* packed: no inter-field padding and struct alignment becomes 1. */
+    exec_ok("#struct packed P { a: byte, b: dword, c: byte }\n"
+            "db P.a\n"
+            "db P.b\n"
+            "db P.c\n"
+            "db P.__size__\n"
+            "db P.__align__\n",
+            "db 0\n"
+            "db 1\n"
+            "db 5\n"
+            "db 6\n"
+            "db 1\n");
+
+    /* align(N) raises struct alignment: field offsets stay, size rounds up to a multiple of N. */
+    exec_ok("#struct align(16) A { x: byte }\n"
+            "db A.x\n"
+            "db A.__size__\n"
+            "db A.__align__\n",
+            "db 0\n"
+            "db 16\n"
+            "db 16\n");
+
+    /* When align(N) is below natural alignment, alignment is max(N, natural alignment). */
+    exec_ok("#struct align(2) B { x: dword }\n"
+            "db B.__size__\n"
+            "db B.__align__\n",
+            "db 4\n"
+            "db 4\n");
+
+    /* The align(N) argument is a compile-time expression. */
+    exec_ok("#const eight = 8\n"
+            "#struct align(eight) C { x: dword }\n"
+            "db C.__size__\n"
+            "db C.__align__\n",
+            "db 8\n"
+            "db 8\n");
+
+    /* Modifier order is free: align first and packed second also works. */
+    exec_ok("#struct align(4) packed D { a: byte, b: dword }\n"
+            "db D.a\n"
+            "db D.b\n"
+            "db D.__size__\n"
+            "db D.__align__\n",
+            "db 0\n"
+            "db 1\n"
+            "db 8\n"
+            "db 4\n");
+
+    /* tword is 10 bytes and oword is 16 bytes; each aligns to its own width. */
+    exec_ok("#struct T { a: tword, b: byte }\n"
+            "db T.a\n"
+            "db T.b\n"
+            "db T.__size__\n"
+            "db T.__align__\n",
+            "db 0\n"
+            "db 10\n"
+            "db 20\n"
+            "db 10\n");
+    exec_ok("#struct O { a: oword, b: byte }\n"
+            "db O.a\n"
+            "db O.b\n"
+            "db O.__size__\n"
+            "db O.__align__\n",
+            "db 0\n"
+            "db 16\n"
+            "db 32\n"
+            "db 16\n");
+
+    /* Nested struct: full paths are measured relative to the outermost struct's start. */
+    exec_ok("#struct Inner { a: byte, b: word }\n"
+            "#struct Outer { p: Inner, c: dword }\n"
+            "db Outer.p.Inner.a\n"
+            "db Outer.p.Inner.b\n"
+            "db Outer.c\n"
+            "db Outer.__size__\n",
+            "db 0\n"
+            "db 2\n"
+            "db 4\n"
+            "db 8\n");
+
+    /* A nested struct's own fields also flatten into offset constants. */
+    exec_ok("#struct Inner2 { a: byte }\n"
+            "#struct Outer2 { p: Inner2 }\n"
+            "db Inner2.a\n"
+            "db Outer2.p\n",
+            "db 0\n"
+            "db 0\n");
+
+    /* sizeof(Name) equals Name.__size__ and also works in operand position. */
+    exec_ok("#struct S { x: dword, y: dword }\n"
+            "db sizeof(S)\n"
+            "db S.__size__\n",
+            "db 8\n"
+            "db 8\n");
+
+    /* Flattened constants can be used in #const and #if. */
+    exec_ok("#struct T2 { x: dword, y: dword }\n"
+            "#const off = T2.y\n"
+            "#const sz = sizeof(T2)\n"
+            "#if (off == 4 && sz == 8) {\n"
+            "    db 1\n"
+            "} #else {\n"
+            "    db 0\n"
+            "}\n",
+            "db 1\n");
+
+    /* A struct may be named packed or align (not a modifier when '{' follows directly). */
+    exec_ok("#struct packed { x: byte }\n"
+            "db packed.x\n",
+            "db 0\n");
+
+    /* The field list may span multiple lines. */
+    exec_ok("#struct Multi {\n"
+            "    a: byte,\n"
+            "    b: word\n"
+            "}\n"
+            "db Multi.b\n",
+            "db 2\n");
+
+    /* A trailing comma is allowed. */
+    exec_ok("#struct Trail { a: byte, }\n"
+            "db Trail.a\n",
+            "db 0\n");
+
+    /* ---- Error paths ---- */
+
+    /* Unknown field type reports EX077. */
+    exec_fail_diag("#struct P { x: nosuch }\n", "EX077", 1, 2, "unknown field type 'nosuch'");
+    /* Referencing a not-yet-defined struct also reports EX077. */
+    exec_fail_diag("#struct P { x: Q }\n", "EX077", 1, 2, "unknown field type 'Q'");
+    /* Duplicate field name reports EX078. */
+    exec_fail_diag("#struct P { x: byte, x: word }\n", "EX078", 1, 2,
+                   "duplicate field 'x' in struct 'P'");
+    /* Self-reference reports EX079. */
+    exec_fail_diag("#struct P { x: P }\n", "EX079", 1, 2, "struct 'P' contains itself");
+    /* An alignment that is not a positive power of two reports EX080. */
+    exec_fail_diag("#struct align(3) P { x: byte }\n", "EX080", 1, 2,
+                   "alignment 3 is not a positive power of two");
+    exec_fail_diag("#struct align(0) P { x: byte }\n", "EX080", 1, 2,
+                   "alignment 0 is not a positive power of two");
+    /* Redefinition of a struct with the same name reports EX016. */
+    exec_fail_diag("#struct P { x: byte }\n#struct P { y: byte }\n", "EX016", 2, 2,
+                   "redefinition of 'P'");
+    /* A duplicate modifier is a syntax error. */
+    exec_fail_diag("#struct packed packed P { x: byte }\n", "PA004", 1, 16,
+                   "duplicate 'packed' modifier");
+    /* A qualified name without a matching constant reports EX007. */
+    exec_fail_diag("#const a = Nope.field\n", "EX007", 1, 12, "undefined identifier 'Nope.field'");
+    /* sizeof with a non-identifier argument reports EX024. */
+    exec_fail_diag("#const a = sizeof(1 + 2)\n", "EX024", 1, 12, "sizeof() expects one identifier");
+    /* sizeof with an undefined struct name reports EX007. */
+    exec_fail_diag("#const a = sizeof(Nope)\n", "EX007", 1, 12, "undefined identifier 'Nope'");
+
+    /* A dotted qualified name that misses the scope falls back to per-token
+     * substitution: a macro parameter followed by `.name` expands identically
+     * to before qualified names existed (compatibility regression, TC-458). */
+    exec_ok("#macro entry(p: ident) {\np.init:\n    ret\n}\nentry(main)\n", "main . init :\nret\n");
+    exec_ok("#macro emit(v: value) {\ndb v.tag\n}\nemit(5)\n", "db 5 . tag\n");
+
+    /* Value argument carrying a qualified name: evaluated as one key in the caller scope. */
+    exec_ok("#struct Cfg { a: byte, flags: dword }\n"
+            "#macro emit(v: value) {\ndb v\n}\nemit(Cfg.flags)\n",
+            "db 4\n");
+
+    /* Struct sharing a built-in width name: type refs resolve as width; path binding matches
+     * layout. */
+    exec_ok("#struct dword { a: byte, b: byte }\n"
+            "#struct T { f: dword }\n"
+            "db T.f\n"
+            "db T.__size__\n",
+            "db 0\n"
+            "db 4\n");
+    exec_fail_diag("#struct dword { a: byte }\n"
+                   "#struct T { f: dword }\n"
+                   "#const z = T.f.dword.a\n",
+                   "EX007", 3, 12, "undefined identifier 'T.f.dword.a'");
+
+    /* Empty struct: size 0, alignment 1. */
+    exec_ok("#struct E { }\n"
+            "db E.__size__\n"
+            "db E.__align__\n",
+            "db 0\n"
+            "db 1\n");
+
+    /* Field using a reserved name collides with a size/align constant during flattening (EX016). */
+    exec_fail_diag("#struct P { __size__: byte }\n", "EX016", 1, 2, "redefinition of 'P.__size__'");
+    exec_fail_diag("#struct P { __align__: byte }\n", "EX016", 1, 2,
+                   "redefinition of 'P.__align__'");
+
+    /* Struct defined inside a macro body: type registration and sizeof are visible
+     * for the whole execution, while constants bind in the macro frame scope;
+     * a second expansion with the same name reports EX016. */
+    exec_ok("#macro defS() {\n#struct S { x: byte, y: word }\ndb S.y\n}\n"
+            "defS()\ndb sizeof(S)\n",
+            "db 2\n"
+            "db 4\n");
+    exec_fail_diag("#macro defS() {\n#struct S { x: byte }\n}\ndefS()\ndefS()\n", "EX016", 2, 2,
+                   "redefinition of 'S'");
+
+    /* packed nesting: nested fields sit at packed offsets with no padding and alignment 1. */
+    exec_ok("#struct I { a: byte, b: word }\n"
+            "#struct packed O { p: I, c: dword }\n"
+            "db O.c\n"
+            "db O.__size__\n"
+            "db O.__align__\n",
+            "db 4\n"
+            "db 8\n"
+            "db 1\n");
+
+    /* Nested struct with align(N): its field alignment is the nested struct's alignment. */
+    exec_ok("#struct align(16) I { a: byte }\n"
+            "#struct O { p: I, c: byte }\n"
+            "db O.c\n"
+            "db O.__size__\n"
+            "db O.__align__\n",
+            "db 16\n"
+            "db 32\n"
+            "db 16\n");
+
+    /* Three-level nesting: full paths are measured relative to the outermost struct's start. */
+    exec_ok("#struct C { g: byte }\n"
+            "#struct B { c: C }\n"
+            "#struct A { b: B }\n"
+            "db A.b.B.c.C.g\n"
+            "db A.b.B.c\n"
+            "db A.__size__\n",
+            "db 0\n"
+            "db 0\n"
+            "db 1\n");
+}
+
 static void run_tests(void) {
     TatumOptions opt;
 
@@ -1246,6 +1504,9 @@ static void run_tests(void) {
 
     /* ADR-0261 D1 / #ident 与 #sym 标识符合成 */
     run_ident_sym_tests();
+
+    /* ADR-0276 D2 / TC-458 native #struct layout directive */
+    run_struct_tests();
 
     /* P27-M5 / TC-388 IR statement cap */
     run_statement_cap_tests();

@@ -19,18 +19,19 @@
 typedef struct LangExpr LangExpr;
 
 typedef enum {
-    LANG_EXPR_NUMBER,  /* 整数字面量（原文） */
-    LANG_EXPR_FLOAT,   /* 浮点字面量（原文；仅数据伪指令接受） */
-    LANG_EXPR_STRING,  /* 字符串字面量（含引号原文） */
-    LANG_EXPR_IDENT,   /* 标识符 */
-    LANG_EXPR_CURRENT, /* $：当前地址（仅在汇编期求值） */
-    LANG_EXPR_SECBASE, /* $$：当前节的起始地址（仅在汇编期求值） */
-    LANG_EXPR_CALL,    /* NAME(args)；零参调用写作 NAME() */
-    LANG_EXPR_WRT,     /* NASM 后缀修饰 expr wrt ..gotpc（仅汇编层构造） */
-    LANG_EXPR_UNARY,   /* 一元 + - ~ ! */
-    LANG_EXPR_BINARY,  /* 二元运算，u.binary.op 保存运算符原文 */
-    LANG_EXPR_MEMBER,  /* MASM 后缀 base.field（ADR-0231 B4） */
-    LANG_EXPR_SCOPE    /* alias::NAME 命名空间成员（ADR-0241 D3.3） */
+    LANG_EXPR_NUMBER,   /* 整数字面量（原文） */
+    LANG_EXPR_FLOAT,    /* 浮点字面量（原文；仅数据伪指令接受） */
+    LANG_EXPR_STRING,   /* 字符串字面量（含引号原文） */
+    LANG_EXPR_IDENT,    /* 标识符 */
+    LANG_EXPR_CURRENT,  /* $：当前地址（仅在汇编期求值） */
+    LANG_EXPR_SECBASE,  /* $$：当前节的起始地址（仅在汇编期求值） */
+    LANG_EXPR_CALL,     /* NAME(args)；零参调用写作 NAME() */
+    LANG_EXPR_WRT,      /* NASM 后缀修饰 expr wrt ..gotpc（仅汇编层构造） */
+    LANG_EXPR_UNARY,    /* 一元 + - ~ ! */
+    LANG_EXPR_BINARY,   /* 二元运算，u.binary.op 保存运算符原文 */
+    LANG_EXPR_MEMBER,   /* MASM 后缀 base.field（ADR-0231 B4） */
+    LANG_EXPR_SCOPE,    /* alias::NAME 命名空间成员（ADR-0241 D3.3） */
+    LANG_EXPR_QUALIFIED /* dotted qualified name IDENT ('.' IDENT)+ (ADR-0276 D2) */
 } LangExprKind;
 
 struct LangExpr {
@@ -70,6 +71,10 @@ struct LangExpr {
             const char *name; /* 成员名 */
             bool chained;     /* 出现多于一段 ::：求值期报 EX063 */
         } scope;
+        struct {
+            const char **parts; /* segment names (interned pool borrow; array owned by this node) */
+            size_t n_parts;
+        } qualified;
     } u;
 };
 
@@ -94,8 +99,15 @@ typedef enum {
     LANG_STMT_INCLUDE,   /* #include "path" (ADR-0241 D1) */
     LANG_STMT_IMPORT,    /* #import "path" [as alias] (ADR-0241 D3.1) */
     LANG_STMT_ASSERT,    /* #assert (cond, "message") (ADR-0250 D3) */
+    LANG_STMT_STRUCT,    /* #struct [packed] [align(N)] Name { f: type, ... }（ADR-0276） */
     LANG_STMT_RAW        /* 普通语句：记号序列 */
 } LangStmtKind;
+
+/* One #struct field (ADR-0276 D2). Name and type name borrow the intern pool. */
+typedef struct {
+    const char *name;
+    const char *type;
+} LangStructField;
 
 /* 参数类别（docs/syntax-v0.1.md 4.4）；未标注为 tokens。 */
 typedef enum {
@@ -203,6 +215,14 @@ struct LangStmt {
             size_t n_cond;
             const char *msg; /* raw double-quoted token text, interned in LangPool */
         } assert_stmt;
+        struct {                     /* STRUCT (ADR-0276 D2) */
+            const char *name;        /* struct name (interned pool borrow) */
+            bool packed;             /* packed: no inter-field padding */
+            bool has_align;          /* whether align(N) was written */
+            LangExpr *align_expr;    /* align(N) expression (NULL = absent) */
+            LangStructField *fields; /* field array (owned by this statement) */
+            size_t n_fields;
+        } struct_decl;
         struct { /* RAW */
             LangTok *v;
             size_t n;

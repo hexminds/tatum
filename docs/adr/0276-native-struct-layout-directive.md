@@ -1,8 +1,8 @@
 ---
 title: "Add a native `#struct` layout directive to the `tatum` dialect"
 adr_id: ADR-0276
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
 source_of_truth: false
@@ -10,7 +10,7 @@ source_of_truth: false
 
 # ADR-0276 Add a native `#struct` layout directive to the `tatum` dialect
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-28
 - **Scope**: `--syntax tatum` meta-statements / macro layer (`src/lang_parser.c`, `src/lang_exec*.c`) /
   `docs/syntax-v0.1.md` §4

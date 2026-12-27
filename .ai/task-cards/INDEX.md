@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 460 张：Confirmed 234、Done 167、Completed 57、Complete 1、Draft 1。
+> 收录 460 张：Confirmed 234、Done 168、Completed 57、Complete 1。
 
 ## By Status
 
@@ -245,7 +245,7 @@
 | TC-457 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features | L2 | 2026-12-27 | [TC-457-adr-promotion-and-lang-doc-sync.md](TC-457-adr-promotion-and-lang-doc-sync.md) |
 | TC-459 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree | L1 | 2026-12-28 | [TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md](TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) |
 
-### Done（167）
+### Done（168）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -414,6 +414,7 @@
 | TC-442 | Decouple tatum_preproc from tatum_asm by extracting top-level pipeline orchestration | L1 | 2026-12-27 | [TC-442-decouple-preproc-from-asm.md](TC-442-decouple-preproc-from-asm.md) |
 | TC-443 | Split oversized functions body_substitute, enc_insn_db, and emit_insn_form along existing seams | L1 | 2026-12-27 | [TC-443-split-oversized-functions.md](TC-443-split-oversized-functions.md) |
 | TC-444 | Version TatumOptions with struct_size ABI guard and grouped sub-structs (ADR-0269) | L2 | 2026-12-27 | [TC-444-tatum-options-abi-versioning.md](TC-444-tatum-options-abi-versioning.md) |
+| TC-458 | Deliver the native `#struct` layout directive — field offset constants, size/alignment, packing and nesting | L2 | 2026-12-28 | [TC-458-native-struct-layout-directive.md](TC-458-native-struct-layout-directive.md) |
 | TC-460 | Fix the three memory-safety defects the CI sanitizer job surfaced — nobits out-of-bounds read, %undefalias use-after-free, and an over-long test fixture | L1 | 2026-12-28 | [TC-460-fix-asan-memory-safety-defects.md](TC-460-fix-asan-memory-safety-defects.md) |
 | TC-461 | Sync the P30 plan document — batch outcomes, the TC-459/TC-460 card-number collision, and the real forward card numbers | L1 | 2026-12-28 | [TC-461-p30-plan-sync-and-batch-outcomes.md](TC-461-p30-plan-sync-and-batch-outcomes.md) |
 
@@ -484,9 +485,3 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
-
-### Draft（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-458 | Deliver the native `#struct` layout directive — field offset constants, size/alignment, packing and nesting | L2 | 2026-12-28 | [TC-458-native-struct-layout-directive.md](TC-458-native-struct-layout-directive.md) |

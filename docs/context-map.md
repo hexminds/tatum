@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -58,39 +58,39 @@ To look up by change type see §1; to locate by section see §2.
 
 ## 2. Document Section Index
 
-### `docs/index.md` — 33 KB / 287 lines
+### `docs/index.md` — 34 KB / 289 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document map` | 21 | 24.4 |
-| `## 2. Reading order` | 223 | 2.7 |
-| `## 3. Document status` | 239 | 1.1 |
-| `## 4. Frontmatter conventions` | 252 | 1.2 |
-| `## 5. Maintenance rules` | 277 | 1.3 |
+| `## 1. Document map` | 21 | 25.0 |
+| `## 2. Reading order` | 225 | 2.7 |
+| `## 3. Document status` | 241 | 1.1 |
+| `## 4. Frontmatter conventions` | 254 | 1.2 |
+| `## 5. Maintenance rules` | 279 | 1.3 |
 
-### `docs/development-status.md` — 11 KB / 99 lines
+### `docs/development-status.md` — 22 KB / 112 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) + Wave 1 governance/codec/lookup cleanup (`TC-433`–`TC-437`)` | 18 | 2.5 |
-| `## Status Highlights (basis for planning)` | 34 | 1.3 |
-| `## Next Steps (recommended order)` | 42 | 0.7 |
-| `## Open Items and Known Issues (unclosed items only)` | 48 | 2.4 |
-| `## Key Numbers (2026-12-27, measured by command)` | 64 | 1.5 |
-| `## Build and Test Commands` | 80 | 0.8 |
-| `## Document Map and Maintenance Rules` | 94 | 0.5 |
+| `## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`) + P30 Batch 1A (`TC-455`): ADR-0270 doc drift and GCC 15 / MSVC zero-warning cleanup + P30 Batch 1B (`TC-456`): T0 gate set 7 → 8 and sharded `unit_python` + P30 Batch 2A (`TC-457`): `ADR-0256` / `ADR-0261` promoted to `Accepted`, `ADR-0244` superseded, lang specification doc drift closed + P30 Batch 1C (`TC-459`): 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`), three memory-safety defects surfaced + P30 Batch 1C follow-up (`TC-460`): the three memory-safety defects the sanitizer job surfaced are fixed (`BUG-070`/`BUG-071`/`BUG-072`)` | 18 | 9.8 |
+| `## Status Highlights (basis for planning)` | 44 | 1.7 |
+| `## Next Steps (recommended order)` | 53 | 1.9 |
+| `## Open Items and Known Issues (unclosed items only)` | 59 | 4.3 |
+| `## Key Numbers (2026-12-27, measured by command)` | 76 | 2.0 |
+| `## Build and Test Commands` | 93 | 0.8 |
+| `## Document Map and Maintenance Rules` | 107 | 0.5 |
 
 ### `docs/high-level-design.md` — 74 KB / 340 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 39.9 |
+| `## 1. Module layout` | 14 | 40.1 |
 | `## 2. Token model (lexer)` | 90 | 3.7 |
 | `## 3. Expansion engine (preproc)` | 122 | 17.2 |
 | `## 4. Expression evaluation (expr)` | 228 | 0.8 |
 | `## 5. Storage (macro)` | 239 | 1.1 |
 | `## 6. Testing` | 249 | 2.0 |
-| `## 7. Cross-platform conventions` | 254 | 2.1 |
+| `## 7. Cross-platform conventions` | 254 | 2.3 |
 | `## 8. Public API and diagnostics` | 273 | 2.0 |
 | `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 292 | 4.7 |
 
@@ -279,23 +279,23 @@ To look up by change type see §1; to locate by section see §2.
 | `## 3. tatum-nm symbol inspector CLI (ADR-0262 / TC-416)` | 291 | 2.2 |
 | `## 4. Static KEX linker target` | 311 | 0.4 |
 
-### `docs/syntax-v0.1.md` — 227 KB / 1272 lines
+### `docs/syntax-v0.1.md` — 238 KB / 1375 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Design Goals` | 22 | 0.4 |
-| `## 2. Lexing` | 29 | 21.6 |
-| `## 3. Statements and Blocks` | 276 | 1.5 |
-| `## 4. Definitions` | 285 | 30.6 |
-| `## 5. Control Flow` | 845 | 2.0 |
-| `## 6. Name Resolution and Hygiene` | 902 | 1.2 |
-| `## 7. Recursion and Limits` | 919 | 0.6 |
-| `## 8. Execution and Output` | 933 | 4.7 |
-| `## 9. Assembly Statements and Symbol Resolution` | 968 | 161.4 |
-| `## 10. Differences from the Current Implementation` | 1253 | 1.0 |
-| `## 11. Open Questions` | 1269 | 0.8 |
+| `## 2. Lexing` | 29 | 22.2 |
+| `## 3. Statements and Blocks` | 277 | 1.5 |
+| `## 4. Definitions` | 286 | 38.7 |
+| `## 5. Control Flow` | 945 | 2.2 |
+| `## 6. Name Resolution and Hygiene` | 1003 | 1.2 |
+| `## 7. Recursion and Limits` | 1020 | 0.6 |
+| `## 8. Execution and Output` | 1034 | 5.6 |
+| `## 9. Assembly Statements and Symbol Resolution` | 1071 | 161.9 |
+| `## 10. Differences from the Current Implementation` | 1356 | 1.2 |
+| `## 11. Open Questions` | 1372 | 0.9 |
 
-### `docs/macro-system.md` — 85 KB / 1351 lines
+### `docs/macro-system.md` — 87 KB / 1361 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -310,22 +310,22 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Known Limitations` | 677 | 0.6 |
 | `## 10. New-Language (`lang`) Design Record` | 684 | 20.1 |
 | `## 11. MASM Text Preprocessor (`--syntax=masm` / `--syntax=asm86`)` | 1151 | 6.6 |
-| `## 12. Native `tatum` `#` Macro System (`--syntax=tatum`)` | 1300 | 4.0 |
+| `## 12. Native `tatum` `#` Macro System (`--syntax=tatum`)` | 1300 | 5.9 |
 
-### `docs/keywords.md` — 71 KB / 887 lines
+### `docs/keywords.md` — 72 KB / 888 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Lexical Rules` | 16 | 5.3 |
-| `## 2. Expressions` | 87 | 2.7 |
-| `## 3. Single-Line Macro Directives` | 118 | 16.3 |
-| `## 4. Multi-Line Macros and Loops` | 420 | 10.4 |
-| `## 5. File Inclusion` | 584 | 2.0 |
-| `## 6. Conditional Directives` | 626 | 5.3 |
-| `## 7. Command Line` | 685 | 24.0 |
-| `## 8. Output Rules` | 860 | 2.4 |
-| `## 9. Recursion Protection` | 870 | 0.6 |
-| `## 10. Current Limitations (M6)` | 876 | 1.2 |
+| `## 1. Lexical Rules` | 16 | 5.6 |
+| `## 2. Expressions` | 87 | 3.2 |
+| `## 3. Single-Line Macro Directives` | 119 | 16.3 |
+| `## 4. Multi-Line Macros and Loops` | 421 | 10.4 |
+| `## 5. File Inclusion` | 585 | 2.0 |
+| `## 6. Conditional Directives` | 627 | 5.3 |
+| `## 7. Command Line` | 686 | 24.0 |
+| `## 8. Output Rules` | 861 | 2.4 |
+| `## 9. Recursion Protection` | 871 | 0.6 |
+| `## 10. Current Limitations (M6)` | 877 | 1.2 |
 
 ### `docs/testing.md` — 53 KB / 630 lines
 
@@ -333,7 +333,7 @@ To look up by change type see §1; to locate by section see §2.
 | --- | --- | --- |
 | `## 1. Goals and scope` | 16 | 1.1 |
 | `## 1.1 Change classification and verification matrix` | 30 | 4.3 |
-| `## 2. Test directory organization` | 50 | 5.6 |
+| `## 2. Test directory organization` | 50 | 5.7 |
 | `## 3. Unit tests` | 148 | 17.2 |
 | `## 4. Golden tests` | 192 | 18.3 |
 | `## 5. Reports` | 498 | 1.6 |
@@ -434,18 +434,18 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Review triggers` | 154 | 1.7 |
 | `## 10. Related` | 166 | 0.4 |
 
-### `docs/operations.md` — 48 KB / 470 lines
+### `docs/operations.md` — 51 KB / 478 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Environment requirements and per-platform configuration` | 16 | 10.3 |
-| `## 2. Build` | 130 | 15.7 |
-| `## 3. Local environment limits (measured)` | 298 | 12.0 |
-| `## 4. Running` | 327 | 2.3 |
-| `## 5. Release` | 372 | 3.1 |
-| `## 6. Rollback` | 445 | 0.3 |
-| `## 7. Monitoring and diagnostics` | 451 | 3.7 |
-| `## 8. Backup and disaster recovery` | 465 | 0.6 |
+| `## 1. Environment requirements and per-platform configuration` | 16 | 10.6 |
+| `## 2. Build` | 130 | 17.9 |
+| `## 3. Local environment limits (measured)` | 306 | 12.0 |
+| `## 4. Running` | 335 | 2.3 |
+| `## 5. Release` | 380 | 3.1 |
+| `## 6. Rollback` | 453 | 0.3 |
+| `## 7. Monitoring and diagnostics` | 459 | 3.7 |
+| `## 8. Backup and disaster recovery` | 473 | 0.6 |
 
 ## 3. Frequently Used Locator Commands
 

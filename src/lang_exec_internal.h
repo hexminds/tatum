@@ -142,6 +142,18 @@ typedef struct {
     bool is_expr;
 } CallFrame;
 
+/* A defined struct (ADR-0276 D2). The field list borrows the defining AST
+ * statement's u.struct_decl.fields, so only a pointer is stored here. */
+typedef struct LangStructInfo {
+    const char *name;    /* struct name (interned pool borrow) */
+    const LangStmt *def; /* defining statement (AST borrow) */
+    int64_t size;        /* struct size in bytes */
+    int64_t align;       /* struct alignment in bytes */
+    int64_t *offsets;    /* field offsets in bytes (heap-allocated, owned by this record) */
+    bool complete;       /* false = currently being defined (cycle detection) */
+    struct LangStructInfo *next;
+} LangStructInfo;
+
 typedef struct {
     const char *file;
     const char *canon; /* canonical key for active #import frames; NULL for #include */
@@ -178,7 +190,8 @@ typedef struct {
     int max_include;
     int loop_depth;
     unsigned long serial;
-    int exp_cur; /* ADR-0242 D1: innermost active LangExpNode id (0 = none) */
+    int exp_cur;             /* ADR-0242 D1: innermost active LangExpNode id (0 = none) */
+    LangStructInfo *structs; /* ADR-0276 D2: defined structs (compile-time layout) */
 } Exec;
 
 typedef enum { CTRL_NORMAL, CTRL_BREAK, CTRL_CONTINUE, CTRL_RETURN } Ctrl;
@@ -243,6 +256,8 @@ bool binding_as_value(Exec *ex, const Binding *b, int line, int col, LVal *out);
 const LocalDecl *find_local(const MacroDef *m, const char *name);
 
 /* ---- lang_exec_expr.c ---- */
+/* ADR-0276 D2: macro-layer-only expression slice entry (allows dotted names). */
+bool lang_parse_expr_tokens_tatum(const char *file, const LangTok *v, size_t n, LangExpr **out);
 bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, LVal *out);
 /* 数值专用求值：结果必须是整数，否则报 EX074（#if/#while/#repeat/#for 范围）。 */
 bool eval_expr_int(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out);
@@ -263,6 +278,13 @@ typedef enum {
     LANG_OPERAND_MEM,
     LANG_OPERAND_IMM
 } LangOperandClass;
+
+/* ---- lang_exec_struct.c ---- */
+LangStructInfo *struct_find(const Exec *ex, const char *name);
+bool exec_struct_stmt(Exec *ex, const LangStmt *s, Scope *scope);
+void exec_struct_free(Exec *ex);
+/* ADR-0276 D2: join the segments of a qualified name into one scope key ("A.b.c"). */
+void exec_qualified_key(SBuf *out, const char **parts, size_t n_parts);
 
 /* ---- lang_exec_macro.c ---- */
 LangOperandClass lang_operand_classify(const LangTok *v, size_t n);

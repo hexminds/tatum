@@ -1959,6 +1959,12 @@ source_of_truth: false
 - **测试条件**：tests/compare_nasm/nasm_macro_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录；需要环境变量的两条用例（%env、%!ENV）由脚本自行设置 PROBE_ENV
 - **可能出现的测试结果**：通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（TC-116 后共 176 条：166 条逐字节相同、0 条登记为静默字节差、8 条登记为 Tatum 拒收、2 条 nasm_err，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数
 
+### nasm_struct_layout
+
+- **测试目的**：原生 #struct 布局对拍（ADR-0276 / TC-458）：同一份记录布局分别用原生 #struct、NASM struc 与 MASM STRUCT 表达，逐字段比较偏移与大小。packed 用例与 NASM 的 struc（不填充）同口径，自然对齐用例与 MASM 的 STRUCT（成员自然对齐）同口径；NASM 腿逐字节比较产物，MASM 腿用 .err 断言偏移与大小
+- **测试条件**：tests/compare_nasm/nasm_struct_layout.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm / NASM_EXE 指定，未找到 NASM 时以 77 退出按跳过处理；MASM 腿需要 ML64_EXE，缺失时该腿跳过。脚本为只读对拍，临时文件写系统临时目录
+- **可能出现的测试结果**：通过：退出码 0，6 条用例的原生产物字节与期望一致，NASM 腿逐字节相同（MASM 腿在有 ML64_EXE 时断言通过）；失败：某条用例的偏移或大小与期望不符，输出给出用例名、实际字节与期望字节
+
 ### nasm_corpus_syntax
 
 - **测试目的**：语料端到端对拍（ADR-0074 §5.2）：把入库的 NASM 语料 libjpeg-turbo SIMD 的 91 个 .asm 直接交给 tatum --syntax=nasm 汇编（按子目录给 elf32/elf64 与预定义宏），产物按 SHF_ALLOC PROGBITS 节字节与 nasm 3.02 同参数产物逐字节比较。nasm 自己也编不过的 20 个片段文件不进分母，剩下 71 个为 eligible；仍挂着的已知缺口登记在脚本的 KNOWN_GAP 里（TC-109 后已清空，机制保留），缺口补上而条目没删也算失败

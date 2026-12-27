@@ -2575,6 +2575,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME nasm_struct_layout
+    GROUP "检查脚本"
+    PURPOSE "原生 #struct 布局对拍（ADR-0276 / TC-458）：同一份记录布局分别用原生 #struct、NASM struc 与 MASM STRUCT 表达，逐字段比较偏移与大小。packed 用例与 NASM 的 struc（不填充）同口径，自然对齐用例与 MASM 的 STRUCT（成员自然对齐）同口径；NASM 腿逐字节比较产物，MASM 腿用 .err 断言偏移与大小"
+    CONDITIONS "tests/compare_nasm/nasm_struct_layout.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm / NASM_EXE 指定，未找到 NASM 时以 77 退出按跳过处理；MASM 腿需要 ML64_EXE，缺失时该腿跳过。脚本为只读对拍，临时文件写系统临时目录"
+    RESULTS "通过：退出码 0，6 条用例的原生产物字节与期望一致，NASM 腿逐字节相同（MASM 腿在有 ML64_EXE 时断言通过）；失败：某条用例的偏移或大小与期望不符，输出给出用例名、实际字节与期望字节"
+)
+
+tatum_case_descr(
     NAME nasm_corpus_syntax
     GROUP "检查脚本"
     PURPOSE "语料端到端对拍（ADR-0074 §5.2）：把入库的 NASM 语料 libjpeg-turbo SIMD 的 91 个 .asm 直接交给 tatum --syntax=nasm 汇编（按子目录给 elf32/elf64 与预定义宏），产物按 SHF_ALLOC PROGBITS 节字节与 nasm 3.02 同参数产物逐字节比较。nasm 自己也编不过的 20 个片段文件不进分母，剩下 71 个为 eligible；仍挂着的已知缺口登记在脚本的 KNOWN_GAP 里（TC-109 后已清空，机制保留），缺口补上而条目没删也算失败"

@@ -251,6 +251,16 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(nasm_macro_matrix PROPERTIES SKIP_RETURN_CODE 77)
 
+    # 原生 #struct 的布局对拍（ADR-0276）：同一份记录布局分别用原生
+    # `#struct`、NASM `struc` 与 MASM `STRUCT` 表达，逐字段比较偏移与大小。
+    # NASM 的 struc 不填充（与原生 packed 同口径），MASM 按成员自然对齐
+    # （与原生默认布局同口径）；MASM 那一腿需要 ML64_EXE，缺失即跳过。
+    add_test(NAME nasm_struct_layout
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/nasm_struct_layout.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(nasm_struct_layout PROPERTIES SKIP_RETURN_CODE 77)
+
     # 语料端到端（ADR-0074 §5.2）：入库的 NASM 语料（libjpeg-turbo SIMD，
     # 71 个可独立汇编的文件）直接交给 tatum --syntax=nasm，按 SHF_ALLOC
     # PROGBITS 节字节与 nasm 比。NASM 自己也编不过的片段文件不进分母；

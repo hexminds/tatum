@@ -562,3 +562,17 @@
 - **`-static` 与 ASan 互斥**：ASan 运行时要动态加载器，静态链接的 ASan 目标在链接期报 `undefined reference to _DYNAMIC`；本仓 `tatum`/`tatum-dbg`/`tatum-link`/`tatum-ar`/`tatum-nm` 五个独立二进制在非 MSVC、非 Apple 平台默认加 `-static`。判据：`grep 'LINK_FLAGS.*-static' build.ninja` 看链接行；sanitizer 树用 `-DTATUM_STATIC_LINK=OFF` 关掉，别在 `src/CMakeLists.txt` 里正则匹配 `CMAKE_C_FLAGS` 去猜是不是 sanitizer 构建。出处：TC-459、`src/CMakeLists.txt`、`docs/high-level-design.md`。
 
 - **新增任务卡后必须重跑 `python tools/gen_ai_index.py`**：`.ai/task-cards/INDEX.md` 与 `.ai/sessions/INDEX.md` 是生成物，新增或删除卡片后不重跑，pre-commit 钩子的 `gen_ai_index --check` 就会以「现有 N 行，应为 N+1 行」判红。出处：TC-459、`docs/process/dev-test-playbook.md` §3。
+
+- **Long-lived agent shell cannot find `cl.exe` or `node`/`nasm` on PATH on Windows**: Git Bash strips
+  environment variables whose names contain parentheses (`ProgramFiles(x86)`), and a long-running
+  desktop agent process inherits an old PATH snapshot taken before User PATH updates (so `Launch-VsDevShell.ps1`
+  fails to locate `vswhere.exe` or `build.py` loses `node`/`nasm`). Do **not** edit the tri-repo unified
+  `tools/env_config.py` or create `.tatum.local.json` for this: spawn a child process whose environment sets
+  `ProgramFiles`/`ProgramFiles(x86)` explicitly and whose `PATH` is the live registry Machine+User `Path`
+  expanded with `ExpandEnvironmentStringsW` (plus `PYTHONIOENCODING=utf-8`). Verified `doctor.py` = 13 OK / 0 WARN
+  and full Debug/Release green. Source: TC-458 takeover (`SESSION-20261228-06.md`), `environment-reproducibility.md`.
+
+- **Parallel CTest transient `IO004 cannot write output file` on a single Golden case**: when one Golden
+  (e.g. `golden_cli_replace_existing` on `replace_existing.out`) fails `IO004` under `-j 16` after an
+  interrupted run, re-run that case solo first before suspecting product code — no other CTest case writes
+  that path. Here it passed solo and then passed both full Debug and Release runs. Source: `SESSION-20261228-06.md`.

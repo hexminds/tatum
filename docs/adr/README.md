@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.246
+version: 1.247
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -322,7 +322,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0273](0273-macho-sdk-tbd-stub.md) | Resolve macOS system libraries from SDK `.tbd` text stubs when the dylib is not on disk (L2) | Accepted | — |
 | [ADR-0274](0274-dotted-section-names.md) | Support internal dots in `tatum`/`masm` section names (L2) | Accepted | — |
 | [ADR-0275](0275-cmake-minimum-321.md) | Lower the CMake minimum to 3.21 and move `CMakePresets.json` to schema version 3 (L2) | Accepted | — |
-| [ADR-0276](0276-native-struct-layout-directive.md) | Add a native `#struct` layout directive to the `tatum` dialect (L2) | Proposed | — |
+| [ADR-0276](0276-native-struct-layout-directive.md) | Add a native `#struct` layout directive to the `tatum` dialect (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules

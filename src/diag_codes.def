@@ -161,6 +161,10 @@ DIAG_CODE(EX073, error, #ident 或 #sym 的实参非法（空实参、首部件�
 DIAG_CODE(EX074, error, 编译期类型不匹配（字符串用在数值运算符/上下文、int 与 str 混用、内建函数实参类型错误）)
 DIAG_CODE(EX075, error, substr(s, start, len) 的 start 或 len 越界)
 DIAG_CODE(EX076, error, 合成的标识符超过 255 字节、或编译期字符串超过 65536 字节)
+DIAG_CODE(EX077, error, 结构体字段的类型既不是内置宽度（byte、word、dword、qword、tword、oword）也不是已定义的结构体)
+DIAG_CODE(EX078, error, 同一个结构体里出现了重复的字段名)
+DIAG_CODE(EX079, error, 结构体包含自身（直接或间接的环）)
+DIAG_CODE(EX080, error, align 的对齐值不是正的 2 的幂)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)

@@ -317,6 +317,108 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
             i += 2;
             continue;
         }
+        /* ADR-0276 D2: `sizeof(Name)` is a macro-layer builtin; in operand
+         * position it is replaced by the struct size (equivalent to
+         * `Name.__size__`). A name that is not a defined struct passes through
+         * unchanged and is handled by the assembler as before. */
+        if (t->kind == LANG_TOK_IDENT && strcmp(t->text, "sizeof") == 0 && i + 1 < n &&
+            tok_is_punct(&in[i + 1], "(")) {
+            size_t depth = 0;
+            size_t close = 0;
+            bool found = false;
+
+            for (size_t k = i + 1; k < n; k++) {
+                if (in[k].kind != LANG_TOK_PUNCT) {
+                    continue;
+                }
+                if (tok_is_punct(&in[k], "(")) {
+                    depth++;
+                } else if (tok_is_punct(&in[k], ")")) {
+                    depth--;
+                    if (depth == 0) {
+                        close = k;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found && close == i + 3 && in[i + 2].kind == LANG_TOK_IDENT) {
+                const LangStructInfo *info = struct_find(ex, in[i + 2].text);
+                if (info) {
+                    char tmp[32];
+                    snprintf(tmp, sizeof tmp, "%lld", (long long)info->size);
+                    tb_push(&b, LANG_TOK_NUMBER, tmp, t->line, t->col);
+                    if (changed) {
+                        *changed = true;
+                    }
+                    i = close;
+                    continue;
+                }
+            }
+        }
+        /* ADR-0276 D2: a dotted qualified name `A.b.c` is one scope key. A hit
+         * replaces the whole span by its value. A miss consumes nothing: the
+         * first segment then takes the ordinary single-identifier path below,
+         * so a macro parameter followed by `.name` still substitutes exactly as
+         * it did before qualified names existed. */
+        if (t->kind == LANG_TOK_IDENT && i + 2 < n && tok_is_punct(&in[i + 1], ".") &&
+            in[i + 2].kind == LANG_TOK_IDENT) {
+            const char **parts = NULL;
+            size_t n_parts = 0, cap = 0;
+            size_t last = i;
+            SBuf key;
+            const Binding *qd = NULL;
+
+            for (;;) {
+                if (n_parts == cap) {
+                    size_t ncap = cap ? cap * 2 : 4;
+                    const char **np = (const char **)realloc(parts, ncap * sizeof *np);
+                    if (!np) {
+                        free(parts);
+                        diag_oom();
+                    }
+                    parts = np;
+                    cap = ncap;
+                }
+                parts[n_parts++] = in[last].text;
+                if (last + 2 < n && tok_is_punct(&in[last + 1], ".") &&
+                    in[last + 2].kind == LANG_TOK_IDENT) {
+                    last += 2;
+                    continue;
+                }
+                break;
+            }
+            sbuf_init(&key);
+            exec_qualified_key(&key, parts, n_parts);
+            qd = scope_lookup(scope, key.data ? key.data : "");
+            bool hit = qd && (qd->val.kind == LVAL_INT || qd->val.kind == LVAL_STR);
+
+            if (hit) {
+                if (qd->val.kind == LVAL_INT) {
+                    char tmp[32];
+                    snprintf(tmp, sizeof tmp, "%lld", (long long)qd->val.i);
+                    tb_push(&b, LANG_TOK_NUMBER, tmp, t->line, t->col);
+                } else {
+                    SBuf q;
+                    sbuf_init(&q);
+                    sbuf_putc(&q, '"');
+                    sbuf_putn(&q, qd->val.str, qd->val.str_len);
+                    sbuf_putc(&q, '"');
+                    tb_push(&b, LANG_TOK_STRING, q.data ? q.data : "", t->line, t->col);
+                    sbuf_free(&q);
+                }
+                if (changed) {
+                    *changed = true;
+                }
+                i = last;
+            }
+            sbuf_free(&key);
+            free(parts);
+            if (hit) {
+                continue;
+            }
+            /* Miss: fall through to the single-identifier path with the first segment. */
+        }
         if (t->kind != LANG_TOK_IDENT) {
             tb_push_clone(&b, t, t->line, t->col);
             continue;
@@ -834,7 +936,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller, const LangPara
         if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
         }
-        if (!lang_parse_expr_tokens(ex->file, sub, sn, &e)) {
+        if (!lang_parse_expr_tokens_tatum(ex->file, sub, sn, &e)) {
             lang_toklist_free(sub, sn);
             return false;
         }

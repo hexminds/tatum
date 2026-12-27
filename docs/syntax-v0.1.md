@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.129
+version: 1.130
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -318,7 +318,7 @@ declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unboun
 - The body uses `=`, not `{}`; `{}` is strictly reserved for statement blocks.
 - The expansion result participates in the outer expression as a whole (main expression): `#const padded = align_up(x, 8) * 2` is equivalent to `#const padded = (result of align_up) * 2`.
 - **`#expr` calls live only in macro-layer expressions.** Operands of assembler statements (`db`/`dw`/`dd`/`dq` and instructions) are **assembler expressions**; the macro layer only substitutes names and does not expand function calls: `db twice(5)` is passed down verbatim and the assembler reports `AS013: function calls are not
-  supported in assembly operands`. To feed it into a data pseudo-op, first land it in a `#const` (`#const v = twice(5)` + `db v`), see §8.2.
+  supported in assembly operands`. To feed it into a data pseudo-op, first land it in a `#const` (`#const v = twice(5)` + `db v`), see §8.2. The one exception is the layout query `sizeof(Name)` (§4.9): it takes a name, not an expression, and is substituted in operand position like a name.
 - Long expressions rely on newlines inside `()` for layout.
 - Zero-argument calls must be written `NAME()`; a bare `NAME` without `()` is an identifier, not a call.
 - The definition must write `()`, with a zero-argument definition written `#expr NAME() = expr`.
@@ -326,6 +326,7 @@ declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unboun
 #### 4.2.1 Expressions
 
 - Atoms: numbers, strings, identifiers, `$`, calls `NAME(args)`, parenthesized `(expr)`.
+- **Dotted qualified names** (ADR-0276): `IDENT ('.' IDENT)+` is one name whose scope key is spelled with the dots (`Name.field`). It resolves to a compile-time constant like any other identifier; an unknown key reports `EX007`. The lexer is unchanged (§4.9).
 - `$` means the current position, valued as `org base + section output offset + offset within section`; it can only be evaluated at assembly time (see 9.2) and is an error in execution-time expressions.
 - **Compile-time string values** (ADR-0261): a **double-quoted** string literal in a macro-layer expression is a compile-time value of type `LVAL_STR` holding the raw bytes between the quotes. `#const` / `#var` bind it, `#expr` functions and macro `value` parameters return it, `+` concatenates two strings, and `==` / `!=` compare them byte-wise and yield `1` or `0`. There is **no implicit int/string coercion**: arithmetic, bitwise, shift, unary `-` / `~` and the ordering operators (`<`, `<=`, `>`, `>=`) reject a string, mixing an integer with a string in `+`, `==` or `!=` reports `EX074`, and a string in a numeric-only context (`#if` condition, `#for` range, `#repeat` count) reports `EX074` as well. A single-quoted or backquoted string is **not** a compile-time value and reports `EX020`; a character constant still participates with byte values at assembly time (ADR-0069 D3).
 - **Compile-time string builtins** (ADR-0261): `str(x)` formats an integer in base-10 decimal (`str(42)` is `"42"`, `str(-1)` is `"-1"`) and returns a string unchanged; `hex(n)` formats an integer as lowercase hexadecimal without a `0x` prefix, using the unsigned two's-complement form for negative values (`hex(255)` is `"ff"`); `strlen(s)` returns the byte length; `substr(s, start, len)` returns the byte slice `[start, start + len)` and reports `EX075` when `start < 0`, `len < 0`, or `start + len > strlen(s)`. A synthesized string longer than 65,536 bytes reports `EX076`.
@@ -871,6 +872,76 @@ os::emit_pair(1)
 }
 ```
 
+### 4.9 `#struct` (Record Layout)
+
+```text
+#struct [packed] [align(N)] Name { field: type, field: type, ... }
+```
+
+- `#struct` describes a record layout at compile time and binds the result as ordinary
+  compile-time constants. It emits no bytes by itself; the assembler keeps receiving plain
+  identifiers and numbers.
+- `packed` and `align(N)` are optional prefix modifiers and may appear in either order. `packed`
+  is read as a modifier only when the next token is an identifier, `align` only when the next token
+  is `(`; a struct may therefore itself be named `packed` or `align`. A repeated modifier is a
+  syntax error (`PA004`).
+- A field is `name: type`. The type is a built-in width — `byte` (1), `word` (2), `dword` (4),
+  `qword` (8), `tword` (10), `oword` (16), matched case-insensitively — or the name of another
+  `#struct` (case-sensitive). A struct may share its name with a built-in width, but a field-type
+  reference resolves to the built-in width first, so such a struct cannot be used as a field type
+  and no paths are flattened through it. A nested struct must be defined **before** the struct that
+  uses it; a forward reference reports `EX077`. Arrays (`field: dword[4]`) are not part of this
+  version.
+- The layout follows C and MASM's `STRUCT`:
+  - A field is placed at the smallest offset not below the running offset that is a multiple of the
+    field's alignment.
+  - A built-in width's alignment equals its size; a nested struct's alignment is that struct's
+    alignment.
+  - The struct's alignment is the maximum of its fields' alignments. `packed` removes all
+    inter-field padding and sets the alignment to 1.
+  - `align(N)` raises the struct's alignment to `N`; `N` is a compile-time expression and must be
+    a positive power of two (`EX080` otherwise). A field whose natural alignment exceeds `N` keeps
+    its own alignment, so the struct's alignment is `max(N, natural)`.
+  - The size is the running offset rounded up to a multiple of the struct's alignment.
+- The layout is computed when the `#struct` statement executes and is flattened into ordinary
+  constants in the enclosing scope:
+  - `Name.field` — the byte offset of the field.
+  - `Name.__size__` — the total size in bytes.
+  - `Name.__align__` — the struct's alignment in bytes.
+  - For a nested struct used as a field, the fully qualified path is bound as well:
+    `Name.field.Inner.g` is the offset of `g` measured from the start of `Name`.
+- An empty field list is allowed: the struct has size 0 and alignment 1.
+- A field named `__size__` or `__align__` collides with the size/alignment constants when they are
+  bound and reports `EX016`.
+- `#struct` may appear inside a `#macro` body. The type registration and `sizeof` are global for
+  the whole execution (a second expansion defining the same name reports `EX016`), while the
+  flattened constants bind in the enclosing scope — the macro frame — and vanish with it, exactly
+  like `#const`.
+- A struct type defined in an `#import`ed module is usable as a field type. `alias::Name.field` is
+  not a supported spelling: only exported constants are reachable through a namespace (`EX063`).
+- `sizeof(Name)` is a macro-layer builtin returning the size of the struct `Name`; it is equivalent
+  to `Name.__size__`. In operand position it is substituted like a name (§8.2); an unknown struct
+  name reports `EX007` and a non-identifier argument reports `EX024`.
+- A dotted qualified name `IDENT ('.' IDENT)+` is a single scope key spelled with the dots
+  (`Name.field`). It is accepted in macro-layer expressions and in operand position. The lexer is
+  unchanged: `.` is already a separate token and a float literal can only follow a number, so
+  `IDENT '.' IDENT` is unambiguous. MASM's `base.field` member access is a different, dialect-specific
+  form and is not affected. In operand position the whole chain is looked up as one key first; on a
+  miss, substitution falls back to the ordinary per-identifier replacement, so a macro parameter
+  followed by `.name` substitutes exactly as it did before qualified names existed (§8.2).
+- Errors: an unknown field type reports `EX077`, a duplicate field name `EX078`, a struct that
+  contains itself `EX079`, an invalid alignment `EX080`. A repeated `#struct Name` reports
+  `EX016`.
+
+```text
+#struct Point { x: dword, y: dword }
+#struct packed Header { magic: byte, len: dword }
+
+mov eax, Point.y        ; 4
+mov ecx, sizeof(Point)  ; 8
+db Header.len           ; 1 (packed: no padding)
+```
+
 ## 5. Control Flow
 
 ### 5.1 Conditionals
@@ -976,6 +1047,7 @@ call_helper()          // helper exists at execution time, expansion succeeds
 - Normal statements do not evaluate expressions or expand `#expr` calls: `db a + 1` only substitutes names (`#const a = 3` gives `db 3 + 1`, with addition done by the assembler), while `db twice(5)` is emitted verbatim and triggers assembler `AS013`. The place for `#expr` is macro-layer expressions (`#const`/`#if`/`#var` values), see §4.2.
 - `ident` arguments and `#local` fresh names are substituted by identifier text; `tokens` arguments are spliced as token sequences; `value` arguments are replaced by their decimal text, or by their quoted text when the value is a compile-time string (`LVAL_STR`); `stmt` arguments are substituted as whole statements.
 - `#ident(...)` and `#sym(...)` inside a normal statement are replaced by one identifier token (§4.8); they are not compile-time expression values.
+- A dotted qualified name (`Name.field`) is one name and is substituted as a whole (§4.9): if the scope holds that key, its value replaces the whole chain. Otherwise substitution falls back to the ordinary per-identifier replacement, so a macro parameter before the dot still substitutes exactly as it did before qualified names existed; the assembler receives the dotted spelling only when none of the chain's identifiers was bound (ADR-0274). The layout query `sizeof(Name)` is substituted the same way and yields the struct's size.
 
 ### 8.3 Expression Evaluation
 
