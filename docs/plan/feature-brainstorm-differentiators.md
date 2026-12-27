@@ -1,7 +1,7 @@
 ---
 title: "Feature Brainstorm: Differentiating Capabilities for the Tatum Toolchain"
 doc_id: PLAN-BRAINSTORM-FEATURES
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -86,6 +86,24 @@ Beyond closing parity gaps with NASM/MASM (tracked in [`p30-toolchain-maturity-p
 - **Structured machine-readable output (`--json`)**:
   - Provide stable JSON output for diagnostics, symbol tables, `explain`, and `audit` to simplify integration with compilers (such as `matum`) and AI tooling.
 
+### 2.7 Web-Based CPU Simulator & Interactive Playground (`tatum-playground` / WASM)
+
+- **Zero-backend browser execution via WebAssembly**:
+  - Because `tatum`'s core libraries (`tatum_util`, `tatum_asm`, and the existing `tatum-dbg` offline execution engine) are pure C11 with zero third-party runtime dependencies (`INV-05`), the assembler, disassembler, and execution engine can be compiled directly to a compact `.wasm` module running 100% locally in the browser with no server backend.
+- **Specific real-CPU profile simulation**:
+  - Let users select concrete historical or modern CPU targets (e.g., Intel 8086, 286, 386, 486, Pentium, Core 2, AVX2/AVX-512/APX profiles):
+    - **Dual-stage ISA gating**: reuse `tatum`'s 115 ISA feature keys at assembly time and enforce the same CPU profile at execution time (raising `#UD` on unsupported opcodes and returning accurate `CPUID` vendor/feature bits).
+    - **Authentic addressing & CPU modes**: 16-bit real mode (`CS:IP` / `DS:SI` / `SS:SP` 20-bit segmented addressing, 1 MiB wraparound, toggleable A20 gate), 32-bit flat protected mode, and 64-bit long mode.
+- **Interactive Web debugging & visualization**:
+  - Single-step execution, breakpoints, conditional breakpoints, and memory write watchpoints (building on the existing `tatum-dbg` execution-engine contract).
+  - **Time-travel debugging (step back / timeline scrubber)**: record lightweight per-step register snapshots and dirty memory-byte diffs so users can step backward or scrub execution history.
+  - **Live state-change highlighting**: highlight modified registers, individual `EFLAGS`/`RFLAGS` bits (`CF`/`ZF`/`SF`/`OF`/`PF`/`AF`), memory cells, and stack-frame (`RSP`/`RBP`) movement on every step.
+  - **3-way linked view & shareable URLs**: synchronize source line ↔ memory machine-code bytes ↔ instruction encoding anatomy, and serialize source + CPU profile + dialect + breakpoints into shareable playground links.
+- **Optional plug-in virtual peripherals (education & retro computing)**:
+  - Virtual 80×25 VGA text buffer (`0xB8000`), 320×200 framebuffer (`0xA0000`), port I/O monitor (`in`/`out`), and minimal `INT 10h` / Linux `syscall` terminal console — pairing naturally with `tatum`'s `asm86` (IBM PC 5150 BIOS) support.
+- **Repository boundary**:
+  - Detailed Web architecture, frontend governance, and UI i18n specifications belong in the standalone downstream repository; `tatum` only owns the headless pure-C11 embedding API for its assembler, disassembler, and execution engine.
+
 ---
 
 ## 3. Architectural Boundary & Governance Fit
@@ -97,6 +115,7 @@ To preserve `tatum`'s core invariants (`INV-05`: pure C11 stdlib, zero third-par
 | **Core offline (pure C11, zero deps)** | `explain`, `audit`, `lint`, `#abi` guard, `translate`, `fmt`, `repl`, `map`, `--trace-macro`, `--json` | Fits directly inside existing libraries (`tatum_util` / `tatum_asm` / `tatum_preproc`) without external dependencies or network I/O | L2 (new ADR per feature) |
 | **Core offline (scope-sensitive)** | `patch`, object-aware symbolic disassembly | Pure C11 feasible, but touches [`charter.md`](../charter.md) §3 boundaries (general-purpose binary tooling / symbolic disassembly) | L3 (ADR + owner charter review) |
 | **Decoupled network / protocol companion** | `tatum-sym` (symbol server), `tatum-lsp` | Keep core assembler strictly offline and dependency-free; implement as optional standalone binaries or define a pure local-cache / pluggable-fetcher contract | L2 or L3 (depending on TLS/HTTP dependency policy under `INV-05`) |
+| **Decoupled Web / WASM companion** | `tatum-playground` (Web CPU simulator & interactive debugger) | Keep core C11 execution engine headless and dependency-free inside `tatum`; package the browser UI + Emscripten/WASM glue as a separate companion directory or repository so [`charter.md`](../charter.md) §3 (no GUI/IDE in core) stays intact | L2 (core execution-engine API expansion) + separate companion UI (no L3 charter break if kept decoupled) |
 
 ---
 
@@ -105,3 +124,4 @@ To preserve `tatum`'s core invariants (`INV-05`: pure C11 stdlib, zero third-par
 1. **Top 1–2 flagship differentiators**: Which direction delivers the highest value first — symbol server (`tatum-sym`), ISA tools (`explain` / `audit` / `repl`), safe assembly (`#abi` guard), or IDE/tooling (`fmt` / `translate` / `lsp`)?
 2. **Networking boundary for `tatum-sym`**: Should `tatum-sym` shell out to an external fetcher (`curl`/OS HTTP API) or live as a separate companion tool/package so core `tatum` keeps `INV-05` untouched?
 3. **Timing relative to `PLAN-P30`**: Should any lightweight pure-C11 feature (such as `tatum explain` or `tatum audit`) be slotted alongside [`PLAN-P30`](./p30-toolchain-maturity-plan.md), or deferred until after P30 closes?
+4. **Web CPU simulator scope & hosting**: Should `tatum-playground` start by exposing the existing `tatum-dbg` execution engine via WASM (16/32/64-bit integer + flags + memory + breakpoints + time-travel), and should its Web UI live in a separate companion repo or a decoupled `web/` directory?
