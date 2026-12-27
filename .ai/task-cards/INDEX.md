@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 459 张：Confirmed 234、Done 167、Completed 57、Complete 1。
+> 收录 460 张：Confirmed 234、Done 167、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
@@ -484,3 +484,9 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
+
+### Draft（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-458 | Deliver the native `#struct` layout directive — field offset constants, size/alignment, packing and nesting | L2 | 2026-12-28 | [TC-458-native-struct-layout-directive.md](TC-458-native-struct-layout-directive.md) |
