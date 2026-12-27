@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -40,7 +40,7 @@ source_of_truth: true
    ```powershell
    [Environment]::SetEnvironmentVariable('Path', "$env:Path;$env:USERPROFILE\tools\nasm-3.02", 'User')
    ```
-   重开终端后 `nasm -v` 应为 `NASM version 3.02`。
+   重开终端后 `nasm -v` 应为 `NASM version 3.02`。`ci` 工作流的 `build-test` 作业按作业安装同一个 3.02 win64 zip（SHA-256 固定）并把它前置到 `PATH`，因此 Windows 单元以 3.02 为对拍基线，而不是 runner 镜像自带的 NASM（版本过旧，且无法把输出目标文件写进目录名含非 ASCII 字符的临时目录）。
 4. **iced-x86**：Windows 无 PEP 668 限制，用户级安装即可：
    ```powershell
    py -3 -m pip install --user iced-x86==1.22.0

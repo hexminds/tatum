@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -40,7 +40,7 @@ Tool versions and dependency requirements for each platform are listed in the co
    ```powershell
    [Environment]::SetEnvironmentVariable('Path', "$env:Path;$env:USERPROFILE\tools\nasm-3.02", 'User')
    ```
-   After reopening the terminal, `nasm -v` should report `NASM version 3.02`.
+   After reopening the terminal, `nasm -v` should report `NASM version 3.02`. The `ci` workflow's `build-test` job installs the same 3.02 win64 zip per job (SHA-256 pinned) and prepends it to `PATH`, so the Windows cell compares against 3.02 instead of the NASM bundled in the runner image (which is too old and cannot write its output object into a temporary directory whose name contains non-ASCII characters).
 4. **iced-x86**: Windows has no PEP 668 restriction, a user-level install suffices:
    ```powershell
    py -3 -m pip install --user iced-x86==1.22.0
