@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -84,14 +84,14 @@ To look up by change type see §1; to locate by section see §2.
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 39.1 |
+| `## 1. Module layout` | 14 | 39.4 |
 | `## 2. Token model (lexer)` | 90 | 3.7 |
 | `## 3. Expansion engine (preproc)` | 122 | 17.2 |
 | `## 4. Expression evaluation (expr)` | 228 | 0.8 |
 | `## 5. Storage (macro)` | 239 | 1.1 |
 | `## 6. Testing` | 249 | 2.0 |
 | `## 7. Cross-platform conventions` | 254 | 2.1 |
-| `## 8. Public API and diagnostics` | 273 | 1.8 |
+| `## 8. Public API and diagnostics` | 273 | 1.9 |
 | `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 292 | 4.7 |
 
 ### `docs/design-insn-tables.md` — 319 KB / 2409 lines

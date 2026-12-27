@@ -320,6 +320,8 @@ typedef struct {
     /* `incbin` 的文件搜索目录（ADR-0085 D4），借用调用方数组。 */
     const char *const *include_dirs;
     int n_include_dirs;
+    /* Optional dependency sink for incbin asset tracking (ADR-0266). */
+    LangIr *deps_ir;
 
     /* NASM `struc` 一族（TC-109 / ADR-0074 D8）：绝对偏移定义上下文。
      * NASM 用 `[absolute N]` 实现，tatum 没有绝对段，改用已有的 equ 常量表

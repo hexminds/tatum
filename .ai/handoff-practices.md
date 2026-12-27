@@ -533,3 +533,5 @@
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。
 - **不加什么**：运行数字、当前 HEAD/提交号、任务状态、个人路径与本机取值；这些分别属于 `docs/development-status.md`、`.ai/sessions/` 与工具本机记忆。
 - 与权威出处冲突时以权威为准，先把冲突记进交接记录等人工决策，不要在这里自行「统一」。本文件只做索引，重复叙述不替代 `docs/` 的契约。
+
+- **Chinese-locale MSVC + Ninja header dependency miss (`TC-439`/`TC-440`)**: When adding or reordering struct fields in headers (`include/tatum/tatum.h`, `src/lang_asm_internal.h`, `src/pragma.h`, `src/cli_internal.h`), Ninja's `/showIncludes` parser on Chinese-locale MSVC can fail to recompile unaffected `.c` files, causing silent struct-layout mismatch segfaults (`0xc0000005` in `test_lang_asm_data` / `test_diag`). After editing any struct layout in a shared header, touch dependent `.c` files (`Get-ChildItem -Recurse src/*.c, tests/unit/*.c | ForEach-Object { $_.LastWriteTime = Get-Date }`) before rebuilding Debug and Release. Source: `TC-439`, `TC-440`.

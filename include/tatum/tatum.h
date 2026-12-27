@@ -146,6 +146,9 @@ typedef struct TatumOptions {
     int n_defines;
     int emit_line_markers;        /* 非 0：输出行前写出 %line 源位置标记 */
     int emit_dependencies;        /* 非 0：只输出 Make 依赖规则，不输出展开文本 */
+    int emit_dep_file;            /* non-zero: assemble and emit .d file (-MD, ADR-0267) */
+    const char *dep_file;         /* -MF <file>: explicit dependency output path */
+    const char *dep_target;       /* -MT <target>: explicit Make rule target */
     char prefix;                  /* 指令前缀，默认 '%' */
     char comment;                 /* 源文件行注释符，默认 ';'（0 表示默认）
                                    * 仅改写首条行注释规则；与 comments 同用时

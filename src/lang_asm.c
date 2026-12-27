@@ -394,7 +394,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
             emits = is_data_directive(head->text) || is_wide_data_directive(head->text) ||
                     strcasecmp(head->text, "float") == 0 || strcasecmp(head->text, "double") == 0;
         }
-        if (a->nasm && strcasecmp(head->text, "incbin") == 0) {
+        if (!a->asm86 && !a->masm && strcasecmp(head->text, "incbin") == 0) {
             emits = true;
         }
         if (emits) {
@@ -467,8 +467,8 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         a->seen_stmt = true;
         return ok2;
     }
-    /* ADR-0085 D1：incbin 只在 NASM 方言开放；默认方言仍报 AS121。 */
-    if (a->nasm && strcasecmp(head->text, "incbin") == 0) {
+    /* ADR-0085 / ADR-0266: incbin is enabled in native tatum and nasm dialects. */
+    if (!a->asm86 && !a->masm && strcasecmp(head->text, "incbin") == 0) {
         bool ok2 = asm_incbin(a, s, body + 1);
         a->cur_kind = LST_KIND_DATA;
         a->seen_stmt = true;
@@ -1208,6 +1208,7 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
         }
     }
     if (ok) {
+        a.deps_ir = opt ? opt->deps_ir : NULL;
         if (!have_layout) {
             assign_file_off(&a);
         }

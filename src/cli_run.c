@@ -308,6 +308,38 @@ int cli_run(CliArgs *a) {
         usage(stderr);
         return 2;
     }
+    if ((a->dep_file || a->dep_target) && !a->dependencies && !a->emit_dep_file) {
+        diag_tool_error_c("CL006", "-MF and -MT require -M or -MD");
+        usage(stderr);
+        return 2;
+    }
+    if (a->dependencies && a->emit_dep_file) {
+        diag_tool_error_c("CL006", "-M and -MD are mutually exclusive");
+        usage(stderr);
+        return 2;
+    }
+    if (a->emit_dep_file && (a->preprocess_only || a->no_preprocess || a->emit_asm ||
+                             a->dump_tokens || a->emit_doc >= 0)) {
+        diag_tool_error_c("CL006", "-MD cannot be combined with -E, --no-preprocess, --emit-asm, "
+                                   "--dump-tokens or --emit-doc");
+        usage(stderr);
+        return 2;
+    }
+    if (a->emit_dep_file && !a->output && !a->dep_file) {
+        diag_tool_error_c("CL008", "-MD requires -MF when writing output to standard output");
+        usage(stderr);
+        return 2;
+    }
+    if (a->dep_file && a->output && outfile_same_path(a->dep_file, a->output)) {
+        diag_tool_error_c("CL006", "-MF and -o cannot refer to the same file '%s'", a->dep_file);
+        usage(stderr);
+        return 2;
+    }
+    if (a->dep_file && a->list_file && outfile_same_path(a->dep_file, a->list_file)) {
+        diag_tool_error_c("CL006", "-MF and -l cannot refer to the same file '%s'", a->dep_file);
+        usage(stderr);
+        return 2;
+    }
 
     TatumOptions opt;
     opt.include_dirs = a->incdirs;
@@ -316,6 +348,9 @@ int cli_run(CliArgs *a) {
     opt.n_defines = a->n_defines;
     opt.emit_line_markers = a->line_markers ? 1 : 0;
     opt.emit_dependencies = a->dependencies ? 1 : 0;
+    opt.emit_dep_file = a->emit_dep_file ? 1 : 0;
+    opt.dep_file = a->dep_file;
+    opt.dep_target = a->dep_target;
     opt.prefix = cfg->directive_prefix;
     opt.comment = 0; /* 注释规则统一经 comments 传递 */
     opt.comments = cfg->comments;

@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -54,8 +54,8 @@ Introducing any new dependency requires a pass over this table with justificatio
 | --- | --- | --- |
 | Lexer generator (flex / re2c) | The existing DFA is already generated and documented by Python; a hand-written scanner makes it easier to attach diagnostic locations | When DFA scale grows beyond feasible manual maintenance |
 | Unit-test framework (Unity / CMocka) | The existing assert macros + CTest are sufficient and must satisfy INV-05 | When assertion needs exceed what macros can express |
-| Multi-platform CI (Windows / macOS) | GitHub Actions CI (`.github/workflows/ci.yml`, `docs-ci.yml`) currently runs Linux `ubuntu-latest` only; Windows is verified locally and macOS has no CI runner yet | When INV-08 cross-platform verification moves into CI (proposed in [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) |
-| CI sanitizer / fuzz jobs | Local ASan, UBSan, and libFuzzer trees exist and are verified manually ([`security-privacy.md`](security-privacy.md) §2), but are not yet scheduled in GitHub Actions CI | When scheduled sanitizer / fuzz regression jobs are enabled in CI (proposed in [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) |
+| Multi-platform CI (Windows / macOS) | Landed in `.github/workflows/ci.yml` (`ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` via Ninja presets + `tools/check_inv08_golden.py`, [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) | Re-evaluate matrix cost if runner minutes become constrained |
+| CI sanitizer / fuzz jobs | Landed in `.github/workflows/sanitizers.yml` (weekly + manual `ubuntu-latest` Clang ASan/UBSan + fuzz corpus replay, [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) | Re-evaluate adding PR-time sanitizer smoke if corpus grows rapidly |
 
 ## 6. Version policy
 

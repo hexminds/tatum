@@ -1,0 +1,49 @@
+name: sanitizers
+
+# Weekly + manual ASan/UBSan and fuzz corpus replay job (ADR-0268).
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanitizers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  asan-ubsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Clang & Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build
+
+      - name: Configure & Build (ASan + UBSan)
+        run: |
+          cmake -S . -B build-san -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+          cmake --build build-san --parallel "$(nproc)"
+
+      - name: Run C unit tests under ASan + UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-san --output-on-failure -R "^test_" --parallel 4 < /dev/null
+
+      - name: Replay fuzz corpora under ASan + UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          for f in tests/fuzz/corpus/*; do
+            [ -f "$f" ] || continue
+            ./build-san/bin/tatum --no-config --disasm "$f" > /dev/null || true
+          done

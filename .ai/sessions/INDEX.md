@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 427 份：当前 256 份，归档 171 份。
+> 收录 428 份：当前 257 份，归档 171 份。
 
-### 2026-12（256 份）
+### 2026-12（257 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-27 | `SESSION-20261227-02` | — Deliver Accepted `ADR-0266`, `ADR-0267`, `ADR-0268` (`TC-438`–`TC-440`) | [SESSION-20261227-02.md](SESSION-20261227-02.md) |
 | 2026-12-27 | `SESSION-20261227-01` | — Wave 1 Cleanup Takeover (`TC-433`–`TC-437`) | [SESSION-20261227-01.md](SESSION-20261227-01.md) |
 | 2026-12-26 | `SESSION-20261226-06` | TC-432 Upgrade tatum dev-test-playbook to 8-step lifecycle with Code Review and Push order | [SESSION-20261226-06.md](SESSION-20261226-06.md) |
 | 2026-12-26 | `SESSION-20261226-05` | TC-431 Tri-repo governance Wave E alignment in tatum | [SESSION-20261226-05.md](SESSION-20261226-05.md) |

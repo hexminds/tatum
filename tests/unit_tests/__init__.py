@@ -5001,6 +5001,106 @@ class TestLangIncludeAndDeps(unittest.TestCase):
             self.assertEqual(proc3.returncode, 2)
             self.assertIn("CL008", proc3.stderr)
 
+    def test_native_incbin_and_asset_dependencies(self):
+        """ADR-0266 / TC-439: native tatum incbin + -M asset dependency tracking."""
+        with tempfile.TemporaryDirectory() as d:
+            sub = Path(d) / "assets"
+            sub.mkdir()
+            blob = sub / "blob.bin"
+            blob.write_bytes(b"\x10\x20\x30\x40\x50")
+
+            # 1. Native tatum assembles incbin (with skip & count).
+            src = Path(d) / "native.asm"
+            src.write_text('bits 64\nincbin "assets/blob.bin", 1, 3\n', encoding="utf-8")
+            out = Path(d) / "native.bin"
+            proc = self._run_lang(d, "-o", str(out), str(src))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(out.read_bytes(), b"\x20\x30\x40")
+
+            # 2. Native tatum -M includes incbin asset path.
+            proc_m = self._run_lang(d, "-M", str(src))
+            self.assertEqual(proc_m.returncode, 0, proc_m.stderr)
+            self.assertIn("assets/blob.bin", proc_m.stdout)
+
+            # 3. NASM -M also includes incbin asset path.
+            nsrc = Path(d) / "nasm_inc.asm"
+            nsrc.write_text('bits 64\nincbin "assets/blob.bin"\n', encoding="utf-8")
+            proc_nm = subprocess.run(
+                [BINARY, "--no-config", "--syntax=nasm", "-M", str(nsrc)],
+                cwd=d, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            self.assertEqual(proc_nm.returncode, 0, proc_nm.stderr)
+            self.assertIn("assets/blob.bin", proc_nm.stdout)
+
+    def test_md_mf_mt_compile_and_emit_dependencies(self):
+        """ADR-0267 / TC-440: -MD / -MF / -MT across dialects + atomicity + errors."""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "hdr.asm").write_text("db 0x42\n", encoding="utf-8")
+            (Path(d) / "data.bin").write_bytes(b"\xAA\xBB")
+
+            # 1. Native tatum -MD writes both object and default <output>.d.
+            src = Path(d) / "main.asm"
+            src.write_text(
+                'bits 64\n#include "hdr.asm"\nincbin "data.bin"\n',
+                encoding="utf-8",
+            )
+            out = Path(d) / "main.bin"
+            dep = Path(d) / "main.bin.d"
+            proc = self._run_lang(d, "-MD", "-o", str(out), str(src))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(out.read_bytes(), b"\x42\xAA\xBB")
+            self.assertTrue(dep.exists())
+            dtxt = dep.read_text(encoding="utf-8")
+            self.assertIn("main.bin:", dtxt)
+            self.assertIn("hdr.asm", dtxt)
+            self.assertIn("data.bin", dtxt)
+
+            # 2. NASM -MD -MF custom.d -MT custom.o with %include + incbin.
+            (Path(d) / "nhdr.inc").write_text("db 0x99\n", encoding="utf-8")
+            nsrc = Path(d) / "nmain.asm"
+            nsrc.write_text(
+                'bits 64\n%include "nhdr.inc"\nincbin "data.bin"\n',
+                encoding="utf-8",
+            )
+            nout = Path(d) / "nmain.o"
+            ndep = Path(d) / "custom.d"
+            proc_n = subprocess.run(
+                [
+                    BINARY, "--no-config", "--syntax=nasm", "-f", "elf64",
+                    "-MD", "-MF", str(ndep), "-MT", "custom.o",
+                    "-o", str(nout), str(nsrc),
+                ],
+                cwd=d, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            self.assertEqual(proc_n.returncode, 0, proc_n.stderr)
+            self.assertTrue(nout.exists())
+            self.assertTrue(ndep.exists())
+            ntxt = ndep.read_text(encoding="utf-8")
+            self.assertTrue(ntxt.startswith("custom.o: "), ntxt)
+            self.assertIn("nhdr.inc", ntxt)
+            self.assertIn("data.bin", ntxt)
+
+            # 3. Failure atomicity: assembly error writes neither object nor .d file.
+            bad = Path(d) / "bad.asm"
+            bad.write_text("bits 64\nnot_a_real_insn_xyz\n", encoding="utf-8")
+            bad_out = Path(d) / "bad.bin"
+            bad_dep = Path(d) / "bad.bin.d"
+            proc_bad = self._run_lang(d, "-MD", "-o", str(bad_out), str(bad))
+            self.assertEqual(proc_bad.returncode, 1)
+            self.assertFalse(bad_out.exists())
+            self.assertFalse(bad_dep.exists())
+
+            # 4. Invalid flag combinations report CL006 (rc=2).
+            p_mf = self._run_lang(d, "-MF", str(ndep), "-o", str(out), str(src))
+            self.assertEqual(p_mf.returncode, 2)
+            self.assertIn("CL006", p_mf.stderr)
+            p_both = self._run_lang(d, "-M", "-MD", str(src))
+            self.assertEqual(p_both.returncode, 2)
+            self.assertIn("CL006", p_both.stderr)
+            p_same = self._run_lang(d, "-MD", "-MF", str(out), "-o", str(out), str(src))
+            self.assertEqual(p_same.returncode, 2)
+            self.assertIn("CL006", p_same.stderr)
+
 
 class TestLangImportNamespaces(unittest.TestCase):
     """P27-M1b (ADR-0241 D3 / TC-385): #import + :: namespaces."""

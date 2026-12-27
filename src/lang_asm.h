@@ -102,7 +102,20 @@ typedef struct {
      * 头；按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，显式
      * `short`/`near`、`call`、`loop`/`jcxz` 不受影响）。 */
     int macho_subsections_via_symbols;
+    /* Optional IR dependency sink (ADR-0266): when non-NULL, asm_incbin records
+     * each resolved incbin asset path into deps_ir->deps. */
+    LangIr *deps_ir;
 } LangAsmOptions;
+
+/* Resolve an incbin path against src_file's directory (when relative), literal path,
+ * and -I search directories (ADR-0266). Returns heap-allocated resolved path or NULL. */
+char *lang_incbin_resolve(const char *src_file, const char *name, const char *const *include_dirs,
+                          int n_include_dirs);
+
+/* Scan IR statements for incbin directives and record resolved asset paths into ir->deps
+ * for -M dependency emission (ADR-0266). */
+void lang_ir_collect_incbin_deps(LangIr *ir, const char *src_file, const char *const *include_dirs,
+                                 int n_include_dirs, LangPool *pool);
 
 /* 释放 spans 收集到的数组及每条语句的字节副本。可重复调用。 */
 void lang_asm_spans_free(LangAsmSpans *spans);

@@ -1,7 +1,7 @@
 name: ci
 
-# 只负责产品源码：编译 + 完整 ctest。文档校验由 docs-ci 负责，站点发布见
-# docs/operations.md §5.1（统一发布到 hexminds.com，不依赖 Actions）。
+# Product source CI: formatting + 3-OS Ninja preset build/test + INV-08 byte-identity gate (ADR-0268).
+# Documentation gates live in docs-ci.yml; site publishing is documented in docs/operations.md §5.1.
 on:
   push:
     branches: [master]
@@ -11,6 +11,7 @@ on:
       - 'tests/**'
       - 'tools/**'
       - 'CMakeLists.txt'
+      - 'CMakePresets.json'
       - '.clang-format'
       - '.clang-tidy'
       - '.github/workflows/ci.yml'
@@ -21,6 +22,7 @@ on:
       - 'tests/**'
       - 'tools/**'
       - 'CMakeLists.txt'
+      - 'CMakePresets.json'
       - '.clang-format'
       - '.clang-tidy'
       - '.github/workflows/ci.yml'
@@ -44,35 +46,31 @@ jobs:
           python-version: '3.12'
 
       - name: Install clang-format
-        # 版本必须与本地基线一致：不同 LLVM 版本的断行结果不同，版本漂移会让门禁
-        # 真假红。升级这里等同于改 .clang-format，需同步重跑 python tools/format.py。
         run: python -m pip install 'clang-format==23.1.4'
 
       - name: Check formatting
         run: python tools/format.py --check
 
   build-test:
-    runs-on: ubuntu-latest
-    env:
-      # Supply the SHA-256-pinned NASM 3.02 tarball's x86/insns.dat so CTest
-      # nasm_unimplemented_gen executes instead of silently SKIP 77 (TC-437).
-      TATUM_NASM_INSNS: ${{ github.workspace }}/nasm-3.02/x86/insns.dat
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        build_type: [Debug, Release]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        preset: [debug, release]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install iced-x86
-        # 缺 iced-x86 时 iced_check_8086 会 SKIP 77；装上才能真的逐字节核对。
-        run: python3 -m pip install iced-x86
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Install NASM 3.02
-        # 差分用例以 NASM 3.02 行为判定（docs/operations.md §1.2）：Ubuntu 仓库的
-        # 3.01 会拒收 AVX10 与 COFF 特殊符号类型，让 5 个用例假红。与 clang-format
-        # 一样把版本与校验和钉在基线。
+      - name: Install Linux dependencies (Ninja, iced-x86, NASM 3.02)
+        if: runner.os == 'Linux'
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          python3 -m pip install iced-x86
           curl -fsSLO https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz
           echo "87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d  nasm-3.02.tar.xz" | sha256sum -c -
           tar -xf nasm-3.02.tar.xz
@@ -81,16 +79,37 @@ jobs:
           make -j"$(nproc)"
           make install
           echo "$RUNNER_TEMP/nasm-3.02/bin" >> "$GITHUB_PATH"
+          echo "TATUM_NASM_INSNS=$GITHUB_WORKSPACE/nasm-3.02/x86/insns.dat" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/nasm-3.02/bin/nasm" -v
 
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+      - name: Setup Windows MSVC & dependencies
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Build
-        run: cmake --build build --parallel "$(nproc)"
+      - name: Install Windows iced-x86
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python -m pip install iced-x86
 
-      - name: Test
-        # 单元测试会执行 `tatum --no-config -` 读 stdin，必须重定向避免挂住。
+      - name: Install macOS dependencies (Ninja, iced-x86)
+        if: runner.os == 'macOS'
         run: |
-          nasm -v
-          ctest --test-dir build --output-on-failure --parallel 4 < /dev/null
+          brew install ninja
+          python3 -m pip install --break-system-packages iced-x86
+
+      - name: Configure & Build (Ninja preset)
+        shell: bash
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }}
+
+      - name: Run CTest
+        shell: bash
+        run: ctest --test-dir build/${{ matrix.preset }} --output-on-failure --parallel 4 < /dev/null
+
+      - name: Verify INV-08 cross-platform byte determinism
+        shell: bash
+        run: |
+          EXT=""
+          if [ "${RUNNER_OS}" = "Windows" ]; then EXT=".exe"; fi
+          python tools/check_inv08_golden.py --tatum "build/${{ matrix.preset }}/bin/tatum${EXT}"

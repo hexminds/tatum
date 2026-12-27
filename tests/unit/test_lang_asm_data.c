@@ -15,7 +15,7 @@ static void run_tests(void) {
         CpuFeat lo = cpu_feat_bit(0);
         CpuFeat hi = cpu_feat_bit(64);
         CpuFeat top = cpu_feat_bit(127);
-        char    buf[192];
+        char buf[192];
 
         CHECK_I64(hi.w[0], 0);
         CHECK_I64(hi.w[1], 1);
@@ -31,8 +31,7 @@ static void run_tests(void) {
         CHECK(!cpu_feat_eq(lo, hi));
         CHECK_STR(cpu_feat_name(cpu_feat_zero(), buf, sizeof buf),
                   "an unsupported instruction set");
-        CHECK_STR(cpu_feat_name(top, buf, sizeof buf),
-                  "an unsupported instruction set");
+        CHECK_STR(cpu_feat_name(top, buf, sizeof buf), "an unsupported instruction set");
     }
 
     /* ---------------- 数据伪指令 ---------------- */
@@ -74,8 +73,7 @@ static void run_tests(void) {
         asm_ok("dw 65535, -32768\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xFF, 0xFF, 0xFF, 0xFF,
-                                   0xFF, 0xFF, 0xFF, 0xFF};
+        const unsigned char w[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
         asm_ok("dq 0xFFFFFFFFFFFFFFFF\n", w, sizeof w);
     }
     asm_fail("db 256\n");
@@ -122,15 +120,12 @@ static void run_tests(void) {
         asm_ok("dw trunc(0x6261)\ndw 0x6261 & 0xFFFF\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x61, 0x62, 0x00, 0x00,
-                                   0x61, 0x62, 0x00, 0x00};
+        const unsigned char w[] = {0x61, 0x62, 0x00, 0x00, 0x61, 0x62, 0x00, 0x00};
         asm_ok("dd trunc(0x6261)\ndd 0x6261 & 0xFFFFFFFF\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x61, 0x62, 0, 0, 0, 0, 0, 0,
-                                   0x61, 0x62, 0, 0, 0, 0, 0, 0};
-        asm_ok("dq trunc(0x6261)\ndq 0x6261 & 0xFFFFFFFFFFFFFFFF\n", w,
-               sizeof w);
+        const unsigned char w[] = {0x61, 0x62, 0, 0, 0, 0, 0, 0, 0x61, 0x62, 0, 0, 0, 0, 0, 0};
+        asm_ok("dq trunc(0x6261)\ndq 0x6261 & 0xFFFFFFFFFFFFFFFF\n", w, sizeof w);
     }
     /* 没有括号就是普通符号（与 `strict` 同构，允许同名标签/常量） */
     {
@@ -179,8 +174,7 @@ static void run_tests(void) {
     /* ---------------- 引号与转义语义（ADR-0069） ---------------- */
     {
         /* 控制字符全集：\a \b \e \f \n \r \t \v。 */
-        const unsigned char w[] = {0x07, 0x08, 0x1B, 0x0C, 0x0A, 0x0D,
-                                   0x09, 0x0B};
+        const unsigned char w[] = {0x07, 0x08, 0x1B, 0x0C, 0x0A, 0x0D, 0x09, 0x0B};
         asm_ok("db `\\a\\b\\e\\f\\n\\r\\t\\v`\n", w, sizeof w);
     }
     {
@@ -278,8 +272,7 @@ static void run_tests(void) {
     /* 汇编器不认函数调用（syntax §8.2 / §4.2）：宏层不展开 `#expr`，
      * `db twice(5)` 原样落到这里。断文案而不只断失败——这条 AS013 是
      * 「宏层没展开」在汇编器侧的唯一可观察点。 */
-    asm_fail_msg("db foo(1)\n",
-                 "function calls are not supported in assembly operands");
+    asm_fail_msg("db foo(1)\n", "function calls are not supported in assembly operands");
 
     /* ---------------- org ---------------- */
 
@@ -292,10 +285,10 @@ static void run_tests(void) {
         const unsigned char w[] = {1, 2};
         asm_ok("org 0x1000\ndb 1, 2\n", w, sizeof w);
     }
-    asm_fail("db 1\norg 0\n");           /* org 必须最先 */
-    asm_fail("x:\norg 5\n");             /* 标签之后也不允许 */
-    asm_fail("org 1\norg 2\n");          /* 重复 org */
-    asm_fail("org x\nx: db 1\n");        /* org 表达式只含常量 */
+    asm_fail("db 1\norg 0\n");    /* org 必须最先 */
+    asm_fail("x:\norg 5\n");      /* 标签之后也不允许 */
+    asm_fail("org 1\norg 2\n");   /* 重复 org */
+    asm_fail("org x\nx: db 1\n"); /* org 表达式只含常量 */
     /* TC-228 / ADR-0168：空 org 是空宏调用，接受且 0 字节。 */
     asm_ok("org\n", NULL, 0);
 
@@ -316,8 +309,7 @@ static void run_tests(void) {
     /* 默认段 .text 由第一条数据语句隐式创建 */
     {
         const unsigned char w[] = {1, 3, 2};
-        asm_ok("db 1\nsection .data\ndb 2\nsection .text\ndb 3\n", w,
-               sizeof w);
+        asm_ok("db 1\nsection .data\ndb 2\nsection .text\ndb 3\n", w, sizeof w);
     }
     /* 段名可以是不带点形式 */
     {
@@ -351,22 +343,18 @@ static void run_tests(void) {
     }
     /* 从该指令起向后生效：之前的指令不受限制 */
     {
-        const unsigned char w[] = {0xF2, 0x0F, 0x58, 0xC1, 0xF3,
-                                   0x0F, 0x58, 0xC1};
-        asm_ok("addsd xmm0, xmm1\ncpu sse\naddss xmm0, xmm1\n", w,
-               sizeof w);
+        const unsigned char w[] = {0xF2, 0x0F, 0x58, 0xC1, 0xF3, 0x0F, 0x58, 0xC1};
+        asm_ok("addsd xmm0, xmm1\ncpu sse\naddss xmm0, xmm1\n", w, sizeof w);
     }
     /* cpu all 恢复不受限 */
     {
         const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0A, 0xC1, 0x00};
-        asm_ok("cpu x86-64\ncpu all\nroundss xmm0, xmm1, 0\n", w,
-               sizeof w);
+        asm_ok("cpu x86-64\ncpu all\nroundss xmm0, xmm1, 0\n", w, sizeof w);
     }
     /* 后续 cpu 覆盖此前设置 */
     {
         const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0B, 0xC1, 0x00};
-        asm_ok("cpu sse2\ncpu sse4.1\nroundsd xmm0, xmm1, 0\n", w,
-               sizeof w);
+        asm_ok("cpu sse2\ncpu sse4.1\nroundsd xmm0, xmm1, 0\n", w, sizeof w);
     }
     /* 能力检查对助记符大小写不敏感 */
     {
@@ -382,28 +370,28 @@ static void run_tests(void) {
         const unsigned char w[] = {0x66, 0x0F, 0x50, 0xC0};
         asm_ok("cpu sse2\nmovmskpd eax, xmm0\n", w, sizeof w);
     }
-    asm_fail("cpu\n");                                 /* 缺少名字 */
-    asm_fail("cpu bogus\n");                           /* 未知名字 */
-    asm_fail("cpu x86-64\nroundss xmm0, xmm1, 0\n");   /* 基线无 SSE4.1 */
+    asm_fail("cpu\n");                               /* 缺少名字 */
+    asm_fail("cpu bogus\n");                         /* 未知名字 */
+    asm_fail("cpu x86-64\nroundss xmm0, xmm1, 0\n"); /* 基线无 SSE4.1 */
     asm_fail("cpu sse2\nroundsd xmm0, xmm1, 0\n");
-    asm_fail("cpu sse\nmovsd xmm0, xmm1\n");           /* movsd 需要 SSE2 */
-    asm_fail("cpu core2\nroundss xmm0, xmm1, 0\n");    /* core2 只有 SSSE3 */
+    asm_fail("cpu sse\nmovsd xmm0, xmm1\n");        /* movsd 需要 SSE2 */
+    asm_fail("cpu core2\nroundss xmm0, xmm1, 0\n"); /* core2 只有 SSSE3 */
     asm_fail("cpu sse4.1\nroundss xmm0, xmm1, 0\n"
-             "cpu sse2\nroundsd xmm0, xmm1, 0\n");     /* 再次限制 */
-    asm_fail("cpu x86-64\nROUNDSS xmm0, xmm1, 0\n");   /* 大写助记符 */
-    asm_fail("cpu sse\nmovmskpd eax, xmm0\n");         /* movmskpd 需要 SSE2 */
+             "cpu sse2\nroundsd xmm0, xmm1, 0\n");   /* 再次限制 */
+    asm_fail("cpu x86-64\nROUNDSS xmm0, xmm1, 0\n"); /* 大写助记符 */
+    asm_fail("cpu sse\nmovmskpd eax, xmm0\n");       /* movmskpd 需要 SSE2 */
 
     /* 16/32 位型号：无法执行 64 位输出，按方案甲拒绝 */
     asm_fail("cpu 8086\n");
     asm_fail("cpu 80286\n");
     asm_fail("cpu 386dx\n");
-    asm_fail("cpu 80386\n");                           /* 别名同样拒绝 */
+    asm_fail("cpu 80386\n"); /* 别名同样拒绝 */
     asm_fail("cpu pentium-mmx\n");
     asm_fail("cpu k6-2\n");
 
     /* 64 位型号按自身扩展能力门控 */
-    asm_fail("cpu k8\nroundss xmm0, xmm1, 0\n");       /* K8 只有 SSE2 */
-    asm_fail("cpu core\nroundss xmm0, xmm1, 0\n");     /* Core 只有 SSSE3 */
+    asm_fail("cpu k8\nroundss xmm0, xmm1, 0\n");   /* K8 只有 SSE2 */
+    asm_fail("cpu core\nroundss xmm0, xmm1, 0\n"); /* Core 只有 SSSE3 */
     {
         const unsigned char w[] = {0xF2, 0x0F, 0x58, 0xC1};
         asm_ok("cpu k8\naddsd xmm0, xmm1\n", w, sizeof w);
@@ -437,13 +425,11 @@ static void run_tests(void) {
         asm_ok("float 0x3f800000\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x18, 0x2D, 0x44, 0x54,
-                                   0xFB, 0x21, 0x09, 0x40};
+        const unsigned char w[] = {0x18, 0x2D, 0x44, 0x54, 0xFB, 0x21, 0x09, 0x40};
         asm_ok("double 3.141592653589793\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x00, 0x00, 0x80, 0x3F,
-                                   0x00, 0x00, 0x00, 0x40};
+        const unsigned char w[] = {0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x00, 0x40};
         asm_ok("float 1.0, 2.0\n", w, sizeof w);
     }
     /* 浮点字面量只在 float/double 初始化中合法 */
@@ -521,19 +507,17 @@ static void run_tests(void) {
         LangAsmOptions aopt;
         memset(&aopt, 0, sizeof aopt);
         aopt.nasm = 1;
-        const unsigned char w[] = {0xd8, 0xff, 0xff, 0xff,
-                                   0xd8, 0xff, 0xff, 0xff,
-                                   0x04, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0xd8, 0xff, 0xff, 0xff, 0xd8, 0xff,
+                                   0xff, 0xff, 0x04, 0x00, 0x00, 0x00};
         asm_ok_opt("bits 16\nstruc pt, -40\n .x resd 1\nendstruc\n"
-                   "dd pt, pt.x, pt_size\n", &aopt, w, sizeof w);
-        asm_fail_msg_opt("bits 16\nstruc pt -40\n", &aopt,
-                         "optional ', <base>'");
+                   "dd pt, pt.x, pt_size\n",
+                   &aopt, w, sizeof w);
+        asm_fail_msg_opt("bits 16\nstruc pt -40\n", &aopt, "optional ', <base>'");
         const unsigned char ab[] = {1, 0, 0, 0, 2};
         asm_ok_opt("bits 16\ndb 1\nalignb 4\ndb 2\n", &aopt, ab, sizeof ab);
         const unsigned char sa[] = {1};
         asm_ok_opt("bits 16\nsectalign 16\ndb 1\n", &aopt, sa, sizeof sa);
-        asm_ok_opt("bits 16\nsectalign on\nsectalign off\ndb 1\n", &aopt,
-                   sa, sizeof sa);
+        asm_ok_opt("bits 16\nsectalign on\nsectalign off\ndb 1\n", &aopt, sa, sizeof sa);
         asm_fail_msg_opt("bits 16\nsectalign 3\n", &aopt, "not power of two");
     }
 
@@ -544,29 +528,31 @@ static void run_tests(void) {
         aopt.nasm = 1;
         const unsigned char base[] = {0x11, 0, 0, 0, 0xAA};
         asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
-                   "section .data\ndb 0xAA\n", &aopt, base, sizeof base);
-        const unsigned char align16[] = {
-            0x11, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0xAA
-        };
+                   "section .data\ndb 0xAA\n",
+                   &aopt, base, sizeof base);
+        const unsigned char align16[] = {0x11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xAA};
         asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
                    "section .data align=16\ndb 0xAA\n",
                    &aopt, align16, sizeof align16);
         asm_ok_opt("bits 32\nsection .data\ndb 0xAA\n"
-                   "section .text\ndb 0x11\n", &aopt, base, sizeof base);
+                   "section .text\ndb 0x11\n",
+                   &aopt, base, sizeof base);
         asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
                    "section .empty\nsection .data\ndb 0xAA\n",
                    &aopt, base, sizeof base);
         asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
                    "section .bss\nresb 3\n"
-                   "section .data\ndb 0xAA\n", &aopt, base, sizeof base);
+                   "section .data\ndb 0xAA\n",
+                   &aopt, base, sizeof base);
         const unsigned char org3[] = {0x11, 0xAA};
         asm_ok_opt("bits 32\norg 3\nsection .text\ndb 0x11\n"
-                   "section .data\ndb 0xAA\n", &aopt, org3, sizeof org3);
+                   "section .data\ndb 0xAA\n",
+                   &aopt, org3, sizeof org3);
         /* tatum 方言仍紧排，不受 NASM 节对齐影响。 */
         const unsigned char tight[] = {0x11, 0xAA};
         asm_ok("bits 32\nsection .text\ndb 0x11\n"
-               "section .data\ndb 0xAA\n", tight, sizeof tight);
+               "section .data\ndb 0xAA\n",
+               tight, sizeof tight);
     }
 
     /* NASM `default rel|abs`（ADR-0083 / TC-119），逐字节判据同 nasm 3.02。 */
@@ -574,27 +560,17 @@ static void run_tests(void) {
         LangAsmOptions aopt;
         memset(&aopt, 0, sizeof aopt);
         aopt.nasm = 1;
-        const unsigned char dr[] = {
-            0x48, 0x8B, 0x05, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0
-        };
-        asm_ok_opt("bits 64\ndefault rel\nmov rax, [x]\nx: dq 0\n",
-                   &aopt, dr, sizeof dr);
-        const unsigned char da[] = {
-            0x48, 0x8B, 0x04, 0x25, 0x08, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0
-        };
-        asm_ok_opt("bits 64\ndefault rel\ndefault abs\nmov rax, [x]\nx: dq 0\n",
-                   &aopt, da, sizeof da);
-        asm_ok_opt("bits 64\ndefault rel\nmov rax, [abs x]\nx: dq 0\n",
-                   &aopt, da, sizeof da);
-        asm_ok_opt("bits 64\ndefault abs\nmov rax, [rel x]\nx: dq 0\n",
-                   &aopt, dr, sizeof dr);
+        const unsigned char dr[] = {0x48, 0x8B, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        asm_ok_opt("bits 64\ndefault rel\nmov rax, [x]\nx: dq 0\n", &aopt, dr, sizeof dr);
+        const unsigned char da[] = {0x48, 0x8B, 0x04, 0x25, 0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        asm_ok_opt("bits 64\ndefault rel\ndefault abs\nmov rax, [x]\nx: dq 0\n", &aopt, da,
+                   sizeof da);
+        asm_ok_opt("bits 64\ndefault rel\nmov rax, [abs x]\nx: dq 0\n", &aopt, da, sizeof da);
+        asm_ok_opt("bits 64\ndefault abs\nmov rax, [rel x]\nx: dq 0\n", &aopt, dr, sizeof dr);
         const unsigned char d32[] = {0xA1, 0x05, 0, 0, 0, 0, 0, 0, 0};
-        asm_ok_opt("bits 32\ndefault rel\nmov eax, [x]\nx: dd 0\n",
-                   &aopt, d32, sizeof d32);
-        asm_fail_msg_opt("bits 64\ndefault weird\nmov rax, [x]\nx: dq 0\n",
-                         &aopt, "invalid parameter");
+        asm_ok_opt("bits 32\ndefault rel\nmov eax, [x]\nx: dd 0\n", &aopt, d32, sizeof d32);
+        asm_fail_msg_opt("bits 64\ndefault weird\nmov rax, [x]\nx: dq 0\n", &aopt,
+                         "invalid parameter");
         asm_fail_msg("default rel\n", "unsupported instruction 'default'");
     }
 
@@ -603,33 +579,22 @@ static void run_tests(void) {
         LangAsmOptions aopt;
         memset(&aopt, 0, sizeof aopt);
         aopt.nasm = 1;
-        asm_ok_opt("[bits 64]\nmov rax, rbx\n",
-                   &aopt, (const unsigned char *)"\x48\x89\xD8", 3);
-        asm_ok_opt("[org 0x100]\ndb 1\n",
-                   &aopt, (const unsigned char *)"\x01", 1);
-        asm_ok_opt("[section .text]\ndb 1\n",
-                   &aopt, (const unsigned char *)"\x01", 1);
-        asm_ok_opt("[global f]\nf:\nret\n",
-                   &aopt, (const unsigned char *)"\xC3", 1);
+        asm_ok_opt("[bits 64]\nmov rax, rbx\n", &aopt, (const unsigned char *)"\x48\x89\xD8", 3);
+        asm_ok_opt("[org 0x100]\ndb 1\n", &aopt, (const unsigned char *)"\x01", 1);
+        asm_ok_opt("[section .text]\ndb 1\n", &aopt, (const unsigned char *)"\x01", 1);
+        asm_ok_opt("[global f]\nf:\nret\n", &aopt, (const unsigned char *)"\xC3", 1);
         asm_ok_opt("[extern puts]\n", &aopt, NULL, 0);
-        asm_ok_opt("[bits 16]\n[cpu 8086]\nmov ax, bx\n",
-                   &aopt, (const unsigned char *)"\x89\xD8", 2);
-        const unsigned char bdr[] = {
-            0x48, 0x8B, 0x05, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0
-        };
-        asm_ok_opt("[default rel]\nbits 64\nmov rax, [x]\nx: dq 0\n",
-                   &aopt, bdr, sizeof bdr);
+        asm_ok_opt("[bits 16]\n[cpu 8086]\nmov ax, bx\n", &aopt, (const unsigned char *)"\x89\xD8",
+                   2);
+        const unsigned char bdr[] = {0x48, 0x8B, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        asm_ok_opt("[default rel]\nbits 64\nmov rax, [x]\nx: dq 0\n", &aopt, bdr, sizeof bdr);
         /* 非法写法与 NASM 同判：缺失 ']' 由语句分组层报 PA011；
          * ']' 后残留与未识别名字由本层报 AS277。 */
         asm_fail_msg_opt("[bits 64\n", &aopt, "unterminated");
-        asm_fail_msg_opt("[bits 64] db 1\n", &aopt,
-                         "garbage found after bracket directive");
-        asm_fail_msg_opt("[db 1]\n", &aopt,
-                         "unrecognized bracket directive 'db'");
+        asm_fail_msg_opt("[bits 64] db 1\n", &aopt, "garbage found after bracket directive");
+        asm_fail_msg_opt("[db 1]\n", &aopt, "unrecognized bracket directive 'db'");
         /* 默认方言不认方括号伪指令，仍走 AS165。 */
-        asm_fail_msg("[bits 64]\n",
-                     "expected label, directive or instruction");
+        asm_fail_msg("[bits 64]\n", "expected label, directive or instruction");
     }
 
     /* NASM 的 [absolute] 绝对空间（ADR-0209 / TC-297），判据同 NASM 3.02：
@@ -638,9 +603,7 @@ static void run_tests(void) {
         LangAsmOptions aopt;
         memset(&aopt, 0, sizeof aopt);
         aopt.nasm = 1;
-        const unsigned char lab[] = {
-            0x00, 0x01, 0x00, 0x00, 0x04, 0x01, 0x00, 0x00
-        };
+        const unsigned char lab[] = {0x00, 0x01, 0x00, 0x00, 0x04, 0x01, 0x00, 0x00};
         asm_ok_opt("[absolute 0x100]\nfoo: resb 4\nbar: resw 2\n"
                    "[section .text]\ndd foo, bar\n",
                    &aopt, lab, sizeof lab);
@@ -648,9 +611,7 @@ static void run_tests(void) {
         asm_ok_opt("[absolute 0x100]\nx: resb 4\ny equ $\n"
                    "[section .text]\ndd y\n",
                    &aopt, (const unsigned char *)"\x04\x01\x00\x00", 4);
-        const unsigned char alb[] = {
-            0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00
-        };
+        const unsigned char alb[] = {0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00};
         asm_ok_opt("[absolute 0]\nx: resb 1\nalignb 8\ny: resb 1\n"
                    "[section .text]\ndd x, y\n",
                    &aopt, alb, sizeof alb);
@@ -658,29 +619,23 @@ static void run_tests(void) {
                    "[section .text]\ndd x\n",
                    &aopt, (const unsigned char *)"\x04\x00\x00\x00", 4);
         asm_ok_opt("[absolute 0]\nalign 8\n", &aopt, NULL, 0);
-        asm_ok_opt("absolute 0x100\nx: resb 4\n[section .text]\ndd x\n",
-                   &aopt, (const unsigned char *)"\x00\x01\x00\x00", 4);
+        asm_ok_opt("absolute 0x100\nx: resb 4\n[section .text]\ndd x\n", &aopt,
+                   (const unsigned char *)"\x00\x01\x00\x00", 4);
         /* 绝对空间状态不能泄漏到整趟之后的分支松弛：`jmp $` 在进入
          * 绝对空间之前，目标仍按节内位置求值（NASM 字节 EB FE）。 */
-        asm_ok_opt("bits 64\njmp $\n[absolute 0x100]\n", &aopt,
-                   (const unsigned char *)"\xEB\xFE", 2);
+        asm_ok_opt("bits 64\njmp $\n[absolute 0x100]\n", &aopt, (const unsigned char *)"\xEB\xFE",
+                   2);
         /* 绝对空间内不发射字节：数据/指令/需要填充的 align 都报 AS279。 */
-        asm_fail_msg_opt("[absolute 0]\ndd 1\n", &aopt,
-                         "cannot emit bytes in absolute space");
-        asm_fail_msg_opt("[absolute 0]\nnop\n", &aopt,
-                         "cannot emit bytes in absolute space");
+        asm_fail_msg_opt("[absolute 0]\ndd 1\n", &aopt, "cannot emit bytes in absolute space");
+        asm_fail_msg_opt("[absolute 0]\nnop\n", &aopt, "cannot emit bytes in absolute space");
         asm_fail_msg_opt("[absolute 0]\nx: resb 1\nalign 8\n", &aopt,
                          "cannot emit bytes in absolute space");
         /* 基址必须是布局期常量；struc 是另一套绝对偏移上下文，不能嵌套。 */
-        asm_fail_msg_opt("[absolute]\n", &aopt,
-                         "requires a base expression");
-        asm_fail_msg_opt("[absolute NOPE]\nx: resb 1\n", &aopt,
-                         "not defined yet");
-        asm_fail_msg_opt("struc s\n[absolute 0]\nendstruc\n", &aopt,
-                         "inside a struc definition");
+        asm_fail_msg_opt("[absolute]\n", &aopt, "requires a base expression");
+        asm_fail_msg_opt("[absolute NOPE]\nx: resb 1\n", &aopt, "not defined yet");
+        asm_fail_msg_opt("struc s\n[absolute 0]\nendstruc\n", &aopt, "inside a struc definition");
         /* 默认方言仍把语句首的 '[' 当非法语句。 */
-        asm_fail_msg("[absolute 0]\n",
-                     "expected label, directive or instruction");
+        asm_fail_msg("[absolute 0]\n", "expected label, directive or instruction");
     }
 
     /* NASM 方括号内段超越（ADR-0084 / TC-120），逐字节判据同 nasm 3.02。 */
@@ -688,21 +643,18 @@ static void run_tests(void) {
         LangAsmOptions aopt;
         memset(&aopt, 0, sizeof aopt);
         aopt.nasm = 1;
-        asm_ok_opt("bits 16\nmov ax, [es:di]\n",
-                   &aopt, (const unsigned char *)"\x26\x8B\x05", 3);
-        asm_ok_opt("bits 16\nmov ax, [es:di+4]\n",
-                   &aopt, (const unsigned char *)"\x26\x8B\x45\x04", 4);
-        asm_ok_opt("bits 16\nmov ax, [cs:bx]\n",
-                   &aopt, (const unsigned char *)"\x2E\x8B\x07", 3);
-        asm_ok_opt("bits 32\nmov eax, [fs:eax]\n",
-                   &aopt, (const unsigned char *)"\x64\x8B\x00", 3);
-        asm_ok_opt("bits 16\njmp far [es:bx+si+8]\n",
-                   &aopt, (const unsigned char *)"\x26\xFF\x68\x08", 4);
-        asm_ok_opt("bits 16\nles dx, [es:di+0x10]\n",
-                   &aopt, (const unsigned char *)"\x26\xC4\x55\x10", 4);
+        asm_ok_opt("bits 16\nmov ax, [es:di]\n", &aopt, (const unsigned char *)"\x26\x8B\x05", 3);
+        asm_ok_opt("bits 16\nmov ax, [es:di+4]\n", &aopt, (const unsigned char *)"\x26\x8B\x45\x04",
+                   4);
+        asm_ok_opt("bits 16\nmov ax, [cs:bx]\n", &aopt, (const unsigned char *)"\x2E\x8B\x07", 3);
+        asm_ok_opt("bits 32\nmov eax, [fs:eax]\n", &aopt, (const unsigned char *)"\x64\x8B\x00", 3);
+        asm_ok_opt("bits 16\njmp far [es:bx+si+8]\n", &aopt,
+                   (const unsigned char *)"\x26\xFF\x68\x08", 4);
+        asm_ok_opt("bits 16\nles dx, [es:di+0x10]\n", &aopt,
+                   (const unsigned char *)"\x26\xC4\x55\x10", 4);
         /* 长模式仍只认 fs/gs（ADR-0031 D5），不跟随 NASM 照发无效前缀。 */
-        asm_ok_opt("bits 64\nmov rax, [fs:rbx]\n",
-                   &aopt, (const unsigned char *)"\x64\x48\x8B\x03", 4);
+        asm_ok_opt("bits 64\nmov rax, [fs:rbx]\n", &aopt, (const unsigned char *)"\x64\x48\x8B\x03",
+                   4);
         /* 段寄存器必须写在方括号内首位：错位与冲突都拒收。 */
         asm_fail_msg_opt("bits 16\nmov ax, [bx+es:di]\n", &aopt,
                          "segment override must be written outside the brackets");
@@ -710,8 +662,7 @@ static void run_tests(void) {
                          "at most one segment override is allowed per instruction");
         asm_fail_msg_opt("bits 16\nmov ax, ds:[es:bx]\n", &aopt,
                          "at most one segment override is allowed per instruction");
-        asm_fail_msg_opt("bits 64\nmov rax, [es:rbx]\n", &aopt,
-                         "has no effect in 64-bit mode");
+        asm_fail_msg_opt("bits 64\nmov rax, [es:rbx]\n", &aopt, "has no effect in 64-bit mode");
         /* 默认方言不变：`[es:bx]` 仍报 AS029（见 16 位段超越用例）。 */
     }
 
@@ -794,71 +745,58 @@ static void run_tests(void) {
 
     /* 期望值来源：NASM 3.02（`nasm -f bin`，`bits 64`）逐字节对拍。 */
     {
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
         asm_ok("dt 0.0\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x80};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80};
         asm_ok("dt -0.0\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x80, 0xff, 0x3f};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x3f};
         asm_ok("dt 1.0\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xcd, 0xcc, 0xcc, 0xcc, 0xcc,
-                                   0xcc, 0xcc, 0xcc, 0xfb, 0x3f};
+        const unsigned char w[] = {0xcd, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xfb, 0x3f};
         asm_ok("dt 0.1\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x3b, 0xdf, 0x4f, 0x8d, 0x97,
-                                   0x6e, 0x12, 0x83, 0xf5, 0x3f};
+        const unsigned char w[] = {0x3b, 0xdf, 0x4f, 0x8d, 0x97, 0x6e, 0x12, 0x83, 0xf5, 0x3f};
         asm_ok("dt 1.0e-3\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xcd, 0xf6, 0x7e, 0x5c, 0xa9,
-                                   0xb2, 0x2c, 0xd7, 0xfe, 0x7f};
+        const unsigned char w[] = {0xcd, 0xf6, 0x7e, 0x5c, 0xa9, 0xb2, 0x2c, 0xd7, 0xfe, 0x7f};
         asm_ok("dt 1e4932\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x80, 0xff, 0x7f};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xff, 0x7f};
         asm_ok("dt 1e4933\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xf0, 0x57, 0x93, 0xf2, 0xc8,
-                                   0x47, 0x12, 0x26, 0x00, 0x00};
+        const unsigned char w[] = {0xf0, 0x57, 0x93, 0xf2, 0xc8, 0x47, 0x12, 0x26, 0x00, 0x00};
         asm_ok("dt 1e-4932\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x03, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
         asm_ok("dt 1e-4950\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
         asm_ok("dt 1e-4951\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x9a, 0x99, 0x99, 0x99, 0x99, 0x99,
-                                   0x99, 0x99, 0x99, 0x99, 0x99, 0x99,
-                                   0x99, 0x99, 0xfb, 0x3f};
+        const unsigned char w[] = {0x9a, 0x99, 0x99, 0x99, 0x99, 0x99, 0x99, 0x99,
+                                   0x99, 0x99, 0x99, 0x99, 0x99, 0x99, 0xfb, 0x3f};
         asm_ok("do 0.1\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x62, 0x10, 0x58, 0x39, 0xb4, 0xc8,
-                                   0x76, 0xbe, 0x9f, 0x1a, 0x2f, 0xdd,
-                                   0x24, 0x06, 0xf5, 0x3f};
+        const unsigned char w[] = {0x62, 0x10, 0x58, 0x39, 0xb4, 0xc8, 0x76, 0xbe,
+                                   0x9f, 0x1a, 0x2f, 0xdd, 0x24, 0x06, 0xf5, 0x3f};
         asm_ok("do 1.0e-3\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0xff, 0x7f};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x7f};
         asm_ok("do 1e4933\n", w, sizeof w);
     }
     /* 十六进制浮点与下划线只在 NASM 词法下是浮点记号。 */
@@ -866,17 +804,15 @@ static void run_tests(void) {
         LangAsmOptions nopt;
         memset(&nopt, 0, sizeof nopt);
         nopt.nasm = 1;
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0xc0, 0x00, 0x40};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x40};
         asm_ok_opt("dt 0x1.8p+1\n", &nopt, w, sizeof w);
     }
     {
         LangAsmOptions nopt;
         memset(&nopt, 0, sizeof nopt);
         nopt.nasm = 1;
-        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x00, 0x80, 0x00, 0x40};
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x40};
         asm_ok_opt("do 0x1.8p+1\n", &nopt, w, sizeof w);
     }
     asm_fail_msg("dy 1.0\n", "no 256-bit floating-point format");
@@ -910,8 +846,7 @@ static void run_tests(void) {
         asm_ok("db `a\\tb`\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x5C, 0x78, 0x34, 0x31,
-                                   0x5C, 0x78, 0x34, 0x32};
+        const unsigned char w[] = {0x5C, 0x78, 0x34, 0x31, 0x5C, 0x78, 0x34, 0x32};
         asm_ok("db \"\\x41\\x42\"\n", w, sizeof w);
     }
     {
@@ -971,20 +906,18 @@ static void run_tests(void) {
             memset(&nopt, 0, sizeof nopt);
             nopt.nasm = 1;
 
-            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\"\n",
-                              &nopt, &bin));
+            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\"\n", &nopt, &bin));
             CHECK(bin.len == 16);
             CHECK(memcmp(bin.data, bytes, 16) == 0);
             sbuf_free(&bin);
 
-            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 1, 2\n",
-                              &nopt, &bin));
+            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 1, 2\n", &nopt, &bin));
             CHECK(bin.len == 2);
             CHECK(bin.data[0] == 1 && bin.data[1] == 2);
             sbuf_free(&bin);
 
-            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 15, 99\n",
-                              &nopt, &bin));
+            CHECK(
+                asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 15, 99\n", &nopt, &bin));
             CHECK(bin.len == 1 && bin.data[0] == 15);
             sbuf_free(&bin);
 
@@ -1020,14 +953,12 @@ static void run_tests(void) {
                 fputc(0xAA, g);
                 fputc(0xBB, g);
                 fclose(g);
-                const char *dirs[1] = { sub };
+                const char *dirs[1] = {sub};
                 nopt.include_dirs = dirs;
                 nopt.n_include_dirs = 1;
-                CHECK(asm_src_opt("bits 16\nincbin \"alt.bin\"\n",
-                                  &nopt, &bin));
+                CHECK(asm_src_opt("bits 16\nincbin \"alt.bin\"\n", &nopt, &bin));
                 CHECK(bin.len == 2);
-                CHECK((unsigned char)bin.data[0] == 0xAA &&
-                      (unsigned char)bin.data[1] == 0xBB);
+                CHECK((unsigned char)bin.data[0] == 0xAA && (unsigned char)bin.data[1] == 0xBB);
                 sbuf_free(&bin);
                 nopt.include_dirs = NULL;
                 nopt.n_include_dirs = 0;
@@ -1035,24 +966,32 @@ static void run_tests(void) {
                 (void)TATUM_TEST_RMDIR(sub);
             }
 
-            /* 默认方言不开 incbin；语法与文件负例都必须失败。 */
+            /* ADR-0266: native tatum dialect supports incbin identically to NASM;
+             * asm86/masm still reject it, and syntax/file negatives still fail. */
             LangAsmOptions topt;
             memset(&topt, 0, sizeof topt);
-            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\"\n",
-                               &topt, &bin));
+            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 1, 2\n", &topt, &bin));
+            CHECK(bin.len == 2);
+            if (bin.len == 2) {
+                CHECK(bin.data[0] == 1 && bin.data[1] == 2);
+            }
+            sbuf_free(&bin);
+            LangAsmOptions mopt;
+            memset(&mopt, 0, sizeof mopt);
+            mopt.masm = 1;
+            mopt.asm86 = 1;
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\"\n", &mopt, &bin));
             sbuf_free(&bin);
             CHECK(!asm_src_opt("bits 16\nincbin\n", &nopt, &bin));
             sbuf_free(&bin);
             CHECK(!asm_src_opt("bits 16\nincbin 123\n", &nopt, &bin));
             sbuf_free(&bin);
-            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 1, 2, 3\n",
-                               &nopt, &bin));
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 1, 2, 3\n", &nopt,
+                               &bin));
             sbuf_free(&bin);
-            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_missing.bin\"\n",
-                               &nopt, &bin));
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_missing.bin\"\n", &nopt, &bin));
             sbuf_free(&bin);
-            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", -1\n",
-                               &nopt, &bin));
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", -1\n", &nopt, &bin));
             sbuf_free(&bin);
             remove(payload);
         }
@@ -1065,8 +1004,7 @@ static void run_tests(void) {
         memset(&nopt, 0, sizeof nopt);
         nopt.nasm = 1;
 
-        CHECK(asm_src_opt("bits 16\ndb 1.5, -1.5, 0.5, 1.0, 2.0, 0.1\n",
-                          &nopt, &bin));
+        CHECK(asm_src_opt("bits 16\ndb 1.5, -1.5, 0.5, 1.0, 2.0, 0.1\n", &nopt, &bin));
         CHECK(bin.len == 6);
         CHECK((unsigned char)bin.data[0] == 0x3c);
         CHECK((unsigned char)bin.data[1] == 0xbc);
@@ -1090,53 +1028,36 @@ static void run_tests(void) {
         CHECK((unsigned char)bin.data[2] == 0x00);
         sbuf_free(&bin);
 
-        CHECK(asm_src_opt("bits 16\ndw 1.5, -1.5, 0.1, 3.140625\n",
-                          &nopt, &bin));
+        CHECK(asm_src_opt("bits 16\ndw 1.5, -1.5, 0.1, 3.140625\n", &nopt, &bin));
         CHECK(bin.len == 8);
-        CHECK((unsigned char)bin.data[0] == 0x00 &&
-              (unsigned char)bin.data[1] == 0x3e);
-        CHECK((unsigned char)bin.data[2] == 0x00 &&
-              (unsigned char)bin.data[3] == 0xbe);
-        CHECK((unsigned char)bin.data[4] == 0x66 &&
-              (unsigned char)bin.data[5] == 0x2e);
-        CHECK((unsigned char)bin.data[6] == 0x48 &&
-              (unsigned char)bin.data[7] == 0x42);
+        CHECK((unsigned char)bin.data[0] == 0x00 && (unsigned char)bin.data[1] == 0x3e);
+        CHECK((unsigned char)bin.data[2] == 0x00 && (unsigned char)bin.data[3] == 0xbe);
+        CHECK((unsigned char)bin.data[4] == 0x66 && (unsigned char)bin.data[5] == 0x2e);
+        CHECK((unsigned char)bin.data[6] == 0x48 && (unsigned char)bin.data[7] == 0x42);
         sbuf_free(&bin);
 
-        CHECK(asm_src_opt("bits 16\ndw 65504.0, 65520.0, 65521.0, 65536.0\n",
-                          &nopt, &bin));
+        CHECK(asm_src_opt("bits 16\ndw 65504.0, 65520.0, 65521.0, 65536.0\n", &nopt, &bin));
         CHECK(bin.len == 8);
-        CHECK((unsigned char)bin.data[0] == 0xff &&
-              (unsigned char)bin.data[1] == 0x7b);
-        CHECK((unsigned char)bin.data[2] == 0xff &&
-              (unsigned char)bin.data[3] == 0x7b);
-        CHECK((unsigned char)bin.data[4] == 0x00 &&
-              (unsigned char)bin.data[5] == 0x7c);
-        CHECK((unsigned char)bin.data[6] == 0x00 &&
-              (unsigned char)bin.data[7] == 0x7c);
+        CHECK((unsigned char)bin.data[0] == 0xff && (unsigned char)bin.data[1] == 0x7b);
+        CHECK((unsigned char)bin.data[2] == 0xff && (unsigned char)bin.data[3] == 0x7b);
+        CHECK((unsigned char)bin.data[4] == 0x00 && (unsigned char)bin.data[5] == 0x7c);
+        CHECK((unsigned char)bin.data[6] == 0x00 && (unsigned char)bin.data[7] == 0x7c);
         sbuf_free(&bin);
 
         /* TC-124 / ADR-0088：round-half-even——两个中点值进位到偶数尾数，
          * 与 NASM 逐字节相同（旧 ties-down 为 0x3c03 / 0x3801）。 */
-        CHECK(asm_src_opt("bits 16\ndw 1.00341796875, 0.500732421875\n",
-                          &nopt, &bin));
+        CHECK(asm_src_opt("bits 16\ndw 1.00341796875, 0.500732421875\n", &nopt, &bin));
         CHECK(bin.len == 4);
-        CHECK((unsigned char)bin.data[0] == 0x04 &&
-              (unsigned char)bin.data[1] == 0x3c);
-        CHECK((unsigned char)bin.data[2] == 0x02 &&
-              (unsigned char)bin.data[3] == 0x38);
+        CHECK((unsigned char)bin.data[0] == 0x04 && (unsigned char)bin.data[1] == 0x3c);
+        CHECK((unsigned char)bin.data[2] == 0x02 && (unsigned char)bin.data[3] == 0x38);
         sbuf_free(&bin);
 
         /* 上界 clamp：65519.5/65520.0 保 maxfinite，65520.5 才写 Inf。 */
-        CHECK(asm_src_opt("bits 16\ndw 65519.5, 65520.0, 65520.5\n",
-                          &nopt, &bin));
+        CHECK(asm_src_opt("bits 16\ndw 65519.5, 65520.0, 65520.5\n", &nopt, &bin));
         CHECK(bin.len == 6);
-        CHECK((unsigned char)bin.data[0] == 0xff &&
-              (unsigned char)bin.data[1] == 0x7b);
-        CHECK((unsigned char)bin.data[2] == 0xff &&
-              (unsigned char)bin.data[3] == 0x7b);
-        CHECK((unsigned char)bin.data[4] == 0x00 &&
-              (unsigned char)bin.data[5] == 0x7c);
+        CHECK((unsigned char)bin.data[0] == 0xff && (unsigned char)bin.data[1] == 0x7b);
+        CHECK((unsigned char)bin.data[2] == 0xff && (unsigned char)bin.data[3] == 0x7b);
+        CHECK((unsigned char)bin.data[4] == 0x00 && (unsigned char)bin.data[5] == 0x7c);
         sbuf_free(&bin);
 
         /* 默认方言的 AS011 口径不变。 */

@@ -337,13 +337,23 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     }
 
     ok = lang_exec(name, &mod, opt, pool, &ir);
+    /* Merge preprocessor-stage dependencies forwarded by run_pipeline (-MD, ADR-0267). */
+    if (ok && pragmas && pragmas->n_deps > 0) {
+        for (size_t i = 0; i < pragmas->n_deps; i++) {
+            if (pragmas->deps[i]) {
+                lang_ir_add_dep(&ir,
+                                lang_pool_intern(pool, pragmas->deps[i], strlen(pragmas->deps[i])));
+            }
+        }
+    }
     /* exec 借走并清过 trace 槽；汇编阶段的诊断还要发附注。 */
     diag_set_trace(lang_macro_defs_trace, NULL);
 
     if (ok && opt && opt->emit_dependencies) {
-        /* ADR-0241 D2: emit Makefile dependency rule and skip assembly. */
+        /* ADR-0241 D2 / ADR-0266 / ADR-0267: emit Makefile dependency rule and skip assembly. */
+        lang_ir_collect_incbin_deps(&ir, name, opt->include_dirs, opt->n_include_dirs, pool);
         char *def_target = NULL;
-        const char *target = output;
+        const char *target = opt->dep_target ? opt->dep_target : output;
         if (!target) {
             def_target = lang_dep_default_target(name);
             target = def_target;
@@ -351,7 +361,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         SBuf rule;
         sbuf_init(&rule);
         lang_build_dep_rule(&ir, target, &rule);
-        ok = outfile_write_text(NULL, rule.data ? rule.data : "", rule.len);
+        ok = outfile_write_text(opt->dep_file, rule.data ? rule.data : "", rule.len);
         sbuf_free(&rule);
         free(def_target);
     } else if (ok && opt && opt->emit_asm) {
@@ -438,6 +448,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         /* ADR-0099：DWARF 行表要逐语句地址，与 `-l` 清单同源，复用
          * spans 收集（只在 -g 时打开，避免普通路径多分配字节副本）。 */
         aopt.spans = want_debug ? &spans : NULL;
+        aopt.deps_ir = (opt && opt->emit_dep_file) ? &ir : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
         if (ok && want_debug) {
             bool dbg64 = (aopt.format == LANG_FMT_ELF64 || aopt.format == LANG_FMT_WIN64 ||
@@ -503,6 +514,36 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
             /* 无文件名时 map_path == NULL，写到 stdout；目标也是 stdout 时
              * 映射排在目标与清单之后（ADR-0212 D4）。 */
             ok = outfile_write_text(map_path, map.data ? map.data : "", map.len);
+        }
+        if (ok && opt && opt->emit_dep_file) {
+            /* ADR-0267: atomically emit .d file after assembly succeeds. */
+            char *def_target = NULL;
+            const char *target = opt->dep_target ? opt->dep_target : output;
+            if (!target) {
+                def_target = lang_dep_default_target(name);
+                target = def_target;
+            }
+            char *derived_dep = NULL;
+            const char *dep_dst = opt->dep_file;
+            if (!dep_dst && output) {
+                size_t olen = strlen(output);
+                derived_dep = (char *)malloc(olen + 3);
+                if (!derived_dep) {
+                    diag_oom();
+                }
+                memcpy(derived_dep, output, olen);
+                derived_dep[olen] = '.';
+                derived_dep[olen + 1] = 'd';
+                derived_dep[olen + 2] = '\0';
+                dep_dst = derived_dep;
+            }
+            SBuf rule;
+            sbuf_init(&rule);
+            lang_build_dep_rule(&ir, target, &rule);
+            ok = outfile_write_text(dep_dst, rule.data ? rule.data : "", rule.len);
+            sbuf_free(&rule);
+            free(derived_dep);
+            free(def_target);
         }
         sbuf_free(&listing);
         sbuf_free(&map);

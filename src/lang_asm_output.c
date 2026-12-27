@@ -43,6 +43,7 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
     a->istruc_size = 0;
     a->istruc_start = 0;
     a->in_assert = false; /* #assert context (ADR-0250 D3); asm_init does not memset */
+    a->deps_ir = NULL;    /* incbin dependency sink (ADR-0266); asm_init does not memset */
     a->assert_sec = -1;
     a->assert_off = 0;
     a->tatum_symtab = -1; /* reflect metadata (ADR-0251): lazy sections */

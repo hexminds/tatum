@@ -48,6 +48,9 @@ static const OptSpec OPTIONS[] = {
     {"line-markers", 0, false},
     {"debug-info", 'g', false},
     {"dependencies", 'M', false},
+    {"MD", 0, false},
+    {"MF", 0, true},
+    {"MT", 0, true},
     {"syntax", 0, true},
     {"compat", 0, true},
     {"rom-size", 0, true},
@@ -146,6 +149,12 @@ void usage(FILE *fp) {
                 "      --line-markers       emit %%line markers before output lines\n"
                 "  -M, --dependencies       emit a Make dependency rule instead of"
                 " output\n"
+                "  -MD                      assemble and emit a Make dependency file"
+                " (<output>.d)\n"
+                "  -MF <file>               write dependency output to <file>"
+                " (with -M or -MD)\n"
+                "  -MT <target>             override the Make rule target name"
+                " (with -M or -MD)\n"
                 "      --syntax <tatum|nasm|asm86|masm>\n"
                 "                           assembly syntax dialect (default: tatum)\n"
                 "                           nasm = NASM 3.02 compatible lexing plus\n"
@@ -908,6 +917,28 @@ static int cli_long_output_option(CliArgs *a, const OptResult *r) {
         a->disasm_base = (uint64_t)v;
         return 1;
     }
+    if (strcmp(r->name, "MD") == 0) {
+        a->emit_dep_file = true;
+        return 1;
+    }
+    if (strcmp(r->name, "MF") == 0) {
+        if (!r->arg || !r->arg[0]) {
+            diag_tool_error_c("CL005", "-MF file name cannot be empty");
+            usage(stderr);
+            return 2;
+        }
+        a->dep_file = r->arg;
+        return 1;
+    }
+    if (strcmp(r->name, "MT") == 0) {
+        if (!r->arg || !r->arg[0]) {
+            diag_tool_error_c("CL005", "-MT target name cannot be empty");
+            usage(stderr);
+            return 2;
+        }
+        a->dep_target = r->arg;
+        return 1;
+    }
     return 0;
 }
 
@@ -995,8 +1026,46 @@ static int cli_validate_args(CliArgs *a) {
 }
 
 int cli_parse_args(CliArgs *a, int argc, char **argv) {
+    /* Normalize single-dash GCC/Make dependency flags (-MD, -MF[arg], -MT[arg])
+     * into long options before "--" so short-option clustering never splits -MD
+     * into -M + -D (ADR-0267). All argument strings borrow directly from argv. */
+    char **norm = (char **)malloc((size_t)(argc * 2 + 1) * sizeof(char *));
+    if (!norm) {
+        diag_oom();
+    }
+    int nargc = 0;
+    bool end_opts = false;
+    for (int i = 0; i < argc; i++) {
+        char *arg = argv[i];
+        if (i == 0 || end_opts) {
+            norm[nargc++] = arg;
+            continue;
+        }
+        if (strcmp(arg, "--") == 0) {
+            end_opts = true;
+            norm[nargc++] = arg;
+            continue;
+        }
+        if (strcmp(arg, "-MD") == 0) {
+            norm[nargc++] = "--MD";
+        } else if (strcmp(arg, "-MF") == 0) {
+            norm[nargc++] = "--MF";
+        } else if (strncmp(arg, "-MF", 3) == 0) {
+            norm[nargc++] = "--MF";
+            norm[nargc++] = arg + 3;
+        } else if (strcmp(arg, "-MT") == 0) {
+            norm[nargc++] = "--MT";
+        } else if (strncmp(arg, "-MT", 3) == 0) {
+            norm[nargc++] = "--MT";
+            norm[nargc++] = arg + 3;
+        } else {
+            norm[nargc++] = arg;
+        }
+    }
+    norm[nargc] = NULL;
+
     OptParser parser;
-    opt_parser_init(&parser, argc, argv, OPTIONS, (int)(sizeof OPTIONS / sizeof OPTIONS[0]));
+    opt_parser_init(&parser, nargc, norm, OPTIONS, (int)(sizeof OPTIONS / sizeof OPTIONS[0]));
 
     OptResult r;
     for (;;) {
@@ -1007,12 +1076,14 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
         if (ev == OPT_ERROR) {
             diag_tool_error_c("CL011", "%s", r.error);
             usage(stderr);
+            free(norm);
             return 2;
         }
         if (ev == OPT_OPERAND) {
             if (a->input) {
                 diag_tool_error_c("CL009", "multiple input files given");
                 usage(stderr);
+                free(norm);
                 return 2;
             }
             a->input = r.operand;
@@ -1021,9 +1092,11 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
 
         int st = cli_apply_short(a, &r);
         if (st >= 0) {
+            free(norm);
             return st;
         }
     }
 
+    free(norm);
     return cli_validate_args(a);
 }

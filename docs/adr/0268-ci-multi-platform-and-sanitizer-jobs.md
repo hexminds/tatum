@@ -1,8 +1,8 @@
 ---
 title: "Multi-platform CI matrix (Windows/macOS/Linux) and scheduled sanitizer jobs (L2)"
 adr_id: ADR-0268
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
 category: decision
@@ -11,7 +11,7 @@ source_of_truth: false
 
 # ADR-0268 Multi-Platform CI Matrix (Windows / macOS / Linux) and Scheduled Sanitizer Jobs (L2)
 
-- **Status**: Proposed (2026-12-27)
+- **Status**: Accepted (2026-12-27)
 - **Date**: 2026-12-27
 - **Scope**: GitHub Actions workflows (`.github/workflows/ci.yml`, optional `.github/workflows/sanitizers.yml`), `docs/testing.md`, `docs/operations.md`, `docs/technology-selection.md`.
 - **Related**: INV-08 (identical emitted bytes across Windows / Linux / macOS), TC-415 (Ninja `CMakePresets.json`), TC-427 (NASM 3.02 pin), TC-437 (`TATUM_NASM_INSNS` CI wiring), ADR-0105 (fuzzing/sanitizers).
@@ -21,7 +21,7 @@ source_of_truth: false
 1. `INV-08` commits that identical source produces identical bytes on Windows, Linux, and macOS, yet `.github/workflows/ci.yml` currently runs `build-test` only on `ubuntu-latest` (using default Makefiles rather than the repo's Ninja `CMakePresets.json`). Windows relies on manual local runs, and macOS has zero recorded CI or local test runs.
 2. Local ASan, UBSan, and libFuzzer build trees exist and pass manually (`docs/security-privacy.md` §2), but no CI job runs them, so ordinary merges receive no automated memory-safety regression coverage.
 
-## 2. Decision (Proposed)
+## 2. Decision
 
 1. **Expand `ci.yml` `build-test` matrix to three OSes** (`ubuntu-latest`, `windows-latest`, `macos-latest`) × `{debug, release}` using `CMakePresets.json` (`Ninja`) or `python tools/build.py -c <preset> --test`, unifying CI with the local build contract (TC-415).
 2. **Add an INV-08 cross-platform byte-identity check**: each OS job emits a small deterministic fixture bundle (flat binary, ELF64, COFF win64, Mach-O 64, OMF) and verifies SHA-256 hashes against a tracked manifest (or compares artifacts across matrix legs) so any host-dependent byte drift fails CI immediately.

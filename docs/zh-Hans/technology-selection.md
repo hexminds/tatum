@@ -1,7 +1,7 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -54,8 +54,8 @@ source_of_truth: true
 | --- | --- | --- |
 | 词法生成器（flex / re2c） | 现有 DFA 已由 Python 生成并文档化，手写扫描器便于加诊断位置 | DFA 规模增长到手工维护不可行时 |
 | 单元测试框架（Unity / CMocka） | 现有断言宏 + CTest 已够用，且要满足 INV-05 | 断言类型需求超出宏能表达的范围时 |
-| 多平台 CI（Windows / macOS） | GitHub Actions CI（`.github/workflows/ci.yml`、`docs-ci.yml`）目前仅跑 Linux `ubuntu-latest`；Windows 靠本机验证，macOS 尚无 CI 运行记录 | 当 INV-08 跨平台验证纳入 CI 矩阵时（见草案 [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)） |
-| CI 内存安全 / fuzz 任务 | 本地 ASan、UBSan 与 libFuzzer 构建树均已落地并手工验证（[`security-privacy.md`](security-privacy.md) §2），但尚未接入 GitHub Actions 定期任务 | 当 CI 启用周期性 sanitizer / fuzz 冒烟任务时（见草案 [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)） |
+| 多平台 CI（Windows / macOS） | 已在 `.github/workflows/ci.yml` 落地（`ubuntu-latest`、`windows-latest`、`macos-latest` × `debug`/`release`，走 Ninja preset 与 `tools/check_inv08_golden.py`，见 [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)） | 如运行分钟数吃紧再评估裁剪矩阵 |
+| CI 内存安全 / fuzz 任务 | 已在 `.github/workflows/sanitizers.yml` 落地（每周定期 + 手动触发 `ubuntu-latest` Clang ASan/UBSan + 语料回放，见 [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)） | 如语料显著增长再评估是否增加 PR 级冒烟 |
 
 ## 6. 版本策略
 

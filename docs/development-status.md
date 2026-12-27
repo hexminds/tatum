@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.325
+version: 2.326
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -19,15 +19,15 @@ source_of_truth: true
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/`win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20 coverage/audit; P23–P25 `matum` self-hosting (P24 M7 deferred); P26-M1 bare-metal ELF; P27-M1–M5 `lang` frontend; P28-M1–M5 `sysretq`/boundary symbols/flat binary/ELF64 `.symtab`+DWARF/ELF64 `.a`; P29-M1–M3 cross-repo governance; `tatum-link`/`tatum-ar`/MASM B1–B6/OMF; `tatum-nm` ELF+archives+COFF (`TC-416`/`TC-424`/`TC-426`); architecture remediation (`TC-417`–`TC-423`, see [`plan/architecture-remediation-plan.md`](plan/architecture-remediation-plan.md)); tri-repo governance & env tooling (`TC-428`–`TC-432`); Wave 1 cleanup (`TC-433`–`TC-437`).
 - **Deferred**: `o16`/`o32` prefix-modifies-instruction (ADR-0168 §4); `o64` standalone prefix delivered by TC-398 / ADR-0249.
-- **Pending Proposed ADRs (awaiting owner decision)**: `ADR-0256`, `ADR-0261` (code landed in `d57c5dd3`), `ADR-0266` (native `incbin` + asset deps), `ADR-0267` (`-MD`/`-MF`/`-MT`), `ADR-0268` (multi-platform CI + scheduled sanitizers).
+- **Pending Proposed ADRs (awaiting owner decision)**: `ADR-0256`, `ADR-0261` (code landed in `d57c5dd3`). (`ADR-0266`, `ADR-0267`, `ADR-0268` promoted to `Accepted` and delivered in `TC-438`–`TC-440`.)
 
 | Date | Card | Summary |
 | --- | --- | --- |
-| 2026-12-27 | TC-433–437 | Wave 1 cleanup: fixed doc drift & slimmed status snapshot + drafted `Proposed` ADR-0266/0267/0268 (`TC-433`); unified `.githooks/pre-commit` onto `verify.py --docs-only` (`TC-434`); consolidated COFF 8-byte name decoding into `objfmt_coff_name` (`TC-435` / `BUG-065`); binary-searched `STR_INSNS` & `RENAME_ALIASES` (`TC-436`); wired `TATUM_NASM_INSNS` in Linux CI (`TC-437`). Debug/Release 329/329. |
+| 2026-12-27 | TC-438–440 | Delivered `ADR-0266`/`0267`/`0268`: native `tatum` `incbin` + `-M` asset deps (`TC-439`); `-MD`/`-MF`/`-MT` compile-and-emit deps with failure atomicity (`TC-440`); 3-OS Ninja CI matrix + `tools/check_inv08_golden.py` + weekly `sanitizers.yml` (`TC-438`). Debug/Release 329/329. |
+| 2026-12-27 | TC-433–437 | Wave 1 cleanup: fixed doc drift & slimmed status snapshot + drafted `ADR-0266`/`0267`/`0268` (`TC-433`); unified `.githooks/pre-commit` (`TC-434`); shared `objfmt_coff_name` (`TC-435` / `BUG-065`); binary-searched `STR_INSNS` & `RENAME_ALIASES` (`TC-436`); wired `TATUM_NASM_INSNS` in CI (`TC-437`). |
 | 2026-12-26 | TC-432 | Upgraded `dev-test-playbook.md` to 8-step lifecycle with Code Review and Push order. |
 | 2026-12-26 | TC-431 | Aligned `tatum` with tri-repo Wave E governance baseline (`tools/`). |
 | 2026-12-26 | TC-430 | Aligned tri-repo governance tooling (`tools/verify.py`, `tools/notify.py`, moved doc gates to `tools/`); Debug/Release 329/329. |
-| 2026-12-26 | TC-429 | Developer env isolation (`tools/env_config.py`, `.tatum.local.example.json`, `tools/doctor.py`, `environment-reproducibility.md`). |
 
 *(Earlier batches `TC-415`–`TC-428` are archived in [`development-log.md`](./development-log.md) and `.ai/task-cards/INDEX.md`.)*
 
@@ -41,8 +41,8 @@ source_of_truth: true
 
 ## Next Steps (recommended order)
 
-1. **Owner review of `Proposed` ADRs**: `ADR-0256`, `ADR-0261`, `ADR-0266` (native `incbin`), `ADR-0267` (`-MD`/`-MF`/`-MT`), and `ADR-0268` (Windows/macOS CI + scheduled sanitizers).
-2. **`matum` gap intake** via the cross-repo §3.3 protocol; no `matum`-side change is authorised from this repository.
+1. **Owner review of remaining `Proposed` ADRs**: `ADR-0256`, `ADR-0261`.
+2. **Wave 2 structural backlog**: `TatumOptions` grouped sub-structs + `struct_size` (F-11), `tatum-link` MSVC `.lib` import libs / ELF GOT / ELF32 `.a` / COMDAT selection rules, decoupling `tatum_preproc` → `tatum_asm`, and splitting oversized functions.
 3. **Do not re-review closed ground**: the 86 NASM-lenient aliases stay frozen (`insn-form-gap-audit-2026-12.md`, ADR-0123/0204/0206 — AMX 32-bit needs a new ADR); `bt` has no EVEX/NF shapes (ADR-0189); 10 P20 candidates characterised (ADR-0074 §4.2); 4 disassembler boundaries are all `rip-rel` (ADR-0195); 16-bit DOS linking non-goals frozen (ADR-0257).
 
 ## Open Items and Known Issues (unclosed items only)
@@ -59,7 +59,7 @@ source_of_truth: true
 | Unsupported NASM-dialect items | Recorded per ADR-0074 §4.2: narrow-field `wrt` (`AS256`), 64-bit `[es:…]` (`AS056`), 10 audit candidates | ADR-0074 §4.2 |
 | 4 disassembler expressiveness boundaries | All are `rip-rel` (`{evex}` output removes EVEX/VEX shadow ambiguity, ADR-0195) | `design-disassembler.md` §8/§8.1 |
 | Disassembler throughput | NFR-08 measured (11.3 / 21.4 / 8.5 / 123.1 MB/s); criteria define measurement, not numeric threshold | `requirements.md` NFR-08; ADR-0066 |
-| Test-environment & CI coverage | Linux CI (`ubuntu-latest`, NASM 3.02 pinned via TC-427, `TATUM_NASM_INSNS` wired via TC-437) and local Windows (Node v22.23.4, NASM 3.02, iced-x86) pass 329/329 (platform skips only). macOS has no CI or local run yet (see Proposed `ADR-0268`) | `operations.md` §1; `ADR-0268` |
+| Test-environment & CI coverage | `.github/workflows/ci.yml` covers `ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` via Ninja presets + `tools/check_inv08_golden.py` (ADR-0268 / TC-438); `.github/workflows/sanitizers.yml` runs weekly Clang ASan/UBSan + corpus replay | `operations.md` §1; `ADR-0268` |
 
 ## Key Numbers (2026-12-27, measured by command)
 
@@ -69,7 +69,7 @@ source_of_truth: true
 | CTest | **330** registered (`gen_test_docs.py --check`); Debug/Release full `ctest` **329/329** (2 Windows skips: `elf32_e2e`, `macho64_e2e`; `fuzz_short` is `-DTATUM_FUZZ=ON` only) |
 | Executables | 5: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` |
 | Unit tests (selected updated) | 35 binaries; `test_link_coff` **61**, `test_ar_lib` **169**, `test_theme` **290**, `test_lang_asm_*` **15205**, `test_lang_disasm` **11193**, `test_exec` **248** (full table in `testing.md`) |
-| Python black box | `tatum` **503** cases, `tatum-dbg` 70 cases; lexer diff corpus 107 cases |
+| Python black box | `tatum` **505** cases, `tatum-dbg` 70 cases; lexer diff corpus 107 cases |
 | Diagnostic error codes | **606**; coverage **1684/1684 (100%)**, hard gate |
 | Controlled docs / ID refs / ADRs | **364** / **7500** / **268** (`check_docs.py`; `docs/zh-Hans/` is translation mirror, not counted) |
 | zh-Hans mirror parity | **360** mirrored pairs: **137** aligned, **223** behind baseline (`tests/zh_hans_mirror_baseline.txt`), **0** ahead |

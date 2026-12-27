@@ -473,13 +473,133 @@ bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir, int wid
     return ok;
 }
 
-/* `incbin "file"[, skip[, count]]`（TC-121 / ADR-0085，仅 NASM 方言）。
- *
- * 与 NASM 的 I_INCBIN 不同，这里在汇编层直接读文件：预处理器已经把源文件
- * 展开完了，`--no-preprocess` 的输入可能根本没走过 %pathsearch。skip/count
- * 必须在布局期求值（NASM 也把它们标成 critical），第一趟只算长度、第二趟
- * 才读字节。文件先按字面路径找，再依次试 -I 目录；-M 依赖表不含被嵌文件
- * （ADR-0085 D8 的登记偏离）。 */
+static bool incbin_is_abs(const char *p) {
+    if (!p || !p[0]) {
+        return false;
+    }
+    if (p[0] == '/' || p[0] == '\\') {
+        return true;
+    }
+    if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':') {
+        return true;
+    }
+    return false;
+}
+
+char *lang_incbin_resolve(const char *src_file, const char *name, const char *const *include_dirs,
+                          int n_include_dirs) {
+    if (!name || !name[0]) {
+        return NULL;
+    }
+    /* 1. Relative to including source file's directory (ADR-0266). */
+    if (!incbin_is_abs(name) && src_file && src_file[0] && strcmp(src_file, "<stdin>") != 0) {
+        const char *slash = NULL;
+        for (const char *p = src_file; *p; p++) {
+            if (*p == '/' || *p == '\\') {
+                slash = p;
+            }
+        }
+        if (slash) {
+            size_t dlen = (size_t)(slash - src_file);
+            size_t nlen = strlen(name);
+            char *cand = (char *)xmalloc(dlen + 1 + nlen + 1);
+            memcpy(cand, src_file, dlen);
+            cand[dlen] = '/';
+            memcpy(cand + dlen + 1, name, nlen + 1);
+            FILE *f = fopen_utf8(cand, "rb");
+            if (f) {
+                fclose(f);
+                return cand;
+            }
+            free(cand);
+        }
+    }
+    /* 2. Literal path (CWD or absolute). */
+    {
+        FILE *f = fopen_utf8(name, "rb");
+        if (f) {
+            fclose(f);
+            return str_dup(name);
+        }
+    }
+    /* 3. -I include search directories. */
+    size_t nlen = strlen(name);
+    for (int i = 0; i < n_include_dirs; i++) {
+        size_t len = strlen(include_dirs[i]) + 1 + nlen + 1;
+        char *cand = (char *)xmalloc(len);
+        snprintf(cand, len, "%s/%s", include_dirs[i], name);
+        FILE *f = fopen_utf8(cand, "rb");
+        if (f) {
+            fclose(f);
+            return cand;
+        }
+        free(cand);
+    }
+    return NULL;
+}
+
+void lang_ir_collect_incbin_deps(LangIr *ir, const char *src_file, const char *const *include_dirs,
+                                 int n_include_dirs, LangPool *pool) {
+    if (!ir || !pool) {
+        return;
+    }
+    for (size_t i = 0; i < ir->n; i++) {
+        const LangIrStmt *s = &ir->v[i];
+        if (s->is_assert || s->n < 2) {
+            continue;
+        }
+        size_t pos = 0;
+        /* Skip leading label: */
+        if (pos + 1 < s->n && s->v[pos].kind == LANG_TOK_IDENT && s->v[pos + 1].text &&
+            strcmp(s->v[pos + 1].text, ":") == 0) {
+            pos += 2;
+        }
+        if (pos >= s->n) {
+            continue;
+        }
+        /* Handle optional `times <expr> incbin "..."`. */
+        if (s->v[pos].kind == LANG_TOK_IDENT && strcasecmp(s->v[pos].text, "times") == 0) {
+            size_t k = pos + 1;
+            while (k < s->n &&
+                   !(s->v[k].kind == LANG_TOK_IDENT && strcasecmp(s->v[k].text, "incbin") == 0)) {
+                k++;
+            }
+            pos = k;
+        }
+        if (pos + 1 >= s->n || s->v[pos].kind != LANG_TOK_IDENT ||
+            strcasecmp(s->v[pos].text, "incbin") != 0) {
+            continue;
+        }
+        const LangTok *fn = &s->v[pos + 1];
+        if (fn->kind != LANG_TOK_STRING || !fn->text || fn->text[0] == '\0') {
+            continue;
+        }
+        size_t slen = strlen(fn->text);
+        if (slen < 2) {
+            continue;
+        }
+        unsigned char *raw = (unsigned char *)xmalloc(slen + 1);
+        size_t raw_n = 0;
+        if (quote_decode(fn->text, slen, raw, slen + 1, &raw_n, NULL) == QUOTE_OK && raw_n > 0 &&
+            !memchr(raw, 0, raw_n)) {
+            char *name = (char *)xmalloc(raw_n + 1);
+            memcpy(name, raw, raw_n);
+            name[raw_n] = '\0';
+            const char *base_file = (s->file && s->file[0]) ? s->file : src_file;
+            char *resolved = lang_incbin_resolve(base_file, name, include_dirs, n_include_dirs);
+            if (resolved) {
+                lang_ir_add_dep(ir, lang_pool_intern(pool, resolved, strlen(resolved)));
+                free(resolved);
+            }
+            free(name);
+        }
+        free(raw);
+    }
+}
+
+/* `incbin "file"[, skip[, count]]` (ADR-0085 / ADR-0266, native tatum and NASM).
+ * Resolves relative to the including source file's directory, then literal path,
+ * then -I directories; records resolved paths into deps_ir when tracking deps. */
 bool asm_incbin(Asm *a, const LangIrStmt *s, size_t body) {
     if (body >= s->n) {
         diag_error_c_at("AS250", a->file, s->line, s->col, "incbin requires a quoted file name");
@@ -557,13 +677,14 @@ bool asm_incbin(Asm *a, const LangIrStmt *s, size_t body) {
 
     FILE *f = NULL;
     if (ok) {
-        f = fopen_utf8(name, "rb");
-        for (int i = 0; !f && i < a->n_include_dirs; i++) {
-            size_t len = strlen(a->include_dirs[i]) + 1 + raw_n + 1;
-            char *cand = (char *)xmalloc(len);
-            snprintf(cand, len, "%s/%s", a->include_dirs[i], name);
-            f = fopen_utf8(cand, "rb");
-            free(cand);
+        const char *base_file = (s->file && s->file[0]) ? s->file : a->file;
+        char *resolved = lang_incbin_resolve(base_file, name, a->include_dirs, a->n_include_dirs);
+        if (resolved) {
+            f = fopen_utf8(resolved, "rb");
+            if (f && a->deps_ir) {
+                lang_ir_add_dep(a->deps_ir, lang_pool_intern(a->pool, resolved, strlen(resolved)));
+            }
+            free(resolved);
         }
         if (!f) {
             diag_error_c_at("AS252", a->file, fn->line, fn->col, "cannot open incbin file '%s'",

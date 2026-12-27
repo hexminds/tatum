@@ -926,13 +926,80 @@ bool pp_define_cmdline(PP *pp, const char *def) {
  * 结果攒进内存 SBuf。两者都跳过「临时文件 + 成功后替换」的落盘逻辑与
  * `-M` 分支——调用方负责回收。这条路径只用于「预处理结果喂给下一段」：
  * 用户可见的产物一律走 `output`。 */
+/* Scan expanded NASM text for `incbin "<path>"` directives and add resolved paths
+ * to pp->deps so `tatum --syntax=nasm -M` tracks binary assets (ADR-0266). */
+static void preproc_collect_incbin_deps(PP *pp, const char *src_file, const char *text,
+                                        const char *const *incdirs, int n_incdirs) {
+    if (!text) {
+        return;
+    }
+    const char *p = text;
+    while (*p) {
+        const char *line_end = strchr(p, '\n');
+        const char *q = p;
+        while (*q == ' ' || *q == '\t') {
+            q++;
+        }
+        /* Skip optional label: */
+        const char *id_start = q;
+        while ((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9') ||
+               *q == '_' || *q == '.' || *q == '$' || *q == '?' || *q == '@') {
+            q++;
+        }
+        if (q > id_start && *q == ':') {
+            q++;
+            while (*q == ' ' || *q == '\t') {
+                q++;
+            }
+        } else {
+            q = id_start;
+        }
+        /* Match `incbin` keyword followed by whitespace and a quoted string. */
+        if (strncasecmp(q, "incbin", 6) == 0 && (q[6] == ' ' || q[6] == '\t')) {
+            q += 6;
+            while (*q == ' ' || *q == '\t') {
+                q++;
+            }
+            if (*q == '"' || *q == '\'') {
+                char quote = *q++;
+                const char *s = q;
+                while (*q && *q != quote && *q != '\n' && *q != '\r') {
+                    if (*q == '\\' && q[1]) {
+                        q += 2;
+                    } else {
+                        q++;
+                    }
+                }
+                if (*q == quote && q > s) {
+                    size_t n = (size_t)(q - s);
+                    char *raw = (char *)malloc(n + 1);
+                    if (!raw) {
+                        diag_oom();
+                    }
+                    memcpy(raw, s, n);
+                    raw[n] = '\0';
+                    char *resolved = lang_incbin_resolve(src_file, raw, incdirs, n_incdirs);
+                    if (resolved) {
+                        dep_add(pp, resolved);
+                        free(resolved);
+                    }
+                    free(raw);
+                }
+            }
+        }
+        p = line_end ? line_end + 1 : p + strlen(p);
+    }
+}
+
 static int run_stream_into(FILE *in, const char *input_name, const char *output, FILE *sink,
                            SBuf *sink_mem, const TatumOptions *opt, int pass,
                            TatumPragmas *pragmas) {
     diag_reset();
 
     bool emit_deps = !sink && !sink_mem && opt && opt->emit_dependencies != 0;
-    if (emit_deps && !output && (!input_name || strcmp(input_name, "<stdin>") == 0)) {
+    bool collect_md_deps = sink_mem != NULL && pragmas != NULL && opt && opt->emit_dep_file != 0;
+    if (emit_deps && !output && !(opt && opt->dep_target) &&
+        (!input_name || strcmp(input_name, "<stdin>") == 0)) {
         diag_error_c("CL007", NULL, 0,
                      "dependency output requires an output file "
                      "when reading from standard input");
@@ -941,9 +1008,14 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
 
     FILE *out = sink;
     char *temp_path = NULL;
+    SBuf dep_buf;
+    sbuf_init(&dep_buf);
+    bool capture_dep_mem = emit_deps && opt && opt->syntax == TATUM_SYNTAX_NASM;
     if (!sink && !sink_mem) {
         out = stdout;
-        if (emit_deps) {
+        if (capture_dep_mem) {
+            out = NULL;
+        } else if (emit_deps) {
             /* -M：预处理文本仅用于触发依赖收集，写入临时流后丢弃 */
             out = tatum_tmpfile();
             if (!out) {
@@ -963,7 +1035,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
 
     PP pp;
     pp_init(&pp, out);
-    pp.out_mem = sink_mem;
+    pp.out_mem = capture_dep_mem ? &dep_buf : sink_mem;
     /* 标准宏族要报的构建期事实（ADR-0080 D1）：格式名与趟号。趟号由调用方
      * 给定——只预处理是 3，`asm` 流水线的第一段也按**终趟** 2 报，这样
      * `db __?PASS?__` 的字节与 NASM 的终趟一致。 */
@@ -1041,18 +1113,33 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
         }
     }
 
-    if (emit_deps && input_name && strcmp(input_name, "<stdin>") != 0) {
+    if ((emit_deps || collect_md_deps) && input_name && strcmp(input_name, "<stdin>") != 0) {
         /* 主输入文件本身也是依赖项；%include 另由 pp_do_file 记录 */
         dep_add(&pp, input_name);
     }
     bool ok = pp_process_stream(&pp, in, input_name);
 
+    if (capture_dep_mem && ok) {
+        preproc_collect_incbin_deps(&pp, input_name, dep_buf.data, opt ? opt->include_dirs : NULL,
+                                    opt ? opt->n_include_dirs : 0);
+    }
+    sbuf_free(&dep_buf);
+
+    if (collect_md_deps && ok) {
+        pragmas->deps = pp.deps;
+        pragmas->n_deps = pp.n_deps;
+        pp.deps = NULL;
+        pp.n_deps = 0;
+        pp.cap_deps = 0;
+    }
+
     /* 依赖规则必须在 pp_destroy 之前生成（依赖列表属于 PP） */
     SBuf rule;
     sbuf_init(&rule);
     if (emit_deps && ok) {
-        if (output) {
-            build_dep_rule(&pp, output, &rule);
+        const char *target_override = (opt && opt->dep_target) ? opt->dep_target : output;
+        if (target_override) {
+            build_dep_rule(&pp, target_override, &rule);
         } else {
             char *target = dep_default_target(input_name);
             build_dep_rule(&pp, target, &rule);
@@ -1063,25 +1150,28 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
     pp_destroy(&pp);
 
     if (emit_deps) {
-        (void)fclose(out); /* 预处理结果丢弃 */
+        if (out) {
+            (void)fclose(out); /* 预处理结果丢弃 */
+        }
+        const char *dep_dst = (opt && opt->dep_file) ? opt->dep_file : output;
         if (ok) {
-            if (output) {
-                temp_path = outfile_temp_path(output);
+            if (dep_dst) {
+                temp_path = outfile_temp_path(dep_dst);
                 FILE *df = fopen_utf8(temp_path, "w");
                 if (!df) {
-                    diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
+                    diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", dep_dst);
                     ok = false;
                 } else {
                     if (rule.len > 0 && fwrite(rule.data, 1, rule.len, df) != rule.len) {
-                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
+                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", dep_dst);
                         ok = false;
                     }
                     if (fclose(df) != 0) {
-                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
+                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", dep_dst);
                         ok = false;
                     }
-                    if (ok && !outfile_commit(temp_path, output)) {
-                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
+                    if (ok && !outfile_commit(temp_path, dep_dst)) {
+                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", dep_dst);
                         ok = false;
                     }
                 }
@@ -1192,6 +1282,10 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
     TatumOptions ln_opt = *opt;
     ln_opt.mode = TATUM_MODE_ASSEMBLE;
     rc = lang_run_text(input_name, mid.data ? mid.data : "", output, &ln_opt, &pragmas);
+    for (size_t i = 0; i < pragmas.n_deps; i++) {
+        free(pragmas.deps[i]);
+    }
+    free(pragmas.deps);
     sbuf_free(&mid);
     return rc;
 }

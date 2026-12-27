@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 436 张：Confirmed 220、Done 158、Completed 57、Complete 1。
+> 收录 439 张：Confirmed 220、Done 161、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（158）
+### Done（161）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -393,6 +393,9 @@
 | TC-435 | Share bounded COFF symbol/section Name codec in objfmt and fix divergent readers | L1 | 2026-12-27 | [TC-435-shared-coff-name-codec.md](TC-435-shared-coff-name-codec.md) |
 | TC-436 | Replace linear string/mnemonic alias scans with ASCII binary search | L1 | 2026-12-27 | [TC-436-vocab-binary-lookup.md](TC-436-vocab-binary-lookup.md) |
 | TC-437 | Point TATUM_NASM_INSNS at CI NASM 3.02 source so nasm_unimplemented_gen does not skip | L1 | 2026-12-27 | [TC-437-ci-nasm-insns-env.md](TC-437-ci-nasm-insns-env.md) |
+| TC-438 | Multi-platform CI matrix (Windows/macOS/Linux) and scheduled sanitizer/fuzz workflow | L2 | 2026-12-27 | [TC-438-ci-multiplatform-and-sanitizers.md](TC-438-ci-multiplatform-and-sanitizers.md) |
+| TC-439 | Enable native tatum incbin and record incbin binary assets in -M dependencies | L2 | 2026-12-27 | [TC-439-native-incbin-and-asset-deps.md](TC-439-native-incbin-and-asset-deps.md) |
+| TC-440 | Add -MD, -MF, and -MT compile-and-emit dependency options | L2 | 2026-12-27 | [TC-440-md-mf-mt-dependencies.md](TC-440-md-mf-mt-dependencies.md) |
 
 ### Completed（57）
 

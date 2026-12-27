@@ -43,6 +43,9 @@ typedef struct {
     bool line_markers;
     bool debug_info;
     bool dependencies;
+    bool emit_dep_file;                       /* -MD: assemble and emit .d file (ADR-0267) */
+    const char *dep_file;                     /* -MF <file> */
+    const char *dep_target;                   /* -MT <target> */
     char prefix;                              /* 0 表示命令行未指定，沿用配置文件/默认 */
     char comment;                             /* 0 表示命令行未指定 */
     int comment_keep_priority;                /* -1 表示命令行未指定 */

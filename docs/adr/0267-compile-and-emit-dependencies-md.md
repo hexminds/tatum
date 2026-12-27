@@ -1,8 +1,8 @@
 ---
 title: "Decouple dependency emission from object output and add -MD/-MF/-MT (L2)"
 adr_id: ADR-0267
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
 category: decision
@@ -11,7 +11,7 @@ source_of_truth: false
 
 # ADR-0267 Decouple Dependency Emission from Object Output and Add `-MD` / `-MF` / `-MT` (L2)
 
-- **Status**: Proposed (2026-12-27)
+- **Status**: Accepted (2026-12-27)
 - **Date**: 2026-12-27
 - **Scope**: CLI contract (`src/cli_args.c`, `src/cli_run.c`, `include/tatum/tatum.h`), dependency emission (`src/preproc_dep.c`, `src/lang_run.c`), `docs/keywords.md`, `docs/design-frontends.md`, `docs/high-level-design.md`, and CLI Golden tests.
 - **Related**: ADR-0260 (`--syntax` dialect unification), ADR-0266 (`incbin` asset dependency tracking), INV-07 (CLI public contract).
@@ -22,7 +22,7 @@ Currently, `-M` / `--dependencies` is a standalone mode mutually exclusive (`CL0
 
 Build systems such as Ninja (`depfile = $out.d`) and Make expect the assembler to emit the object file and its `.d` dependency file in a single invocation (`-MD -MF <depfile> -MT <target>`). Requiring two invocations doubles assembly wall-clock time or forces build systems to omit header/asset dependency tracking.
 
-## 2. Decision (Proposed)
+## 2. Decision
 
 1. **Preserve `-M` / `--dependencies` unchanged** (INV-07 backward compatibility): `-M` continues to emit dependencies only without producing an object file.
 2. **Add `-MD` (compile and emit dependencies)**: assembles normally (compatible with `-f`, `-o`, `-l`, `-g` across all four `--syntax` dialects) and, upon successful assembly, atomically writes a Makefile dependency file via `outfile_write_text`.

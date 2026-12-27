@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.509
+version: 0.510
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8666,3 +8666,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   - `TC-433`: aligned drifted sections in `docs/high-level-design.md`, `docs/design-linker.md`, `docs/charter.md`, and `docs/technology-selection.md` (+ `zh-Hans`); drafted `Proposed` `ADR-0266`, `ADR-0267`, `ADR-0268` and registered in `docs/adr/README.md`; slimmed `docs/development-status.md` from 24.4 KB to ~11 KB with command-verified 2026-12-27 numbers.
 - **Verification**: `python tools/format.py --check` (151 files OK); `python tools/verify.py` Debug **329/329 (17.7s)**, Release **329/329 (23.6s)** (2 expected Windows skips, 0 warnings); `python tools/verify.py --docs-only` 7/7 OK; `python tools/gen_context_map.py --check` OK; `sh .githooks/pre-commit` OK.
 - **Open**: left uncommitted for user review (no §9 commit authorization); `ADR-0266`/`0267`/`0268` remain `Proposed` awaiting owner decision.
+
+
+## 2026-12-27 TC-438..TC-440 Promote and implement ADR-0266, ADR-0267, ADR-0268
+
+- **Scope**: Promoted owner-approved `ADR-0266`, `ADR-0267`, and `ADR-0268` to `Accepted` and delivered all three L2 batches (`TC-438`, `TC-439`, `TC-440`).
+- **Changes**:
+  - `TC-439` (`ADR-0266`): enabled `incbin "path"[, skip[, count]]` in native `--syntax=tatum` (`src/lang_asm.c`), extracted shared `lang_incbin_resolve()` + `lang_ir_collect_incbin_deps()` (`src/lang_asm_data.c`), initialized `a->deps_ir = NULL` in `asm_init` (`src/lang_asm_output.c`), wired `incbin` asset dependency tracking into `-M` for both native `tatum` (`src/lang_run.c`) and `nasm` (`src/preproc.c`), updated `tests/unit/test_lang_asm_data.c`, and added `test_native_incbin_and_asset_dependencies` in `tests/unit_tests/__init__.py`.
+  - `TC-440` (`ADR-0267`): added `emit_dep_file`, `dep_file`, `dep_target` to `TatumOptions` (`include/tatum/tatum.h`) and preprocessor dep forwarding via `src/pragma.h`; added `-MD`, `-MF <file>`, `-MT <target>` normalization and validation (`src/cli_args.c`, `src/cli_run.c`), atomic `.d` output on assembly success across all four dialects (`src/lang_run.c`, `src/preproc.c`), and `test_md_mf_mt_compile_and_emit_dependencies` in `tests/unit_tests/__init__.py`; regenerated `docs/diagnostics.md` (`tests/gen_diag_codes.py`).
+  - `TC-438` (`ADR-0268`): expanded `.github/workflows/ci.yml` to `ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` via Ninja presets, added `tools/check_inv08_golden.py` (5-format SHA-256 determinism gate, verified 5/5 on Debug & Release), and added weekly + manual `.github/workflows/sanitizers.yml`; synced `docs/technology-selection.md` (+ `zh-Hans`) and `docs/high-level-design.md`.
+- **Verification**: `python tools/format.py --check` (151 files OK); `python tools/verify.py` Debug 329/329 & Release 329/329 (0 warnings); `python tools/check_inv08_golden.py` 5/5 OK on Debug & Release; `python tools/verify.py --docs-only` 7/7 OK.
+- **Open**: left uncommitted for user review (no §9 commit authorization).
