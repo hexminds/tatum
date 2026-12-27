@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>lang_doc_struct.ttm API</title>
+<style>
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; }
+td ul { margin: 4px 0; padding-left: 18px; }
+td div { margin: 2px 0; }
+</style></head>
+<body>
+<h1>lang_doc_struct.ttm API</h1>
+<nav><a href="#Point">Point</a> <a href="#Outer">Outer</a> <a href="#Empty">Empty</a></nav>
+<table>
+<thead>
+<tr><th>Name</th><th>Loc</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr id="Point">
+<td><code>Point</code><br><small>struct</small></td>
+<td>5:2</td>
+<td>record</td>
+<td>2D point record in natural alignment.<ul>
+<li><code>x</code> (<code>word</code>)</li>
+<li><code>y</code> (<code>word</code>)</li>
+</ul>
+</td>
+</tr>
+<tr id="Outer">
+<td><code>Outer</code><br><small>struct</small></td>
+<td>13:2</td>
+<td>&mdash;</td>
+<td>Outer record with a nested point and packed tail.<ul>
+<li><code>origin</code> (<code>Point</code>)</li>
+<li><code>tag</code> (<code>byte</code>)</li>
+</ul>
+</td>
+</tr>
+<tr id="Empty">
+<td><code>Empty</code><br><small>struct</small></td>
+<td>20:2</td>
+<td>&mdash;</td>
+<td>Empty struct documented through an explicit target.</td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>

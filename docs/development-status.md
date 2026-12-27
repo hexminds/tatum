@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.342
+version: 2.343
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -23,7 +23,7 @@ source_of_truth: true
 
 | Date | Card | Summary |
 | --- | --- | --- |
-| 2026-12-28 | TC-467 | Governance/draft round (no product code): `TC-458` committed locally in `990d19c3` (not pushed; inbox handoff left untracked); owner blessed `TC-458` whitelist deviations and chose Route A for `#struct` doc comments; drafted `ADR-0277` and `TC-467` (committed as draft in `090f4266`), then promoted `ADR-0277` to `Accepted` and confirmed `TC-467` in a separate commit per owner instruction. |
+| 2026-12-28 | TC-467 | `#struct` in `--emit-doc` (`ADR-0277`): `LANG_DOC_STRUCT` binding via adjacency and `@target`, source field `name`/`type` list (`LangDocItem.fields`) rendered in JSON/Markdown/HTML with no layout offsets and existing `lang_doc.*` Goldens unchanged; red phase `test_lang_doc` 14/53 failed and 3/3 new Goldens failed, green `test_lang_doc` 80 checks and 9/9 `golden_lang_doc`; drafts committed separately in `090f4266` (ADR Proposed) and `e0527fcf` (ADR Accepted). |
 | 2026-12-28 | TC-458 | P30 Batch 2B: native `#struct` layout directive (`ADR-0276`) — definition-time C-style layout (`packed`, `align(N)`, nesting) bound as flattened `Name.field` / `Name.__size__` / `Name.__align__` constants plus `sizeof(Name)`; parser-only dotted qualified names (lexer untouched) with per-token fallback on scope miss; `EX077`–`EX080`; new `src/lang_exec_struct.c`, `test_lang_exec` 741 checks, NASM 3.02 `struc` cross-check (6 cases); Debug/Release CTest 330/330 |
 | 2026-12-28 | TC-461 | P30 plan sync: `docs/plan/p30-toolchain-maturity-plan.md` (0.2 → 0.3) records the outcome of every executed batch (1A `TC-455`, 1B `TC-456`, 1C `TC-459` + `TC-460`, 2A `TC-457`), updates the baseline line, and resolves the forward card-number collision (`TC-459`/`TC-460`/`TC-461` were issued during Batch 1C and the plan sync): Batch 2B keeps `TC-458`, Batches 2C–3D become `TC-462`–`TC-466`. |
 | 2026-12-28 | TC-460 | P30 Batch 1C follow-up: fixed the three memory-safety defects the sanitizer job surfaced — `BUG-070` (`check_nobits_write` read `a->secs[-1]` when no section was entered), `BUG-071` (`%undefalias` use-after-free in the macro store) and `BUG-072` (a flat-binary test fixture declared 25 bytes over a 24-byte buffer). The remote Ubuntu ASan tree is **329/329** and the sanitizer job's 37-case scope is green; Windows Debug/Release stay **329/329**. |
@@ -53,7 +53,7 @@ source_of_truth: true
 
 ## Next Steps (recommended order)
 
-1. **Next P30 language batch / commit review**: `TC-458` is committed locally in `990d19c3` (not pushed; commit message `feat(lang-asm): TC-458 deliver native #struct layout directive (ADR-0276)`). `ADR-0277` is `Accepted` and `TC-467` (`#struct` in `--emit-doc`) is `Confirmed` (owner, 2026-12-28); implementation of `TC-467` proceeds by TDD. Next P30 batch after it is Batch 2C (`TC-462`).
+1. **Next P30 language batch / commit review**: `TC-458` (`990d19c3`) is on `origin/master` (pushed externally at 02:55). Draft/accept commits `090f4266` and `e0527fcf` are local and unpushed. `TC-467` (`#struct` in `--emit-doc`, `ADR-0277`) is implemented and fully verified (`Done`, card whitelist complete), **uncommitted in the working tree awaiting owner §9 commit authorization**. Next planned P30 batch after commit is Batch 2C (`TC-462`).
 2. **Build/docs follow-ons**: `TC-459` (P30 Batch 1C) is committed and pushed (`5871d345`, `5bf1468c`, `e5114542`) but its **final CI verification is blocked account-side** — the organisation's GitHub Actions spending limit was reached, so the last run could not start a single job; raise the limit under *Billing & plans* and re-run `gh run rerun 52142351782 --failed` to close the matrix. The three memory-safety defects the sanitizer job surfaced (`BUG-070`/`BUG-071`/`BUG-072`) are fixed in `TC-460` and green under ASan on the remote Ubuntu host. Also awaiting triage in `.ai/inbox/`: `2026-12-28-tatum-playground-c11-embedding-api.md` (P1 headless C11 embedding API for `tatum-playground` WASM; L2 ADR + owner scope decision needed before code, Phases 1–3). Remaining optional hygiene: zh-Hans mirrors for `ADR-0266`–`0270`, `ADR-0276` and the P30 plan.
 3. **Do not re-review closed ground**: the 86 NASM-lenient aliases stay frozen (`insn-form-gap-audit-2026-12.md`, ADR-0123/0204/0206 — AMX 32-bit needs a new ADR); `bt` has no EVEX/NF shapes (ADR-0189); 10 P20 candidates characterised (ADR-0074 §4.2); 4 disassembler boundaries are all `rip-rel` (ADR-0195); 16-bit DOS linking non-goals frozen (ADR-0257).
 
@@ -70,7 +70,6 @@ source_of_truth: true
 | `tatum-dbg` terminal coverage | Windows Terminal, legacy conhost, and Linux real-terminal checklists 1–13 verified; `auto` fallback / `DB010` / `CL024` real-terminal branches have no test env (deterministic probe evidence stands) | `operations.md` §3; ADR-0108/0109 |
 | Unsupported NASM-dialect items | Recorded per ADR-0074 §4.2: narrow-field `wrt` (`AS256`), 64-bit `[es:…]` (`AS056`), 10 audit candidates | ADR-0074 §4.2 |
 | 4 disassembler expressiveness boundaries | All are `rip-rel` (`{evex}` output removes EVEX/VEX shadow ambiguity, ADR-0195) | `design-disassembler.md` §8/§8.1 |
-| `#struct` doc-comment model | Owner chose follow-up Route A (2026-12-28): `ADR-0277` (`Proposed`) and `TC-467` (`Draft`) drafted to add `#struct` binding and source-level field names/types to `--emit-doc` without layout offsets. `ADR-0277` Accepted and `TC-467` Confirmed (2026-12-28); implementation in progress | `ADR-0277`; `TC-467` |
 | Disassembler throughput | NFR-08 measured (11.3 / 21.4 / 8.5 / 123.1 MB/s); criteria define measurement, not numeric threshold | `requirements.md` NFR-08; ADR-0066 |
 | Test-environment & CI coverage | `.github/workflows/ci.yml` covers `ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` via Ninja presets + `tools/check_inv08_golden.py` (ADR-0268 / TC-438); `.github/workflows/sanitizers.yml` runs weekly Clang ASan/UBSan + corpus replay. Local macOS 11.7.11 verification done in `TC-449`–`TC-453` (AppleClang 11, Python 3.9.8, CMake 4.5.1 + NASM 3.02 from source); 6 documented SKIPs on that host (`nasm_unimplemented_gen`, `web_demo_smoke`, `link_pe64_e2e`, `link_pe32_e2e`, `elf32_e2e`, `iced_check_8086`); `clang-format` 23.1.4 installed in a temporary venv for the formatting gate. **State (TC-459)**: the matrix had been red since it was introduced; after the UTF-8 stdout, NASM 3.02 and ASCII-directory repairs the last fully observed run (`52141555376`) had `format-check`, both `ubuntu-latest` and both `macos-latest` cells green and only **1** failing Windows case (`win64_coff_struct`, since fixed but not yet re-verified). The final run and its rerun could not start any job: the organisation's Actions spending limit was reached, which is an account-level block, not a tree defect. The sanitizer job's **own** flags (`-fsanitize=address,undefined -fno-sanitize-recover=all`) were verified locally on the remote Ubuntu host: **37/37** in the job's scope and **329/329** overall, with no UBSan runtime error — so the Clang job has no known remaining failure besides the billing block | `operations.md` §1; `ADR-0268`; `SESSION-20261227-06`; `TC-459`; `TC-460`; `TC-461` |
 
@@ -79,12 +78,12 @@ source_of_truth: true
 | Metric | Value |
 | --- | --- |
 | `insns.dat` | 4947 lines; 4243 forms; 1873 mnemonics; 115 capability keys; 101 operand words / 13 encoding kinds |
-| CTest | **330** registered (`ctest -N`); Windows Debug/Release full `ctest` **330/330** measured on `TC-458` (2 Windows skips: `elf32_e2e`, `macho64_e2e`); **macOS 11.7.11** Debug/Release full `ctest`: **329/329** reported passed (6 SKIP, 0 failed; `fuzz_short` is `-DTATUM_FUZZ=ON` only) |
+| CTest | **333** registered; Windows Debug/Release full `ctest` **333/333** measured on `TC-467` via `python tools/verify.py` (2 Windows skips: `elf32_e2e`, `macho64_e2e`); **macOS 11.7.11** Debug/Release full `ctest`: **329/329** reported passed (6 SKIP, 0 failed; `fuzz_short` is `-DTATUM_FUZZ=ON` only) |
 | Executables | 5: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` |
-| Unit tests (selected updated) | 35 binaries; `test_link_macho_dyn` **62**, `test_lang_obj` **805**, `test_link_coff` **61**, `test_ar_lib` **169**, `test_theme` **290**, `test_lang_exec` **741**, `test_lang_asm_*` **15205**, `test_lang_disasm` **11193**, `test_exec` **248** (full table in `testing.md`) |
+| Unit tests (selected updated) | 35 binaries; `test_link_macho_dyn` **62**, `test_lang_obj` **805**, `test_link_coff` **61**, `test_ar_lib` **169**, `test_theme` **290**, `test_lang_exec` **741**, `test_lang_doc` **80**, `test_lang_asm_*` **15205**, `test_lang_disasm` **11193**, `test_exec` **248** (full table in `testing.md`) |
 | Python black box | `tatum` **505** cases, `tatum-dbg` 70 cases; lexer diff corpus 107 cases |
 | Diagnostic error codes | **611**; coverage **1723/1723 (100%)**, hard gate |
-| Controlled docs / ID refs / ADRs | **375** / **7772** / **277** (`check_docs.py`; `docs/zh-Hans/` is translation mirror, not counted); zh-Hans mirror **146** aligned / **219** behind baseline / **0** ahead |
+| Controlled docs / ID refs / ADRs | **375** / **7778** / **277** (`check_docs.py`; `docs/zh-Hans/` is translation mirror, not counted); zh-Hans mirror **146** aligned / **219** behind baseline / **0** ahead |
 | Requirements / risks | 106 FR + 8 NFR (all traced in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
 | Memory safety / stress / disasm | ASan 3000 rounds 0 findings; libFuzzer 20k rounds green; floor 9.7 MB; disasm 11.3 / 21.4 / 8.5 / 123.1 MB/s |
 | Parallel test runner | `unit_python`: **505** cases; Windows Debug idle host **14.0 s** serial → **3.7 s** with `--jobs 4` → **2.2 s** with `--jobs 8`; Linux (GCC 15.2) CTest **2.8 s**; default in CTest is 4 shards (`TATUM_UNIT_PYTHON_JOBS`) |

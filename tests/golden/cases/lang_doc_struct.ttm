@@ -1,0 +1,26 @@
+/**
+ * @brief 2D point record in natural alignment.
+ * @type record
+ */
+#struct Point {
+    x: word,
+    y: word
+}
+
+/**
+ * @brief Outer record with a nested point and packed tail.
+ */
+#struct packed align(8) Outer {
+    origin: Point,
+    tag: byte
+}
+
+#const POINT_BYTES = 8
+
+#struct Empty {
+}
+
+/**
+ * @brief Empty struct documented through an explicit target.
+ * @target Empty
+ */

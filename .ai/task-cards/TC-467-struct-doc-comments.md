@@ -2,7 +2,7 @@
 card_id: TC-467
 title: Teach the --emit-doc model to document native #struct declarations
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-28
 related_adr: [ADR-0277]
@@ -41,7 +41,7 @@ attaching the text to a following `#const`/label or dropping it with `DC001`.
    - `docs/guide-user-manual.md` and `docs/zh-Hans/guide-user-manual.md`: extend the `--emit-doc` paragraph (§3.2, aligned mirror at 0.56) to mention `#struct` field documentation and the offset exclusion; copy English `version:`/`last_reviewed:` into the mirror and bump the English doc once (`+0.1`).
    - `docs/high-level-design.md`: update the `lang_doc` module description if it enumerates documentable kinds (currently line ~110) and bump once (`+0.1`) only if content changed.
    - `docs/adr/README.md`: flip the `ADR-0277` index row Status to `Accepted` **only after** the owner promotes the ADR file, bumping `docs/adr/README.md` once for that commit (handled in the acceptance commit or the implementation commit, never twice).
-   - `docs/development-status.md`, `docs/development-log.md`, `.ai/sessions/SESSION-*.md`, `.ai/task-cards/INDEX.md`: close-out sync and handoff per AGENTS.md §2.
+   - `docs/development-status.md`, `docs/development-log.md`, `docs/context-map.md` (regenerated section map), `.ai/sessions/SESSION-*.md`, `.ai/task-cards/INDEX.md`: close-out sync and handoff per AGENTS.md §2.
 
 2. **Approach**:
    - Reuse the existing `LangDocItem` pipeline end to end; do not modify `LangStmt`, `LangStructField`, parser, lexer or `lang_run.c` (all three renderers read `LangDocModel` built in `lang_run.c:321`).
@@ -73,7 +73,7 @@ attaching the text to a following `#const`/label or dropping it with `DC001`.
 - `docs/guide-user-manual.md`, `docs/zh-Hans/guide-user-manual.md`
 - `docs/high-level-design.md`
 - `docs/adr/README.md` (only to sync `ADR-0277` Status after owner promotes it)
-- `docs/development-status.md`, `docs/development-log.md`
+- `docs/development-status.md`, `docs/development-log.md`, `docs/context-map.md` (regenerated only)
 - `.ai/task-cards/TC-467-*`, `.ai/task-cards/INDEX.md`, `.ai/sessions/*`
 
 ## Explicitly Forbidden
@@ -87,30 +87,52 @@ attaching the text to a following `#const`/label or dropping it with `DC001`.
 ## Test Plan (fill in before implementation)
 - Tests added/modified: `tests/unit/test_lang_doc.c` (new struct doc cases alongside the existing 29 checks); three new Golden cases `golden_lang_doc_struct_{json,markdown,html}` in `tests/golden/CMakeLists.txt` + `tests/test-cases.cmake`.
 - Red-phase command and expected failure:
-  - Build debug `python tools/build.py -c debug`, then run `build/debug/tests/unit/test_lang_doc.exe`: all new struct-binding assertions fail before implementation (adjacency case finds brief on `BUF_SIZE` / `n_items` mismatch; `@target` case emits `DC001` and produces no struct item), record exact failing check count out of total checks.
-  - `ctest --test-dir build/debug -R golden_lang_doc_struct` (after registering the tests with placeholder expected files or missing expected files): fails because rendered output lacks `"kind": "struct"` items (record failure count = 3/3).
-  - Red phase must be run **before** touching `src/lang_doc.c` / `src/lang_doc.h` implementation logic (header struct additions that make the test compile are allowed, and `kind` defaults non-struct so tests still fail on binding/rendering).
+  - Build debug `python tools/build.py -c debug`, then run `build/debug/tests/unit/test_lang_doc.exe`: **observed red 2026-12-28: `14 of 53 checks failed`** (29 baseline checks all passed; 24 new checks added of which 14 failed — adjacency case `model.n` was 1 instead of 2 because the doc attached to `BUF_SIZE`, `@target` emitted `DC001` so `model.n == 0` / `1` mismatched and warning counts were 1 and 4 instead of 0 and 3, and all struct JSON/Markdown/HTML rendering assertions failed). Only `src/lang_doc.h` declarations were added for the red compile; `src/lang_doc.c` was untouched.
+  - `ctest --test-dir build/debug -R golden_lang_doc --output-on-failure` (run via `tools/build.py`'s `_find_tool('ctest', env)`): **observed red 2026-12-28: 3 tests failed out of 9** — all three new `golden_lang_doc_struct_{json,markdown,html}` failed (`#307`–`#309`), while the pre-existing `golden_lang_doc_*` and failure-path cases (`#304`–`#306`, `#310`–`#312`) all passed.
 - Failure paths: `@param` on `#struct` → `DC002` on stderr with source line:col and non-zero warning presence in JSON model check; `@return` on `#struct` → `DC003`; unmatched `@target` → `DC001` and item omitted; `--syntax=masm --emit-doc json` still fails with `CL007` exit 2 (existing Golden).
 
 ## Acceptance
-- [x] `ADR-0277` is `Accepted` (promoted by owner on 2026-12-28, commit after `090f4266`) before implementation code is written, and this card is `status: Confirmed`.
-- [ ] Red phase: tests written first and seen failing (record command + failure count above).
-- [ ] Green phase: `build/debug/tests/unit/test_lang_doc.exe` passes all checks (record command + pass count, e.g. 29 baseline + N new) and `ctest -R lang_doc` is all green.
-- [ ] Full verification run per the CLI row of `AGENTS.md` §2.2 plus module tests: full Debug and Release `ctest` green (2 expected Windows platform skips, 0 warnings) via `python tools/verify.py`; T0 `python tools/verify.py --docs-only` 8/8 OK and `sh .githooks/pre-commit` pass.
-- [ ] Pre-existing `golden_lang_doc_{json,markdown,html}` pass with unchanged expected files; JSON Golden validated with `python -m json.tool`.
-- [ ] Generated artifacts regenerated (`python tools/gen_test_docs.py`, `python tools/gen_ai_index.py`) and passing `--check` scripts; zh-Hans mirrors (`syntax-v0.1.md`, `guide-user-manual.md`) aligned with `mirror_parity` green.
-- [ ] Controlled documents bumped exactly one `+0.1` round this commit (`doc_version.py --check` OK).
-- [ ] Commit message contains a type prefix and a number anchor (e.g. `feat(lang-asm): TC-467 ...`), committed only with owner §9 authorization.
-- [ ] No new compiler warnings (MSVC `/W4` and `-Wall -Wextra -Wpedantic` clean).
+- [x] `ADR-0277` is `Accepted` (promoted by owner on 2026-12-28, commit `e0527fcf` after draft commit `090f4266`) before implementation code is written, and this card was `status: Confirmed` before code (now `Done`).
+- [x] Red phase: tests written first and seen failing (`build/debug/tests/unit/test_lang_doc.exe`: **14 of 53 checks failed**; `ctest --test-dir build/debug -R golden_lang_doc --output-on-failure`: **3 failed out of 9**, the 3 new struct Goldens, while all 6 pre-existing `golden_lang_doc*` cases passed).
+- [x] Green phase: `build/debug/tests/unit/test_lang_doc.exe` **80 checks passed** and `ctest --test-dir build/debug -R lang_doc` **10/10 passed** (`golden_lang_doc` subset 9/9).
+- [x] Full verification run per the CLI row of `AGENTS.md` §2.2 plus module tests: `python tools/verify.py` (T3) `rc=0` — Debug **333/333** and Release **333/333** (2 Windows skips each: `elf32_e2e`, `macho64_e2e`, 0 warnings, `temp/tc467-verify.log`); `python tools/verify.py --docs-only` **8/8 OK** and `format.py --check` clean.
+- [x] Pre-existing `golden_lang_doc_{json,markdown,html}` pass with byte-identical expected files (`git diff` on those three files is empty); JSON Golden parsed and checked with Python `json.loads`.
+- [x] Generated artifacts regenerated (`python tools/gen_test_docs.py`, `python tools/gen_ai_index.py`, `python tools/gen_context_map.py`) and passing `--check` scripts; zh-Hans mirrors (`syntax-v0.1.md`, `guide-user-manual.md`) aligned with `mirror_parity` green.
+- [x] Controlled documents bumped at most one `+0.1` round per commit (`doc_version.py --check` OK relative to HEAD `e0527fcf`).
+- [ ] Commit message contains a type prefix and a number anchor — prepared: `feat(lang-asm): TC-467 document native #struct in --emit-doc (ADR-0277)`; left **uncommitted** because owner §9 authorization covered Commit 1 (`090f4266`) and Commit 2 (`e0527fcf`) only, not the implementation commit.
+- [x] No new compiler warnings (MSVC `/W4` Debug and Release clean in `verify.py`).
 
 ## Documents to Sync
-- [ ] `docs/syntax-v0.1.md` (§4.0) + `docs/zh-Hans/syntax-v0.1.md` mirror
-- [ ] `docs/guide-user-manual.md` (§3.2) + `docs/zh-Hans/guide-user-manual.md` mirror
-- [ ] `docs/high-level-design.md` (if `lang_doc` description changes)
-- [ ] `docs/adr/README.md` (only to reflect owner-promoted `ADR-0277` status)
-- [ ] `docs/development-status.md` (snapshot: ADR count, CTest count, Open Items `#struct` doc row closed) and `docs/development-log.md` (chronicle entry)
+- [x] `docs/syntax-v0.1.md` (§4.0) + `docs/zh-Hans/syntax-v0.1.md` mirror
+- [x] `docs/guide-user-manual.md` (§3.2) + `docs/zh-Hans/guide-user-manual.md` mirror
+- [x] `docs/high-level-design.md` (if `lang_doc` description changes)
+- [x] `docs/adr/README.md` (only to reflect owner-promoted `ADR-0277` status)
+- [x] `docs/development-status.md` (snapshot: ADR count, CTest count, Open Items `#struct` doc row closed) and `docs/development-log.md` (chronicle entry)
 
 ## Actual Changes / Deviations (fill in when done)
 Draft batch committed first in `090f4266` (ADR-0277 `Proposed`). Owner then instructed `先别Accept，先把上批改动的代码提交。然后再accept`;
-`ADR-0277` promoted to `Accepted` (`version: 0.2`) and `TC-467` `Confirmed` in the separate follow-up commit
-before implementation code. Red/green TDD evidence and final deviations are recorded below at close-out.
+`ADR-0277` promoted to `Accepted` (`version: 0.2`) and `TC-467` `Confirmed` in `e0527fcf` before implementation code.
+
+**Close-out (2026-12-28)**: delivered the ADR-0277 D1–D5 model. `src/lang_doc.h` / `src/lang_doc.c`
+implement `LANG_DOC_STRUCT`, AST field list (`LangDocField` array owned by model, strings borrowed from
+AST/pool), struct-only rendering in JSON/Markdown/HTML, and unchanged non-struct rendering. Changed/added
+files are all in the whitelist above; `docs/context-map.md` is added above as a process-generated file
+(regenerated by `tools/gen_context_map.py` after `development-status.md` section-line changes, version
+`0.19` -> `0.20` once). Recorded deviations/refinements from initial card text:
+1. Two initial unit-test expectation typos were corrected during green bring-up (product behaviour
+   followed ADR-0277): (a) an undocumented `#const` after `#struct` is not a model item, so the adjacency
+   test asserts `model.n == 1` with `model.v[0]` being `Point` (name, kind, brief and fields all asserted)
+   instead of asserting an extra `BUF_SIZE` item; (b) a `@param` tag explicitly written by the user is
+   preserved in `params` by existing model code (`n_params == 1` after `DC002`), while fields still never
+   auto-populate `params` (`n_params == 0` asserted in the adjacency/empty tests).
+2. Unit HTML test asserts the `<ul><li><code>name</code> (<code>type</code>)</li>` field markup rather than
+   HTML-entity escaping of metacharacters, because grammar restricts field names and type names to
+   identifiers; the renderer still escapes through `html_text`.
+3. Test generator script path in this card (`tools/gen_test_docs.py`) is the real path; `tests/AGENTS.md`
+   table lists `tests/gen_test_docs.py` and `tests/gen_diag_codes.py`, which do not exist (reported to
+   owner; `tests/AGENTS.md` left untouched as outside whitelist).
+4. `docs/zh-Hans/guide-user-manual.md` previously had matching frontmatter `0.56` without the English
+   `--emit-doc` paragraph in its body; the updated Chinese paragraph was inserted at the end of §3.2
+   and its frontmatter set to `0.57` to match English (`mirror_parity` green).
+5. Implementation is left **uncommitted** in the working tree for owner §9 authorization; commits
+   `090f4266` and `e0527fcf` are local and unpushed.

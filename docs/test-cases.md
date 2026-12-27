@@ -765,6 +765,24 @@ source_of_truth: false
 - **测试条件**：输入 tests/golden/cases/lang_doc.ttm 参数 --syntax=tatum --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.html
 - **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 HTML 转义或版式漂移
 
+### golden_lang_doc_struct_json
+
+- **测试目的**：验证 --emit-doc json 为 #struct 输出 kind=struct 与 fields 字段名/类型数组 支持邻接与 @target 绑定 邻接前的文档不落到后续 #const 上 空结构体 fields 为空数组
+- **测试条件**：输入 tests/golden/cases/lang_doc_struct.ttm 参数 --syntax=tatum --emit-doc json 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc_struct.json
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 #struct 文档模型或 JSON 渲染漂移
+
+### golden_lang_doc_struct_markdown
+
+- **测试目的**：验证 --emit-doc markdown 为 #struct 渲染 ## 名称 (struct 位置) 与 Fields 字段列表 且不改变同文件未注释 #const 的归属
+- **测试条件**：输入 tests/golden/cases/lang_doc_struct.ttm 参数 --syntax=tatum --emit-doc markdown 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc_struct.markdown
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 #struct Markdown 渲染格式漂移
+
+### golden_lang_doc_struct_html
+
+- **测试目的**：验证 --emit-doc html 为 #struct 在条目行输出 struct 徽标与字段列表 且转义和非结构条目渲染保持一致
+- **测试条件**：输入 tests/golden/cases/lang_doc_struct.ttm 参数 --syntax=tatum --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc_struct.html
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 #struct HTML 渲染或字段列表漂移
+
 ### golden_disasm_unknown_bytes
 
 - **测试目的**：验证反汇编的未识别字节会开口（ADR-0058 D2/D4）：四类原因各一个 DS 码，默认开、按类只报首条、运行末尾一行汇总，同时 stdout 与改动前逐字节相同
@@ -1725,7 +1743,7 @@ source_of_truth: false
 
 ### test_lang_doc
 
-- **测试目的**：验证 lang 文档注释的 span 捕获 行注释与块注释 记号流不变 文档模型挂载与渲染 以及 DC001 DC002 DC003 校验
+- **测试目的**：验证 lang 文档注释的 span 捕获 行注释与块注释 记号流不变 文档模型挂载与渲染 含 #struct 邻接/@target 绑定与字段列表 以及 DC001 DC002 DC003 校验
 - **测试条件**：可执行 test_lang_doc 由 tests/unit/CMakeLists.txt 注册 直接调用 lang_lex lang_parse 与 lang_doc_*
 - **可能出现的测试结果**：通过 全部 CHECK 通过 失败 说明词法侧通道改变了记号流或文档模型未与 AST 对齐
 

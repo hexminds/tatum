@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.130
+version: 1.131
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -281,7 +281,9 @@ source_of_truth: true
 
 ### 4.0 文档注释
 
-文档注释绑定到下一个顶层可文档化声明（`#const`、`#var`、`#expr`、`#macro`、普通标签），或绑定到显式的 `@target <name>`。可识别的标签有 `@brief`、`@param <name>[: <class>] <desc>`、`@return <type> <desc>`、`@type <type> <desc>`、`@clobber`、`@writes`、`@emits`、`@note`、`@see`、`@deprecated`、`@target`、`@author`、`@version`、`@since`、`@license`、`@copyright`、`@commit`、`@tag`、`@branch`、`@ci`、`@todo`、`@bug`、`@warning`、`@example`、`@repo`、`@url`、`@issue`、`@pr`、`@workflow` 与 `@job`。`<class>` 是 §4.4 中的参数类别之一；`#expr` 的结果类型是 `int64`、`bool` 或 `address`，属于文档层面的细化，不是类型系统。`@param` 的名字/类别会与声明核对（`DC002`），在非 `#expr` 上写 `@return` 报 `DC003`，未绑定的注释报 `DC001`。这些都是 warning；`--emit-doc` 把收集到的模型渲染为 HTML、Markdown 或 JSON。
+文档注释绑定到下一个顶层可文档化声明（`#const`、`#var`、`#expr`、`#macro`、`#struct`、普通标签），或绑定到显式的 `@target <name>`（`ADR-0253`、`ADR-0277`）。可识别的标签有 `@brief`、`@param <name>[: <class>] <desc>`、`@return <type> <desc>`、`@type <type> <desc>`、`@clobber`、`@writes`、`@emits`、`@note`、`@see`、`@deprecated`、`@target`、`@author`、`@version`、`@since`、`@license`、`@copyright`、`@commit`、`@tag`、`@branch`、`@ci`、`@todo`、`@bug`、`@warning`、`@example`、`@repo`、`@url`、`@issue`、`@pr`、`@workflow` 与 `@job`。`<class>` 是 §4.4 中的参数类别之一；`#expr` 的结果类型是 `int64`、`bool` 或 `address`，属于文档层面的细化，不是类型系统。`@param` 的名字/类别会与声明核对（`DC002`），在非 `#expr` 上写 `@return` 报 `DC003`，未绑定的注释报 `DC001`。这些都是 warning；`--emit-doc` 把收集到的模型渲染为 HTML、Markdown 或 JSON。
+
+`#struct` 条目的 `kind` 为 `"struct"`，按声明顺序列出源码中的字段名和声明类型字符串（JSON 中在 `params` 之后紧跟 `fields` 数组，Markdown 中为 `- Fields:` 列表，HTML 中为 `<ul><li>` 列表）。字段不会自动填入 `params`；在 `#struct` 上显式写 `@param` 会报 `DC002` 警告，但该标签仍会像其他标签一样保留在条目里。非结构条目在 JSON 中不带 `fields` 键，Markdown/HTML 中也不带字段段。`--emit-doc` **不**求值或输出布局偏移、字节大小和对齐值（它在解析后返回，而 §4.9 的 `align(N)` 表达式在执行期求值）；偏移仍可通过源码中的 `Name.field` 常量获得。写在 `#struct { ... }` 大括号内部的文档注释不会绑定到单个字段。
 
 ### 4.1 `#const`
 

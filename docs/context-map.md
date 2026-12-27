@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -68,31 +68,31 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Frontmatter conventions` | 254 | 1.2 |
 | `## 5. Maintenance rules` | 279 | 1.3 |
 
-### `docs/development-status.md` — 22 KB / 113 lines
+### `docs/development-status.md` — 22 KB / 112 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`) + P30 Batch 1A (`TC-455`): ADR-0270 doc drift and GCC 15 / MSVC zero-warning cleanup + P30 Batch 1B (`TC-456`): T0 gate set 7 → 8 and sharded `unit_python` + P30 Batch 2A (`TC-457`): `ADR-0256` / `ADR-0261` promoted to `Accepted`, `ADR-0244` superseded, lang specification doc drift closed + P30 Batch 1C (`TC-459`): 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`), three memory-safety defects surfaced + P30 Batch 1C follow-up (`TC-460`): the three memory-safety defects the sanitizer job surfaced are fixed (`BUG-070`/`BUG-071`/`BUG-072`)` | 18 | 10.3 |
+| `## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`) + P30 Batch 1A (`TC-455`): ADR-0270 doc drift and GCC 15 / MSVC zero-warning cleanup + P30 Batch 1B (`TC-456`): T0 gate set 7 → 8 and sharded `unit_python` + P30 Batch 2A (`TC-457`): `ADR-0256` / `ADR-0261` promoted to `Accepted`, `ADR-0244` superseded, lang specification doc drift closed + P30 Batch 1C (`TC-459`): 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`), three memory-safety defects surfaced + P30 Batch 1C follow-up (`TC-460`): the three memory-safety defects the sanitizer job surfaced are fixed (`BUG-070`/`BUG-071`/`BUG-072`)` | 18 | 10.4 |
 | `## Status Highlights (basis for planning)` | 45 | 1.7 |
-| `## Next Steps (recommended order)` | 54 | 1.6 |
-| `## Open Items and Known Issues (unclosed items only)` | 60 | 4.2 |
-| `## Key Numbers (2026-12-27, measured by command)` | 77 | 2.0 |
-| `## Build and Test Commands` | 94 | 0.8 |
-| `## Document Map and Maintenance Rules` | 108 | 0.5 |
+| `## Next Steps (recommended order)` | 54 | 1.7 |
+| `## Open Items and Known Issues (unclosed items only)` | 60 | 3.9 |
+| `## Key Numbers (2026-12-27, measured by command)` | 76 | 2.1 |
+| `## Build and Test Commands` | 93 | 0.8 |
+| `## Document Map and Maintenance Rules` | 107 | 0.5 |
 
-### `docs/high-level-design.md` — 74 KB / 340 lines
+### `docs/high-level-design.md` — 74 KB / 342 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Module layout` | 14 | 40.1 |
-| `## 2. Token model (lexer)` | 90 | 3.7 |
-| `## 3. Expansion engine (preproc)` | 122 | 17.2 |
-| `## 4. Expression evaluation (expr)` | 228 | 0.8 |
-| `## 5. Storage (macro)` | 239 | 1.1 |
-| `## 6. Testing` | 249 | 2.0 |
-| `## 7. Cross-platform conventions` | 254 | 2.3 |
-| `## 8. Public API and diagnostics` | 273 | 2.0 |
-| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 292 | 4.7 |
+| `## 2. Token model (lexer)` | 90 | 3.9 |
+| `## 3. Expansion engine (preproc)` | 124 | 17.2 |
+| `## 4. Expression evaluation (expr)` | 230 | 0.8 |
+| `## 5. Storage (macro)` | 241 | 1.1 |
+| `## 6. Testing` | 251 | 2.0 |
+| `## 7. Cross-platform conventions` | 256 | 2.3 |
+| `## 8. Public API and diagnostics` | 275 | 2.0 |
+| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 294 | 4.7 |
 
 ### `docs/design-insn-tables.md` — 319 KB / 2409 lines
 
@@ -279,21 +279,21 @@ To look up by change type see §1; to locate by section see §2.
 | `## 3. tatum-nm symbol inspector CLI (ADR-0262 / TC-416)` | 291 | 2.2 |
 | `## 4. Static KEX linker target` | 311 | 0.4 |
 
-### `docs/syntax-v0.1.md` — 238 KB / 1375 lines
+### `docs/syntax-v0.1.md` — 239 KB / 1385 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Design Goals` | 22 | 0.4 |
 | `## 2. Lexing` | 29 | 22.2 |
 | `## 3. Statements and Blocks` | 277 | 1.5 |
-| `## 4. Definitions` | 286 | 38.7 |
-| `## 5. Control Flow` | 945 | 2.2 |
-| `## 6. Name Resolution and Hygiene` | 1003 | 1.2 |
-| `## 7. Recursion and Limits` | 1020 | 0.6 |
-| `## 8. Execution and Output` | 1034 | 5.6 |
-| `## 9. Assembly Statements and Symbol Resolution` | 1071 | 161.9 |
-| `## 10. Differences from the Current Implementation` | 1356 | 1.2 |
-| `## 11. Open Questions` | 1372 | 0.9 |
+| `## 4. Definitions` | 286 | 39.5 |
+| `## 5. Control Flow` | 955 | 2.2 |
+| `## 6. Name Resolution and Hygiene` | 1013 | 1.2 |
+| `## 7. Recursion and Limits` | 1030 | 0.6 |
+| `## 8. Execution and Output` | 1044 | 5.6 |
+| `## 9. Assembly Statements and Symbol Resolution` | 1081 | 161.9 |
+| `## 10. Differences from the Current Implementation` | 1366 | 1.2 |
+| `## 11. Open Questions` | 1382 | 0.9 |
 
 ### `docs/macro-system.md` — 87 KB / 1361 lines
 

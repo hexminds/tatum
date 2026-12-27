@@ -1,0 +1,116 @@
+{
+  "module": "lang_doc_struct.ttm",
+  "items": [
+    {
+      "kind": "struct",
+      "name": "Point",
+      "line": 5,
+      "col": 2,
+      "brief": "2D point record in natural alignment.",
+      "value_type": "record",
+      "params": [],
+      "fields": [
+        {
+          "name": "x",
+          "type": "word"
+        },
+        {
+          "name": "y",
+          "type": "word"
+        }
+      ],
+      "return_type": null,
+      "author": null,
+      "version": null,
+      "since": null,
+      "license": null,
+      "copyright": null,
+      "commit": null,
+      "tag": null,
+      "branch": null,
+      "ci": null,
+      "todo": null,
+      "bug": null,
+      "warning": null,
+      "example": null,
+      "repo": null,
+      "url": null,
+      "issue": null,
+      "pr": null,
+      "workflow": null,
+      "job": null,
+      "tags": []
+    },
+    {
+      "kind": "struct",
+      "name": "Outer",
+      "line": 13,
+      "col": 2,
+      "brief": "Outer record with a nested point and packed tail.",
+      "value_type": null,
+      "params": [],
+      "fields": [
+        {
+          "name": "origin",
+          "type": "Point"
+        },
+        {
+          "name": "tag",
+          "type": "byte"
+        }
+      ],
+      "return_type": null,
+      "author": null,
+      "version": null,
+      "since": null,
+      "license": null,
+      "copyright": null,
+      "commit": null,
+      "tag": null,
+      "branch": null,
+      "ci": null,
+      "todo": null,
+      "bug": null,
+      "warning": null,
+      "example": null,
+      "repo": null,
+      "url": null,
+      "issue": null,
+      "pr": null,
+      "workflow": null,
+      "job": null,
+      "tags": []
+    },
+    {
+      "kind": "struct",
+      "name": "Empty",
+      "line": 20,
+      "col": 2,
+      "brief": "Empty struct documented through an explicit target.",
+      "value_type": null,
+      "params": [],
+      "fields": [],
+      "return_type": null,
+      "author": null,
+      "version": null,
+      "since": null,
+      "license": null,
+      "copyright": null,
+      "commit": null,
+      "tag": null,
+      "branch": null,
+      "ci": null,
+      "todo": null,
+      "bug": null,
+      "warning": null,
+      "example": null,
+      "repo": null,
+      "url": null,
+      "issue": null,
+      "pr": null,
+      "workflow": null,
+      "job": null,
+      "tags": []
+    }
+  ]
+}

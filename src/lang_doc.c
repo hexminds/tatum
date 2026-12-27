@@ -291,6 +291,10 @@ static bool stmt_info(const LangStmt *s, LangDocItemKind *kind, const char **nam
         *params = s->u.macro_def.params;
         *n_params = s->u.macro_def.n_params;
         return true;
+    case LANG_STMT_STRUCT:
+        *kind = LANG_DOC_STRUCT;
+        *name = s->u.struct_decl.name;
+        return true;
     case LANG_STMT_RAW:
         if (s->u.raw.n >= 2 && s->u.raw.v[0].kind == LANG_TOK_IDENT &&
             s->u.raw.v[1].kind == LANG_TOK_PUNCT && strcmp(s->u.raw.v[1].text, ":") == 0) {
@@ -447,6 +451,22 @@ bool lang_doc_build(const char *module, const LangDocVec *docs, const LangModule
         item.n_params = pd.n_params;
         item.tags = pd.tags;
         item.n_tags = pd.n_tags;
+        if (kind == LANG_DOC_STRUCT) {
+            /* Source field names/types only (ADR-0277 D2); offsets are layout-time values. */
+            const LangStmt *st = m->v[idx];
+            size_t n_fields = st->u.struct_decl.n_fields;
+            if (n_fields > 0) {
+                item.fields = (LangDocField *)malloc(n_fields * sizeof(*item.fields));
+                if (!item.fields) {
+                    diag_oom();
+                }
+                item.n_fields = n_fields;
+                for (size_t j = 0; j < n_fields; j++) {
+                    item.fields[j].name = st->u.struct_decl.fields[j].name;
+                    item.fields[j].type = st->u.struct_decl.fields[j].type;
+                }
+            }
+        }
         item_push(out, item);
         used[i] = true;
     }
@@ -464,6 +484,7 @@ void lang_doc_model_free(LangDocModel *model) {
     for (size_t i = 0; i < model->n; i++) {
         free(model->v[i].params);
         free(model->v[i].tags);
+        free(model->v[i].fields);
     }
     free(model->v);
     model->v = NULL;
@@ -483,6 +504,8 @@ static const char *kind_name(LangDocItemKind kind) {
         return "macro";
     case LANG_DOC_LABEL:
         return "label";
+    case LANG_DOC_STRUCT:
+        return "struct";
     case LANG_DOC_NOTE:
     default:
         return "note";
@@ -554,6 +577,22 @@ void lang_doc_render_json(const LangDocModel *model, SBuf *out) {
                 sbuf_puts(out, j + 1 < it->n_params ? ",\n" : "\n");
             }
             sbuf_puts(out, "      ],\n");
+        }
+        if (it->kind == LANG_DOC_STRUCT) {
+            if (it->n_fields == 0) {
+                sbuf_puts(out, "      \"fields\": [],\n");
+            } else {
+                sbuf_puts(out, "      \"fields\": [\n");
+                for (size_t j = 0; j < it->n_fields; j++) {
+                    sbuf_puts(out, "        {\n          \"name\": ");
+                    json_string(out, it->fields[j].name);
+                    sbuf_puts(out, ",\n          \"type\": ");
+                    json_string(out, it->fields[j].type);
+                    sbuf_puts(out, "\n        }");
+                    sbuf_puts(out, j + 1 < it->n_fields ? ",\n" : "\n");
+                }
+                sbuf_puts(out, "      ],\n");
+            }
         }
         sbuf_puts(out, "      \"return_type\": ");
         json_nullable(out, it->return_type);
@@ -639,6 +678,12 @@ void lang_doc_render_markdown(const LangDocModel *model, SBuf *out) {
             for (size_t j = 0; j < it->n_params; j++) {
                 sbuf_printf(out, "  - `%s` (`%s`): %s\n", it->params[j].name, nz(it->params[j].cls),
                             it->params[j].desc);
+            }
+        }
+        if (it->kind == LANG_DOC_STRUCT && it->n_fields) {
+            sbuf_puts(out, "- Fields:\n");
+            for (size_t j = 0; j < it->n_fields; j++) {
+                sbuf_printf(out, "  - `%s` (`%s`)\n", it->fields[j].name, it->fields[j].type);
             }
         }
         if (it->return_type) {
@@ -794,6 +839,17 @@ void lang_doc_render_html(const LangDocModel *model, SBuf *out) {
                 sbuf_puts(out, "</code>): ");
                 html_text(out, it->params[j].desc);
                 sbuf_puts(out, "</li>\n");
+            }
+            sbuf_puts(out, "</ul>\n");
+        }
+        if (it->kind == LANG_DOC_STRUCT && it->n_fields) {
+            sbuf_puts(out, "<ul>\n");
+            for (size_t j = 0; j < it->n_fields; j++) {
+                sbuf_puts(out, "<li><code>");
+                html_text(out, it->fields[j].name);
+                sbuf_puts(out, "</code> (<code>");
+                html_text(out, it->fields[j].type);
+                sbuf_puts(out, "</code>)</li>\n");
             }
             sbuf_puts(out, "</ul>\n");
         }

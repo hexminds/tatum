@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.525
+version: 0.526
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8969,3 +8969,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - In this separate follow-up commit, `ADR-0277` is promoted `Proposed` → `Accepted` (`version: 0.2`, owner
   instruction 2026-12-28) and `docs/adr/README.md` index status updated. Implementation of `TC-467` starts
   next via TDD. Push is not part of this authorization.
+
+## 2026-12-28 TC-467 native #struct documentation in --emit-doc (ADR-0277)
+
+- Implemented `#struct` in `src/lang_doc.c` and `src/lang_doc.h` per `ADR-0277` and `TC-467`:
+  `LANG_DOC_STRUCT` (`kind_name` `"struct"`), accepted by `stmt_info` so adjacency and `@target <name>`
+  both bind to the struct; `LangDocItem.fields` / `n_fields` (`LangDocField` borrowing `name`/`type`
+  from AST, heap array freed in `lang_doc_model_free`). JSON renders `"fields"` (and `"fields": []` for
+  an empty struct) only on struct items; Markdown renders `- Fields:` bullets and HTML renders a
+  `<ul><li>` field list. Non-struct items and all pre-existing `lang_doc.*` Goldens are byte-identical.
+- TDD red phase (recorded before touching `src/lang_doc.c` logic): `test_lang_doc.exe` failed
+  `14 of 53 checks`; `ctest -R golden_lang_doc` failed `3 tests` (all three new
+  `golden_lang_doc_struct_*` while all 6 pre-existing cases passed).
+- TDD green phase: `test_lang_doc.exe` passes **80 checks**; `golden_lang_doc` suite passes **9/9**
+  (with zero changes to pre-existing `lang_doc.{json,markdown,html}` expected files).
+- Full T3 verification: `python tools/verify.py` `rc=0` — Debug **333/333** and Release **333/333** (2 expected Windows skips each: `elf32_e2e`, `macho64_e2e`), 0 compiler warnings, 30.0 s total (`temp/tc467-verify.log`). An intermediate T3 run had failed only `check_docs` and `mirror_parity` because `docs/zh-Hans/guide-user-manual.md` frontmatter version had not been raised to `0.57` together with the translated paragraph; setting the mirror `version`/`last_reviewed` to match English fixed both without touching `tests/zh_hans_mirror_baseline.txt`.
+- Spec/manual sync: `syntax-v0.1.md` (1.131, §4.0) + zh-Hans mirror, `guide-user-manual.md` (0.57, §3.2)
+  + zh-Hans mirror (also filled the pre-existing untranslated `--emit-doc` paragraph in the zh-Hans §3.2),
+  `high-level-design.md` (0.61). Three new CTest cases registered; `docs/test-cases.md` regenerated.

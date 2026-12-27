@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.130
+version: 1.131
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -288,7 +288,8 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 ### 4.0 Documentation comments
 
 Documentation comments bind to the next top-level documentable declaration (`#const`, `#var`,
-`#expr`, `#macro`, ordinary label) or to an explicit `@target <name>`. Recognised tags are
+`#expr`, `#macro`, `#struct`, ordinary label) or to an explicit `@target <name>` (`ADR-0253`,
+`ADR-0277`). Recognised tags are
 `@brief`, `@param <name>[: <class>] <desc>`, `@return <type> <desc>`, `@type <type> <desc>`,
 `@clobber`, `@writes`, `@emits`, `@note`, `@see`, `@deprecated`, `@target`, `@author`,
 `@version`, `@since`, `@license`, `@copyright`, `@commit`, `@tag`, `@branch`, `@ci`, `@todo`,
@@ -297,6 +298,15 @@ the parameter categories in §4.4; `#expr` result types are `int64`, `bool` or `
 documentation refinements, not a type system. `@param` names/classes are checked against the
 declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unbound comment reports
 `DC001`. These are warnings; `--emit-doc` renders the collected model as HTML, Markdown or JSON.
+
+A `#struct` item has kind `"struct"` and lists its source field names and declared type strings in
+declaration order (`fields` array in JSON immediately after `params`, `- Fields:` list in Markdown,
+`<ul><li>` list in HTML). Fields do not auto-populate `params`; a `@param` tag written on a `#struct`
+warns `DC002` and is preserved like any other tag. Non-struct items omit `fields` in JSON and the
+field section in Markdown/HTML. Layout offsets, byte sizes and alignment values are **not**
+evaluated or rendered by `--emit-doc` (which returns after parsing, §4.9 `align(N)` expressions are
+evaluated at execution time); offsets remain available in source as `Name.field` constants.
+Doc comments written *inside* `#struct { ... }` braces are not bound to individual fields.
 
 ### 4.1 `#const`
 

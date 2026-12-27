@@ -2146,9 +2146,30 @@ tatum_case_descr(
     RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 HTML 转义或版式漂移")
 
 tatum_case_descr(
+    NAME golden_lang_doc_struct_json
+    GROUP "正常用例"
+    PURPOSE "验证 --emit-doc json 为 #struct 输出 kind=struct 与 fields 字段名/类型数组 支持邻接与 @target 绑定 邻接前的文档不落到后续 #const 上 空结构体 fields 为空数组"
+    CONDITIONS "输入 tests/golden/cases/lang_doc_struct.ttm 参数 --syntax=tatum --emit-doc json 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc_struct.json"
+    RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 #struct 文档模型或 JSON 渲染漂移")
+
+tatum_case_descr(
+    NAME golden_lang_doc_struct_markdown
+    GROUP "正常用例"
+    PURPOSE "验证 --emit-doc markdown 为 #struct 渲染 ## 名称 (struct 位置) 与 Fields 字段列表 且不改变同文件未注释 #const 的归属"
+    CONDITIONS "输入 tests/golden/cases/lang_doc_struct.ttm 参数 --syntax=tatum --emit-doc markdown 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc_struct.markdown"
+    RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 #struct Markdown 渲染格式漂移")
+
+tatum_case_descr(
+    NAME golden_lang_doc_struct_html
+    GROUP "正常用例"
+    PURPOSE "验证 --emit-doc html 为 #struct 在条目行输出 struct 徽标与字段列表 且转义和非结构条目渲染保持一致"
+    CONDITIONS "输入 tests/golden/cases/lang_doc_struct.ttm 参数 --syntax=tatum --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc_struct.html"
+    RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 #struct HTML 渲染或字段列表漂移")
+
+tatum_case_descr(
     NAME test_lang_doc
     GROUP "单元测试"
-    PURPOSE "验证 lang 文档注释的 span 捕获 行注释与块注释 记号流不变 文档模型挂载与渲染 以及 DC001 DC002 DC003 校验"
+    PURPOSE "验证 lang 文档注释的 span 捕获 行注释与块注释 记号流不变 文档模型挂载与渲染 含 #struct 邻接/@target 绑定与字段列表 以及 DC001 DC002 DC003 校验"
     CONDITIONS "可执行 test_lang_doc 由 tests/unit/CMakeLists.txt 注册 直接调用 lang_lex lang_parse 与 lang_doc_*"
     RESULTS "通过 全部 CHECK 通过 失败 说明词法侧通道改变了记号流或文档模型未与 AST 对齐")
 

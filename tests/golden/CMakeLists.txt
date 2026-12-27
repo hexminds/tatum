@@ -1646,6 +1646,18 @@ foreach(fmt json markdown html)
             -P ${GOLDEN_DIR}/run_case.cmake)
 endforeach()
 
+# --emit-doc 的 #struct 文档条目（TC-467 / ADR-0277）
+foreach(fmt json markdown html)
+    add_test(NAME golden_lang_doc_struct_${fmt}
+        COMMAND ${CMAKE_COMMAND}
+            -DEXE=$<TARGET_FILE:tatum>
+            "-DARGS=--syntax=tatum;--emit-doc;${fmt}"
+            -DARGS_POST=${GOLDEN_DIR}/cases/lang_doc_struct.ttm
+            -DEXPECTED=${GOLDEN_DIR}/expected/lang_doc_struct.${fmt}
+            -DCAPTURE_STDOUT=1
+            -P ${GOLDEN_DIR}/run_case.cmake)
+endforeach()
+
 # --emit-doc 失败路径：格式非法、前端不支持、与转储模式互斥
 add_test(NAME golden_lang_doc_bad_format
     COMMAND ${CMAKE_COMMAND}

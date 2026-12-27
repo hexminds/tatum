@@ -1,7 +1,7 @@
 ---
 title: Tatum Architecture
 doc_id: ARCH
-version: 0.60
+version: 0.61
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -108,6 +108,8 @@ The lang frontend additionally exposes a `LangDocVec` side channel (ADR-0253 D2)
 `/** ... */` spans are recorded when `LangLexOptions.docs` is non-NULL, while the observable
 `LangTokVec` stream and all emitted bytes stay unchanged. `src/lang_doc.c` aligns those spans
 with `LangModule` declarations and renders HTML, Markdown or JSON for `--emit-doc`.
+Documentable declarations include native `#struct` (`ADR-0277`), rendered with source field
+names and type strings from the AST (`LangDocItem.fields`); layout offsets are not computed here.
 
 The lexer core is an incremental interface: `lex_text` scans a whole text at once; `lexer_feed` continues across segments with `LexState{in_block, rule, depth, stack}`, returning false when a block comment is unterminated and retaining a partial `TK_BCOMMENT`; the next call first appends `\n` to that token text then continues searching for the end marker. `depth` and `stack` record nesting level and the rule index per level (used when `block_nesting` is on, capped at `LEX_MAX_NEST`). Comment start markers are resolved by longest match; comments do not start inside strings; an unterminated block comment reports `unterminated block comment` in non-quiet mode, and `quiet` is for false conditional branches (no diagnostics). `lex_line`/`lex_line_quiet` remain as compatibility wrappers for single-line rules.
 

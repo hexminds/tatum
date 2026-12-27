@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.56
+version: 0.57
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -427,6 +427,8 @@ db 1   /* 块注释 */ , 2
 ```
 
 产物：`01 02 03`。块注释内部的换行**不**结束语句。
+
+原生 `tatum` 方言还支持文档注释 `/** ... */` 和 `///`（ADR-0253）。它们不产生记号或字节，但 `tatum --emit-doc html file.asm` 会把它们收集成 API 页面，内容包括参数名/类别、`#expr` 结果类型以及 `#struct` 声明（来自源码的字段名和声明类型，不含字节偏移或大小；ADR-0277）。偏移仍可作为 `Name.field` 常量供汇编代码使用。运行 `tatum --emit-doc json file.asm` 可得到机器可读的模型；`-o` 会把结果写入文件而不是标准输出。文本预处理方言（`nasm`/`masm`/`asm86`）保持各自可配置的注释规则，不受影响。
 
 ## 3.3 续行
 

@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.56
+version: 0.57
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -431,7 +431,9 @@ Output: `01 02 03`. Newlines inside block comments **do not** end a statement.
 
 The native `tatum` dialect also recognises documentation comments `/** ... */` and `///` (ADR-0253). They
 still produce no tokens or bytes, but `tatum --emit-doc html file.asm` collects them into an API
-page with parameter names/classes and `#expr` result types. Run
+page with parameter names/classes, `#expr` result types and `#struct` declarations (field names
+and declared types from source, without byte offsets or sizes; ADR-0277). Offsets are available
+to assembly code as `Name.field` constants. Run
 `tatum --emit-doc json file.asm` for the machine-readable model; `-o` writes to a file instead of
 standard output. Text-preprocessed dialects (`nasm`/`masm`/`asm86`) keep their own configurable comment rules and are unaffected.
 

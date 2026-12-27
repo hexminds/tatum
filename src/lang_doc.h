@@ -20,7 +20,8 @@ typedef enum {
     LANG_DOC_EXPR,
     LANG_DOC_MACRO,
     LANG_DOC_LABEL,
-    LANG_DOC_NOTE
+    LANG_DOC_NOTE,
+    LANG_DOC_STRUCT /* native #struct declaration (ADR-0277) */
 } LangDocItemKind;
 
 typedef struct {
@@ -28,6 +29,12 @@ typedef struct {
     const char *cls; /* NULL = 未标注类别 */
     const char *desc;
 } LangDocParam;
+
+/* One #struct source field (ADR-0277 D2); strings borrow the AST/intern pool. */
+typedef struct {
+    const char *name;
+    const char *type;
+} LangDocField;
 
 typedef struct {
     const char *key;
@@ -66,6 +73,8 @@ typedef struct {
     size_t n_params;
     LangDocTag *tags;
     size_t n_tags;
+    LangDocField *fields; /* heap-owned array on LANG_DOC_STRUCT items, else NULL */
+    size_t n_fields;
 } LangDocItem;
 
 typedef struct {
