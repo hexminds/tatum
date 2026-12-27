@@ -242,6 +242,17 @@ def check_common(m: MachO) -> None:
          "__TEXT is not executable")
     link = m.seg("__LINKEDIT")
     need(link["fileoff"] % 0x1000 == 0, "__LINKEDIT not page aligned")
+    need(link["vmaddr"] % 0x1000 == 0, "__LINKEDIT vmaddr not page aligned")
+    need(link["vmaddr"] >= text["vmaddr"] + text["vmsize"],
+         "__LINKEDIT vmaddr overlaps __TEXT")
+    if any(s["name"] == "__DATA" for s in m.segments):
+        data = m.seg("__DATA")
+        # Zerofill (__bss) makes vmsize exceed filesize: the virtual address
+        # must advance by vmsize while the file offset advances by filesize.
+        need(link["vmaddr"] >= data["vmaddr"] + data["vmsize"],
+             "__LINKEDIT vmaddr overlaps __DATA")
+        need(link["fileoff"] == data["fileoff"] + data["filesize"],
+             "__LINKEDIT fileoff does not follow __DATA filesize")
     ts = m.sect("__TEXT", "__text")
     need(m.main["entryoff"] >= ts["offset"] + text["fileoff"],
          "entry before __text")
@@ -319,9 +330,20 @@ def main() -> int:
             sm = MachO(static)
             check_static(sm)
             print("static structure: ok")
+            bss_exes = []
+            for fixture, out in (("macho64_static_bss.asm", "static_bss"),
+                                 ("macho64_static_data_bss.asm",
+                                  "static_data_bss")):
+                exe = build(args.tatum, args.link, work, fixture, out, [])
+                check_static(MachO(exe))
+                bss_exes.append((fixture, exe))
+                print(f"{fixture} structure: ok")
             if macos:
                 run(static)
                 print("static run: exit 42")
+                for fixture, exe in bss_exes:
+                    run(exe)
+                    print(f"{fixture} run: exit 42")
 
                 dyn = build(args.tatum, args.link, work,
                             "macho64_system_exit.asm", "dynamic",

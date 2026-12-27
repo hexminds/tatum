@@ -1036,3 +1036,14 @@
 - **验证**：`tests/unit/test_link_coff.c` 新增 `test_comdat_largest_deferred`（2/3 字节、等长、先大后小、单副本字节与符号偏移）；`tests/link/coff_comdat_e2e.py` 的 `largest` 用例改为严格字节断言（`BB 90 C3`、两次链接逐字节一致）并增加大节 + 后续 `.data` 的 VMA 前移检查（`.data` RVA `0x2000`）；全量 Debug/Release CTest 334/334。选择 1/2/3/4/5 的端到端断言仍为严格字节/退出码判据。
 - **教训**：「即时布局 + 后到者裁决」的组合会让任何「保留较大/替换较早」规则只能做到符号重定向；写选择规则测试时要区分「符号指向正确」与「字节只发射一次」。
 - **跟踪卡**：`.ai/task-cards/TC-468-link-comdat-largest-deferred-layout.md`（`Done`，2026-12-28，L1）——把 COFF 输入的节合并延迟到全部直接输入解析完之后，跨输入统一裁决 `largest` 再合并，使直接输入的产物只留较大的一份；归档（`.lib`）成员因解析循环需要立即登记符号，仍保留今日行为，作为卡内明确记录的边界。
+
+## BUG-074 Mach-O `__LINKEDIT.vmaddr` overlapped `__DATA` when `__bss` zerofill was present
+
+- **Date**: 2026-12-28
+- **Category**: Product bug (Mach-O executable layout; malformed image rejected by macOS kernel).
+- **Symptom**: `tatum -f macho64` + `tatum-link -e _start` on any input with a non-empty `.bss` produced an image whose `__LINKEDIT.vmaddr` equalled `__DATA.vmaddr` (`otool -l`: `__DATA vmaddr 0x100001000 vmsize 0x1000 fileoff 4096 filesize 0`, `__LINKEDIT vmaddr 0x100001000 fileoff 4096 filesize 320`); running it gave `SIGKILL` (exit 137) even for a 100-byte `.bss`. Moved to `.data`, the image exited 0.
+- **Trigger**: Any Mach-O link whose `__DATA` has zerofill bytes so that `data_vmsize > data_filesize` (`__bss`-only, or `__data` plus `__bss` crossing a page).
+- **Root Cause**: `link_macho_out.c` kept a single `L.linkedit_off` (`data_off + data_filesize`) and passed it to the `__LINKEDIT` segment command as both `fileoff` and `vmaddr`; with zerofill the virtual range of `__DATA` extends past its file range, so `__LINKEDIT`'s virtual address fell inside `__DATA.vmsize`.
+- **Fix**: **Fixed (TC-469, 2026-12-28)** — `MachLayout.linkedit_vm_off = has_data ? data_off + data_vmsize : text_vmsize` drives the `__LINKEDIT` `vmaddr`; `linkedit_off` stays the file offset (`bind_off`, `sig_off`, `link_filesize`, file fill); overflow guard covers the new field. 64-bit and 32-bit share the path.
+- **Verification**: Unit red (2 of 132 checks: `link.vmaddr >= data.vmaddr + data.vmsize` in the `__data`+5000 B `__bss` and `__bss`-only cases) → green 132/132; `macho64_e2e` red (`__LINKEDIT vmaddr overlaps __DATA`) → green with both new `__bss` fixtures exiting 42 on macOS 11.7.11; the matum `b100.s` probe now shows `__LINKEDIT vmaddr 0x100002000 fileoff 4096` and exits 42.
+- **Lesson**: A Mach-O segment has two independent progressions across a zerofill section — virtual (`vmsize`) and file (`filesize`); a single offset variable that feeds both fields is only correct while no `__bss` exists.

@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -335,6 +335,13 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   containing a CodeDirectory (SHA-256, `hashType=2`, 4 KiB page size,
   `codeLimit` = signature start, identifier `tatum-link`, 5 special slots),
   empty Requirements and empty Entitlements; signature data itself is excluded from page hashes.
+- Zerofill layout: whenever `__bss` is present, `__DATA`'s `vmsize` exceeds its `filesize`.
+  `__LINKEDIT` advances in two separate coordinates — virtual address by
+  `data_off + data_vmsize` (past all zerofill bytes), file offset by
+  `data_off + data_filesize` (immediately after the last file-backed byte) — so
+  `__LINKEDIT.vmaddr >= __DATA.vmaddr + __DATA.vmsize` and `__LINKEDIT.fileoff ==
+  __DATA.fileoff + __DATA.filesize` (TC-469). Without `__DATA` both coordinates equal
+  `__TEXT`'s `vmsize`.
 - Layout or signature construction failure reports `LK022`, never producing a file that "looks successful but cannot run".
 
 ## 15. The three 32-bit formats (TC-311)

@@ -23,14 +23,14 @@ for candidate in python python3 py; do
     fi
     # command -v 只证明存在；Windows 的 python3.exe 可能是应用执行别名，
     # 非交互调用会静默失败。逐个试跑再采用，避免三门禁一起误红。
-    if "$candidate" -c 'import sys' >/dev/null 2>&1; then
+    if "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
         PY="$candidate"
         break
     fi
 done
 if [ -z "$PY" ]; then
-    echo "pre-commit: 未找到可用的 python，跳过文档门禁（请手动执行 DoD §3 的命令）" >&2
-    exit 0
+    echo "pre-commit: 未找到 Python 3.10+（当前 PATH 中可能只有 Python 2.x 或 3.9 及以下），拒绝提交；请安装 Python 3.10+ 并确保 python3 指向它" >&2
+    exit 1
 fi
 
 fail=0

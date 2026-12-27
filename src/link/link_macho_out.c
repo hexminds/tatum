@@ -71,7 +71,8 @@ typedef struct {
     uint32_t data_file_end;
     uint32_t data_filesize;
     uint32_t data_vmsize;
-    uint32_t linkedit_off;
+    uint32_t linkedit_off;    /* file offset of __LINKEDIT */
+    uint32_t linkedit_vm_off; /* virtual offset of __LINKEDIT; >= linkedit_off with zerofill */
     uint32_t link_filesize;
     uint32_t link_vmsize;
     uint32_t bind_off;
@@ -406,6 +407,10 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
     }
 
     L->linkedit_off = L->has_data ? L->data_off + L->data_filesize : L->text_vmsize;
+    /* Zerofill (__bss) bytes live only in vmsize, so the virtual address of
+     * __LINKEDIT advances past them while its file offset follows the data
+     * bytes; otherwise __LINKEDIT would overlap __DATA (matum TC-0187). */
+    L->linkedit_vm_off = L->has_data ? L->data_off + L->data_vmsize : L->text_vmsize;
     L->bind_off = L->linkedit_off;
     if (!make_bind(img, L)) {
         return false;
@@ -419,7 +424,8 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
     img->sig_size = L->sig_size;
 
     if (L->text_off > 0xFFFFFFFFu || L->data_file_end > 0xFFFFFFFFu || L->sig_off > 0xFFFFFFFFu ||
-        L->linkedit_off > 0xFFFFFFFFu || L->data_vmsize > 0xFFFFFFFFu) {
+        L->linkedit_off > 0xFFFFFFFFu || L->linkedit_vm_off > 0xFFFFFFFFu ||
+        L->data_vmsize > 0xFFFFFFFFu) {
         diag_error_c("LK022", "tatum-link", 0, "Mach-O layout overflows 32 bits");
         return false;
     }
@@ -687,7 +693,7 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
                             s->file_off, s->align, 0);
         }
     }
-    put_segment_any(out, is32, "__LINKEDIT", img->image_base + L.linkedit_off, L.link_vmsize,
+    put_segment_any(out, is32, "__LINKEDIT", img->image_base + L.linkedit_vm_off, L.link_vmsize,
                     L.linkedit_off, L.link_filesize, MACHO_PROT_READ, MACHO_PROT_READ, 0, 0);
 
     put_dylinker(out);
