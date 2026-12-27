@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 439 份：当前 268 份，归档 171 份。
+> 收录 440 份：当前 269 份，归档 171 份。
 
-### 2026-12（268 份）
+### 2026-12（269 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-28 | `SESSION-20261228-04` | Session Handoff — 2026-12-28 (04): the CI sanitizer flags verified locally, and the P30 plan synced | [SESSION-20261228-04.md](SESSION-20261228-04.md) |
 | 2026-12-28 | `SESSION-20261228-03` | Session Handoff — 2026-12-28 (03): the three memory-safety defects from the sanitizer job are fixed | [SESSION-20261228-03.md](SESSION-20261228-03.md) |
 | 2026-12-28 | `SESSION-20261228-02` | Session Handoff — 2026-12-28 (02): 3-OS CI matrix repaired, sanitizer job runs, three memory-safety… | [SESSION-20261228-02.md](SESSION-20261228-02.md) |
 | 2026-12-28 | `SESSION-20261228-01` | Session Handoff — 2026-12-28 (01): ADR-0256 / ADR-0261 accepted, ADR-0244 superseded, lang spec doc… | [SESSION-20261228-01.md](SESSION-20261228-01.md) |

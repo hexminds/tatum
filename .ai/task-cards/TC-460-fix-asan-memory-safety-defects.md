@@ -180,6 +180,11 @@ them.
   `test_directives` **1567 checks passed**, `test_link_bin` **138 checks passed** — zero ASan
   reports in each. The sanitizer job's scope (`ctest -R "^test_"`) is **37/37**, and the whole
   suite under ASan is **329/329** (21.52 s).
+- **The CI job's own sanitizer flags** (ASan **and** UBSan, `-fno-sanitize-recover=all`,
+  `halt_on_error=1`), rebuilt from the pushed `HEAD` on the remote Ubuntu host: the
+  sanitizer job's scope is **37/37** and the whole suite is **329/329**, with no UBSan runtime
+  error either — so the Clang job has no known remaining failure beyond the organisation's
+  Actions spending limit.
 - **Remote Ubuntu normal tree**: **329/329** (14.55 s).
 - **Windows local**: `python tools/build.py -c both --test` → Debug **329/329**, Release **329/329**
   (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`).

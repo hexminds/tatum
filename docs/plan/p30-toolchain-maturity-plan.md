@@ -1,17 +1,17 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: plan
 source_of_truth: false
 ---
 
 # Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure
 
-> **Audience**: any human or AI contributor working on the post-P29 toolchain maturity phase. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code, comments, ADRs, task cards, handoffs, and commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates). **Baseline**: `master` at `e6e832e1` (2026-12-27); next task card starts at `TC-455`; new ADRs take the next available number in `docs/adr/README.md` at drafting time.
+> **Audience**: any human or AI contributor working on the post-P29 toolchain maturity phase. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code, comments, ADRs, task cards, handoffs, and commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates). **Baseline**: `master` at `590429f5` (2026-12-28, Batch 1C evidence commit); the next free task card starts at `TC-462` (see "Card numbering" in §2); new ADRs take the next available number in `docs/adr/README.md` at drafting time.
 
 ---
 
@@ -53,6 +53,8 @@ flowchart LR
 
 **Multi-AI collaboration rule**: Phase 2 (`2A`–`2C`) and Phase 3 (`3A`–`3D`) touch disjoint subsystems (`src/lang_*` vs `src/link/*` + `src/ar/*` + `src/nm/*`) and may be executed in parallel by separate AI sessions after Phase 1 lands, provided each worker claims its `TC-NNN` card and coordinates shared files (`docs/development-status.md`, `docs/adr/README.md`, `src/diag_codes.def`) through `.ai/inbox/` per [`AGENTS.md`](../../AGENTS.md) §6.
 
+> **Card numbering (2026-12-28)**: the card numbers in the batch headings below were provisional when this plan was drafted. `TC-459` and `TC-460` were in fact issued during Batch 1C — the 3-OS CI / sanitizer repair (`TC-459`) and the three memory-safety fixes it surfaced (`TC-460`) — and `TC-461` by this plan sync, so the numbers after Batch 2B are shifted accordingly. Task authorization lives in `.ai/task-cards/` (`AGENTS.md` §6); this plan is `source_of_truth: false`, so the registry wins and the collision is recorded here rather than silently unified.
+
 ---
 
 ## 3. Phase 1: Housekeeping, Hygiene & CI Verification (L0/L1)
@@ -78,6 +80,7 @@ No new ADR required. Each batch ends with one commit upon owner authorization.
   - `tests/unit/test_lang_disasm.c`: grow the round-trip reassembly buffer and assert the
     `snprintf` length (GCC 15 `-Wformat-truncation`, plus a latent truncation in the test).
 - **Verification**: Windows MSVC + Ubuntu GCC 15 Debug/Release zero warnings; `python tools/verify.py --docs-only`; full CTest green; zero output-byte change.
+- **Outcome (`TC-455`, 2026-12-27)**: delivered — `ADR-0270` doc drift closed, `ADR-0262` index row aligned to `Accepted`, GCC 15.2 / MSVC zero-warning cleanup (10 + 5 → 0), Debug/Release 329/329.
 
 ### Batch 1B (`TC-456`, L1): T0/T3 Tooling & Gate Upgrades
 - **Scope**:
@@ -85,11 +88,13 @@ No new ADR required. Each batch ends with one commit upon owner authorization.
   - `tests/unit_tests.py`: add optional worker-pool parallelism (`--jobs`) to reduce `unit_python` (505 cases) tail latency in CTest.
   - Clean leftover `/tmp/tatum-dbg` and `/tmp/tatum-rel` directories on the remote Ubuntu verification host.
 - **Verification**: `python tools/verify.py --docs-only` 8/8 OK; `python tools/verify.py` Debug/Release 329/329 green on Windows and Linux.
+- **Outcome (`TC-456`, 2026-12-27)**: delivered — `check_arch_docs` wired into the T0 gate set (7 → 8), `unit_python` sharded (505 cases, 14.0 s serial → 3.7 s with 4 shards).
 
 ### Batch 1C (Ops): Remote Push & 3-OS GitHub Actions Verification
 - **Scope**: With explicit owner push authorization, push `master` to `origin` and verify:
   - `.github/workflows/ci.yml`: `ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` + `tools/check_inv08_golden.py`.
   - `.github/workflows/sanitizers.yml`: trigger `workflow_dispatch` to confirm Clang ASan/UBSan + corpus replay pass in CI.
+- **Outcome (`TC-459` + `TC-460`, 2026-12-28)**: delivered — the 3-OS matrix had **never** been green since `ac55739f` (TC-438) introduced it, and the sanitizer job had never linked. Four CI defects were repaired (the Windows runner's cp1252 stdout, `-static` vs the ASan runtime, the runner image's stale NASM, a non-ASCII comparison case directory), and the three memory-safety defects the repaired sanitizer job then surfaced were fixed (`BUG-070` / `BUG-071` / `BUG-072`). The re-verification is still blocked account-side: the organisation's GitHub Actions spending limit was reached, so no job could start. GCC 15.2 ASan+UBSan on the remote Ubuntu host is the local witness — 37/37 in the sanitizer job's own scope and 329/329 overall.
 
 ---
 
@@ -104,6 +109,7 @@ Every L2 batch requires its ADR to reach `status: Accepted` (owner approval) and
   - Tier A: `__FORMAT__`; Tier B: `__SECTION_TYPE__`, `__SECTION_BITS__`, `__ORG__`; Tier C: `__SECTION_SIZE__`, `sym_offset`, `sym_common_size`, `sym_common_align`, `sym_private_extern`.
   - Verify three-tier oscillation guard (`AS238` when Tier C is used in `#if`).
 - **Verification**: Unit + black-box tests for every builtin and error path; full Debug/Release CTest + T0 gates.
+- **Outcome (`TC-457`, 2026-12-27)**: delivered — `ADR-0256` and `ADR-0261` promoted `Proposed → Accepted`, `ADR-0244` marked `Superseded`, the lang specification doc drift closed (`syntax-v0.1.md` / `macro-system.md` / user manual + the zh-Hans mirrors), and `EX072` / `EX073` / `EX076` given unit coverage.
 
 ### Batch 2B (`TC-458`, L2, new ADR TBD): Native `#struct` Layout Directive
 - **Problem**: `struc` is NASM-only and `STRUCT`/`UNION`/`RECORD` are MASM-only; native `--syntax tatum` users must hand-maintain `#const` offset tables.
@@ -112,7 +118,7 @@ Every L2 batch requires its ADR to reach `status: Accepted` (owner approval) and
   - Zero impact on instruction tables or object-file emitters.
 - **Verification**: Cross-check computed offsets and sizes against NASM `struc` and MASM `STRUCT`; negative diagnostic tests for cycles, duplicate fields, and invalid alignments.
 
-### Batch 2C (`TC-459`, L2, new ADR TBD): Practical Assembly Ergonomics Bundle
+### Batch 2C (`TC-462`, L2, new ADR TBD): Practical Assembly Ergonomics Bundle
 - **Scope**:
   1. **Controlled compile-time floating-point constant expressions**: deterministic IEEE-754 `+ - * /` and unary `-` on float literals in data initializers (`dd`/`dq`/`dt`/`do`) and `#const`, preserving INV-08 byte identity across platforms.
   2. **`o16`/`o32` prefix-modifies-instruction**: close `ADR-0168` §4 deferral so `o16 nop` / `o32 ret` assemble on one line while preserving standalone `o16`/`o32` lines.
@@ -125,13 +131,13 @@ Every L2 batch requires its ADR to reach `status: Accepted` (owner approval) and
 
 Addresses the primary product-level gap between `tatum`'s assembler and its surrounding toolchain.
 
-### Batch 3A (`TC-460`, L2, new ADR TBD, P26-M2): Lightweight Declarative Linker Script
+### Batch 3A (`TC-463`, L2, new ADR TBD, P26-M2): Lightweight Declarative Linker Script
 - **Scope**:
   - `-T <script>` supporting a clean, self-contained layout subset for kernels and firmware: `ENTRY(sym)`, `SECTIONS { .out [VMA] [AT(LMA)] [ALIGN(N)] : { *(.in) } }`, location counter `.` symbol assignments, and `--keep-section` (closing `ADR-0246` D5).
   - Applies to ELF64, ELF32, and `--oformat=binary`.
 - **Verification**: Multi-segment VMA/LMA bare-metal kernel link tests, overlap/overflow diagnostics, `elf64_e2e` and `bin_e2e` regression.
 
-### Batch 3B (`TC-461`, L2, new ADR TBD): PIE / ASLR & Shared Libraries (`-shared`)
+### Batch 3B (`TC-464`, L2, new ADR TBD): PIE / ASLR & Shared Libraries (`-shared`)
 - **Slice 1 (PE/Windows)**:
   - Emit `.reloc` base relocation table (enabling ASLR).
   - Support `-shared` producing DLLs with `.edata` export directory (from `.def` or explicit export list).
@@ -139,7 +145,7 @@ Addresses the primary product-level gap between `tatum`'s assembler and its surr
   - Support `-shared` (`ET_DYN` `.so`) and `-pie` position-independent executables, building on the `.got` synthesis landed in `ADR-0270`.
 - **Verification**: End-to-end Windows test loading a `tatum-link`-built DLL; end-to-end Linux test linking/running a `tatum-link`-built `.so` and PIE executable.
 
-### Batch 3C (`TC-462`, L2, new ADR TBD): Debug & Stack-Unwind Upgrade
+### Batch 3C (`TC-465`, L2, new ADR TBD): Debug & Stack-Unwind Upgrade
 - **Slice 1 (Unwind tables)**:
   - Assembler support for core `.cfi_*` directives emitting ELF `.eh_frame`/`.debug_frame`.
   - Linker merging and PE exception-directory emission for Win64 `.pdata`/`.xdata`.
@@ -147,7 +153,7 @@ Addresses the primary product-level gap between `tatum`'s assembler and its surr
   - Extend `-g` debug line-table passthrough beyond ELF64 (`TC-393`) to PE (CodeView), Mach-O, and ELF32.
 - **Verification**: Structural inspection (`test_lang_obj`, `test_link_*`) and host tool checks (`dumpbin`/`objdump`/`llvm-dwarfdump` where available).
 
-### Batch 3D (`TC-463`, L2, new ADR TBD): Data/TLS Imports & `tatum-ar`/`tatum-nm` Coverage
+### Batch 3D (`TC-466`, L2, new ADR TBD): Data/TLS Imports & `tatum-ar`/`tatum-nm` Coverage
 - **Scope**:
   - `tatum-link`: lift `LK017` for cross-module data imports (PE IAT / ELF GOT data slots) and add static/local-exec TLS support.
   - `tatum-ar`: add Mach-O static archive support (FR-105).

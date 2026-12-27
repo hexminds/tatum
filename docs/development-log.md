@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.521
+version: 0.522
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8877,3 +8877,28 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Open**: the Clang ASan witness is still the CI job (`sanitizers.yml`), which cannot be
   re-run while the organisation's Actions spending limit is exhausted — GCC 15.2's ASan was the
   local witness instead, reporting the same defects at the same sites.
+
+## 2026-12-28 — TC-461 (P30 plan sync: batch outcomes and the card-number collision)
+
+- **Source**: the owner instruction "继续" (2026-12-28), continuing the P30 Batch 1C work stream.
+- **Sanitizer flags verified**: the `sanitizers.yml` job builds with
+  `-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all` and runs with
+  `halt_on_error=1`; the earlier verification only covered the ASan half. A fresh tree from the
+  pushed `HEAD` on the remote Ubuntu host, built with **both** sanitizers and the job's own scope:
+  `ctest -R "^test_"` **37/37** (1.09 s), the whole suite **329/329**, and no UBSan runtime error.
+  The Clang job therefore has no known remaining failure besides the organisation's Actions
+  spending limit.
+- **Plan document**: `docs/plan/p30-toolchain-maturity-plan.md` (0.2 → 0.3) gained an **Outcome**
+  line for every executed batch (1A `TC-455`, 1B `TC-456`, 1C `TC-459` + `TC-460`, 2A `TC-457`), an
+  updated baseline line (`master` at `590429f5`, next free card `TC-462`), and a note recording the
+  card-number collision.
+- **The collision, handled per `AGENTS.md` §10**: the plan had reserved `TC-459` for Batch 2C and
+  `TC-460` for Batch 3A; both numbers were in fact issued during Batch 1C (the 3-OS CI / sanitizer
+  repair and the three memory-safety fixes it surfaced), and `TC-461` by the plan sync itself. The
+  plan now states that the task-card registry is the authority (`AGENTS.md` §6) while the plan is
+  `source_of_truth: false`, and its forward references were re-pointed at the real next-free
+  numbers: Batch 2B keeps `TC-458` (verified as never issued), Batches 2C / 3A / 3B / 3C / 3D
+  become `TC-462` … `TC-466`. Issued cards were **not** renumbered — they are closed and referenced
+  from commits.
+- **Verification**: `python tools/verify.py --docs-only` **8/8**; `python tools/doc_version.py --check`
+  OK; `python tools/gen_ai_index.py` regenerated.
