@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -72,7 +72,7 @@ To look up by change type see §1; to locate by section see §2.
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`) + P30 Batch 1A (`TC-455`): ADR-0270 doc drift and GCC 15 / MSVC zero-warning cleanup + P30 Batch 1B (`TC-456`): T0 gate set 7 → 8 and sharded `unit_python` + P30 Batch 2A (`TC-457`): `ADR-0256` / `ADR-0261` promoted to `Accepted`, `ADR-0244` superseded, lang specification doc drift closed + P30 Batch 1C (`TC-459`): 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`), three memory-safety defects surfaced + P30 Batch 1C follow-up (`TC-460`): the three memory-safety defects the sanitizer job surfaced are fixed (`BUG-070`/`BUG-071`/`BUG-072`) + P30 Batch 2C (`TC-462`): `ADR-0278` delivered — native float constant expressions (`LVAL_FLOAT`, binary64, `dd`/`dq`/`dt`/`do`) and COFF COMDAT section declarations (`comdat=`/`leader=`/`assoc=`) + `TC-468`: deferred COFF COMDAT merge (`LARGEST` emits one copy; archive members remain a boundary)` | 18 | 11.3 |
+| `## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`) + P30 Batch 1A (`TC-455`): ADR-0270 doc drift and GCC 15 / MSVC zero-warning cleanup + P30 Batch 1B (`TC-456`): T0 gate set 7 → 8 and sharded `unit_python` + P30 Batch 2A (`TC-457`): `ADR-0256` / `ADR-0261` promoted to `Accepted`, `ADR-0244` superseded, lang specification doc drift closed + P30 Batch 1C (`TC-459`): 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`), three memory-safety defects surfaced + P30 Batch 1C follow-up (`TC-460`): the three memory-safety defects the sanitizer job surfaced are fixed (`BUG-070`/`BUG-071`/`BUG-072`) + P30 Batch 2C (`TC-462`): `ADR-0278` delivered — native float constant expressions (`LVAL_FLOAT`, binary64, `dd`/`dq`/`dt`/`do`) and COFF COMDAT section declarations (`comdat=`/`leader=`/`assoc=`) + `TC-468`: deferred COFF COMDAT merge (`LARGEST` emits one copy; archive members remain a boundary)` | 18 | 11.4 |
 | `## Status Highlights (basis for planning)` | 47 | 1.7 |
 | `## Next Steps (recommended order)` | 56 | 1.5 |
 | `## Open Items and Known Issues (unclosed items only)` | 62 | 3.9 |

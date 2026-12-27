@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.530
+version: 0.531
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9108,3 +9108,9 @@ VMA/LMA overlap). `TC-463` (`Draft`, L2) carries the full whitelist, TDD plan an
 `docs/adr/README.md` 1.251, `docs/plan/p30-toolchain-maturity-plan.md` 0.5 (Batch 3A points at
 `ADR-0279`), `docs/development-status.md` 2.348; `ADR-0279` and `TC-463` await owner
 `Accepted`/`Confirmed` before any code.
+
+## 2026-12-28 · P30 Batch 3A acceptance — ADR-0279 Accepted, TC-463 Confirmed
+
+Owner instruction on 2026-12-28: `ADR-0279` promoted `Proposed` → `Accepted` (version 0.2)
+and `TC-463` moved `Draft` → `Confirmed`, before any implementation code. Draft round
+committed as `adb4553f`; ADR index 1.252, status 2.349; implementation is next.

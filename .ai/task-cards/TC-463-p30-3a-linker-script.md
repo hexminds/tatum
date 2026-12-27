@@ -2,7 +2,7 @@
 card_id: TC-463
 title: Add a declarative linker script subset and --keep-section to tatum-link
 level: L2
-status: Draft
+status: Confirmed
 owner: funnyddq
 created: 2026-12-28
 related_adr: [ADR-0279]
@@ -252,4 +252,5 @@ public CLI contract and output layout for script mode. ADR-0279 is required and 
 
 ## Actual Changes / Deviations (fill in when done)
 
-None yet (card is `Draft`).
+None yet (card `Draft` → `Confirmed` on owner instruction 2026-12-28; implementation
+pending).

@@ -1,8 +1,8 @@
 ---
 title: "Add a declarative linker script subset and --keep-section to tatum-link"
 adr_id: ADR-0279
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
 source_of_truth: false
@@ -43,6 +43,11 @@ lightweight declarative linker script for `tatum-link` plus `--keep-section` (cl
 
 This ADR decides the script grammar, the per-section 64-bit address model, the ELF and flat
 binary output contracts, and the `--keep-section` boundary-symbol naming.
+
+This ADR was drafted as `Proposed` (`version: 0.1`) with `TC-463` (`Draft`) on 2026-12-28
+with no implementation code, then promoted `Proposed` → `Accepted` (`version: 0.2`) and
+`TC-463` confirmed (`Draft` → `Confirmed`) by owner instruction on 2026-12-28, before any
+implementation code.
 
 ## 2. Decision
 
