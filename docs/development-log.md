@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.524
+version: 0.525
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8959,3 +8959,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   returns before execution while `align(N)` is evaluated in the executor scope), struct-only `"fields"`
   JSON key so existing `lang_doc.*` Goldens stay byte-identical. No implementation code written; awaiting
   owner promotion of `ADR-0277` to `Accepted` and `TC-467` confirmation.
+
+## 2026-12-28 ADR-0277 promoted to Accepted and TC-467 confirmed after draft commit
+
+- Per owner instruction (`先别Accept，先把上批改动的代码提交。然后再accept`), the draft batch was committed
+  first as `090f4266` (`docs(adr): ADR-0277 propose #struct --emit-doc doc model and draft TC-467`) with
+  `ADR-0277` still `Proposed` (`version: 0.1`). (`TC-467` frontmatter had already been set to `Confirmed`
+  by a partially applied edit before `090f4266`; its status is unchanged here.)
+- In this separate follow-up commit, `ADR-0277` is promoted `Proposed` → `Accepted` (`version: 0.2`, owner
+  instruction 2026-12-28) and `docs/adr/README.md` index status updated. Implementation of `TC-467` starts
+  next via TDD. Push is not part of this authorization.

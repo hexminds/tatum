@@ -21,7 +21,7 @@ attaching the text to a following `#const`/label or dropping it with `DC001`.
 ## Basis
 - Specification clause: `docs/syntax-v0.1.md` §4.0 (documentable declaration list and `DC001`–`DC003`), §4.9 (`#struct`).
 - Design section: `docs/high-level-design.md` (`lang_doc` module line ~110), `docs/guide-user-manual.md` §3.2 (`--emit-doc` paragraph).
-- ADR: `ADR-0277` (**currently `Proposed` — owner must promote it to `Accepted` before any implementation code is written**, AGENTS.md §8); amends the documentable set in `ADR-0253` D3 and fulfils `ADR-0276` §4. Also cites `ADR-0253` §5 review trigger 2.
+- ADR: `ADR-0277` (**`Accepted` by the owner on 2026-12-28**, after the draft batch `090f4266` and before implementation code); amends the documentable set in `ADR-0253` D3 and fulfils `ADR-0276` §4. Also cites `ADR-0253` §5 review trigger 2.
 - Upstream plan item: P30 Batch 2B follow-up (owner decision "Route A" on 2026-12-28); does not take a reserved P30 batch card number (`TC-462`–`TC-466` are reserved in `docs/plan/p30-toolchain-maturity-plan.md`).
 
 ## Change Level and Rationale
@@ -93,7 +93,7 @@ attaching the text to a following `#const`/label or dropping it with `DC001`.
 - Failure paths: `@param` on `#struct` → `DC002` on stderr with source line:col and non-zero warning presence in JSON model check; `@return` on `#struct` → `DC003`; unmatched `@target` → `DC001` and item omitted; `--syntax=masm --emit-doc json` still fails with `CL007` exit 2 (existing Golden).
 
 ## Acceptance
-- [ ] `ADR-0277` is `Accepted` (promoted by owner) before implementation code is written, and this card is `status: Confirmed`.
+- [x] `ADR-0277` is `Accepted` (promoted by owner on 2026-12-28, commit after `090f4266`) before implementation code is written, and this card is `status: Confirmed`.
 - [ ] Red phase: tests written first and seen failing (record command + failure count above).
 - [ ] Green phase: `build/debug/tests/unit/test_lang_doc.exe` passes all checks (record command + pass count, e.g. 29 baseline + N new) and `ctest -R lang_doc` is all green.
 - [ ] Full verification run per the CLI row of `AGENTS.md` §2.2 plus module tests: full Debug and Release `ctest` green (2 expected Windows platform skips, 0 warnings) via `python tools/verify.py`; T0 `python tools/verify.py --docs-only` 8/8 OK and `sh .githooks/pre-commit` pass.
@@ -111,7 +111,6 @@ attaching the text to a following `#const`/label or dropping it with `DC001`.
 - [ ] `docs/development-status.md` (snapshot: ADR count, CTest count, Open Items `#struct` doc row closed) and `docs/development-log.md` (chronicle entry)
 
 ## Actual Changes / Deviations (fill in when done)
-Not implemented yet (card drafted 2026-12-28 as `Draft` alongside `ADR-0277` `Proposed`). Owner selected
-"Route A" on 2026-12-28 and blessed `TC-458`'s whitelist deviations on the same day. Implementation is
-blocked on (1) owner promoting `ADR-0277` to `Accepted`, (2) owner setting this card to `Confirmed`
-(or explicit confirmation of this design proposal).
+Draft batch committed first in `090f4266` (ADR-0277 `Proposed`). Owner then instructed `先别Accept，先把上批改动的代码提交。然后再accept`;
+`ADR-0277` promoted to `Accepted` (`version: 0.2`) and `TC-467` `Confirmed` in the separate follow-up commit
+before implementation code. Red/green TDD evidence and final deviations are recorded below at close-out.

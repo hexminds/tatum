@@ -1,8 +1,8 @@
 ---
 title: "Document native `#struct` declarations in `--emit-doc`"
 adr_id: ADR-0277
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
 source_of_truth: false
@@ -29,7 +29,9 @@ Measured on commit `990d19c3` (Windows Debug `tatum.exe --syntax=tatum --emit-do
 This is the confirmed case described by `ADR-0253` §5 review trigger 2: adjacency binding attaches
 the block to the wrong declaration and `@target` is not an acceptable workaround. The owner chose
 "Route A" on 2026-12-28: teach the documentation model about `#struct` rather than declaring
-`#struct` non-documentable.
+`#struct` non-documentable. The draft batch was committed first (`090f4266`) with this ADR still
+`Proposed`; the owner then instructed promotion to `Accepted` and confirmation of `TC-467` on
+2026-12-28, before any implementation code.
 
 ## 2. Decision
 
