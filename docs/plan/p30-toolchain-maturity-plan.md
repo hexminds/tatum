@@ -1,0 +1,165 @@
+---
+title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
+doc_id: PLAN-P30
+version: 0.1
+status: Draft
+owner: funnyddq
+last_reviewed: 2026-12-27
+category: plan
+source_of_truth: false
+---
+
+# Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure
+
+> **Audience**: any human or AI contributor working on the post-P29 toolchain maturity phase. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code, comments, ADRs, task cards, handoffs, and commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates). **Baseline**: `master` at `e6e832e1` (2026-12-27); next task card starts at `TC-455`; new ADRs take the next available number in `docs/adr/README.md` at drafting time.
+
+---
+
+## 1. Goal and Scope
+
+With P8–P29, Wave 1/2 (`TC-433`–`TC-448`), macOS verification (`TC-449`–`TC-453`), dotted section names (`TC-454`), and the CMake 3.21 floor (`TC-305`) complete, `tatum`'s core x86/x86-64 assembler already covers 4,243 forms / 1,873 mnemonics and passes cross-platform INV-08 byte-identity checks across Windows, Linux, and macOS.
+
+The remaining gaps compared with mature assemblers (NASM, MASM) and production toolchains (GNU binutils, MSVC `link.exe`) concentrate in three areas:
+
+1. **Governance & CI hygiene (L0/L1)**: minor doc drift after `ADR-0270`, residual GCC 15 warnings, wiring `check_arch_docs.py` into T0 gates, parallelizing `unit_python`, and exercising the 3-OS GitHub Actions matrix.
+2. **Native `--syntax tatum` ergonomics (L2)**: closing the two pending `Proposed` ADRs (`ADR-0261`, `ADR-0256`) and adding native `#struct` layout directives, controlled compile-time floating-point constant expressions, `o16`/`o32` prefix-modifies-instruction, and native COFF COMDAT section declarations.
+3. **`tatum-link`, debug info, and binary tool productionization (L2)**: lightweight declarative linker scripts (P26-M2), PIE / ASLR / `-shared` (DLL & `.so`), `.cfi_*` / `.debug_frame` & Win64 `.pdata`/`.xdata` unwind + multi-format `-g` passthrough, cross-module data/TLS imports, and Mach-O/OMF coverage in `tatum-ar`/`tatum-nm`.
+
+### Non-Goals (Charter §3 Boundary)
+
+The following remain explicitly **out of scope** unless a separate L3 ADR is approved by the owner (see §6):
+
+- Bug-for-bug NASM/MASM compatibility (`charter.md` §3.1; 86 frozen NASM-lenient aliases).
+- Historical/vendor instruction families excluded by `ADR-0202` (`charter.md` §3.7).
+- General-purpose symbolic/CFG disassembler (`charter.md` §3.3), JIT/host execution (§3.4), OS loader (§3.2), or third-party runtime dependencies (INV-05).
+- 16-bit OMF 4 GB segments and LE/LX/PharLap extensions (`ADR-0257`).
+
+---
+
+## 2. Batch Execution Order and Dependencies
+
+```mermaid
+flowchart LR
+    B1A["1A: Hygiene & GCC warnings (L0)"] --> B1B["1B: T0/T3 gate upgrades (L1)"]
+    B1B --> B1C["1C: Push & 3-OS CI check"]
+    B1B --> B2A["2A: Close ADR-0261 & ADR-0256 (L2)"]
+    B2A --> B2B["2B: Native #struct (L2)"]
+    B2B --> B2C["2C: Float expr + o16/o32 + COMDAT decl (L2)"]
+    B1B --> B3A["3A: Light linker script P26-M2 (L2)"]
+    B3A --> B3B["3B: PIE / ASLR / -shared DLL & .so (L2)"]
+    B3B --> B3C["3C: CFI/.debug_frame & -g passthrough (L2)"]
+    B3C --> B3D["3D: Data/TLS imports & ar/nm Mach-O/OMF (L2)"]
+```
+
+**Multi-AI collaboration rule**: Phase 2 (`2A`–`2C`) and Phase 3 (`3A`–`3D`) touch disjoint subsystems (`src/lang_*` vs `src/link/*` + `src/ar/*` + `src/nm/*`) and may be executed in parallel by separate AI sessions after Phase 1 lands, provided each worker claims its `TC-NNN` card and coordinates shared files (`docs/development-status.md`, `docs/adr/README.md`, `src/diag_codes.def`) through `.ai/inbox/` per [`AGENTS.md`](../../AGENTS.md) §6.
+
+---
+
+## 3. Phase 1: Housekeeping, Hygiene & CI Verification (L0/L1)
+
+No new ADR required. Each batch ends with one commit upon owner authorization.
+
+### Batch 1A (`TC-455`, L0): Doc Drift & GCC 15 Zero-Warning Cleanup
+- **Scope**:
+  - `docs/design-linker.md` §8: remove stale "no ordinal imports" and "no ELF32 `.a` pulls" notes superseded by `ADR-0270` (`TC-445`–`TC-448`).
+  - `docs/adr/README.md`: align `ADR-0262` status row from `Proposed` to `Accepted` (matching `docs/adr/0262-tatum-nm-symbol-inspector.md`).
+  - `src/lang_vocab.c`: add explicit `vec_w = 0` initializers in `RENAME_ALIASES` to eliminate GCC 15 `-Wmissing-field-initializers` warnings.
+  - `src/lang_asm_parse.c`: clean up unused static helper warnings under GCC 15 `-Wall -Wextra -Wpedantic`.
+- **Verification**: Windows MSVC + Ubuntu GCC 15 Debug/Release zero warnings; `python tools/verify.py --docs-only`; full CTest green; zero output-byte change.
+
+### Batch 1B (`TC-456`, L1): T0/T3 Tooling & Gate Upgrades
+- **Scope**:
+  - `tools/build.py` / `tools/verify.py`: wire `tools/check_arch_docs.py` into `--docs-only` (T0 gates 7 → 8).
+  - `tests/unit_tests.py`: add optional worker-pool parallelism (`--jobs`) to reduce `unit_python` (505 cases) tail latency in CTest.
+  - Clean leftover `/tmp/tatum-dbg` and `/tmp/tatum-rel` directories on the remote Ubuntu verification host.
+- **Verification**: `python tools/verify.py --docs-only` 8/8 OK; `python tools/verify.py` Debug/Release 329/329 green on Windows and Linux.
+
+### Batch 1C (Ops): Remote Push & 3-OS GitHub Actions Verification
+- **Scope**: With explicit owner push authorization, push `master` to `origin` and verify:
+  - `.github/workflows/ci.yml`: `ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` + `tools/check_inv08_golden.py`.
+  - `.github/workflows/sanitizers.yml`: trigger `workflow_dispatch` to confirm Clang ASan/UBSan + corpus replay pass in CI.
+
+---
+
+## 4. Phase 2: Native `tatum` Language Completeness (L2 — ADR-Gated)
+
+Every L2 batch requires its ADR to reach `status: Accepted` (owner approval) and a `Confirmed` task card before implementation code is written.
+
+### Batch 2A (`TC-457`, L2): Close Pending `ADR-0261` & Deliver `ADR-0256`
+- **`ADR-0261`** (`#ident`/`#sym` identifier synthesis + `LVAL_STR` compile-time strings):
+  - Implementation already landed in commit `d57c5dd3`; requires owner promotion `Proposed → Accepted`, doc sync (`syntax-v0.1.md`, `macro-system.md`, `guide-user-manual.md`), and verification of `EX072`–`EX076` test coverage.
+- **`ADR-0256`** (9 missing introspection builtins):
+  - Tier A: `__FORMAT__`; Tier B: `__SECTION_TYPE__`, `__SECTION_BITS__`, `__ORG__`; Tier C: `__SECTION_SIZE__`, `sym_offset`, `sym_common_size`, `sym_common_align`, `sym_private_extern`.
+  - Verify three-tier oscillation guard (`AS238` when Tier C is used in `#if`).
+- **Verification**: Unit + black-box tests for every builtin and error path; full Debug/Release CTest + T0 gates.
+
+### Batch 2B (`TC-458`, L2, new ADR TBD): Native `#struct` Layout Directive
+- **Problem**: `struc` is NASM-only and `STRUCT`/`UNION`/`RECORD` are MASM-only; native `--syntax tatum` users must hand-maintain `#const` offset tables.
+- **Design target**:
+  - Declarative `#struct Name { field: type, ... }` (with optional `packed` / `align(N)` and nested structs), emitting `Name.field` offset constants and `sizeof(Name)` / `Name.__size__` purely at assembly time.
+  - Zero impact on instruction tables or object-file emitters.
+- **Verification**: Cross-check computed offsets and sizes against NASM `struc` and MASM `STRUCT`; negative diagnostic tests for cycles, duplicate fields, and invalid alignments.
+
+### Batch 2C (`TC-459`, L2, new ADR TBD): Practical Assembly Ergonomics Bundle
+- **Scope**:
+  1. **Controlled compile-time floating-point constant expressions**: deterministic IEEE-754 `+ - * /` and unary `-` on float literals in data initializers (`dd`/`dq`/`dt`/`do`) and `#const`, preserving INV-08 byte identity across platforms.
+  2. **`o16`/`o32` prefix-modifies-instruction**: close `ADR-0168` §4 deferral so `o16 nop` / `o32 ret` assemble on one line while preserving standalone `o16`/`o32` lines.
+  3. **Native `section` COFF COMDAT declaration**: allow `--syntax tatum` `section` directives to emit COFF COMDAT selection attributes (`any`, `nodup`, `same_size`, `exact`, `assoc`, `largest`), completing the assembler side of `ADR-0270`.
+- **Verification**: Cross-platform INV-08 golden check on float expressions; `nasm_diff_8086` + `iced_check_8086` for `o16`/`o32`; `test_lang_obj` + `test_link_coff` round-trip for COMDAT sections.
+
+---
+
+## 5. Phase 3: `tatum-link`, Debug Info & Binary Tools Productionization (L2 — ADR-Gated)
+
+Addresses the primary product-level gap between `tatum`'s assembler and its surrounding toolchain.
+
+### Batch 3A (`TC-460`, L2, new ADR TBD, P26-M2): Lightweight Declarative Linker Script
+- **Scope**:
+  - `-T <script>` supporting a clean, self-contained layout subset for kernels and firmware: `ENTRY(sym)`, `SECTIONS { .out [VMA] [AT(LMA)] [ALIGN(N)] : { *(.in) } }`, location counter `.` symbol assignments, and `--keep-section` (closing `ADR-0246` D5).
+  - Applies to ELF64, ELF32, and `--oformat=binary`.
+- **Verification**: Multi-segment VMA/LMA bare-metal kernel link tests, overlap/overflow diagnostics, `elf64_e2e` and `bin_e2e` regression.
+
+### Batch 3B (`TC-461`, L2, new ADR TBD): PIE / ASLR & Shared Libraries (`-shared`)
+- **Slice 1 (PE/Windows)**:
+  - Emit `.reloc` base relocation table (enabling ASLR).
+  - Support `-shared` producing DLLs with `.edata` export directory (from `.def` or explicit export list).
+- **Slice 2 (ELF64/Linux)**:
+  - Support `-shared` (`ET_DYN` `.so`) and `-pie` position-independent executables, building on the `.got` synthesis landed in `ADR-0270`.
+- **Verification**: End-to-end Windows test loading a `tatum-link`-built DLL; end-to-end Linux test linking/running a `tatum-link`-built `.so` and PIE executable.
+
+### Batch 3C (`TC-462`, L2, new ADR TBD): Debug & Stack-Unwind Upgrade
+- **Slice 1 (Unwind tables)**:
+  - Assembler support for core `.cfi_*` directives emitting ELF `.eh_frame`/`.debug_frame`.
+  - Linker merging and PE exception-directory emission for Win64 `.pdata`/`.xdata`.
+- **Slice 2 (Linker `-g` passthrough)**:
+  - Extend `-g` debug line-table passthrough beyond ELF64 (`TC-393`) to PE (CodeView), Mach-O, and ELF32.
+- **Verification**: Structural inspection (`test_lang_obj`, `test_link_*`) and host tool checks (`dumpbin`/`objdump`/`llvm-dwarfdump` where available).
+
+### Batch 3D (`TC-463`, L2, new ADR TBD): Data/TLS Imports & `tatum-ar`/`tatum-nm` Coverage
+- **Scope**:
+  - `tatum-link`: lift `LK017` for cross-module data imports (PE IAT / ELF GOT data slots) and add static/local-exec TLS support.
+  - `tatum-ar`: add Mach-O static archive support (FR-105).
+  - `tatum-nm`: add Mach-O `.o` and OMF `.obj` symbol inspection.
+- **Verification**: Unit tests + macOS verification for Mach-O archive and `tatum-nm`.
+
+---
+
+## 6. Phase 4: Deferred L3 Strategic Decisions (Owner Sign-Off Required)
+
+Not scheduled until the owner explicitly authorizes scope/charter changes:
+
+| ID | Topic | Trade-off | Level |
+| --- | --- | --- | --- |
+| **D-01** | Object-aware symbolic disassembly (`tatum --disasm <obj>` / `tatum-objdump`) & `tatum-objcopy` | Requires relaxing `charter.md` §3.3; low implementation cost because `link_elf.c`/`link_coff.c` readers already exist | **L3** |
+| **D-02** | Configurable hard input-size / line-length ceiling (`security-privacy.md` §2.1 T-02) | Closes linear memory growth on untrusted inputs, but changes red-zone CLI contract | **L2/L3** |
+| **D-03** | `docs/zh-Hans/` mirror parity policy | Currently 219 mirrors lag behind English; recommend zero-lag for user-facing specs/manuals and exempting closed historical ADRs | **L2** |
+
+---
+
+## 7. Handoff & Tracking Checklist (For Any AI Picking Up a Batch)
+
+1. Read [`AGENTS.md`](../../AGENTS.md), [`docs/development-status.md`](../development-status.md), the latest `.ai/sessions/` handoff, and this plan.
+2. For L2 batches, draft the `Proposed` ADR under `docs/adr/`, register it in `docs/adr/README.md`, and wait for owner `Accepted` sign-off before writing implementation code.
+3. Create the batch's task card `.ai/task-cards/TC-NNN-*.md` with all 5 required design-plan sections (`AGENTS.md` §2.1) and wait for `Confirmed` before editing code.
+4. Run the required verification matrix (`python tools/verify.py --docs-only`, `python tools/verify.py`, `python tools/format.py --check`, `python tools/gen_ai_index.py`) and record a handoff under `.ai/sessions/`.
+5. Update `docs/development-status.md` and `docs/development-log.md`; commit only when authorized per `AGENTS.md` §9.

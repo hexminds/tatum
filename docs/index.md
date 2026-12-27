@@ -2,10 +2,10 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.77
+version: 0.78
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 category: overview
 source_of_truth: true
 ---
@@ -108,6 +108,7 @@ Registered in three groups by responsibility. Grouping changes only presentation
 | [`plan/roadmap.md`](./plan/roadmap.md) | Phases, task groups, scope boundaries, execution order, acceptance criteria, future outlook | Accepted | **Yes (plan)** |
 | [`plan/p28-os-kernel-toolchain.md`](./plan/p28-os-kernel-toolchain.md) | Phase P28 detailed development plan for OS kernel & Ring-3 Shell toolchain enablement (M1–M5, AI handoff ready) | Accepted | **Yes (plan)** |
 | [`plan/p29-os-kernel-shell-support.md`](./plan/p29-os-kernel-shell-support.md) | Phase P29 tatum-side support & coordination plan for the joint OS kernel & Ring-3 Shell delivery (M1–M3: reconciliation & receipts, downstream regression guard, gap intake, AI handoff ready) | Accepted | **Yes (plan)** |
+| [`plan/p30-toolchain-maturity-plan.md`](./plan/p30-toolchain-maturity-plan.md) | Phase P30 toolchain maturity & NASM/MASM gap-closure plan (Phase 1 hygiene/CI, Phase 2 native `tatum` language, Phase 3 `tatum-link`/debug/tools, Phase 4 L3 decisions, AI handoff ready) | Draft | No (draft plan) |
 | [`plan/architecture-remediation-plan.md`](./plan/architecture-remediation-plan.md) | Architecture review results (F-01–F-11: duplicated interpreters, dependency inversions, duplicated format knowledge, oversized functions, documentation drift) and the seven-batch remediation plan with its task-card mapping | Accepted | No (plan of record stays in [`roadmap.md`](./plan/roadmap.md)) |
 | [`plan/risks.md`](./plan/risks.md) | Risk register (RISK-01–09), mitigations, review rules | Accepted | **Yes (risks)** |
 | [`process/ai-workflow.md`](./process/ai-workflow.md) | Task lifecycle, context-loading matrix, task cards and handoff linkage | Accepted | **Yes (process)** |
