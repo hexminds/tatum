@@ -268,8 +268,12 @@ static bool remove_key(MacroStore *ms, const char *key) {
     unsigned b = hash_name(key);
     MNode **link = &ms->buckets[b];
     bool removed = false;
+    /* The key may be a name owned by the store itself (%undefalias passes
+     * m->name) and removing that macro frees it, so compare against a private
+     * copy instead of the caller's pointer (BUG-071). */
+    char *k = str_dup(key);
     while (*link) {
-        if (strcmp((*link)->m->name, key) == 0) {
+        if (strcmp((*link)->m->name, k) == 0) {
             MNode *dead = *link;
             *link = dead->next;
             if (dead->m->icase) {
@@ -282,6 +286,7 @@ static bool remove_key(MacroStore *ms, const char *key) {
             link = &(*link)->next;
         }
     }
+    free(k);
     return removed;
 }
 
