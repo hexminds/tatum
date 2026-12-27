@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 429 份：当前 258 份，归档 171 份。
+> 收录 430 份：当前 259 份，归档 171 份。
 
-### 2026-12（258 份）
+### 2026-12（259 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-27 | `SESSION-20261227-04` | — Deliver Accepted `ADR-0269` (`TC-444`, `TatumOptions` ABI Guard) | [SESSION-20261227-04.md](SESSION-20261227-04.md) |
 | 2026-12-27 | `SESSION-20261227-03` | — Wave 2 L1 Cleanup (`TC-441`–`TC-443`) and `ADR-0269`/`0270` Drafts | [SESSION-20261227-03.md](SESSION-20261227-03.md) |
 | 2026-12-27 | `SESSION-20261227-02` | — Deliver Accepted `ADR-0266`, `ADR-0267`, `ADR-0268` (`TC-438`–`TC-440`) | [SESSION-20261227-02.md](SESSION-20261227-02.md) |
 | 2026-12-27 | `SESSION-20261227-01` | — Wave 1 Cleanup Takeover (`TC-433`–`TC-437`) | [SESSION-20261227-01.md](SESSION-20261227-01.md) |

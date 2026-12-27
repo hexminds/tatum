@@ -997,9 +997,10 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
                             TatumPragmas *pragmas, PreprocIncbinResolver incbin_resolver) {
     diag_reset();
 
-    bool emit_deps = !sink && !sink_mem && opt && opt->emit_dependencies != 0;
-    bool collect_md_deps = sink_mem != NULL && pragmas != NULL && opt && opt->emit_dep_file != 0;
-    if (emit_deps && !output && !(opt && opt->dep_target) &&
+    bool emit_deps = !sink && !sink_mem && opt && opt->output.emit_dependencies != 0;
+    bool collect_md_deps =
+        sink_mem != NULL && pragmas != NULL && opt && opt->output.emit_dep_file != 0;
+    if (emit_deps && !output && !(opt && opt->output.dep_target) &&
         (!input_name || strcmp(input_name, "<stdin>") == 0)) {
         diag_error_c("CL007", NULL, 0,
                      "dependency output requires an output file "
@@ -1040,7 +1041,7 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
     /* 标准宏族要报的构建期事实（ADR-0080 D1）：格式名与趟号。趟号由调用方
      * 给定——只预处理是 3，`asm` 流水线的第一段也按**终趟** 2 报，这样
      * `db __?PASS?__` 的字节与 NASM 的终趟一致。 */
-    pp_set_output_format(&pp, opt ? tatum_format_name(opt->format) : "bin");
+    pp_set_output_format(&pp, opt ? tatum_format_name(opt->output.format) : "bin");
     pp_set_pass(&pp, pass);
     /* MASM 方言：预处理层按 MASM 的宏/条件/重复块语法处理
      * （ADR-0231 D3）。其它方言保持 NASM 语义。 */
@@ -1051,7 +1052,7 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
     pp_set_pragmas(&pp, pragmas);
     /* 预处理清单（ADR-0070）：先攒在内存里，成功后一次写出——预处理失败
      * 不留半个清单，也就没有清理临时文件的路径（D5）。 */
-    const char *list_file = opt ? opt->list_file : NULL;
+    const char *list_file = opt ? opt->output.list_file : NULL;
     SBuf listing;
     sbuf_init(&listing);
     if (list_file) {
@@ -1061,19 +1062,19 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
         sbuf_puts(&listing, "; text preprocessor\n");
     }
     if (opt) {
-        if (opt->prefix) {
-            pp.prefix = opt->prefix;
+        if (opt->preproc.prefix) {
+            pp.prefix = opt->preproc.prefix;
         }
-        if (opt->comments && opt->n_comments > 0) {
-            int n = opt->n_comments;
+        if (opt->preproc.comments && opt->preproc.n_comments > 0) {
+            int n = opt->preproc.n_comments;
             if (n > TATUM_MAX_COMMENTS) {
                 n = TATUM_MAX_COMMENTS;
             }
             for (int i = 0; i < n; i++) {
-                pp.comments[i] = opt->comments[i];
+                pp.comments[i] = opt->preproc.comments[i];
             }
             pp.n_comments = n;
-        } else if (opt->comment) {
+        } else if (opt->preproc.comment) {
             /* 仅改写首条行注释规则（库调用方的兼容入口） */
             int idx = -1;
             for (int i = 0; i < pp.n_comments; i++) {
@@ -1089,28 +1090,28 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
                 pp.comments[idx].keep = 1;
             }
             if (idx >= 0) {
-                pp.comments[idx].start[0] = opt->comment;
+                pp.comments[idx].start[0] = opt->preproc.comment;
                 pp.comments[idx].start[1] = '\0';
             }
         }
-        pp.comment_keep_priority = opt->comment_keep_priority;
-        pp.whitespace_preserve = opt->whitespace_preserve;
-        pp.empty_ws_drop = opt->empty_ws_drop;
-        pp.comment_nesting = opt->comment_nesting;
-        pp.read_buffer = opt->read_buffer; /* 0 保持按行路径 */
-        if (opt->max_depth > 0) {
-            pp.max_depth = opt->max_depth;
+        pp.comment_keep_priority = opt->preproc.comment_keep_priority;
+        pp.whitespace_preserve = opt->preproc.whitespace_preserve;
+        pp.empty_ws_drop = opt->preproc.empty_ws_drop;
+        pp.comment_nesting = opt->preproc.comment_nesting;
+        pp.read_buffer = opt->preproc.read_buffer; /* 0 保持按行路径 */
+        if (opt->preproc.max_depth > 0) {
+            pp.max_depth = opt->preproc.max_depth;
         }
-        if (opt->max_include > 0) {
-            pp.max_include = opt->max_include;
+        if (opt->preproc.max_include > 0) {
+            pp.max_include = opt->preproc.max_include;
         }
-        if (opt->max_rep > 0) {
-            pp.max_rep = opt->max_rep;
+        if (opt->preproc.max_rep > 0) {
+            pp.max_rep = opt->preproc.max_rep;
         }
-        pp_set_include_dirs(&pp, opt->include_dirs, opt->n_include_dirs);
-        pp.line_markers = opt->emit_line_markers != 0;
-        for (int i = 0; i < opt->n_defines; i++) {
-            pp_define_cmdline(&pp, opt->defines[i]);
+        pp_set_include_dirs(&pp, opt->preproc.include_dirs, opt->preproc.n_include_dirs);
+        pp.line_markers = opt->preproc.emit_line_markers != 0;
+        for (int i = 0; i < opt->preproc.n_defines; i++) {
+            pp_define_cmdline(&pp, opt->preproc.defines[i]);
         }
     }
 
@@ -1121,8 +1122,9 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
     bool ok = pp_process_stream(&pp, in, input_name);
 
     if (capture_dep_mem && ok) {
-        preproc_collect_incbin_deps(&pp, input_name, dep_buf.data, opt ? opt->include_dirs : NULL,
-                                    opt ? opt->n_include_dirs : 0, incbin_resolver);
+        preproc_collect_incbin_deps(&pp, input_name, dep_buf.data,
+                                    opt ? opt->preproc.include_dirs : NULL,
+                                    opt ? opt->preproc.n_include_dirs : 0, incbin_resolver);
     }
     sbuf_free(&dep_buf);
 
@@ -1138,7 +1140,8 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
     SBuf rule;
     sbuf_init(&rule);
     if (emit_deps && ok) {
-        const char *target_override = (opt && opt->dep_target) ? opt->dep_target : output;
+        const char *target_override =
+            (opt && opt->output.dep_target) ? opt->output.dep_target : output;
         if (target_override) {
             build_dep_rule(&pp, target_override, &rule);
         } else {
@@ -1154,7 +1157,7 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
         if (out) {
             (void)fclose(out); /* 预处理结果丢弃 */
         }
-        const char *dep_dst = (opt && opt->dep_file) ? opt->dep_file : output;
+        const char *dep_dst = (opt && opt->output.dep_file) ? opt->output.dep_file : output;
         if (ok) {
             if (dep_dst) {
                 temp_path = outfile_temp_path(dep_dst);

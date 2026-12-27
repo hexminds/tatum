@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.238
+version: 1.239
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -315,7 +315,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0266](0266-native-incbin-and-asset-deps.md) | Native `tatum` `incbin` directive and binary asset dependency tracking (L2) | Accepted | — |
 | [ADR-0267](0267-compile-and-emit-dependencies-md.md) | Decouple dependency emission from object output and add `-MD`/`-MF`/`-MT` (L2) | Accepted | — |
 | [ADR-0268](0268-ci-multi-platform-and-sanitizer-jobs.md) | Multi-platform CI matrix (Windows/macOS/Linux) and scheduled sanitizer jobs (L2) | Accepted | — |
-| [ADR-0269](0269-tatum-options-abi-versioning.md) | Version `TatumOptions` with `struct_size` ABI guard and grouped sub-structs (L2) | Proposed | — |
+| [ADR-0269](0269-tatum-options-abi-versioning.md) | Version `TatumOptions` with `struct_size` ABI guard and grouped sub-structs (L2) | Accepted | — |
 | [ADR-0270](0270-linker-wave2-import-lib-got-elf32-comdat.md) | `tatum-link` Wave 2 upgrades: MSVC `.lib` import libs, ELF GOT, ELF32 `.a`, and COMDAT selection (L2) | Proposed | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 

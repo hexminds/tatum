@@ -276,9 +276,9 @@ static bool resolve_include_path(const Exec *ex, const char *rel, SBuf *resolved
         sbuf_puts(resolved, rel);
         return true;
     }
-    if (ex->opt && ex->opt->include_dirs) {
-        for (int i = 0; i < ex->opt->n_include_dirs; i++) {
-            const char *dir = ex->opt->include_dirs[i];
+    if (ex->opt && ex->opt->preproc.include_dirs) {
+        for (int i = 0; i < ex->opt->preproc.n_include_dirs; i++) {
+            const char *dir = ex->opt->preproc.include_dirs[i];
             if (!dir || !dir[0]) {
                 continue;
             }
@@ -1102,11 +1102,11 @@ static void free_defs(Exec *ex) {
  * 覆盖前者（与 preproc 的 -D 保持一致）。名字必须符合 tatum 标识符规则
  * （[A-Za-z_][A-Za-z0-9_]*），因为它将作为 `#const` 的名称被绑定。 */
 static bool inject_cmdline_defines(Exec *ex, const TatumOptions *opt) {
-    if (!opt || opt->syntax != TATUM_SYNTAX_TATUM || opt->n_defines == 0) {
+    if (!opt || opt->syntax != TATUM_SYNTAX_TATUM || opt->preproc.n_defines == 0) {
         return true;
     }
-    for (int i = 0; i < opt->n_defines; i++) {
-        const char *def = opt->defines[i];
+    for (int i = 0; i < opt->preproc.n_defines; i++) {
+        const char *def = opt->preproc.defines[i];
         const char *eq = strchr(def, '=');
         size_t name_len = eq ? (size_t)(eq - def) : strlen(def);
         const char *value = eq ? eq + 1 : "1";
@@ -1169,9 +1169,11 @@ bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt,
     ex.pool = pool;
     ex.ir = out;
     ex.own_srcmap = out->srcmap.n == 0;
-    ex.max_depth = (opt && opt->max_depth > 0) ? opt->max_depth : TATUM_DEFAULT_MAX_DEPTH;
-    ex.max_rep = (opt && opt->max_rep > 0) ? opt->max_rep : TATUM_DEFAULT_MAX_REP;
-    ex.max_include = (opt && opt->max_include > 0) ? opt->max_include : TATUM_DEFAULT_MAX_INCLUDE;
+    ex.max_depth =
+        (opt && opt->preproc.max_depth > 0) ? opt->preproc.max_depth : TATUM_DEFAULT_MAX_DEPTH;
+    ex.max_rep = (opt && opt->preproc.max_rep > 0) ? opt->preproc.max_rep : TATUM_DEFAULT_MAX_REP;
+    ex.max_include = (opt && opt->preproc.max_include > 0) ? opt->preproc.max_include
+                                                           : TATUM_DEFAULT_MAX_INCLUDE;
     ex.serial = 1;
     scope_init(&ex.global, NULL);
     if (file && file[0] && file[0] != '<') {

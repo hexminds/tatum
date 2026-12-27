@@ -3,6 +3,7 @@
 #ifndef TATUM_TATUM_H
 #define TATUM_TATUM_H
 
+#include <stddef.h>
 #include <stdio.h>
 
 #ifdef __cplusplus
@@ -139,106 +140,77 @@ typedef struct {
 typedef void (*TatumDiagSink)(void *user, int level, const char *code, const char *file, int line,
                               int col, const char *message);
 
-typedef struct TatumOptions {
-    const char *const *include_dirs; /* %include 搜索目录（-I） */
+/* Grouped sub-structs of TatumOptions (ADR-0269 / TC-444).
+ * Zero-initialized defaults remain valid for every field (except output.emit_doc,
+ * which tatum_options_init() sets to -1). */
+typedef struct TatumPreprocOptions {
+    const char *const *include_dirs; /* %include / #include / incbin search directories (-I) */
     int n_include_dirs;
-    const char *const *defines; /* 预定义宏（-D），"name" 或 "name=value" */
+    const char *const *defines; /* predefined macros (-D), "name" or "name=value" */
     int n_defines;
-    int emit_line_markers;        /* 非 0：输出行前写出 %line 源位置标记 */
-    int emit_dependencies;        /* 非 0：只输出 Make 依赖规则，不输出展开文本 */
-    int emit_dep_file;            /* non-zero: assemble and emit .d file (-MD, ADR-0267) */
-    const char *dep_file;         /* -MF <file>: explicit dependency output path */
-    const char *dep_target;       /* -MT <target>: explicit Make rule target */
-    char prefix;                  /* 指令前缀，默认 '%' */
-    char comment;                 /* 源文件行注释符，默认 ';'（0 表示默认）
-                                   * 仅改写首条行注释规则；与 comments 同用时
-                                   * comments 优先 */
-    const TatumComment *comments; /* 注释规则表；NULL 时使用内置默认 */
-    int n_comments;               /* 规则表条数（最多 TATUM_MAX_COMMENTS） */
-    int comment_keep_priority;    /* 非 0：起始符冲突时优先可保留规则；
-                                   * 0：优先不可保留规则（默认） */
-    int whitespace_preserve;      /* 非 0：原地替换，保留记号间原始空白；
-                                   * 0：记号间空白归一化为单空格。
-                                   * 命令行/配置默认 preserve（1） */
-    int empty_ws_drop;            /* 非 0：空宏展开且前后均有空白时删除其后
-                                   * 的空白（保留前导空白）；0：两者都保留
-                                   * （默认） */
-    int comment_nesting;          /* 非 0：块注释支持嵌套，内层起始/结束符
-                                   * 成对匹配；0：块注释不嵌套（默认） */
-    int max_depth;                /* 宏展开递归上限；0 表示内置默认
-                                   * （TATUM_DEFAULT_MAX_DEPTH） */
-    int max_include;              /* %include 嵌套上限；0 表示内置默认
-                                   * （TATUM_DEFAULT_MAX_INCLUDE） */
-    int max_rep;                  /* %rep 单次迭代上限；0 表示内置默认
-                                   * （TATUM_DEFAULT_MAX_REP） */
-    int read_buffer;              /* 预处理环形读缓冲初始容量（字节）；
-                                   * 0 = 按行读入（默认，ADR-0096），
-                                   * 1…TATUM_MAX_READ_BUFFER = 流模式 */
-    int debug_info;               /* 非 0：ELF32/ELF64 输出 DWARF 3
-                                   * 调试信息（ADR-0099 / TC-136） */
-    int max_errors;               /* 错误条数上限；0 表示内置默认
-                                   * （TATUM_DEFAULT_MAX_ERRORS），
-                                   * -1 表示不限制（ADR-0039 D6） */
-    int branch_relax;             /* TATUM_BRANCH_RELAX_AUTO（0，默认）或
-                                   * TATUM_BRANCH_RELAX_NONE，仅 lang 前端 */
-    int opt_level;                /* TATUM_OPT_FULL（0，默认，全择优）、
-                                   * TATUM_OPT_NONE（-O0）或
-                                   * TATUM_OPT_IMM（-O1），仅 lang 前端
-                                   * （ADR-0213） */
-    int number_overflow;          /* TATUM_NUMBER_OVERFLOW_ERROR（0，默认）
-                                   * 或 TATUM_NUMBER_OVERFLOW_WARN，仅
-                                   * lang 前端（ADR-0068） */
-    int mode;                     /* TATUM_MODE_ASSEMBLE（零值，默认）、
-                                   * TATUM_MODE_PREPROCESS（-E）或
-                                   * TATUM_MODE_ASSEMBLE_NO_PREPROC
-                                   * （--no-preprocess，ADR-0260） */
-    int syntax;                   /* TATUM_SYNTAX_TATUM（零值，默认）、
-                                   * TATUM_SYNTAX_NASM 或
-                                   * TATUM_SYNTAX_ASM86，仅汇编前端
-                                   * （ADR-0074/0162） */
-    int compat;                   /* TATUM_COMPAT_NONE（零值，默认）或
-                                   * TATUM_COMPAT_ASM86：后端编码兼容
-                                   * （ADR-0162 D3），与 syntax 正交 */
-    /* ASM86 绝对段 ROM 映像（ADR-0162 D4，仅 `-f bin` + syntax=asm86）。
-     * rom_size 为 0：紧凑输出 [最小初始化地址, 最大结束地址]；
-     * rom_fill_set 为 0 时有 rom_size 用 0xFF、否则用 0x00；
-     * rom_checksum 非 0：末字节写成其余字节和的二进制补码。 */
+    int emit_line_markers;        /* non-zero: emit %line source markers */
+    char prefix;                  /* directive prefix character, 0 = default '%' */
+    char comment;                 /* legacy single line-comment char, 0 = default ';' */
+    const TatumComment *comments; /* comment rule table; NULL = built-in defaults */
+    int n_comments;               /* number of comment rules (max TATUM_MAX_COMMENTS) */
+    int comment_keep_priority;    /* non-zero: keepable wins on delimiter conflict */
+    int whitespace_preserve;      /* non-zero: preserve original inter-token whitespace */
+    int empty_ws_drop;            /* non-zero: drop trailing whitespace after empty macro */
+    int comment_nesting;          /* non-zero: allow nested block comments */
+    int max_depth;                /* macro recursion limit; 0 = TATUM_DEFAULT_MAX_DEPTH */
+    int max_include;              /* include nesting limit; 0 = TATUM_DEFAULT_MAX_INCLUDE */
+    int max_rep;                  /* %rep/#repeat limit; 0 = TATUM_DEFAULT_MAX_REP */
+    int read_buffer;              /* ring-buffer initial bytes; 0 = line reads */
+} TatumPreprocOptions;
+
+typedef struct TatumAsmOptions {
+    int branch_relax;    /* TATUM_BRANCH_RELAX_AUTO (0) or NONE */
+    int opt_level;       /* TATUM_OPT_FULL (0), NONE (-O0), or IMM (-O1) */
+    int number_overflow; /* TATUM_NUMBER_OVERFLOW_ERROR (0) or WARN */
+    int compat;          /* TATUM_COMPAT_NONE (0), ASM86, or ASM86_V2 */
     unsigned long long rom_size;
     int rom_fill;
     int rom_fill_set;
     int rom_checksum;
-    int emit_asm;                /* 非 0：lang 前端把语句 IR 渲染为规范化
-                                  * 汇编文本；0：汇编为 flat binary（默认） */
-    int dump_tokens;             /* 非 0：lang 前端词法后转储记号流
-                                  * （调试），不继续解析与汇编 */
-    int emit_doc;                /* -1：关闭；否则 TATUM_DOC_HTML / MARKDOWN / JSON
-                                  * （ADR-0253 D5），仅 lang 前端有效 */
-    int format;                  /* TATUM_FORMAT_BIN（默认）、
-                                  * TATUM_FORMAT_ELF64 / WIN64 / MACHO64
-                                  * 或 ELF32 / WIN32 / MACHO32 / OMF（后七
-                                  * 个仅 lang 前端；64 位三格式要求
-                                  * bits 64，32 位三格式要求 bits 32，
-                                  * OMF 要求 bits 16） */
-    const char *list_file;       /* NULL：不产清单；非 NULL 时把 lang
-                                  * 前端的清单（listing）写入该文件，
-                                  * "-" 表示标准输出 */
-    const char *const *suppress; /* 抑制规格表（ADR-0057）：每项为码
-                                  * "AS014" 或前缀 "AS"；只对 warning 与
-                                  * note 生效，error 码不可抑制 */
-    int n_suppress;              /* 抑制规格条数 */
-    /* 警告提升（ADR-0100 / TC-137）：warn_error 非 0 时把所有 warning
-     * 提升为 error；warn_error_specs 每项为 "PP072"（提升）或 "-PP072"
-     * （取消提升），按出现顺序覆盖，精确码优先于两位前缀。抑制先于
-     * 提升；note 永不提升。NULL/0 表示不提升。 */
+} TatumAsmOptions;
+
+typedef struct TatumOutputOptions {
+    int format;             /* TATUM_FORMAT_BIN (0) / ELF* / WIN* / MACHO* / OMF */
+    int debug_info;         /* non-zero: emit DWARF / CodeView line tables (-g) */
+    int emit_asm;           /* non-zero: dump normalized statement IR text */
+    int dump_tokens;        /* non-zero: dump lexer token stream and exit */
+    int emit_doc;           /* -1: off; otherwise TATUM_DOC_HTML / MARKDOWN / JSON */
+    int emit_dependencies;  /* non-zero: emit Make rule only (-M) */
+    int emit_dep_file;      /* non-zero: assemble and emit .d file (-MD, ADR-0267) */
+    const char *dep_file;   /* -MF <file>: explicit dependency output path */
+    const char *dep_target; /* -MT <target>: explicit Make rule target */
+    const char *list_file;  /* NULL: none; "-" = stdout */
+} TatumOutputOptions;
+
+typedef struct TatumDiagOptions {
+    int max_errors; /* 0 = TATUM_DEFAULT_MAX_ERRORS, -1 = unlimited */
+    const char *const *suppress;
+    int n_suppress;
     int warn_error;
     const char *const *warn_error_specs;
     int n_warn_error_specs;
-    int show_suppressed;     /* 非 0：运行末尾补一条抑制统计 note
-                              * （CL020，ADR-0059），说明丢弃了多少条、
-                              * 分别是哪些码；被抑制的诊断仍然丢弃 */
-    TatumDiagSink diag_sink; /* NULL：诊断输出到 stderr */
-    void *diag_user;         /* 原样传给 diag_sink 的用户指针 */
+    int show_suppressed;
+    TatumDiagSink sink; /* NULL = stderr */
+    void *user;         /* passed through to sink */
+} TatumDiagOptions;
+
+typedef struct TatumOptions {
+    size_t struct_size; /* 0 = current version, or sizeof(TatumOptions) via tatum_options_init() */
+    int mode;           /* TATUM_MODE_ASSEMBLE (0), PREPROCESS (-E), ASSEMBLE_NO_PREPROC */
+    int syntax;         /* TATUM_SYNTAX_TATUM (0), NASM, ASM86, MASM */
+    TatumPreprocOptions preproc;
+    TatumAsmOptions asm_opt;
+    TatumOutputOptions output;
+    TatumDiagOptions diag;
 } TatumOptions;
+
+/* Zero-initialize opt, set struct_size = sizeof(TatumOptions), and disable emit_doc (-1). */
+void tatum_options_init(TatumOptions *opt);
 
 /* 处理 input 源文件，宏展开结果写入 output（NULL 表示 stdout）。
  * opt->mode 选择执行模式：零值汇编为产物；TATUM_MODE_PREPROCESS

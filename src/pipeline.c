@@ -17,6 +17,36 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+void tatum_options_init(TatumOptions *opt) {
+    if (!opt) {
+        return;
+    }
+    memset(opt, 0, sizeof *opt);
+    opt->struct_size = sizeof(TatumOptions);
+    opt->output.emit_doc = -1;
+}
+
+/* Validate and normalize caller-supplied TatumOptions (ADR-0269 / TC-444).
+ * Returns false on forward-version mismatch (struct_size > sizeof(TatumOptions)). */
+static bool normalize_options(const TatumOptions *opt, TatumOptions *out) {
+    tatum_options_init(out);
+    if (!opt) {
+        return true;
+    }
+    if (opt->struct_size == 0) {
+        *out = *opt;
+        out->struct_size = sizeof(TatumOptions);
+        return true;
+    }
+    if (opt->struct_size > sizeof(TatumOptions)) {
+        return false;
+    }
+    memcpy(out, opt, opt->struct_size);
+    out->struct_size = sizeof(TatumOptions);
+    return true;
+}
 
 static int run_stream(FILE *in, const char *input_name, const char *output,
                       const TatumOptions *opt) {
@@ -29,11 +59,11 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
                         const TatumOptions *opt) {
     TatumOptions pp_opt = *opt;
     pp_opt.mode = TATUM_MODE_PREPROCESS;
-    pp_opt.emit_line_markers = 1;
-    pp_opt.list_file = NULL;
-    pp_opt.emit_dependencies = 0;
-    pp_opt.emit_asm = 0;
-    pp_opt.dump_tokens = 0;
+    pp_opt.preproc.emit_line_markers = 1;
+    pp_opt.output.list_file = NULL;
+    pp_opt.output.emit_dependencies = 0;
+    pp_opt.output.emit_asm = 0;
+    pp_opt.output.dump_tokens = 0;
 
     TatumPragmas pragmas = {0};
 
@@ -58,30 +88,30 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
 }
 
 static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
-    int max_errors = opt ? opt->max_errors : 0;
+    int max_errors = opt ? opt->diag.max_errors : 0;
     DiagSuppressStatus bad = DIAG_SUPPRESS_OK;
     const char *bad_spec = NULL;
     DiagWarnStatus bad_warn = DIAG_WARN_OK;
     const char *bad_warn_spec = NULL;
 
-    diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL, opt ? opt->diag_user : NULL);
+    diag_init(d, opt ? (DiagSink)opt->diag.sink : NULL, opt ? opt->diag.user : NULL);
 
-    if (opt && opt->suppress) {
-        for (int i = 0; i < opt->n_suppress; i++) {
-            DiagSuppressStatus st = diag_add_suppress(d, opt->suppress[i]);
+    if (opt && opt->diag.suppress) {
+        for (int i = 0; i < opt->diag.n_suppress; i++) {
+            DiagSuppressStatus st = diag_add_suppress(d, opt->diag.suppress[i]);
             if (st != DIAG_SUPPRESS_OK && bad == DIAG_SUPPRESS_OK) {
                 bad = st;
-                bad_spec = opt->suppress[i];
+                bad_spec = opt->diag.suppress[i];
             }
         }
     }
 
-    if (opt && opt->warn_error) {
+    if (opt && opt->diag.warn_error) {
         diag_set_warn_error_all(d, 1);
     }
-    if (opt && opt->warn_error_specs) {
-        for (int i = 0; i < opt->n_warn_error_specs; i++) {
-            const char *spec = opt->warn_error_specs[i];
+    if (opt && opt->diag.warn_error_specs) {
+        for (int i = 0; i < opt->diag.n_warn_error_specs; i++) {
+            const char *spec = opt->diag.warn_error_specs[i];
             int demote = spec && spec[0] == '-';
             DiagWarnStatus st = diag_add_warn_op(d, demote ? spec + 1 : spec, demote ? 0 : 1);
             if (st != DIAG_WARN_OK && bad_warn == DIAG_WARN_OK) {
@@ -125,7 +155,7 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
 }
 
 static void finish_diag(Diag *prev, const TatumOptions *opt) {
-    if (opt && opt->show_suppressed) {
+    if (opt && opt->diag.show_suppressed) {
         diag_report_suppressed();
     }
     diag_unbind(prev);
@@ -139,7 +169,7 @@ static int dispatch_run(FILE *in, const char *input_name, const char *output,
     if (syntax == TATUM_SYNTAX_TATUM) {
         if (mode == TATUM_MODE_PREPROCESS) {
             TatumOptions eopt = *opt;
-            eopt.emit_asm = 1;
+            eopt.output.emit_asm = 1;
             return lang_run_stream(in, input_name, output, &eopt, NULL);
         }
         return lang_run_stream(in, input_name, output, opt, NULL);
@@ -150,38 +180,50 @@ static int dispatch_run(FILE *in, const char *input_name, const char *output,
     if (mode == TATUM_MODE_ASSEMBLE_NO_PREPROC) {
         return lang_run_stream(in, input_name, output, opt, NULL);
     }
-    if (opt && opt->emit_dependencies) {
+    if (opt && opt->output.emit_dependencies) {
         return run_stream(in, input_name, output, opt);
     }
     return run_pipeline(in, input_name, output, opt);
 }
 
 int tatum_run_file(const char *input, const char *output, const TatumOptions *opt) {
+    TatumOptions norm;
+    if (!normalize_options(opt, &norm)) {
+        diag_error_c("CL011", NULL, 0, "unsupported TatumOptions struct_size %zu (expected <= %zu)",
+                     opt->struct_size, sizeof(TatumOptions));
+        return 1;
+    }
     Diag diag;
-    Diag *prev = bind_diag(opt, &diag);
+    Diag *prev = bind_diag(&norm, &diag);
     if (input && output && outfile_same(input, output)) {
         diag_error_c("CL010", NULL, 0, "input and output are the same file '%s'", output);
-        finish_diag(prev, opt);
+        finish_diag(prev, &norm);
         return 1;
     }
     FILE *in = fopen_utf8(input, "r");
     if (!in) {
         diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", input);
-        finish_diag(prev, opt);
+        finish_diag(prev, &norm);
         return 1;
     }
-    int rc = dispatch_run(in, input, output, opt);
+    int rc = dispatch_run(in, input, output, &norm);
     fclose(in);
-    finish_diag(prev, opt);
+    finish_diag(prev, &norm);
     return rc;
 }
 
 int tatum_run_stream(FILE *input, const char *input_name, const char *output,
                      const TatumOptions *opt) {
+    TatumOptions norm;
+    if (!normalize_options(opt, &norm)) {
+        diag_error_c("CL011", NULL, 0, "unsupported TatumOptions struct_size %zu (expected <= %zu)",
+                     opt->struct_size, sizeof(TatumOptions));
+        return 1;
+    }
     Diag diag;
-    Diag *prev = bind_diag(opt, &diag);
+    Diag *prev = bind_diag(&norm, &diag);
     const char *name = input_name ? input_name : "<stdin>";
-    int rc = dispatch_run(input, name, output, opt);
-    finish_diag(prev, opt);
+    int rc = dispatch_run(input, name, output, &norm);
+    finish_diag(prev, &norm);
     return rc;
 }

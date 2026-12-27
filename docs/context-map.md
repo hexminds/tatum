@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -68,11 +68,11 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Frontmatter conventions` | 252 | 1.2 |
 | `## 5. Maintenance rules` | 277 | 1.3 |
 
-### `docs/development-status.md` — 10 KB / 99 lines
+### `docs/development-status.md` — 11 KB / 99 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) + Wave 1 governance/codec/lookup cleanup (`TC-433`–`TC-437`)` | 18 | 2.4 |
+| `## Current Phase: P29 complete (M1–M3) + Wave 1 governance/codec/lookup cleanup (`TC-433`–`TC-437`)` | 18 | 2.5 |
 | `## Status Highlights (basis for planning)` | 34 | 1.3 |
 | `## Next Steps (recommended order)` | 42 | 0.7 |
 | `## Open Items and Known Issues (unclosed items only)` | 48 | 2.4 |
@@ -91,7 +91,7 @@ To look up by change type see §1; to locate by section see §2.
 | `## 5. Storage (macro)` | 239 | 1.1 |
 | `## 6. Testing` | 249 | 2.0 |
 | `## 7. Cross-platform conventions` | 254 | 2.1 |
-| `## 8. Public API and diagnostics` | 273 | 1.9 |
+| `## 8. Public API and diagnostics` | 273 | 2.0 |
 | `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 292 | 4.7 |
 
 ### `docs/design-insn-tables.md` — 319 KB / 2409 lines

@@ -21,7 +21,7 @@ const char *introspect_string(const Exec *ex, const char *name) {
         return "little";
     }
     if (strcmp(name, "__ABI__") == 0) {
-        int fmt = ex->opt ? ex->opt->format : TATUM_FORMAT_BIN;
+        int fmt = ex->opt ? ex->opt->output.format : TATUM_FORMAT_BIN;
         if (fmt == TATUM_FORMAT_WIN64 || fmt == TATUM_FORMAT_WIN32) {
             return "win64";
         }
@@ -32,7 +32,7 @@ const char *introspect_string(const Exec *ex, const char *name) {
         return "baremetal";
     }
     if (strcmp(name, "__FORMAT__") == 0) {
-        int fmt = ex->opt ? ex->opt->format : TATUM_FORMAT_BIN;
+        int fmt = ex->opt ? ex->opt->output.format : TATUM_FORMAT_BIN;
         return tatum_format_name(fmt);
     }
     return NULL;
@@ -454,7 +454,7 @@ static bool eval_has_isa(Exec *ex, const LangExpr *e, LVal *out) {
     if (!d) {
         return exec_fail(ex, e->line, e->col, "EX028", "unknown ISA feature '%s'", key);
     }
-    int fmt = ex->opt ? ex->opt->format : TATUM_FORMAT_BIN;
+    int fmt = ex->opt ? ex->opt->output.format : TATUM_FORMAT_BIN;
     const char *baseline_name;
     if (fmt == TATUM_FORMAT_WIN64 || fmt == TATUM_FORMAT_ELF64 || fmt == TATUM_FORMAT_MACHO64) {
         baseline_name = "x86-64";

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.511
+version: 0.512
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8689,3 +8689,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   - Drafted `Proposed` `ADR-0269` and `ADR-0270` in `docs/adr/README.md`.
 - **Verification**: `python tools/format.py --check`; `python tools/verify.py` Debug 329/329 & Release 329/329 (0 warnings); `python tools/check_inv08_golden.py` 5/5 OK on Debug & Release; `python tools/check_arch_docs.py` OK (106 C files, 5 executables); `python tools/verify.py --docs-only` 7/7 OK.
 - **Open**: left uncommitted for user review (no §9 commit authorization); `ADR-0269` and `ADR-0270` remain `Proposed`.
+
+
+## 2026-12-27 TC-444 Deliver Accepted ADR-0269 (`TatumOptions` `struct_size` ABI guard & grouped sub-structs)
+
+- **Scope**: Promoted owner-approved `ADR-0269` to `Accepted` and closed architecture finding `F-11`. Zero CLI contract or emitted-byte changes (`INV-07`, `INV-08`).
+- **Changes**:
+  - `include/tatum/tatum.h`: added `size_t struct_size` as first field of `TatumOptions`, grouped fields into `TatumPreprocOptions`, `TatumAsmOptions`, `TatumOutputOptions`, `TatumDiagOptions`, and exported `tatum_options_init()`.
+  - `src/pipeline.c`: implemented `tatum_options_init()` and `normalize_options()` (`0` = current version, `<= sizeof` = prefix copy over defaults, `> sizeof` = `CL011` error).
+  - Migrated all callers (`cli_run.c`, `lang_exec.c`, `lang_exec_expr.c`, `lang_run.c`, `preproc.c`, `test_diag.c`, `test_lang_exec.c`, `fuzz_tatum.c`), added ABI boundary tests in `test_diag.c`, regenerated `docs/diagnostics.md` / `src/diag_codes_table.h` (606 codes / 1694/1694), and updated `docs/high-level-design.md`.
+- **Verification**: `python tools/format.py --check` (152 files OK); `python tools/verify.py` Debug 329/329 & Release 329/329 (0 warnings); `python tools/check_inv08_golden.py` 5/5 OK on Debug & Release; `python tools/check_arch_docs.py` OK; `python tools/verify.py --docs-only` 7/7 OK.
+- **Open**: left uncommitted for user review (no §9 commit authorization).

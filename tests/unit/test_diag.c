@@ -7,19 +7,18 @@
 
 /* 捕获的诊断记录 */
 typedef struct {
-    int  errors;
-    int  warnings;
-    int  notes;
-    int  missing_code; /* code == NULL 的次数：收紧 D2 后必须恒为 0 */
-    int  last_line;
-    int  last_col;
+    int errors;
+    int warnings;
+    int notes;
+    int missing_code; /* code == NULL 的次数：收紧 D2 后必须恒为 0 */
+    int last_line;
+    int last_col;
     char last_file[64];
     char last_code[16];
     char last_msg[2048];
 } Capture;
 
-static void capture_sink(void *user, int level, const char *code,
-                         const char *file, int line,
+static void capture_sink(void *user, int level, const char *code, const char *file, int line,
                          int col, const char *message) {
     Capture *c = (Capture *)user;
     if (level > 0) {
@@ -163,12 +162,13 @@ static void run_tests(void) {
         rewind(in);
 
         Capture run_cap = {0};
-        TatumOptions opt = {0};
-        opt.prefix = '%';
+        TatumOptions opt;
+        tatum_options_init(&opt);
+        opt.preproc.prefix = '%';
         opt.syntax = TATUM_SYNTAX_NASM;
         opt.mode = TATUM_MODE_PREPROCESS;
-        opt.diag_sink = capture_sink;
-        opt.diag_user = &run_cap;
+        opt.diag.sink = capture_sink;
+        opt.diag.user = &run_cap;
 
         const char *out_name = "test_diag_output.txt";
         int rc = tatum_run_stream(in, "input.s", out_name, &opt);
@@ -204,15 +204,15 @@ static void run_tests(void) {
             fputs(warn_src, w);
             rewind(w);
             Capture wc = {0};
-            TatumOptions wo = {0};
-            wo.prefix = '%';
+            TatumOptions wo;
+            tatum_options_init(&wo);
+            wo.preproc.prefix = '%';
             wo.syntax = TATUM_SYNTAX_NASM;
             wo.mode = TATUM_MODE_PREPROCESS;
-            wo.warn_error = 1;
-            wo.diag_sink = capture_sink;
-            wo.diag_user = &wc;
-            int wrc = tatum_run_stream(w, "warn.s", "test_warn_output.txt",
-                                       &wo);
+            wo.diag.warn_error = 1;
+            wo.diag.sink = capture_sink;
+            wo.diag.user = &wc;
+            int wrc = tatum_run_stream(w, "warn.s", "test_warn_output.txt", &wo);
             fclose(w);
             remove("test_warn_output.txt");
             remove("test_warn_output.txt.tmp");
@@ -228,17 +228,17 @@ static void run_tests(void) {
             fputs(warn_src, wd);
             rewind(wd);
             Capture dc = {0};
-            TatumOptions dop = {0};
-            dop.prefix = '%';
+            TatumOptions dop;
+            tatum_options_init(&dop);
+            dop.preproc.prefix = '%';
             dop.syntax = TATUM_SYNTAX_NASM;
             dop.mode = TATUM_MODE_PREPROCESS;
-            dop.warn_error = 1;
-            dop.warn_error_specs = demote;
-            dop.n_warn_error_specs = 1;
-            dop.diag_sink = capture_sink;
-            dop.diag_user = &dc;
-            int drc = tatum_run_stream(wd, "warn.s", "test_warn_output2.txt",
-                                       &dop);
+            dop.diag.warn_error = 1;
+            dop.diag.warn_error_specs = demote;
+            dop.diag.n_warn_error_specs = 1;
+            dop.diag.sink = capture_sink;
+            dop.diag.user = &dc;
+            int drc = tatum_run_stream(wd, "warn.s", "test_warn_output2.txt", &dop);
             fclose(wd);
             remove("test_warn_output2.txt");
             remove("test_warn_output2.txt.tmp");
@@ -261,7 +261,7 @@ static void run_tests(void) {
      * 终止说明；diag_reset 复位输出开关，但上限本身属于配置。 */
     {
         Capture lim = {0};
-        Diag    ld;
+        Diag ld;
         diag_init(&ld, capture_sink, &lim);
         diag_set_max_errors(&ld, 2);
         Diag *limit_prev = diag_bind(&ld);
@@ -298,7 +298,7 @@ static void run_tests(void) {
      * error 码拒绝抑制（返回 IS_ERROR，调用方据此报 CL017）。 */
     {
         Capture sc = {0};
-        Diag    sd;
+        Diag sd;
         diag_init(&sd, capture_sink, &sc);
         CHECK_I64(diag_add_suppress(&sd, "PP073"), DIAG_SUPPRESS_OK);
         CHECK_I64(diag_add_suppress(&sd, "PP073"), DIAG_SUPPRESS_OK); /* 幂等 */
@@ -329,8 +329,7 @@ static void run_tests(void) {
         diag_report_suppressed();
         CHECK_I64(sc.notes, 1);
         CHECK_STR(sc.last_code, "CL020");
-        CHECK_STR(sc.last_msg,
-                  "suppressed 2 diagnostics: PP073 x1, PP072 x1");
+        CHECK_STR(sc.last_msg, "suppressed 2 diagnostics: PP073 x1, PP072 x1");
         diag_unbind(sp);
     }
 
@@ -338,7 +337,7 @@ static void run_tests(void) {
      * 抑制了 CL 前缀也照发，否则「自查」会被「抑制」关掉。 */
     {
         Capture sc = {0};
-        Diag    sd;
+        Diag sd;
         diag_init(&sd, capture_sink, &sc);
         CHECK_I64(diag_add_suppress(&sd, "CL"), DIAG_SUPPRESS_OK);
         Diag *sp = diag_bind(&sd);
@@ -356,11 +355,11 @@ static void run_tests(void) {
      * 汇总末尾标 +N more codes。 */
     {
         Capture sc = {0};
-        Diag    sd;
+        Diag sd;
         diag_init(&sd, capture_sink, &sc);
         CHECK_I64(diag_add_suppress(&sd, "PP"), DIAG_SUPPRESS_OK);
         Diag *sp = diag_bind(&sd);
-        char  code[8];
+        char code[8];
         for (int i = 1; i <= 40; i++) {
             snprintf(code, sizeof code, "PP%03d", i);
             diag_warn_c(code, "o.s", i, "dropped");
@@ -371,8 +370,7 @@ static void run_tests(void) {
         diag_report_suppressed();
         CHECK_STR(sc.last_code, "CL020");
         CHECK_I64(sc.notes, 1);
-        CHECK(strstr(sc.last_msg, "suppressed 40 diagnostics: PP001 x1") !=
-              NULL);
+        CHECK(strstr(sc.last_msg, "suppressed 40 diagnostics: PP001 x1") != NULL);
         CHECK(strstr(sc.last_msg, ", +8 more codes") != NULL);
         diag_unbind(sp);
     }
@@ -380,7 +378,7 @@ static void run_tests(void) {
     /* 没有丢弃过任何诊断时汇总整行不出现（ADR-0059 D2）。 */
     {
         Capture sc = {0};
-        Diag    sd;
+        Diag sd;
         diag_init(&sd, capture_sink, &sc);
         Diag *sp = diag_bind(&sd);
         diag_warn_c("PP072", "n.s", 1, "not suppressed");
@@ -388,6 +386,45 @@ static void run_tests(void) {
         CHECK_I64(sc.notes, 0);
         CHECK_I64(sc.warnings, 1);
         diag_unbind(sp);
+    }
+
+    /* ADR-0269 / TC-444: TatumOptions struct_size ABI guard tests. */
+    {
+        TatumOptions init_opt;
+        tatum_options_init(&init_opt);
+        CHECK_I64((long long)init_opt.struct_size, (long long)sizeof(TatumOptions));
+        CHECK_I64(init_opt.output.emit_doc, -1);
+
+        /* 1. Oversized struct_size (> sizeof(TatumOptions)) is rejected with CL011. */
+        FILE *f = tmpfile();
+        CHECK(f != NULL);
+        if (f) {
+            fputs("nop\n", f);
+            rewind(f);
+            TatumOptions bad_opt;
+            tatum_options_init(&bad_opt);
+            bad_opt.struct_size = sizeof(TatumOptions) + 8;
+            int brc = tatum_run_stream(f, "abi.asm", "test_abi_out.bin", &bad_opt);
+            fclose(f);
+            remove("test_abi_out.bin");
+            CHECK_I64(brc, 1);
+            CHECK_STR(cap.last_code, "CL011");
+        }
+
+        /* 2. Smaller older struct_size (prefix only) succeeds with zeroed trailing fields. */
+        FILE *f2 = tmpfile();
+        CHECK(f2 != NULL);
+        if (f2) {
+            fputs("bits 64\nnop\n", f2);
+            rewind(f2);
+            TatumOptions old_opt;
+            tatum_options_init(&old_opt);
+            old_opt.struct_size = offsetof(TatumOptions, diag);
+            int orc = tatum_run_stream(f2, "abi_old.asm", "test_abi_old.bin", &old_opt);
+            fclose(f2);
+            remove("test_abi_old.bin");
+            CHECK_I64(orc, 0);
+        }
     }
 
     /* 整轮下来没有任何一条诊断以 NULL 码送出（ADR-0056 D9） */

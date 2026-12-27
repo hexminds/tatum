@@ -27,9 +27,8 @@ static int g_err_col;
 /* 文本驻留池：整份单测共用一个，晚于记号/AST/IR 释放（ADR-0037）。 */
 static LangPool *g_pool;
 
-static void quiet_sink(void *user, int level, const char *code,
-                       const char *file, int line,
-                       int col, const char *message) {
+static void quiet_sink(void *user, int level, const char *code, const char *file, int line, int col,
+                       const char *message) {
     (void)user;
     (void)file;
     if (level != DIAG_ERROR) {
@@ -44,10 +43,10 @@ static void quiet_sink(void *user, int level, const char *code,
 /* 执行源码并渲染 IR；失败时 out 仍处于已初始化状态。 */
 static bool exec_src(const char *src, const TatumOptions *opt, SBuf *out) {
     LangLexOptions lex_opt;
-    LangTokVec     tv;
-    LangModule     mod;
-    LangIr         ir;
-    bool           ok;
+    LangTokVec tv;
+    LangModule mod;
+    LangIr ir;
+    bool ok;
 
     sbuf_init(out);
     lang_lex_options_init(&lex_opt);
@@ -74,8 +73,7 @@ static bool exec_src(const char *src, const TatumOptions *opt, SBuf *out) {
     return ok;
 }
 
-static void exec_ok_opt(const char *src, const TatumOptions *opt,
-                        const char *want) {
+static void exec_ok_opt(const char *src, const TatumOptions *opt, const char *want) {
     SBuf out;
     bool ok = exec_src(src, opt, &out);
 
@@ -118,7 +116,7 @@ static void exec_fail(const char *src) {
 /* 断言恰好 n 条执行期错误（多错误恢复：一条失败语句只报一条）。 */
 static void exec_fail_n(const char *src, int n) {
     TatumOptions opt;
-    SBuf         out;
+    SBuf out;
 
     memset(&opt, 0, sizeof opt);
     CHECK(!exec_src(src, &opt, &out));
@@ -127,10 +125,9 @@ static void exec_fail_n(const char *src, int n) {
 }
 
 /* Assert one execution diagnostic with exact code, message, and position. */
-static void exec_fail_diag(const char *src, const char *code, int line, int col,
-                           const char *msg) {
+static void exec_fail_diag(const char *src, const char *code, int line, int col, const char *msg) {
     TatumOptions opt;
-    SBuf         out;
+    SBuf out;
 
     memset(&opt, 0, sizeof opt);
     memset(g_err_code, 0, sizeof g_err_code);
@@ -149,8 +146,8 @@ static void exec_fail_diag(const char *src, const char *code, int line, int col,
 /* 执行源码并保留 IR/AST 供 ADR-0242 展开链池断言使用（调用方释放）。 */
 static bool exec_pool_ir(const char *src, LangModule *mod, LangIr *ir) {
     LangLexOptions lex_opt;
-    LangTokVec     tv;
-    TatumOptions   opt;
+    LangTokVec tv;
+    TatumOptions opt;
 
     memset(&opt, 0, sizeof opt);
     lang_lex_options_init(&lex_opt);
@@ -174,7 +171,7 @@ static bool exec_pool_ir(const char *src, LangModule *mod, LangIr *ir) {
 static void run_expansion_pool_tests(void) {
     {
         LangModule mod;
-        LangIr     ir;
+        LangIr ir;
         const char *src = "#macro inner(v) {\n" /* 1 */
                           "    db v\n"          /* 2 */
                           "}\n"                 /* 3 */
@@ -214,12 +211,12 @@ static void run_expansion_pool_tests(void) {
     }
     {
         LangModule mod;
-        LangIr     ir;
+        LangIr ir;
         const char *src = "#macro emit(v) {\n" /* 1 */
-                          "    db v\n"          /* 2 */
-                          "}\n"                 /* 3 */
-                          "emit(1)\n"           /* 4 */
-                          "emit(2)\n";          /* 5 */
+                          "    db v\n"         /* 2 */
+                          "}\n"                /* 3 */
+                          "emit(1)\n"          /* 4 */
+                          "emit(2)\n";         /* 5 */
         bool ok = exec_pool_ir(src, &mod, &ir);
 
         CHECK(ok);
@@ -243,7 +240,7 @@ static void run_expansion_pool_tests(void) {
     {
         /* #expr 调用不产出 IR 语句，也不进展开链池。 */
         LangModule mod;
-        LangIr     ir;
+        LangIr ir;
         const char *src = "#expr twice(v: value) = v * 2\n"
                           "#const x = twice(3)\n"
                           "db x\n";
@@ -434,12 +431,9 @@ static void run_operand_category_tests(void) {
                    "EX066", 4, 1, "parameter 'v' expects an immediate operand");
 
     /* Predicate argument errors (EX067): empty or top-level comma. */
-    exec_fail_diag("#const a = is_reg()\n",
-                   "EX067", 1, 12, "is_reg() expects one operand");
-    exec_fail_diag("#const a = is_mem(1, 2)\n",
-                   "EX067", 1, 12, "is_mem() expects one operand");
-    exec_fail_diag("#const a = is_imm(1, 2)\n",
-                   "EX067", 1, 12, "is_imm() expects one operand");
+    exec_fail_diag("#const a = is_reg()\n", "EX067", 1, 12, "is_reg() expects one operand");
+    exec_fail_diag("#const a = is_mem(1, 2)\n", "EX067", 1, 12, "is_mem() expects one operand");
+    exec_fail_diag("#const a = is_imm(1, 2)\n", "EX067", 1, 12, "is_imm() expects one operand");
 
     /* A variadic tokens binding introduces a top-level comma into a
      * predicate; the error is attributed to the predicate call inside the
@@ -600,15 +594,17 @@ static void run_tier_a_introspection_tests(void) {
         TatumOptions opt;
 
         memset(&opt, 0, sizeof opt);
-        opt.format = TATUM_FORMAT_WIN64;
+        opt.output.format = TATUM_FORMAT_WIN64;
         exec_ok_opt("#if (__ABI__ == \"win64\") {\n"
                     "    db 1\n"
                     "} #else {\n"
                     "    db 0\n"
-                    "}\n", &opt, "db 1\n");
+                    "}\n",
+                    &opt, "db 1\n");
         exec_ok_opt("#const a = has_isa(\"sse2\")\n"
                     "#const b = has_isa(\"avx2\")\n"
-                    "db a, b\n", &opt, "db 1 , 0\n");
+                    "db a, b\n",
+                    &opt, "db 1 , 0\n");
     }
     exec_ok("#const a = has_isa(\"sse2\")\n"
             "db a\n",
@@ -627,18 +623,17 @@ static void run_tier_a_introspection_tests(void) {
             "dw 128 , 2\n");
 
     /* Arity errors reuse EX067 from ADR-0243. */
-    exec_fail_diag("#const a = op_size()\n",
-                   "EX067", 1, 12, "op_size() expects one operand");
-    exec_fail_diag("#const a = reg_class(rax, rbx)\n",
-                   "EX067", 1, 12, "reg_class() expects one operand");
-    exec_fail_diag("#const a = is_mnemonic()\n",
-                   "EX067", 1, 12, "is_mnemonic() expects one operand");
-    exec_fail_diag("#const a = is_segment_register(es, gs)\n",
-                   "EX067", 1, 12, "is_segment_register() expects one operand");
-    exec_fail_diag("#const a = has_isa()\n",
-                   "EX024", 1, 12, "has_isa() expects one string literal");
-    exec_fail_diag("#const a = has_isa(\"avx2\", \"sse2\")\n",
-                   "EX024", 1, 12, "has_isa() expects one string literal");
+    exec_fail_diag("#const a = op_size()\n", "EX067", 1, 12, "op_size() expects one operand");
+    exec_fail_diag("#const a = reg_class(rax, rbx)\n", "EX067", 1, 12,
+                   "reg_class() expects one operand");
+    exec_fail_diag("#const a = is_mnemonic()\n", "EX067", 1, 12,
+                   "is_mnemonic() expects one operand");
+    exec_fail_diag("#const a = is_segment_register(es, gs)\n", "EX067", 1, 12,
+                   "is_segment_register() expects one operand");
+    exec_fail_diag("#const a = has_isa()\n", "EX024", 1, 12,
+                   "has_isa() expects one string literal");
+    exec_fail_diag("#const a = has_isa(\"avx2\", \"sse2\")\n", "EX024", 1, 12,
+                   "has_isa() expects one string literal");
 
     /* An unknown ISA key is rejected at expansion time. */
     exec_fail("#const a = has_isa(\"not_a_feature\")\n");
@@ -657,36 +652,31 @@ static void run_tier_a_introspection_tests(void) {
                    "    db 1\n"
                    "}\n",
                    "EX069", 1, 6, "builtin requires assembly context");
-    exec_fail_diag("#const a = cpu_has(\"avx2\")\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = sym_kind(x)\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = section_of(x)\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = sym_type(x)\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = sym_bind(x)\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = sym_vis(x)\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = sym_global(x)\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = __SECTION_FLAGS__\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = __SECTION_ALIGN__\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
-    exec_fail_diag("#const a = __CPU__\n",
-                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = cpu_has(\"avx2\")\n", "EX069", 1, 12,
+                   "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_kind(x)\n", "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = section_of(x)\n", "EX069", 1, 12,
+                   "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_type(x)\n", "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_bind(x)\n", "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_vis(x)\n", "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_global(x)\n", "EX069", 1, 12,
+                   "builtin requires assembly context");
+    exec_fail_diag("#const a = __SECTION_FLAGS__\n", "EX069", 1, 12,
+                   "builtin requires assembly context");
+    exec_fail_diag("#const a = __SECTION_ALIGN__\n", "EX069", 1, 12,
+                   "builtin requires assembly context");
+    exec_fail_diag("#const a = __CPU__\n", "EX069", 1, 12, "builtin requires assembly context");
 }
 
 /* P27-M5 / TC-388: IR 语句硬上限。把 max_stmts 调小后，第 3 条语句被丢弃
  * 并只报一条 EX068（位置为溢出语句的源坐标），exec 随即以失败结束。 */
 static void run_statement_cap_tests(void) {
     LangLexOptions lex_opt;
-    LangTokVec     tv;
-    LangModule     mod;
-    LangIr         ir;
-    TatumOptions   opt;
+    LangTokVec tv;
+    LangModule mod;
+    LangIr ir;
+    TatumOptions opt;
 
     memset(&opt, 0, sizeof opt);
     memset(g_err_code, 0, sizeof g_err_code);
@@ -853,28 +843,25 @@ static void run_tests(void) {
     {
         static char src[4096];
         static char want[2048];
-        size_t      so = 0, wo = 0;
+        size_t so = 0, wo = 0;
 
         /* 40 个常量：建表（17）→ 翻倍（24 → 64 槽）→ 继续追加 */
         for (int i = 0; i < 40; i++) {
-            so += (size_t)snprintf(src + so, sizeof src - so,
-                                   "#const K%d = %d\n", i, i * 2);
+            so += (size_t)snprintf(src + so, sizeof src - so, "#const K%d = %d\n", i, i * 2);
         }
         for (int i = 0; i < 40; i++) {
             so += (size_t)snprintf(src + so, sizeof src - so, "db K%d\n", i);
-            wo += (size_t)snprintf(want + wo, sizeof want - wo, "db %d\n",
-                                   i * 2);
+            wo += (size_t)snprintf(want + wo, sizeof want - wo, "db %d\n", i * 2);
         }
         exec_ok(src, want);
     }
     {
         /* 大作用域里内层遮蔽：块内 K0 覆盖全局，出块后回退 */
         static char src[4096];
-        size_t      so = 0;
+        size_t so = 0;
 
         for (int i = 0; i < 20; i++) {
-            so += (size_t)snprintf(src + so, sizeof src - so,
-                                   "#const K%d = %d\n", i, i);
+            so += (size_t)snprintf(src + so, sizeof src - so, "#const K%d = %d\n", i, i);
         }
         so += (size_t)snprintf(src + so, sizeof src - so,
                                "#if (1) {\n"
@@ -887,14 +874,12 @@ static void run_tests(void) {
     {
         /* 大作用域里的重定义仍要报错（索引不能把重复当新项吞掉） */
         static char src[4096];
-        size_t      so = 0;
+        size_t so = 0;
 
         for (int i = 0; i < 20; i++) {
-            so += (size_t)snprintf(src + so, sizeof src - so,
-                                   "#const K%d = %d\n", i, i);
+            so += (size_t)snprintf(src + so, sizeof src - so, "#const K%d = %d\n", i, i);
         }
-        so += (size_t)snprintf(src + so, sizeof src - so,
-                               "#const K5 = 100\n");
+        so += (size_t)snprintf(src + so, sizeof src - so, "#const K5 = 100\n");
         exec_fail(src);
     }
 
@@ -1173,19 +1158,20 @@ static void run_tests(void) {
 
     /* 上限：max_rep 同时约束 repeat 与 while */
     memset(&opt, 0, sizeof opt);
-    opt.max_rep = 3;
+    opt.preproc.max_rep = 3;
     exec_fail_opt("#repeat (4) {\n    db 0\n}\n", &opt);
     exec_fail_opt("#var n = 0\n#while (1) {\n    n = n + 1\n}\n", &opt);
 
     /* 上限：max_depth 约束递归展开 */
     memset(&opt, 0, sizeof opt);
-    opt.max_depth = 2;
+    opt.preproc.max_depth = 2;
     exec_fail_opt("#macro r() {\n    r()\n}\nr()\n", &opt);
 
     /* 恢复（ADR-0039 D4）：三处宏元数错误各报一条；紧跟其后的第四条失败
      * 语句也被执行到（否则只有三条）——证明失败没有中断列表遍历 */
     exec_fail_n("#macro m(a) {\n    db a\n}\n"
-                "m(1, 2)\nm(3, 4)\nm(5, 6)\nx = 1\n", 4);
+                "m(1, 2)\nm(3, 4)\nm(5, 6)\nx = 1\n",
+                4);
 
     /* #include error paths (ADR-0241 D1 / TC-384) */
     exec_fail("#include \"\"\n");

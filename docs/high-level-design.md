@@ -1,7 +1,7 @@
 ---
 title: Tatum Architecture
 doc_id: ARCH
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -277,7 +277,7 @@ The public header `include/tatum/tatum.h` provides two entry points:
 - `tatum_run_file(input, output, opt)`: reads input by path; writes stdout when `output` is NULL.
 - `tatum_run_stream(fp, input_name, output, opt)`: processes an already-open input stream without closing `fp`; treats `input_name` as `<stdin>` when NULL.
 
-`TatumOptions` (46 fields; authoritative definition in `include/tatum/tatum.h`) carries include paths, defines, dialect (`syntax`), execution mode (`mode`), dependency flags (`emit_dependencies`, `emit_dep_file`, `dep_file`, `dep_target`), output/listing/debug/disassembly options, preprocessor limits, and diagnostic sink callbacks (`diag_sink`/`diag_user`). Callers must zero-initialize the struct (`{0}` is fine; zero means assemble native `tatum` source).
+`TatumOptions` (authoritative definition in `include/tatum/tatum.h`, ADR-0269 / TC-444) starts with `size_t struct_size` (ABI guard: `0` = current version, `<= sizeof` = prefix-compatible older caller, `> sizeof` rejected with `CL011`), followed by `mode`, `syntax`, and four inline sub-structs (`preproc`, `asm_opt`, `output`, `diag`). Callers should initialize via `tatum_options_init(&opt)` (which sets `struct_size = sizeof(TatumOptions)` and `output.emit_doc = -1`); `{0}` zero-initialization remains accepted.
 
 Diagnostic rules:
 

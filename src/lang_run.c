@@ -172,27 +172,30 @@ static void lang_build_dep_rule(const LangIr *ir, const char *target, SBuf *out)
 /* 两个入口共用的选项校验：失败时已报诊断并清掉 trace 槽。 */
 static bool lang_run_bad_opts(const char *name, const char *input_name, const char *output,
                               const TatumOptions *opt) {
-    if (opt && opt->emit_dependencies && (opt->emit_asm || opt->dump_tokens || opt->list_file)) {
+    if (opt && opt->output.emit_dependencies &&
+        (opt->output.emit_asm || opt->output.dump_tokens || opt->output.list_file)) {
         lang_trace_clear();
         diag_error_c("CL006", NULL, 0,
                      "--dependencies cannot be combined with --emit-asm, --dump-tokens or --list");
         return true;
     }
-    if (opt && opt->emit_dependencies && (!input_name || strcmp(name, "<stdin>") == 0) && !output) {
+    if (opt && opt->output.emit_dependencies && (!input_name || strcmp(name, "<stdin>") == 0) &&
+        !output) {
         lang_trace_clear();
         diag_error_c("CL008", NULL, 0,
                      "dependency output requires an output file when reading from standard input");
         return true;
     }
-    if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
+    if (opt && opt->output.list_file && (opt->output.emit_asm || opt->output.dump_tokens)) {
         lang_trace_clear();
         diag_error_c("CL006", NULL, 0,
                      "--list cannot be combined with --emit-asm or "
                      "--dump-tokens");
         return true;
     }
-    if (opt && opt->emit_doc >= 0 &&
-        (opt->emit_asm || opt->dump_tokens || opt->list_file || opt->emit_dependencies)) {
+    if (opt && opt->output.emit_doc >= 0 &&
+        (opt->output.emit_asm || opt->output.dump_tokens || opt->output.list_file ||
+         opt->output.emit_dependencies)) {
         lang_trace_clear();
         diag_error_c("CL006", NULL, 0,
                      "--emit-doc cannot be combined with --emit-asm, "
@@ -251,7 +254,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     /* ADR-0253 D2: documentation spans are collected only in doc mode. */
     LangDocVec docs;
     lang_docvec_init(&docs);
-    if (opt && opt->emit_doc >= 0) {
+    if (opt && opt->output.emit_doc >= 0) {
         lopt.docs = &docs;
     }
 
@@ -270,7 +273,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     if (have_early) {
         lang_srcmap_clear(&early);
     }
-    if (opt && opt->dump_tokens) {
+    if (opt && opt->output.dump_tokens) {
         /* 调试转储：词法后立即输出记号流（词法失败也转储已扫到的部分），
          * 不继续解析与汇编 */
         SBuf d;
@@ -312,14 +315,14 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         return 1;
     }
 
-    if (opt && opt->emit_doc >= 0) {
+    if (opt && opt->output.emit_doc >= 0) {
         LangDocModel model;
         SBuf rendered;
         bool built = lang_doc_build(name, &docs, &mod, pool, &model);
         sbuf_init(&rendered);
-        if (opt->emit_doc == TATUM_DOC_JSON) {
+        if (opt->output.emit_doc == TATUM_DOC_JSON) {
             lang_doc_render_json(&model, &rendered);
-        } else if (opt->emit_doc == TATUM_DOC_MARKDOWN) {
+        } else if (opt->output.emit_doc == TATUM_DOC_MARKDOWN) {
             lang_doc_render_markdown(&model, &rendered);
         } else {
             lang_doc_render_html(&model, &rendered);
@@ -349,11 +352,12 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     /* exec 借走并清过 trace 槽；汇编阶段的诊断还要发附注。 */
     diag_set_trace(lang_macro_defs_trace, NULL);
 
-    if (ok && opt && opt->emit_dependencies) {
+    if (ok && opt && opt->output.emit_dependencies) {
         /* ADR-0241 D2 / ADR-0266 / ADR-0267: emit Makefile dependency rule and skip assembly. */
-        lang_ir_collect_incbin_deps(&ir, name, opt->include_dirs, opt->n_include_dirs, pool);
+        lang_ir_collect_incbin_deps(&ir, name, opt->preproc.include_dirs,
+                                    opt->preproc.n_include_dirs, pool);
         char *def_target = NULL;
-        const char *target = opt->dep_target ? opt->dep_target : output;
+        const char *target = opt->output.dep_target ? opt->output.dep_target : output;
         if (!target) {
             def_target = lang_dep_default_target(name);
             target = def_target;
@@ -361,10 +365,10 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         SBuf rule;
         sbuf_init(&rule);
         lang_build_dep_rule(&ir, target, &rule);
-        ok = outfile_write_text(opt->dep_file, rule.data ? rule.data : "", rule.len);
+        ok = outfile_write_text(opt->output.dep_file, rule.data ? rule.data : "", rule.len);
         sbuf_free(&rule);
         free(def_target);
-    } else if (ok && opt && opt->emit_asm) {
+    } else if (ok && opt && opt->output.emit_asm) {
         /* 诊断转储：规范化语句 IR 文本 */
         SBuf rendered;
         sbuf_init(&rendered);
@@ -380,40 +384,41 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         SBuf map;
         const char *map_path = NULL;
         LangAsmSpans spans;
-        const char *list_file = opt ? opt->list_file : NULL;
+        const char *list_file = opt ? opt->output.list_file : NULL;
         /* ADR-0099/0101：-g 对六种对象格式生效，bin 在 CLI 已拒（CL006）。 */
-        bool want_debug = opt && opt->debug_info && opt->format != TATUM_FORMAT_BIN;
+        bool want_debug = opt && opt->output.debug_info && opt->output.format != TATUM_FORMAT_BIN;
         sbuf_init(&listing);
         sbuf_init(&map);
         memset(&spans, 0, sizeof spans);
         /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
          * 会让没写到的字段带着栈垃圾走进汇编器。 */
         memset(&aopt, 0, sizeof aopt);
-        aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE) ? 1 : 0;
-        aopt.opt_level = opt ? opt->opt_level : 0;
-        aopt.number_overflow = (opt && opt->number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
+        aopt.branch_relax = (opt && opt->asm_opt.branch_relax == TATUM_BRANCH_RELAX_NONE) ? 1 : 0;
+        aopt.opt_level = opt ? opt->asm_opt.opt_level : 0;
+        aopt.number_overflow =
+            (opt && opt->asm_opt.number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
         /* `times` 的重复上限与 `%rep`/`#repeat` 同口径（ADR-0073 D4）；
          * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
-        aopt.max_rep = opt ? opt->max_rep : 0;
+        aopt.max_rep = opt ? opt->preproc.max_rep : 0;
         aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
         aopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
         aopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || aopt.masm));
         /* 兼容档级别：0 无、1 ASM86 V1.0、2 ASM86 V2.0（ADR-0163）。 */
-        aopt.compat_asm86 =
-            (opt && (opt->compat == TATUM_COMPAT_ASM86 || opt->compat == TATUM_COMPAT_ASM86_V2))
-                ? opt->compat
-                : 0;
-        aopt.rom_size = opt ? (uint64_t)opt->rom_size : 0;
-        aopt.rom_fill = opt ? opt->rom_fill : -1;
-        aopt.rom_fill_set = opt ? opt->rom_fill_set : 0;
-        aopt.rom_checksum = opt ? opt->rom_checksum : 0;
+        aopt.compat_asm86 = (opt && (opt->asm_opt.compat == TATUM_COMPAT_ASM86 ||
+                                     opt->asm_opt.compat == TATUM_COMPAT_ASM86_V2))
+                                ? opt->asm_opt.compat
+                                : 0;
+        aopt.rom_size = opt ? (uint64_t)opt->asm_opt.rom_size : 0;
+        aopt.rom_fill = opt ? opt->asm_opt.rom_fill : -1;
+        aopt.rom_fill_set = opt ? opt->asm_opt.rom_fill_set : 0;
+        aopt.rom_checksum = opt ? opt->asm_opt.rom_checksum : 0;
         /* `%pragma macho subsections_via_symbols`（ADR-0094）：头 flags 与
          * 跳转短形择优都由这一个开关控制。 */
         aopt.macho_subsections_via_symbols = pragmas && pragmas->macho_subsections_via_symbols;
         /* `incbin` 与 `%include` 共用 -I 搜索目录（ADR-0085 D4）。 */
-        aopt.include_dirs = opt ? opt->include_dirs : NULL;
-        aopt.n_include_dirs = opt ? opt->n_include_dirs : 0;
-        switch (opt ? opt->format : TATUM_FORMAT_BIN) {
+        aopt.include_dirs = opt ? opt->preproc.include_dirs : NULL;
+        aopt.n_include_dirs = opt ? opt->preproc.n_include_dirs : 0;
+        switch (opt ? opt->output.format : TATUM_FORMAT_BIN) {
         case TATUM_FORMAT_ELF64:
             aopt.format = LANG_FMT_ELF64;
             break;
@@ -448,7 +453,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         /* ADR-0099：DWARF 行表要逐语句地址，与 `-l` 清单同源，复用
          * spans 收集（只在 -g 时打开，避免普通路径多分配字节副本）。 */
         aopt.spans = want_debug ? &spans : NULL;
-        aopt.deps_ir = (opt && opt->emit_dep_file) ? &ir : NULL;
+        aopt.deps_ir = (opt && opt->output.emit_dep_file) ? &ir : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
         if (ok && want_debug) {
             bool dbg64 = (aopt.format == LANG_FMT_ELF64 || aopt.format == LANG_FMT_WIN64 ||
@@ -515,16 +520,16 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
              * 映射排在目标与清单之后（ADR-0212 D4）。 */
             ok = outfile_write_text(map_path, map.data ? map.data : "", map.len);
         }
-        if (ok && opt && opt->emit_dep_file) {
+        if (ok && opt && opt->output.emit_dep_file) {
             /* ADR-0267: atomically emit .d file after assembly succeeds. */
             char *def_target = NULL;
-            const char *target = opt->dep_target ? opt->dep_target : output;
+            const char *target = opt->output.dep_target ? opt->output.dep_target : output;
             if (!target) {
                 def_target = lang_dep_default_target(name);
                 target = def_target;
             }
             char *derived_dep = NULL;
-            const char *dep_dst = opt->dep_file;
+            const char *dep_dst = opt->output.dep_file;
             if (!dep_dst && output) {
                 size_t olen = strlen(output);
                 derived_dep = (char *)malloc(olen + 3);

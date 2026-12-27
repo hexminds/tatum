@@ -342,60 +342,61 @@ int cli_run(CliArgs *a) {
     }
 
     TatumOptions opt;
-    opt.include_dirs = a->incdirs;
-    opt.n_include_dirs = a->n_incdirs;
-    opt.defines = a->defines;
-    opt.n_defines = a->n_defines;
-    opt.emit_line_markers = a->line_markers ? 1 : 0;
-    opt.emit_dependencies = a->dependencies ? 1 : 0;
-    opt.emit_dep_file = a->emit_dep_file ? 1 : 0;
-    opt.dep_file = a->dep_file;
-    opt.dep_target = a->dep_target;
-    opt.prefix = cfg->directive_prefix;
-    opt.comment = 0; /* 注释规则统一经 comments 传递 */
-    opt.comments = cfg->comments;
-    opt.n_comments = cfg->n_comments;
-    opt.comment_keep_priority = cfg->comment_keep_priority;
-    opt.whitespace_preserve = cfg->whitespace_preserve;
-    opt.empty_ws_drop = cfg->empty_ws_drop;
-    opt.comment_nesting = cfg->comment_nesting;
-    opt.max_depth = cfg->max_depth;
-    opt.max_include = cfg->max_include;
-    opt.max_rep = cfg->max_rep;
-    opt.read_buffer = cfg->read_buffer;
-    opt.debug_info = cfg->debug_info;
-    opt.max_errors = a->max_errors;
-    opt.branch_relax = cfg->branch_relax;
-    opt.opt_level = a->opt_level;
-    opt.number_overflow = cfg->number_overflow;
+    tatum_options_init(&opt);
     opt.mode = mode;
     opt.syntax = a->syntax;
-    opt.compat = a->compat;
-    opt.rom_size = a->rom_size;
-    opt.rom_fill = a->rom_fill;
-    opt.rom_fill_set = a->rom_fill >= 0 ? 1 : 0;
-    opt.rom_checksum = a->rom_checksum;
-    opt.emit_asm = a->emit_asm ? 1 : 0;
-    opt.dump_tokens = a->dump_tokens ? 1 : 0;
-    opt.emit_doc = a->emit_doc;
-    opt.format = a->format;
-    opt.list_file = a->list_file;
+    opt.preproc.include_dirs = a->incdirs;
+    opt.preproc.n_include_dirs = a->n_incdirs;
+    opt.preproc.defines = a->defines;
+    opt.preproc.n_defines = a->n_defines;
+    opt.preproc.emit_line_markers = a->line_markers ? 1 : 0;
+    opt.preproc.prefix = cfg->directive_prefix;
+    opt.preproc.comment = 0; /* 注释规则统一经 comments 传递 */
+    opt.preproc.comments = cfg->comments;
+    opt.preproc.n_comments = cfg->n_comments;
+    opt.preproc.comment_keep_priority = cfg->comment_keep_priority;
+    opt.preproc.whitespace_preserve = cfg->whitespace_preserve;
+    opt.preproc.empty_ws_drop = cfg->empty_ws_drop;
+    opt.preproc.comment_nesting = cfg->comment_nesting;
+    opt.preproc.max_depth = cfg->max_depth;
+    opt.preproc.max_include = cfg->max_include;
+    opt.preproc.max_rep = cfg->max_rep;
+    opt.preproc.read_buffer = cfg->read_buffer;
+    opt.asm_opt.branch_relax = cfg->branch_relax;
+    opt.asm_opt.opt_level = a->opt_level;
+    opt.asm_opt.number_overflow = cfg->number_overflow;
+    opt.asm_opt.compat = a->compat;
+    opt.asm_opt.rom_size = a->rom_size;
+    opt.asm_opt.rom_fill = a->rom_fill;
+    opt.asm_opt.rom_fill_set = a->rom_fill >= 0 ? 1 : 0;
+    opt.asm_opt.rom_checksum = a->rom_checksum;
+    opt.output.format = a->format;
+    opt.output.debug_info = cfg->debug_info;
+    opt.output.emit_asm = a->emit_asm ? 1 : 0;
+    opt.output.dump_tokens = a->dump_tokens ? 1 : 0;
+    opt.output.emit_doc = a->emit_doc;
+    opt.output.emit_dependencies = a->dependencies ? 1 : 0;
+    opt.output.emit_dep_file = a->emit_dep_file ? 1 : 0;
+    opt.output.dep_file = a->dep_file;
+    opt.output.dep_target = a->dep_target;
+    opt.output.list_file = a->list_file;
+    opt.diag.max_errors = a->max_errors;
     const char *suppress_ptrs[TATUM_MAX_SUPPRESS];
     for (int i = 0; i < cfg->n_suppress; i++) {
         suppress_ptrs[i] = cfg->suppress[i];
     }
-    opt.suppress = suppress_ptrs;
-    opt.n_suppress = cfg->n_suppress;
-    opt.warn_error = a->warn_cli.all > 0 ? 1 : 0;
+    opt.diag.suppress = suppress_ptrs;
+    opt.diag.n_suppress = cfg->n_suppress;
+    opt.diag.warn_error = a->warn_cli.all > 0 ? 1 : 0;
     const char *warn_ptrs[TATUM_MAX_SUPPRESS];
     for (int i = 0; i < a->warn_cli.n_specs; i++) {
         warn_ptrs[i] = a->warn_cli.specs[i];
     }
-    opt.warn_error_specs = warn_ptrs;
-    opt.n_warn_error_specs = a->warn_cli.n_specs;
-    opt.show_suppressed = a->show_suppressed ? 1 : 0;
-    opt.diag_sink = cli_diag_sink;
-    opt.diag_user = &a->diag_ctx;
+    opt.diag.warn_error_specs = warn_ptrs;
+    opt.diag.n_warn_error_specs = a->warn_cli.n_specs;
+    opt.diag.show_suppressed = a->show_suppressed ? 1 : 0;
+    opt.diag.sink = cli_diag_sink;
+    opt.diag.user = &a->diag_ctx;
 
     if (strcmp(a->input, "-") == 0) {
         return tatum_run_stream(stdin, "<stdin>", a->output, &opt);

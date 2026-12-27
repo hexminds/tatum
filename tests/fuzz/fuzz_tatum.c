@@ -34,21 +34,21 @@
 
 /* 输入上界与错误上限：前者防单轮成本失控，后者防错误风暴。
  * 深度/宏递归/读缓冲一律用内置默认——它们才是防炸的关键（ADR-0105 D4）。 */
-#define FUZZ_MAX_INPUT  65536
+#define FUZZ_MAX_INPUT 65536
 #define FUZZ_MAX_ERRORS 8
 
 /* 反汇编一次最多解这么多条，避免 64 KB 全 0x90 把单轮拖成秒级。 */
 #define FUZZ_MAX_INSNS 4096
 
-static long g_errors;      /* ERROR 级诊断计数（契约判据用） */
-static long g_diags;       /* 全部级别，仅统计用，不参与判定 */
+static long g_errors; /* ERROR 级诊断计数（契约判据用） */
+static long g_diags;  /* 全部级别，仅统计用，不参与判定 */
 
 static char g_out_path[1024];
 static FILE *g_disasm_out;
 
 /* 只计数、不落盘的诊断 sink。 */
-static void count_sink(void *user, int level, const char *code, const char *file,
-                       int line, int col, const char *message) {
+static void count_sink(void *user, int level, const char *code, const char *file, int line, int col,
+                       const char *message) {
     (void)user;
     (void)code;
     (void)file;
@@ -79,8 +79,8 @@ static const char *out_path(void) {
     if (dir == NULL || dir[0] == '\0') {
         dir = ".";
     }
-    snprintf(g_out_path, sizeof g_out_path, "%s%ctatum-fuzz-%ld.bin", dir,
-             FUZZ_PATH_SEP, FUZZ_GETPID());
+    snprintf(g_out_path, sizeof g_out_path, "%s%ctatum-fuzz-%ld.bin", dir, FUZZ_PATH_SEP,
+             FUZZ_GETPID());
     atexit(cleanup_out);
     return g_out_path;
 }
@@ -98,12 +98,12 @@ static void fuzz_front(const uint8_t *data, size_t size, int syntax, int mode) {
     rewind(in);
 
     TatumOptions opt;
-    memset(&opt, 0, sizeof opt);
+    tatum_options_init(&opt);
     opt.syntax = syntax;
     opt.mode = mode;
-    opt.max_errors = FUZZ_MAX_ERRORS;
-    opt.diag_sink = count_sink;
-    opt.format = TATUM_FORMAT_BIN;
+    opt.diag.max_errors = FUZZ_MAX_ERRORS;
+    opt.diag.sink = count_sink;
+    opt.output.format = TATUM_FORMAT_BIN;
 
     long before = g_errors;
     int rc = tatum_run_stream(in, "<fuzz>", out_path(), &opt);
@@ -189,7 +189,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
 typedef struct {
     const uint8_t *p;
-    size_t         n; /* 0 = 已被删除 */
+    size_t n; /* 0 = 已被删除 */
 } FuzzTok;
 
 static unsigned fuzz_lcg(unsigned *state) {
@@ -197,13 +197,9 @@ static unsigned fuzz_lcg(unsigned *state) {
     return (*state >> 16) & 0x7fffu;
 }
 
-static int fuzz_is_newline(uint8_t c) {
-    return c == '\n' || c == '\r';
-}
+static int fuzz_is_newline(uint8_t c) { return c == '\n' || c == '\r'; }
 
-static int fuzz_is_space(uint8_t c) {
-    return c == ' ' || c == '\t' || c == '\0';
-}
+static int fuzz_is_space(uint8_t c) { return c == ' ' || c == '\t' || c == '\0'; }
 
 /* 按换行与空白切分；换行单独成 token（保留行结构），空白不进 token。 */
 static size_t fuzz_split(const uint8_t *p, size_t n, FuzzTok *v, size_t cap) {
@@ -291,15 +287,13 @@ static size_t fuzz_byte_mutate(uint8_t *p, size_t n, size_t cap, unsigned *s) {
 }
 
 /* 兜底：只变异 body，出口选择器原样写回。 */
-static size_t fuzz_mutate_body(uint8_t *data, size_t size, size_t max_size,
-                               unsigned seed) {
+static size_t fuzz_mutate_body(uint8_t *data, size_t size, size_t max_size, unsigned seed) {
     unsigned s = seed ? seed : 1u;
-    size_t   n = fuzz_byte_mutate(data + 1, size - 1, max_size - 1, &s);
+    size_t n = fuzz_byte_mutate(data + 1, size - 1, max_size - 1, &s);
     return n + 1;
 }
 
-size_t LLVMFuzzerCustomMutator(uint8_t *data, size_t size, size_t max_size,
-                               unsigned int seed) {
+size_t LLVMFuzzerCustomMutator(uint8_t *data, size_t size, size_t max_size, unsigned int seed) {
     if (size == 0 || max_size < 2) {
         unsigned s = seed ? seed : 1u;
         return fuzz_byte_mutate(data, size, max_size, &s);
@@ -310,10 +304,10 @@ size_t LLVMFuzzerCustomMutator(uint8_t *data, size_t size, size_t max_size,
         return fuzz_mutate_body(data, size, max_size, seed);
     }
 
-    FuzzTok  tok[FUZZ_MAX_TOKENS];
-    size_t   words[FUZZ_MAX_TOKENS];
-    size_t   n = fuzz_split(data + 1, size - 1, tok, FUZZ_MAX_TOKENS);
-    size_t   nw = 0;
+    FuzzTok tok[FUZZ_MAX_TOKENS];
+    size_t words[FUZZ_MAX_TOKENS];
+    size_t n = fuzz_split(data + 1, size - 1, tok, FUZZ_MAX_TOKENS);
+    size_t nw = 0;
     for (size_t i = 0; i < n; i++) {
         if (!(tok[i].n == 1 && fuzz_is_newline(tok[i].p[0]))) {
             words[nw++] = i;
@@ -326,10 +320,10 @@ size_t LLVMFuzzerCustomMutator(uint8_t *data, size_t size, size_t max_size,
     unsigned s = seed ? seed : 1u;
     /* 先复制一份 body：变异器允许原地写，但 token 指向 data 内部，
      * 边读边写会踩到还没被处理过的 token。 */
-    uint8_t  body[FUZZ_MAX_INPUT];
-    size_t   body_n = size - 1 < sizeof body ? size - 1 : sizeof body;
+    uint8_t body[FUZZ_MAX_INPUT];
+    size_t body_n = size - 1 < sizeof body ? size - 1 : sizeof body;
     memcpy(body, data + 1, body_n);
-    FuzzTok  local[FUZZ_MAX_TOKENS];
+    FuzzTok local[FUZZ_MAX_TOKENS];
     for (size_t i = 0; i < n; i++) {
         local[i].p = body + (size_t)(tok[i].p - (data + 1));
         local[i].n = tok[i].n;
