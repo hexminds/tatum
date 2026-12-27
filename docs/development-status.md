@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.331
+version: 2.332
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -15,14 +15,15 @@ source_of_truth: true
 >
 > **Session-start reading (P0)**: run `python tools/check_context_budget.py --boot` (ceiling 20,000 tokens) → read this file → latest record under `.ai/sessions/` ([`INDEX.md`](../.ai/sessions/INDEX.md)) → locate task sections via `context-map.md` (1–3 sections). Never read whole: `development-log.md`, `adr/README.md`, `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, or any generated artifact.
 
-## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`)
+## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`)
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/`win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20 coverage/audit; P23–P25 `matum` self-hosting (P24 M7 deferred); P26-M1 bare-metal ELF; P27-M1–M5 `lang` frontend; P28-M1–M5 `sysretq`/boundary symbols/flat binary/ELF64 `.symtab`+DWARF/ELF64 `.a`; P29-M1–M3 cross-repo governance; `tatum-link`/`tatum-ar`/MASM B1–B6/OMF; `tatum-nm` ELF+archives+COFF (`TC-416`/`TC-424`/`TC-426`); architecture remediation (`TC-417`–`TC-423`, see [`plan/architecture-remediation-plan.md`](plan/architecture-remediation-plan.md)); tri-repo governance & env tooling (`TC-428`–`TC-432`); Wave 1 cleanup (`TC-433`–`TC-437`); Wave 2 (`TC-438`–`TC-448`: `ADR-0266`–`ADR-0270`); **macOS platform verification (`TC-449`–`TC-453`: Python 3.9 compat, AppleClang zero warnings, `ADR-0271`–`ADR-0273` Mach-O object/link fixes; NFR-01 OS dimension now measured on macOS 11.7.11)**.
 - **Deferred**: `o16`/`o32` prefix-modifies-instruction (ADR-0168 §4); `o64` standalone prefix delivered by TC-398 / ADR-0249.
-- **Pending Proposed ADRs (awaiting owner decision)**: `ADR-0256`, `ADR-0261` (code landed in `d57c5dd3`). (`ADR-0269` delivered in `TC-444`; `ADR-0270` delivered in `TC-445`–`TC-448`; `ADR-0271`–`ADR-0273` delivered in `TC-451`–`TC-453`; `ADR-0274` delivered in `TC-454`.)
+- **Pending Proposed ADRs (awaiting owner decision)**: `ADR-0256`, `ADR-0261` (code landed in `d57c5dd3`). (`ADR-0269` delivered in `TC-444`; `ADR-0270` delivered in `TC-445`–`TC-448`; `ADR-0271`–`ADR-0273` delivered in `TC-451`–`TC-453`; `ADR-0274` delivered in `TC-454`; `ADR-0275` delivered in the `TC-305` second round and supersedes `ADR-0216`.)
 
 | Date | Card | Summary |
 | --- | --- | --- |
+| 2026-12-27 | TC-305 (round 2) | `ADR-0275`: CMake minimum 3.23 → 3.21, `CMakePresets.json` schema 6 → 3 (`cmakeMinimumRequired` 3.21.0); `ADR-0216` superseded; docs/tool hints/mirrors synced to ≥ 3.21; card renamed `TC-305-cmake-minimum-321.md`. |
 | 2026-12-27 | TC-454 | `ADR-0274`: dotted section names in `tatum`/`masm` (`^\.?[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$`, 255 B), new `AS295`; `CL006` unchanged; Matum inbox receipt. |
 | 2026-12-27 | TC-449–453 | macOS platform verification: Python 3.9 `write_bytes` compat across 22 scripts (`TC-449`); AppleClang 11 zero-warning cleanup 491→0 (`TC-450`); `ADR-0271` Mach-O segment `fileoff` alignment (`TC-451`); `ADR-0272` static `MH_EXECUTE` empty `LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` + `LC_LOAD_DYLIB libSystem` (`TC-452`); `ADR-0273` SDK TAPI `.tbd` text-stub lookup for `-l system` on macOS 11+ (`TC-453`). |
 | 2026-12-27 | TC-445–448 | Delivered `ADR-0270` (`tatum-link` Wave 2): COFF short-import ordinal imports & `Hint` (`TC-445`); ELF32 `.a` static archives in `tatum-ar` & `tatum-link` (`TC-446`); COFF COMDAT selection rules 1–6 (`TC-447`); ELF64 GOT relocations & `.got` synthesis (`TC-448`). |
@@ -44,7 +45,7 @@ source_of_truth: true
 ## Next Steps (recommended order)
 
 1. **Owner review of remaining `Proposed` ADRs**: `ADR-0256`, `ADR-0261`.
-2. **Wave 2 follow-ons + TC-454**: Wave 2 items `TatumOptions` `struct_size` (F-11), `tatum-link` MSVC `.lib`/ELF GOT/ELF32 `.a`/COMDAT selection (`ADR-0269`/`ADR-0270`), the macOS platform fixes (`ADR-0271`–`ADR-0273`) and dotted section names (`ADR-0274` / `TC-454`) are delivered but **uncommitted** pending §9 owner authorization; remaining optional hygiene: zh-Hans mirrors for `ADR-0266`–`0270`, `clang-format` run on a host that has it, and a `git push` to exercise the 3-OS CI matrix.
+2. **Build/docs follow-ons**: `TC-454` / `ADR-0274` is committed as `8af10195` (not pushed); the `TC-305` second round / `ADR-0275` (CMake 3.21 floor + `CMakePresets.json` schema 3) is delivered but **uncommitted** pending §9 owner authorization; remaining optional hygiene: zh-Hans mirrors for `ADR-0266`–`0270`, and a `git push` to exercise the 3-OS CI matrix.
 3. **Do not re-review closed ground**: the 86 NASM-lenient aliases stay frozen (`insn-form-gap-audit-2026-12.md`, ADR-0123/0204/0206 — AMX 32-bit needs a new ADR); `bt` has no EVEX/NF shapes (ADR-0189); 10 P20 candidates characterised (ADR-0074 §4.2); 4 disassembler boundaries are all `rip-rel` (ADR-0195); 16-bit DOS linking non-goals frozen (ADR-0257).
 
 ## Open Items and Known Issues (unclosed items only)
@@ -73,7 +74,7 @@ source_of_truth: true
 | Unit tests (selected updated) | 35 binaries; `test_link_macho_dyn` **62**, `test_lang_obj` **805**, `test_link_coff` **61**, `test_ar_lib` **169**, `test_theme` **290**, `test_lang_asm_*` **15205**, `test_lang_disasm` **11193**, `test_exec` **248** (full table in `testing.md`) |
 | Python black box | `tatum` **505** cases, `tatum-dbg` 70 cases; lexer diff corpus 107 cases |
 | Diagnostic error codes | **607**; coverage **1707/1707 (100%)**, hard gate |
-| Controlled docs / ID refs / ADRs | **370** / **7591** / **274** (`check_docs.py`; `docs/zh-Hans/` is translation mirror, not counted); zh-Hans mirror **141** aligned / **223** behind baseline / **0** ahead |
+| Controlled docs / ID refs / ADRs | **371** / **7609** / **275** (`check_docs.py`; `docs/zh-Hans/` is translation mirror, not counted); zh-Hans mirror **146** aligned / **219** behind baseline / **0** ahead |
 | Requirements / risks | 106 FR + 8 NFR (all traced in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
 | Memory safety / stress / disasm | ASan 3000 rounds 0 findings; libFuzzer 20k rounds green; floor 9.7 MB; disasm 11.3 / 21.4 / 8.5 / 123.1 MB/s |
 | Formatting | `clang-format` **23.1.4**, **152** managed files (`python tools/format.py --check` passes on macOS 11 with a pip-installed clang-format 23.1.4) |

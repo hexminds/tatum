@@ -1,7 +1,7 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -18,7 +18,7 @@ source_of_truth: true
 | 项 | 选型 | 理由 | 备选与否决原因 |
 | --- | --- | --- | --- |
 | 实现语言 | **C11**（`CMAKE_C_STANDARD 11`，`REQUIRED ON`） | 目标场景是字节级编码与内存布局控制；C11 足够（`_Static_assert`、匿名结构），且三大平台编译器均完整支持 | C++：模板与异常对汇编器无收益，却引入 ABI 与编译期复杂度；Rust：生态与工具链在本项目规模下是负担，且与既有代码不兼容 |
-| 构建系统 | **CMake ≥ 3.23**（ADR-0216） | 单一配置覆盖 MSVC / GCC / Clang（[`operations.md`](operations.md) §2、[`high-level-design.md`](high-level-design.md) §7） | 手写 Makefile：Windows 上无法统一；Meson/Ninja：多一层依赖，收益不明显 |
+| 构建系统 | **CMake ≥ 3.21**（ADR-0275） | 单一配置覆盖 MSVC / GCC / Clang（[`operations.md`](operations.md) §2、[`high-level-design.md`](high-level-design.md) §7） | 手写 Makefile：Windows 上无法统一；Meson/Ninja：多一层依赖，收益不明显 |
 | 警告级别 | MSVC `/W4 /utf-8`；GCC/Clang `-Wall -Wextra -Wpedantic` | 告警归零是 [`process/definition-of-done.md`](process/definition-of-done.md) §2 的完成条件 | 更低级别：会掩盖初始化与符号转换问题 |
 
 ## 2. 工具脚本

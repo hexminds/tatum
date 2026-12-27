@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.58
+version: 0.65
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 category: quality
 source_of_truth: true
 ---
@@ -25,7 +25,7 @@ source_of_truth: true
 | --- | --- |
 | 操作系统 | Windows 10+ |
 | C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026） |
-| CMake | ≥ 3.23（VS 安装器组件或独立安装包） |
+| CMake | ≥ 3.21（VS 安装器组件或独立安装包） |
 | Build 生成器 | Ninja（单配置预设；`python tools/build.py` 在未加入 PATH 时自动定位 VS 自带副本） |
 | Python | 3.9+（python.org 安装或 `py` launcher）；生成器与检查脚本仅标准库 |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0（§1.5） |
@@ -34,7 +34,7 @@ source_of_truth: true
 
 **配置步骤**
 
-1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，或独立安装包，确认 `cmake --version` ≥ 3.23。
+1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，或独立安装包，确认 `cmake --version` ≥ 3.21。
 2. **Python**：安装 python.org 的 3.9+，勾选「Add Python to PATH」；也可只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
 3. **NASM**：从 `https://www.nasm.us` 取 3.02 的 win64 zip，解压到 `~\tools\nasm-3.02`，把该目录加进用户 PATH（系统属性 → 环境变量，或 PowerShell）：
    ```powershell
@@ -57,7 +57,7 @@ source_of_truth: true
 | --- | --- |
 | 操作系统 | Linux（验证用 Ubuntu 26.04.1） |
 | C 编译器 | GCC 9+（验证用 GCC 15.2.0）或 Clang 10+ |
-| CMake | ≥ 3.23（发行版包管理器） |
+| CMake | ≥ 3.21（发行版包管理器） |
 | Python | 3.9+（验证用 3.14.4）；生成器与检查脚本仅标准库，CTest 解释器由 CMakeCache 锁定（§1.5） |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；PEP 668 环境需放行（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
@@ -65,7 +65,7 @@ source_of_truth: true
 
 **配置步骤**
 
-1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake ≥ 3.23，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration` 等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
+1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake ≥ 3.21，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration` 等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
 2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是 `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache 的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的 `python3` 版本无关**；换解释器用 `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
 3. **NASM**：优先用发行版包；若版本不是 3.02 而对拍标签不符，从 `https://www.nasm.us` 取 3.02 二进制或源码构建，放到 `~/tools/nasm-3.02/bin`，并在 `~/.bashrc` 末尾加：
    ```sh
@@ -86,7 +86,7 @@ source_of_truth: true
 | --- | --- |
 | 操作系统 | macOS |
 | C 编译器 | Clang 10+（Xcode Command Line Tools） |
-| CMake | ≥ 3.23（Homebrew 或官网包） |
+| CMake | ≥ 3.21（Homebrew 或官网包） |
 | Python | 3.9+（Homebrew 或 python.org）；生成器与检查脚本仅标准库 |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；Homebrew Python 受 PEP 668 保护（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
@@ -136,7 +136,7 @@ cmake --preset release   # Release → build/release/ (Ninja 单配置)
 
 **Git 提交钩子（Windows / Linux / macOS）**：首次执行 `cmake` 配置时，在存在 `.git`（兼容普通克隆与 `git worktree`）、未设置 `CI` 环境变量且本地 `core.hooksPath` 尚未配置的情况下，会自动设置 `core.hooksPath = .githooks`；已有自定义配置会被保留，可用 `-DTATUM_INSTALL_GIT_HOOKS=OFF` 关闭。若仅修改文档而不运行 CMake，可在克隆时执行 `git clone -c core.hooksPath=.githooks <url>`，或在仓库根目录运行 `python tools/setup_hooks.py`（支持 `--check` 校验与 `--force` 覆盖）。
 
-**全平台单配置预设**：跨仓标准（与 `matum` 的 `CMakePresets.json` 对齐）统一使用 **Ninja** 单配置生成器，每种配置各自独立目录——`debug` → `build/debug/`、`release` → `build/release/`（均已登记 `.gitignore`）。配置用 `cmake --preset <name>`，构建用 `cmake --build --preset <name>`，跑测试用 `ctest --test-dir build/<name>`——`-C <Config>` / `--config <Config>` 是多配置生成器的概念，在 Ninja 下**无效**。两配置都已在 Ubuntu 26.04.1 / GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
+**全平台单配置预设**：跨仓标准（与 `matum` 的 `CMakePresets.json` 对齐）统一使用 **Ninja** 单配置生成器，每种配置各自独立目录——`debug` → `build/debug/`、`release` → `build/release/`（均已登记 `.gitignore`）。配置用 `cmake --preset <name>`，构建用 `cmake --build --preset <name>`，跑测试用 `ctest --test-dir build/<name>`——`-C <Config>` / `--config <Config>` 是多配置生成器的概念，在 Ninja 下**无效**。两配置都已在 Ubuntu 26.04.1 / GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。`CMakePresets.json` 使用预设 schema 版本 3（ADR-0275），要求 CMake 3.21 及以上；较新的 CMake 版本继续兼容该 schema。
 
 构建目录为 `build/debug/` 与 `build/release/`（`.gitignore` 已忽略），一种配置一棵树——Ninja 为单配置生成器，Debug 与 Release 不再共用同一棵多配置树。产物扁平落在 `build/<config>/bin/`（输出目录为 `${CMAKE_BINARY_DIR}/bin`，无配置子目录）。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——插桩或换编译器都会改变代码生成，不能与常规构建树共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），那两棵只作历史留档、不再更新；跑测试时以 `build/debug`/`build/release` 为准（`tests/unit_tests.py` 的自动查找会枚举这些树，并最终取「最近链接」的那个二进制）。
 

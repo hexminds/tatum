@@ -1,16 +1,17 @@
 ---
 title: 最低 CMake 版本升至 3.23
 adr_id: ADR-0216
-version: 0.3
-status: Accepted
+version: 0.6
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
 # ADR-0216 最低 CMake 版本升至 3.23
 
-- **状态**：Accepted（2026-12-10用户要求「cmake 最低版本更新至 3.23」，开工 TC-305）
+- **状态**：**Superseded**（2026-12-27；ADR-0275 将最低版本降回 3.21 以匹配 macOS 11 系统 CMake，并把 `CMakePresets.json` 改为 schema 版本 3）
+- **被取代**：ADR-0275
 - **日期**：2026-12-10
 - **影响范围**：`CMakeLists.txt`、`docs/technology-selection.md`、`docs/operations.md`、`docs/reference/sources.md`、`docs/onboarding/environment.md`、`README.md`
 - **相关**：INV-01（规范与实现一致）、INV-05（只依赖标准库与 CMake）、[`process/change-control.md`](../process/change-control.md) §1、[`adr/README.md`](README.md) §1（构建与跨平台策略变化）

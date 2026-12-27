@@ -153,7 +153,6 @@ adr/0212-bracket-map.md
 adr/0213-opt-levels.md
 adr/0214-push-imm-operand-size.md
 adr/0215-push-imm-size-syntax-roundtrip.md
-adr/0216-cmake-minimum-3.23.md
 adr/0217-masm-syntax-dialect.md
 adr/0218-masm-simplified-segments.md
 adr/0219-linker-introduction.md
@@ -179,7 +178,6 @@ adr/digests/0001-0050.md
 adr/digests/0051-0100.md
 adr/digests/0101-0150.md
 adr/digests/0151-0200.md
-adr/digests/0201-0232.md
 adr/digests/0233-0282.md
 adr/README.md
 c-coding-style.md
@@ -207,7 +205,6 @@ guide-onboarding.md
 high-level-design.md
 index.md
 onboarding/codebase-tour.md
-onboarding/environment.md
 onboarding/README.md
 onboarding/tutorial-30-days.md
 onboarding/workflow.md
@@ -222,6 +219,5 @@ process/tdd-policy.md
 roles.md
 security-privacy.md
 testing.md
-operations.md
 design-frontends.md
 design-object-files.md

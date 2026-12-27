@@ -1,10 +1,10 @@
 ---
 title: Tatum External References
 doc_id: REF-SOURCES
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-27
 source_of_truth: false
 ---
 
@@ -30,7 +30,7 @@ This file registers Tatum's **external basis**: where the specifications come fr
 | S-02 | NASM assembler | 3.02 | Per-instruction byte cross-check baseline (`[BITS 16]`, VEX/EVEX, ELF64) | High (cross-check only, not a standard; known `smsw`/descriptor-family 64-bit forms (BUG-015), 16-bit `movdir64b`/32-bit `enqcmd` address-size defects (BUG-033), missing `{er}`/`{sae}` decorators for `vcvt*2usi` (BUG-038), and the disp8 scale of AVX512-FP16 scalar and 16-bit broadcast (BUG-040)) |
 | S-03 | iced-x86 (Rust/C# encoding and decoding library) | 1.22.0 | Decode-back verification (69 cases across the D4–D6 batches) | Medium-high (third-party implementation, used for cross-validation) |
 | S-04 | ISO/IEC 9899 (C99) and MSVC / GCC documentation | C99 subset + compiler behavior on both platforms | Language subset selection, integer widths, alignment and byte order | High |
-| S-05 | CMake / CTest documentation | Minimum 3.23 (`CMakeLists.txt`, ADR-0216); development uses the VS-bundled CMake | Build configuration, test registration and `-P` script driving | High (tool documentation) |
+| S-05 | CMake / CTest documentation | Minimum 3.21 (`CMakeLists.txt`, ADR-0275); development uses the VS-bundled CMake | Build configuration, test registration and `-P` script driving | High (tool documentation) |
 | S-06 | Node.js | Version follows the development machine; not pinned | Runner for the C/JS differential test of the lexer DFA and the headless smoke test of the web demo (CTest SKIP 77 when missing or too old) | Medium (test time only) |
 | S-07 | Graphviz `dot` | Version follows the development machine; not pinned | Re-rendering `docs/web/img/*.svg` | Medium (generation time only) |
 | S-08 | NASM test suite (`nasm/test/*.asm`) | BSD-2-Clause | Porting macro and preprocessor cases (`test_nasm_macros`) | Medium (rewritten to this project's semantics) |

@@ -1,10 +1,10 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-27
 source_of_truth: false
 ---
 
@@ -30,7 +30,7 @@ source_of_truth: false
 | S-02 | NASM 汇编器 | 3.02 | 逐条字节对拍基线（`[BITS 16]`、VEX/EVEX、ELF64） | 高（仅作对拍，不作标准；已知 `smsw`/描述符族 64 位形式（BUG-015）、16 位 `movdir64b`/32 位 `enqcmd` 的地址尺寸缺陷（BUG-033）、`vcvt*2usi` 的 `{er}`/`{sae}` 装饰符漏登记（BUG-038）、AVX512-FP16 标量与 16 位广播的 disp8 刻度（BUG-040）） |
 | S-03 | iced-x86（Rust/C# 编码解码库） | 1.22.0 | 解码回读核对（D4–D6 批次共 69 例） | 中高（第三方实现，用于交叉验证） |
 | S-04 | ISO/IEC 9899（C99）与 MSVC / GCC 文档 | C99 子集 + 两平台编译器行为 | 语言子集选择、整数宽度、对齐与字节序 | 高 |
-| S-05 | CMake / CTest 文档 | 最低 3.23（`CMakeLists.txt`，ADR-0216），实际开发用 VS 自带 CMake | 构建配置、用例注册与 `-P` 脚本驱动 | 高（工具文档） |
+| S-05 | CMake / CTest 文档 | 最低 3.21（`CMakeLists.txt`，ADR-0275），实际开发用 VS 自带 CMake | 构建配置、用例注册与 `-P` 脚本驱动 | 高（工具文档） |
 | S-06 | Node.js | 版本随开发机；未锁定 | 词法 DFA 的 C/JS 差分测试与网页演示器无头冒烟的运行器（缺失或版本不足时 CTest SKIP 77） | 中（仅测试期） |
 | S-07 | Graphviz `dot` | 版本随开发机；未锁定 | `docs/web/img/*.svg` 重新渲染 | 中（仅生成期） |
 | S-08 | NASM 测试套件（`nasm/test/*.asm`） | BSD-2-Clause | 宏与预处理器用例移植（`test_nasm_macros`） | 中（改写为本项目语义） |

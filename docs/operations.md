@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -25,7 +25,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | --- | --- |
 | OS | Windows 10+ |
 | C compiler | MSVC 2019+ (verified with Visual Studio 18 2026) |
-| CMake | ≥ 3.23 (VS installer component or standalone package) |
+| CMake | ≥ 3.21 (VS installer component or standalone package) |
 | Build generator | Ninja (single-config preset; `python tools/build.py` auto-locates the VS-bundled copy when not on PATH) |
 | Python | 3.9+ (python.org install or `py` launcher); generators and check scripts use only the standard library |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0 (§1.5) |
@@ -34,7 +34,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 
 **Setup steps**
 
-1. **Compiler and CMake**: install Visual Studio 2019+ (verified with VS 18 2026) with "Desktop development with C++" checked; CMake can be the VS installer component or a standalone package; confirm `cmake --version` ≥ 3.23.
+1. **Compiler and CMake**: install Visual Studio 2019+ (verified with VS 18 2026) with "Desktop development with C++" checked; CMake can be the VS installer component or a standalone package; confirm `cmake --version` ≥ 3.21.
 2. **Python**: install python.org 3.9+ with "Add Python to PATH" checked; the `py` launcher alone also works (`py -3 --version`). CMake detects the interpreter **at configure time**; to specify one use `-DPython3_EXECUTABLE=<absolute path to python.exe>` (see §1.5).
 3. **NASM**: get the 3.02 win64 zip from `https://www.nasm.us`, extract to `~\tools\nasm-3.02`, and add that directory to the user PATH (System Properties → Environment Variables, or PowerShell):
    ```powershell
@@ -57,7 +57,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | --- | --- |
 | OS | Linux (verified with Ubuntu 26.04.1) |
 | C compiler | GCC 9+ (verified with GCC 15.2.0) or Clang 10+ |
-| CMake | ≥ 3.23 (distro package manager) |
+| CMake | ≥ 3.21 (distro package manager) |
 | Build generator | Ninja (single-config preset; distro package `ninja-build`) |
 | Python | 3.9+ (verified with 3.14.4); generators and check scripts use only the standard library, CTest interpreter pinned by CMakeCache (§1.5) |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0; PEP 668 environments need an override (§1.5) |
@@ -66,7 +66,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 
 **Setup steps**
 
-1. **Compiler and CMake**: GCC 9+ (verified with GCC 15.2.0) or Clang 10+, CMake ≥ 3.23, all through the distro package manager. GCC 14+ promotes `-Wimplicit-function-declaration` etc. to errors; this project is adapted (see the strict-C11 entry in §3).
+1. **Compiler and CMake**: GCC 9+ (verified with GCC 15.2.0) or Clang 10+, CMake ≥ 3.21, all through the distro package manager. GCC 14+ promotes `-Wimplicit-function-declaration` etc. to errors; this project is adapted (see the strict-C11 entry in §3).
 2. **Python**: use system 3.9+ (verified with 3.14.4). Scripts use only the standard library, the sole exception being `iced_check_8086` needing iced-x86 (§1.5). The CTest interpreter is pinned by the absolute `Python3_EXECUTABLE` path in CMakeCache, **independent of the shell's `python3` version when invoking `ctest`**; to change interpreters, reconfigure with `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` and rebuild.
 3. **NASM**: prefer the distro package; if the version is not 3.02 and the differential tag does not match, get 3.02 from `https://www.nasm.us` (binary or build from source) into `~/tools/nasm-3.02/bin`, and append to `~/.bashrc`:
    ```sh
@@ -87,7 +87,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | --- | --- |
 | OS | macOS |
 | C compiler | Clang 10+ (Xcode Command Line Tools) |
-| CMake | ≥ 3.23 (Homebrew or official package) |
+| CMake | ≥ 3.21 (Homebrew or official package) |
 | Build generator | Ninja (single-config preset; `brew install ninja`) |
 | Python | 3.9+ (Homebrew or python.org); generators and check scripts use only the standard library |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0; Homebrew Python is PEP-668 protected (§1.5) |
@@ -138,7 +138,7 @@ cmake --preset release   # Release → build/release/ (Ninja single-config)
 
 **Git commit hooks (Windows / Linux / macOS)**: the first `cmake` configure automatically sets local `core.hooksPath = .githooks` when `.git` is present (including `git worktree` checkouts), `CI` is unset, and `core.hooksPath` is not already configured; existing custom settings are left untouched, and `-DTATUM_INSTALL_GIT_HOOKS=OFF` disables this behavior. For fresh clones before running CMake (or doc-only workflows), either clone with `git clone -c core.hooksPath=.githooks <url>` or run `python tools/setup_hooks.py` (`--check` verifies, `--force` overrides an existing setting).
 
-**Single-config presets (all platforms)**: the cross-repo standard (aligned with matum's `CMakePresets.json`) uses the **Ninja** single-config generator, so each configuration gets its own tree — `debug` → `build/debug/`, `release` → `build/release/` (both ignored by `.gitignore`). Configure with `cmake --preset <name>`, build with `cmake --build --preset <name>`, and run tests with `ctest --test-dir build/<name>` — the `-C <Config>` / `--config <Config>` flag is a multi-config-generator concept and has **no effect** under Ninja. Both configurations have been measured all-green on Ubuntu 26.04.1 / GCC 15.2.0 (TC-292, 2026-12-05).
+**Single-config presets (all platforms)**: the cross-repo standard (aligned with matum's `CMakePresets.json`) uses the **Ninja** single-config generator, so each configuration gets its own tree — `debug` → `build/debug/`, `release` → `build/release/` (both ignored by `.gitignore`). Configure with `cmake --preset <name>`, build with `cmake --build --preset <name>`, and run tests with `ctest --test-dir build/<name>` — the `-C <Config>` / `--config <Config>` flag is a multi-config-generator concept and has **no effect** under Ninja. Both configurations have been measured all-green on Ubuntu 26.04.1 / GCC 15.2.0 (TC-292, 2026-12-05). `CMakePresets.json` uses preset schema version 3 (ADR-0275), which requires CMake 3.21 or later; the schema remained valid on newer CMake releases.
 
 The build trees are `build/debug/` and `build/release/` (ignored by `.gitignore`), one per configuration — Ninja is single-config, so Debug and Release no longer share one multi-config tree. Artifacts are flat in `build/<config>/bin/` (the output directory is `${CMAKE_BINARY_DIR}/bin`, no per-config subdirectory). **The exceptions are three verification trees**: `build-asan/` (ASan, ADR-0055), `build-clang/` and `build-ubsan/` (clang-cl baseline and UBSan, ADR-0067) — instrumentation or a compiler change alters code generation and cannot share the regular trees, see the dedicated paragraphs below. Before 2026-11-20 builds were split by config (`temp/build-v2`, `temp/build-rel`); those two are historical archives only, no longer updated; for tests use `build/debug`/`build/release` (`tests/unit_tests.py`'s auto-discovery enumerates these trees and ultimately takes the "most recently linked" binary).
 

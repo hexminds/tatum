@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.515
+version: 0.516
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8731,3 +8731,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **End-to-end**: `tatum -f elf64 --syntax=tatum` section table verified; `tatum -f win64 --syntax=masm` `.text.boot_entry` → `tatum-link -e _start` PE64 → exit 42; `tatum-link` ELF64 dotted-section object links cleanly.
 - **Verification**: `python tools/verify.py` Debug 329/329 & Release 329/329 (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`); `python tools/format.py --check` 152 files OK; `python tools/verify.py --docs-only` 7/7 OK.
 - **Open**: left uncommitted for owner §9 authorization; receipt written to `matum/.ai/inbox/`.
+
+## 2026-12-27 — TC-305 (second round; ADR-0275 CMake minimum 3.21 and presets schema 3)
+
+- **Source**: owner directive 2026-12-27: "change the CMake minimum to 3.21 and CMakePresets version to 3, don't miss anything". The first TC-305 round (2026-12-10, 3.16 → 3.23, ADR-0216) is kept as history.
+- **ADR-0275 (L2, Accepted)**: `CMakeLists.txt` `cmake_minimum_required(VERSION 3.21)`; `CMakePresets.json` `"version": 3` and `cmakeMinimumRequired` 3.21.0 (schema v3 is the newest readable by CMake 3.21; v6 needs CMake 3.25+). No CMake feature newer than 3.21 is used; preset names/content unchanged. ADR-0216 marked `Superseded` (en + zh-Hans, ADR index row and digest volume 0201–0232 row); new ADR-0275 + zh-Hans mirror added.
+- **TC-305 card**: renamed in place `TC-305-cmake-minimum-323.md` → `TC-305-cmake-minimum-321.md` and retitled to 3.21 + presets schema 3; second round recorded under Actual Changes, first round preserved as history.
+- **Doc sync to "CMake ≥ 3.21"**: `technology-selection.md` §1 (ADR ref → ADR-0275), `operations.md` (three platforms + §1.6 schema note), `reference/sources.md` S-05, `onboarding/environment.md` §1, `README.md` and `README.zh-Hans.md` (badge + Quick start), `tools/doctor.py` install hints, `.ai/handoff-practices.md` macOS baseline note, all matching `docs/zh-Hans/` mirrors; removed the four now-aligned entries from `tests/zh_hans_mirror_baseline.txt`.
+- **Verification**: `python tools/verify.py` Debug 329/329 & Release 329/329 (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`; CMake reconfigured with preset schema 3); `cmake --list-presets` and `cmake --preset debug` / `--preset release` accept the rewritten presets (local CMake 4.3.1-msvc1); `python tools/format.py --check` OK; `python tools/verify.py --docs-only` 7/7 OK; `git diff --check` clean.
+- **Open**: left uncommitted for owner §9 authorization; CMake 3.21 binary itself not installed on this host (compatibility argued from the documented schema v3 / post-3.21 command audit).

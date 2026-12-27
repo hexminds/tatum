@@ -160,8 +160,8 @@ def collect_checks(repo_root: Path = ec.REPO_ROOT) -> list[dict]:
 
     # 5. Core build tools (cmake, ctest, ninja)
     for key, env_var, exe, fix in (
-        ("cmake", "TATUM_CMAKE", "cmake", "Install CMake >= 3.23 or VS C++ CMake tools"),
-        ("ctest", "TATUM_CTEST", "ctest", "Install CMake >= 3.23 (bundles ctest)"),
+        ("cmake", "TATUM_CMAKE", "cmake", "Install CMake >= 3.21 or VS C++ CMake tools"),
+        ("ctest", "TATUM_CTEST", "ctest", "Install CMake >= 3.21 (bundles ctest)"),
         ("ninja", "TATUM_NINJA", "ninja", "Install ninja-build / brew install ninja / VS C++ CMake tools"),
     ):
         path, src = ec.resolve_tool(

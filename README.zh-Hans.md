@@ -11,7 +11,7 @@
 
 [![Build Status](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=build)](https://github.com/hexminds/tatum/actions/workflows/ci.yml) [![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
 
-![Language: C](https://img.shields.io/badge/language-C-orange.svg) ![C Standard](https://img.shields.io/badge/C-C11-orange.svg) ![Language: Python](https://img.shields.io/badge/language-Python-blue.svg) ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
+![Language: C](https://img.shields.io/badge/language-C-orange.svg) ![C Standard](https://img.shields.io/badge/C-C11-orange.svg) ![Language: Python](https://img.shields.io/badge/language-Python-blue.svg) ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.21-blue.svg) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
 Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处理、汇编、目标文件生成与反汇编，`tatum-dbg` 提供交互式前端，`tatum-link` 负责链接，`tatum-ar` 负责把 OMF 目标文件打成 Microsoft Library。不引入第三方运行时依赖，可在 Windows / Linux / macOS 上构建使用。设计目标是同一份源码在任何平台上产出同一份字节。
 
@@ -46,7 +46,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处�
 
 ## 快速开始
 
-环境要求：C 编译器（MSVC 2019+ / GCC 9+ / Clang 10+）、CMake ≥ 3.23、Python 3.9+（仅生成器与检查脚本，只用标准库）。
+环境要求：C 编译器（MSVC 2019+ / GCC 9+ / Clang 10+）、CMake ≥ 3.21、Python 3.9+（仅生成器与检查脚本，只用标准库）。
 
 ```sh
 # 统一入口：固化并行度、清理代理与 PYTHONPATH（推荐）

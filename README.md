@@ -11,7 +11,7 @@
 
 [![Build Status](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=build)](https://github.com/hexminds/tatum/actions/workflows/ci.yml) [![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
 
-![Language: C](https://img.shields.io/badge/language-C-orange.svg) ![C Standard](https://img.shields.io/badge/C-C11-orange.svg) ![Language: Python](https://img.shields.io/badge/language-Python-blue.svg) ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
+![Language: C](https://img.shields.io/badge/language-C-orange.svg) ![C Standard](https://img.shields.io/badge/C-C11-orange.svg) ![Language: Python](https://img.shields.io/badge/language-Python-blue.svg) ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.21-blue.svg) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
 Tatum is an x86 assembler toolchain implemented in C11: `tatum` performs macro preprocessing, assembly, object-file generation and disassembly, `tatum-dbg` provides an interactive front end, `tatum-link` handles linking, and `tatum-ar` packs OMF object files into Microsoft Libraries. It has no third-party runtime dependencies and builds on Windows, Linux and macOS. The design goal is that the same source produces byte-identical output on every platform.
 
@@ -46,7 +46,7 @@ Tatum is an x86 assembler toolchain implemented in C11: `tatum` performs macro p
 
 ## Quick start
 
-Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.23, Python 3.9+ (generators and check scripts only, standard library only).
+Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.21, Python 3.9+ (generators and check scripts only, standard library only).
 
 ```sh
 # Unified entry point: fixed parallelism, cleaned proxy and PYTHONPATH (recommended)

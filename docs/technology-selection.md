@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -18,7 +18,7 @@ source_of_truth: true
 | Item | Choice | Rationale | Alternative / reason rejected |
 | --- | --- | --- | --- |
 | Implementation language | **C11** (`CMAKE_C_STANDARD 11`, `REQUIRED ON`) | The target domain is byte-level encoding and memory-layout control; C11 is sufficient (`_Static_assert`, anonymous structs) and fully supported by compilers on all three platforms | C++: templates and exceptions bring no benefit to an assembler while adding ABI and compile-time complexity; Rust: ecosystem and toolchain are a burden at this project's scale and incompatible with existing code |
-| Build system | **CMake ≥ 3.23** (ADR-0216) | One configuration covers MSVC / GCC / Clang ([`operations.md`](operations.md) §2, [`high-level-design.md`](high-level-design.md) §7) | Hand-written Makefile: cannot be unified on Windows; Meson/Ninja: one more dependency with little benefit |
+| Build system | **CMake ≥ 3.21** (ADR-0275) | One configuration covers MSVC / GCC / Clang ([`operations.md`](operations.md) §2, [`high-level-design.md`](high-level-design.md) §7) | Hand-written Makefile: cannot be unified on Windows; Meson/Ninja: one more dependency with little benefit |
 | Warning level | MSVC `/W4 /utf-8`; GCC/Clang `-Wall -Wextra -Wpedantic` | Zero warnings is a completion condition of [`process/definition-of-done.md`](process/definition-of-done.md) §2 | Lower levels: would mask initialization and sign-conversion problems |
 
 ## 2. Tool scripts

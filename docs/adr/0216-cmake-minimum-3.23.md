@@ -1,16 +1,17 @@
 ---
 title: Minimum CMake version raised to 3.23
 adr_id: ADR-0216
-version: 0.5
-status: Accepted
+version: 0.6
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
 # ADR-0216 Minimum CMake version raised to 3.23
 
-- **Status**: Accepted (2026-12-10, the user asked for "raise the CMake minimum to 3.23", starting TC-305)
+- **Status**: **Superseded** (2026-12-27; ADR-0275 lowers the minimum back to 3.21 to match the macOS 11 system CMake and moves `CMakePresets.json` to schema version 3)
+- **Superseded by**: ADR-0275
 - **Date**: 2026-12-10
 - **Impact**: `CMakeLists.txt`, `docs/technology-selection.md`, `docs/operations.md`, `docs/reference/sources.md`, `docs/onboarding/environment.md`, `README.md`
 - **Related**: INV-01 (spec and implementation agree), INV-05 (standard library and CMake only), [`process/change-control.md`](../process/change-control.md) §1, [`adr/README.md`](README.md) §1 (build and cross-platform policy changes)

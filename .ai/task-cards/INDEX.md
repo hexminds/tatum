@@ -171,7 +171,7 @@
 | TC-302 | 补 push imm 的显式操作数尺寸（word/dword/qword） | L2 | 2026-12-10 | [TC-302-push-imm-operand-size.md](TC-302-push-imm-operand-size.md) |
 | TC-303 | push imm 的操作数尺寸表达与反汇编往返 | L2 | 2026-12-10 | [TC-303-push-imm-size-roundtrip.md](TC-303-push-imm-size-roundtrip.md) |
 | TC-304 | 网页演示器无头冒烟接入 CTest | L1 | 2026-12-10 | [TC-304-web-demo-smoke.md](TC-304-web-demo-smoke.md) |
-| TC-305 | 最低 CMake 版本升至 3.23 | L2 | 2026-12-10 | [TC-305-cmake-minimum-323.md](TC-305-cmake-minimum-323.md) |
+| TC-305 | 最低 CMake 版本改为 3.21，CMakePresets 改为 schema 版本 3 | L2 | 2026-12-10 | [TC-305-cmake-minimum-321.md](TC-305-cmake-minimum-321.md) |
 | TC-306 | --syntax masm 基础兼容批 | L2 | 2026-12-10 | [TC-306-masm-syntax-dialect.md](TC-306-masm-syntax-dialect.md) |
 | TC-307 | --syntax masm 简化段模型（tiny/small） | L2 | 2026-12-10 | [TC-307-masm-simplified-segments.md](TC-307-masm-simplified-segments.md) |
 | TC-308 | tatum-link 首批：Windows PE32+ 链接器 | L3 | 2026-12-10 | [TC-308-tatum-link-pe64.md](TC-308-tatum-link-pe64.md) |

@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.242
+version: 1.243
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -262,7 +262,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0213](0213-opt-levels.md) | NASM -O0/-O1 encoding levels (three-tier best-form model) | Accepted | [Digest](digests/0201-0232.md#adr-0213) |
 | [ADR-0214](0214-push-imm-operand-size.md) | `push imm` explicit operand size (word/dword/qword) | Accepted | [Digest](digests/0201-0232.md#adr-0214) |
 | [ADR-0215](0215-push-imm-size-syntax-roundtrip.md) | `push imm` operand-size expression and disassembly round-trip | Accepted | [Digest](digests/0201-0232.md#adr-0215) |
-| [ADR-0216](0216-cmake-minimum-3.23.md) | Minimum CMake version raised to 3.23 | Accepted | [Digest](digests/0201-0232.md#adr-0216) |
+| [ADR-0216](0216-cmake-minimum-3.23.md) | Minimum CMake version raised to 3.23 | Superseded | [Digest](digests/0201-0232.md#adr-0216) |
 | [ADR-0217](0217-masm-syntax-dialect.md) | Add a separate --syntax masm MASM compatibility dialect (first batch) | Accepted | [Digest](digests/0201-0232.md#adr-0217) |
 | [ADR-0218](0218-masm-simplified-segments.md) | --syntax masm simplified segment model (first batch, tiny/small) | Accepted | [Digest](digests/0201-0232.md#adr-0218) |
 | [ADR-0219](0219-linker-introduction.md) | Introduce the tatum-link linker (L3) | Accepted | [Digest](digests/0201-0232.md#adr-0219) |
@@ -321,6 +321,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0272](0272-static-macho-dyld-info.md) | Emit empty `LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` in static `MH_EXECUTE` images and declare `libSystem.B.dylib` for `LC_MAIN` (L2) | Accepted | — |
 | [ADR-0273](0273-macho-sdk-tbd-stub.md) | Resolve macOS system libraries from SDK `.tbd` text stubs when the dylib is not on disk (L2) | Accepted | — |
 | [ADR-0274](0274-dotted-section-names.md) | Support internal dots in `tatum`/`masm` section names (L2) | Accepted | — |
+| [ADR-0275](0275-cmake-minimum-321.md) | Lower the CMake minimum to 3.21 and move `CMakePresets.json` to schema version 3 (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
