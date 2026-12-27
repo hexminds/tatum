@@ -40,6 +40,11 @@ NOT_NAMES = {
     # 节属性与 elf64 目标文件（P9）：属性关键字、伪指令名与字段名
     "exec", "write", "alloc", "progbits", "nobits",
     "align", "resb", "sh_addralign",
+    # COFF COMDAT 节声明（ADR-0278 D2）：三个属性名、六个选择名、leader 的
+    # `global` 要求、节旗标与节符号 aux 的两个字段名、两个诊断码
+    "comdat", "leader", "assoc",
+    "nodup", "any", "same_size", "exact", "largest",
+    "global", "IMAGE_SCN_LNK_COMDAT", "Number", "Selection", "AS148", "AS299", "AS300",
     # 9.3 节在讲「自然对齐随内容抬高」时点名数据伪指令（ADR-0031 D6）
     "db", "dw", "dd", "dq", "float", "double",
 }

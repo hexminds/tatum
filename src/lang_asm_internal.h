@@ -52,6 +52,15 @@ typedef struct {
     uint64_t max_align;  /* 节内最大数据/指令对齐 */
     bool attrs_declared; /* 是否显式声明过节属性 */
     bool align_declared; /* 是否显式声明过 `align=`（ADR-0082 D4） */
+    /* ADR-0278 D2：COFF COMDAT 声明（仅 tatum 方言 + win32/win64）。
+     * comdat_sel 为 0 表示未声明，1-6 为 COFF 选择号；leader/assoc 名字
+     * 借用驻留池，第一趟末统一校验（asm_validate_comdat）。 */
+    uint8_t comdat_sel;
+    uint16_t comdat_assoc;         /* 校验后：1 起始的关联节号（仅选择 5） */
+    const char *comdat_leader;     /* `leader=<sym>` 原文 */
+    const char *comdat_assoc_name; /* `assoc=<section>` 原文 */
+    int comdat_line;
+    int comdat_col;
     /* ASM86 绝对段（ADR-0162 D2/D4）：abs_base 为物理基址（段落值 << 4），
      * absolute 表示该节来自 `SEGMENT AT`。has_init/first_init 记录节内
      * 第一处真实数据/指令的偏移，ROM 映像只复制这一区间。 */
@@ -1019,6 +1028,10 @@ bool decl_find(const DeclEntry *decls, size_t n, const char *name);
 bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body, bool is_global);
 bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_validate_decls(Asm *a);
+/* ADR-0278 D2: resolve/validate COFF COMDAT declarations after pass 1. */
+bool asm_validate_comdat(Asm *a);
+/* ADR-0278 D1: true for the tatum dialect (no nasm/masm/asm86 flags). */
+bool asm_tatum_dialect(const Asm *a);
 bool asm_equ(Asm *a, const LangIrStmt *s, size_t body);
 bool masm_assign(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_struc(Asm *a, const LangIrStmt *s, size_t body);

@@ -1,8 +1,11 @@
 #include "lang_exec_internal.h"
 
 #include "lang_cpu_tables.h"
+#include "lang_float_expr.h"
 #include "lang_vocab.h"
 #include "outfile.h"
+
+#include <math.h>
 
 /* lang_exec_expr.c: 表达式求值、特殊形式与 #expr 调用。 */
 
@@ -69,11 +72,25 @@ static LVal mk_str(Exec *ex, const char *s, size_t n) {
     return r;
 }
 
-/* 数值上下文要求整数：字符串在此报 EX074（ADR-0261 D2 禁止隐式 int↔str）。 */
+/* ADR-0278 D1：binary64 浮点值。 */
+static LVal mk_float(double v) {
+    LVal r;
+    memset(&r, 0, sizeof r);
+    r.kind = LVAL_FLOAT;
+    r.f = v;
+    return r;
+}
+
+/* 数值上下文要求整数：字符串在此报 EX074（ADR-0261 D2 禁止隐式 int↔str），
+ * 浮点值报 EX019（ADR-0278 D1：浮点只允许出现在数据初始化器）。 */
 static bool expect_int(Exec *ex, const LVal *v, int line, int col, int64_t *out) {
     if (v->kind == LVAL_STR) {
         return exec_fail(ex, line, col, "EX074",
                          "compile-time string used where an integer is required");
+    }
+    if (v->kind == LVAL_FLOAT) {
+        return exec_fail(ex, line, col, "EX019",
+                         "floating-point value is only allowed in data initializers");
     }
     *out = v->i;
     return true;
@@ -104,10 +121,22 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, LVal *out) {
         return true;
     }
 
-    case LANG_EXPR_FLOAT:
-        return exec_fail(ex, e->line, e->col, "EX019",
-                         "floating-point literal is only allowed in data "
-                         "initializers");
+    case LANG_EXPR_FLOAT: {
+        /* ADR-0278 D1：浮点字面量求值为 binary64；非有限值（如 1e999）
+         * 在宏层即报 EX081。 */
+        double d;
+        if (!lang_float_parse_literal(e->u.text, &d)) {
+            return exec_fail(ex, e->line, e->col, "EX074",
+                             "compile-time type mismatch: invalid floating-point literal '%s'",
+                             e->u.text);
+        }
+        if (!isfinite(d)) {
+            return exec_fail(ex, e->line, e->col, "EX081",
+                             "floating-point constant expression is not finite");
+        }
+        *out = mk_float(d);
+        return true;
+    }
 
     case LANG_EXPR_STRING: {
         /* ADR-0261 D2：双引号串是编译期字符串值（单引号字符常量在此仍
@@ -197,6 +226,21 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, LVal *out) {
         if (!eval_expr(ex, e->u.unary.operand, scope, &v)) {
             return false;
         }
+        /* ADR-0278 D1：浮点一元运算只收 + / -。 */
+        if (v.kind == LVAL_FLOAT) {
+            double fv = 0;
+            switch (lang_float_unary(e->u.unary.op, v.f, &fv)) {
+            case LANG_FLOAT_OK:
+                *out = mk_float(fv);
+                return true;
+            case LANG_FLOAT_NONFINITE:
+                return exec_fail(ex, e->line, e->col, "EX081",
+                                 "floating-point constant expression is not finite");
+            default:
+                return type_mismatch(ex, e->line, e->col,
+                                     "floating-point operands require + - * /");
+            }
+        }
         if (!expect_int(ex, &v, e->line, e->col, &iv)) {
             return false;
         }
@@ -217,6 +261,11 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, LVal *out) {
         /* 逻辑运算短路求值（只接受整数，字符串报 EX074）。 */
         if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
             int64_t li = 0;
+            /* ADR-0278 D1：浮点不参与逻辑运算（EX074，不是 EX019）。 */
+            if (l.kind == LVAL_FLOAT) {
+                return type_mismatch(ex, e->line, e->col,
+                                     "floating-point operands require + - * /");
+            }
             if (!expect_int(ex, &l, e->line, e->col, &li)) {
                 return false;
             }
@@ -272,6 +321,32 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, LVal *out) {
             bool neg = strcmp(op, "!=") == 0 || strcmp(op, "<>") == 0;
             *out = mk_int(neg ? (eq ? 0 : 1) : (eq ? 1 : 0));
             return true;
+        }
+
+        /* ADR-0278 D1：任一操作数是浮点就走 binary64 路径；只有 + - * /
+         * 可用，整数操作数在此提升。 */
+        if (l.kind == LVAL_FLOAT || r.kind == LVAL_FLOAT) {
+            double a, bv, res = 0;
+            if (l.kind == LVAL_STR || r.kind == LVAL_STR) {
+                return type_mismatch(ex, e->line, e->col,
+                                     "cannot mix string and floating-point operands");
+            }
+            a = l.kind == LVAL_FLOAT ? l.f : (double)l.i;
+            bv = r.kind == LVAL_FLOAT ? r.f : (double)r.i;
+            switch (lang_float_binary(op, a, bv, &res)) {
+            case LANG_FLOAT_OK:
+                *out = mk_float(res);
+                return true;
+            case LANG_FLOAT_DIV_ZERO:
+                return exec_fail(ex, e->line, e->col, "EX081",
+                                 "division by zero in a floating-point constant expression");
+            case LANG_FLOAT_NONFINITE:
+                return exec_fail(ex, e->line, e->col, "EX081",
+                                 "floating-point constant expression is not finite");
+            default:
+                return type_mismatch(ex, e->line, e->col,
+                                     "floating-point operands require + - * /");
+            }
         }
 
         /* 其余运算符（算术/位/移位/序比较）只接受整数。 */
@@ -505,6 +580,13 @@ static bool eval_string_builtin(Exec *ex, const LangExpr *e, Scope *scope, LVal 
         }
         if (v.kind == LVAL_STR) { /* 恒等：str(s) == s */
             *out = v;
+            return true;
+        }
+        if (v.kind == LVAL_FLOAT) {
+            /* ADR-0278 D1：浮点按规范十进制文本渲染（与替换口径一致）。 */
+            char fbuf[40];
+            size_t fn = lang_float_format(v.f, fbuf, sizeof fbuf);
+            *out = mk_str(ex, fbuf, fn);
             return true;
         }
         char tmp[24];

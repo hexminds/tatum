@@ -1,8 +1,24 @@
 #include "lang_exec_internal.h"
 
+#include "lang_float_expr.h"
 #include "lang_vocab.h"
 
 /* lang_exec_macro.c: 宏定义校验/注册、实参绑定、展开帧与回溯。 */
+
+/* ADR-0278 D1：浮点绑定的替换文本。负值拆成 '-' 标点 + 正字面量，与词法
+ * 对源文件里 `-1.5` 的切分一致；-0.0 因此保号（'-' + `0.0`）。 */
+static void tb_push_float(TokBuf *b, double v, int line, int col) {
+    char buf[40];
+    size_t n = lang_float_format(v, buf, sizeof buf);
+
+    (void)n;
+    if (buf[0] == '-') {
+        tb_push(b, LANG_TOK_PUNCT, "-", line, col);
+        tb_push(b, LANG_TOK_FLOAT, buf + 1, line, col);
+    } else {
+        tb_push(b, LANG_TOK_FLOAT, buf, line, col);
+    }
+}
 
 /* ================================================================
  * 操作数类别分类器（ADR-0243 D2）
@@ -306,6 +322,8 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
                 sbuf_putc(&q, '"');
                 tb_push(&b, LANG_TOK_STRING, q.data ? q.data : "", t->line, t->col);
                 sbuf_free(&q);
+            } else if (mb->val.kind == LVAL_FLOAT) {
+                tb_push_float(&b, mb->val.f, t->line, t->col);
             } else {
                 char tmp[32];
                 snprintf(tmp, sizeof tmp, "%lld", (long long)mb->val.i);
@@ -391,13 +409,16 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
             sbuf_init(&key);
             exec_qualified_key(&key, parts, n_parts);
             qd = scope_lookup(scope, key.data ? key.data : "");
-            bool hit = qd && (qd->val.kind == LVAL_INT || qd->val.kind == LVAL_STR);
+            bool hit = qd && (qd->val.kind == LVAL_INT || qd->val.kind == LVAL_STR ||
+                              qd->val.kind == LVAL_FLOAT);
 
             if (hit) {
                 if (qd->val.kind == LVAL_INT) {
                     char tmp[32];
                     snprintf(tmp, sizeof tmp, "%lld", (long long)qd->val.i);
                     tb_push(&b, LANG_TOK_NUMBER, tmp, t->line, t->col);
+                } else if (qd->val.kind == LVAL_FLOAT) {
+                    tb_push_float(&b, qd->val.f, t->line, t->col);
                 } else {
                     SBuf q;
                     sbuf_init(&q);
@@ -438,6 +459,12 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
             }
             break;
         }
+        case LVAL_FLOAT:
+            tb_push_float(&b, bd->val.f, t->line, t->col);
+            if (changed) {
+                *changed = true;
+            }
+            break;
         case LVAL_TOKENS:
             for (size_t j = 0; j < bd->val.n_toks; j++) {
                 tb_push_clone(&b, &bd->val.toks[j], t->line, t->col);

@@ -201,6 +201,17 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(bin_e2e PROPERTIES TIMEOUT 120)
 
+    # COFF COMDAT 端到端（TC-462 / ADR-0278 D2）：tatum -f win64 汇编带
+    # comdat=/leader=/assoc= 声明的对象，交给 tatum-link 核对选择规则 1-6
+    # （nodup→LK004、any→保留第一份、same_size/exact 不匹配→LK004、
+    # largest→保留较大者、assoc→随主节丢弃）与 PE 镜像字节。
+    add_test(NAME link_coff_comdat_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/coff_comdat_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(link_coff_comdat_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262）：用 tatum -f elf64
     # 汇编夹具后由 tatum-nm 列印符号表，逐字节比对 GNU nm 兼容布局与 -n/-g/
     # -u/-S 旗标子集，并断言缺失输入的退出码 1 + stderr 诊断。

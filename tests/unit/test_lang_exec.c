@@ -768,6 +768,62 @@ static void run_comptime_string_tests(void) {
     exec_fail("#repeat (\"x\") {\n    db 0\n}\n");
 }
 
+/* ADR-0278 D1：宏层浮点常量表达式（binary64，tatum 方言）。 */
+static void run_float_const_tests(void) {
+    /* 字面量绑定为浮点值；替换时渲染成可回读的十进制字面量。 */
+    exec_ok("#const x = 1.5\n", "");
+    exec_ok("#const x = 1.5\ndb x\n", "db 1.5\n");
+    /* 四则运算按 binary64 逐步求值（每个中间值存进 double）。 */
+    exec_ok("#const x = 1.5 + 2.5\ndb x\n", "db 4.0\n");
+    exec_ok("#const x = 1.5 - 0.5\ndb x\n", "db 1.0\n");
+    exec_ok("#const x = 2 * 1.5\ndb x\n", "db 3.0\n");
+    exec_ok("#const x = 1.0 / 4.0\ndb x\n", "db 0.25\n");
+    /* 17 位有效数字保证 round-trip（0.1 的 binary64 精确值是 ...001）。 */
+    exec_ok("#const x = 1.0 / 3.0\ndb x\n", "db 0.33333333333333331\n");
+    exec_ok("#const x = 1e20\ndb x\n", "db 1e+20\n");
+    /* 一元符号：负值拆成 '-' 记号 + 正字面量（与词法一致），-0.0 保号。 */
+    exec_ok("#const x = -(1.5)\ndb x\n", "db - 1.5\n");
+    exec_ok("#const x = -0.0\ndb x\n", "db - 0.0\n");
+    /* 整数操作数在混用时提升为 binary64。 */
+    exec_ok("#const x = 1.5\n#const y = x + 1\ndb y\n", "db 2.5\n");
+    exec_ok("#const x = 3 * 1.5\ndb x\n", "db 4.5\n");
+    /* #var 可绑定浮点并重新赋值。 */
+    exec_ok("#var x = 1.5\nx = x * 2\ndb x\n", "db 3.0\n");
+    /* 宏实参替换成浮点字面量后按普通记号输出。 */
+    exec_ok("#macro d(v) {\n    dq v\n}\n#const PI = 1.5\nd(2 * PI)\n", "dq 2 * 1.5\n");
+    /* str() 渲染规范十进制文本。 */
+    exec_ok("#const s = str(1.5)\ndb s\n", "db \"1.5\"\n");
+
+    /* ---- 错误路径 ---- */
+
+    /* 浮点值用在只能求整数的地方报 EX019（文案从 literal 改为 value）。 */
+    exec_fail_diag("#const x = 1.5\n#if (x)\n{\n    db 0\n}\n", "EX019", 2, 6,
+                   "floating-point value is only allowed in data initializers");
+    exec_fail_diag("#repeat (1.5) {\n    db 0\n}\n", "EX019", 1, 10,
+                   "floating-point value is only allowed in data initializers");
+    /* 除零与非有限结果报 EX081。 */
+    exec_fail_diag("#const x = 1.0 / 0.0\n", "EX081", 1, 16,
+                   "division by zero in a floating-point constant expression");
+    exec_fail_diag("#const x = 1e999\n", "EX081", 1, 12,
+                   "floating-point constant expression is not finite");
+    exec_fail_diag("#const x = 1e308 * 1e308\n", "EX081", 1, 18,
+                   "floating-point constant expression is not finite");
+    /* 浮点不支持的运算符（比较/取模/逻辑/按位）报 EX074。 */
+    exec_fail_diag("#const x = 1.5 % 2\n", "EX074", 1, 16,
+                   "compile-time type mismatch: floating-point operands require + - * /");
+    exec_fail_diag("#const x = 1.5 > 1\n", "EX074", 1, 16,
+                   "compile-time type mismatch: floating-point operands require + - * /");
+    exec_fail_diag("#const x = 1.5\n#const y = x == 1\n", "EX074", 2, 14,
+                   "compile-time type mismatch: floating-point operands require + - * /");
+    exec_fail_diag("#const x = 1.5\n#const y = ~x\n", "EX074", 2, 12,
+                   "compile-time type mismatch: floating-point operands require + - * /");
+    exec_fail_diag("#const x = 1.5 && 1\n", "EX074", 1, 16,
+                   "compile-time type mismatch: floating-point operands require + - * /");
+    /* 内建函数实参类型错误：hex() 只接受整数。 */
+    exec_fail_diag("#const x = hex(1.5)\n", "EX074", 1, 12,
+                   "compile-time type mismatch: hex() expects an integer");
+}
+
 /* ADR-0261 D1：#ident / #sym 标识符合成、卫生命名空间与错误路径。 */
 static void run_ident_sym_tests(void) {
     /* #ident 合成卫生名 ..@<展开序号>.<部件>。 */
@@ -1501,6 +1557,9 @@ static void run_tests(void) {
 
     /* ADR-0261 D2/D3 / 编译期字符串值与运算符 */
     run_comptime_string_tests();
+
+    /* ADR-0278 D1 / 浮点常量表达式 */
+    run_float_const_tests();
 
     /* ADR-0261 D1 / #ident 与 #sym 标识符合成 */
     run_ident_sym_tests();

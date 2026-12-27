@@ -2445,6 +2445,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME link_coff_comdat_e2e
+    GROUP "检查脚本"
+    PURPOSE "COFF COMDAT 端到端（TC-462 / ADR-0278 D2）：用 tatum -f win64 汇编带 `section name(comdat=<选择>, leader=<符号>, assoc=<节>)` 声明的对象，交给 tatum-link 逐条核对 COFF COMDAT 选择规则 1-6——nodup 重复报 LK004（退出码 1）、any 丢弃重复段并保留第一份、same_size 同大小成功而不同大小报 LK004、exact 内容相同成功而内容不同报 LK004、largest 保留较大者、assoc 关联节随主 COMDAT 一起丢弃且内容只出现一次；另核对非 COMDAT 重复定义仍报 LK004 与同一输入两次链接逐字节一致"
+    CONDITIONS "tests/link/coff_comdat_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做退出码、诊断码与 PE 镜像字节断言，不设运行断言"
+    RESULTS "通过：退出码 0，六种选择规则的链接结果与 PE 节字节均与推导值一致；失败：链接退出码、LK004 诊断或 PE 节字节与期望不符"
+)
+
+tatum_case_descr(
     NAME test_link_pe
     GROUP "单元测试"
     PURPOSE "验证 tatum-link 的 PE32+ 布局与写出（TC-308 / P25-M3）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；构造带导出表的假 DLL 验证导入解析、IAT 槽、FF 25 跳转桩与 REL32 重定位；覆盖单条与多条 RUNTIME_FUNCTION 的 SEH .pdata/.xdata（Exception Directory 覆盖全部条目、ADDR32NB 逐字段回填）以及独立 static COFF 库 + short-import 库的双库混合解析"

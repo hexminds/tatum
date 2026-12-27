@@ -96,6 +96,13 @@ int sec_ensure(Asm *a, const char *name) {
     s->first_init = 0;
     s->relocs = NULL;
     s->n_relocs = s->cap_relocs = 0;
+    /* ADR-0278 D2：COMDAT 声明默认空。 */
+    s->comdat_sel = 0;
+    s->comdat_assoc = 0;
+    s->comdat_leader = NULL;
+    s->comdat_assoc_name = NULL;
+    s->comdat_line = 0;
+    s->comdat_col = 0;
     return (int)a->n_secs++;
 }
 

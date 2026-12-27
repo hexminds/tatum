@@ -315,7 +315,8 @@ const Binding *module_find_const(const ImportMod *m, const char *name) {
         return NULL;
     }
     const Binding *b = scope_find_local_const(&m->scope, name);
-    if (b && b->is_const && b->val.kind == LVAL_INT) {
+    /* ADR-0278 D1：导出的常量也可以是浮点值。 */
+    if (b && b->is_const && (b->val.kind == LVAL_INT || b->val.kind == LVAL_FLOAT)) {
         return b;
     }
     return NULL;
@@ -348,6 +349,9 @@ bool binding_as_value(Exec *ex, const Binding *b, int line, int col, LVal *out) 
     case LVAL_INT:
         *out = b->val;
         return true;
+    case LVAL_FLOAT: /* ADR-0278 D1 */
+        *out = b->val;
+        return true;
     case LVAL_STR:
         *out = b->val;
         return true;
@@ -358,7 +362,7 @@ bool binding_as_value(Exec *ex, const Binding *b, int line, int col, LVal *out) 
         if (!t) {
             return exec_fail(ex, line, col, "EX007", "undefined identifier '%s'", b->val.text);
         }
-        if (t->val.kind != LVAL_INT && t->val.kind != LVAL_STR) {
+        if (t->val.kind != LVAL_INT && t->val.kind != LVAL_STR && t->val.kind != LVAL_FLOAT) {
             return exec_fail(ex, line, col, "EX017", "'%s' is not a compile-time value",
                              b->val.text);
         }

@@ -30,6 +30,7 @@ typedef struct ImportMod ImportMod;
 
 typedef enum {
     LVAL_INT,    /* 编译期整数：const/var/value 参数/循环变量 */
+    LVAL_FLOAT,  /* ADR-0278 D1：编译期浮点值（binary64，val.f） */
     LVAL_STR,    /* ADR-0261 D2：编译期字符串（val.str/val.str_len） */
     LVAL_TOKENS, /* 记号序列：tokens 参数/列表元素 */
     LVAL_EXPR,   /* 未求值的表达式：tokens 参数的实参 */
@@ -42,6 +43,7 @@ typedef enum {
 typedef struct {
     LValKind kind;
     int64_t i;
+    double f;        /* LVAL_FLOAT：ADR-0278 D1 的 binary64 值 */
     const char *str; /* LVAL_STR：驻留池里的原始内容（无引号，字节安全） */
     size_t str_len;  /* LVAL_STR：str 的字节长度 */
     const LangTok *toks;

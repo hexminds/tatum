@@ -2,6 +2,11 @@
 
 /* lang_asm_data.c: 数据伪指令、incbin、align/res 与原始字节发射。 */
 
+#include "lang_float_expr.h"
+
+/* ADR-0278 D1：tatum 方言（无任何兼容方言标志）才接受浮点常量表达式。 */
+bool asm_tatum_dialect(const Asm *a) { return !a->nasm && !a->masm && !a->asm86; }
+
 /* ================================================================
  * 数据伪指令
  * ================================================================ */
@@ -103,6 +108,35 @@ bool emit_value(Asm *a, int64_t v, int width, const char *dir, int line, int col
 /* 定义在 float/double 一节，这里先用。 */
 static bool eval_float_bits(Asm *a, const LangExpr *e, int width, uint64_t *out);
 
+/* ADR-0278 D1：把浮点常量表达式求值成 binary64，失败时报诊断。符号引用
+ * 沿用 AS137（与 eval_float_bits 同口径），其余按共享求值器的分类报
+ * AS296/AS297/AS298，位置取整条初值表达式（与既有 float 初值诊断一致）。 */
+static bool eval_float_expr_value(Asm *a, const LangExpr *e, double *out) {
+    switch (lang_float_expr_eval(e, out)) {
+    case LANG_FEXPR_OK:
+        return true;
+    case LANG_FEXPR_DIV_ZERO:
+        diag_error_c_at("AS296", a->file, e->line, e->col,
+                        "float constant expression divides by zero");
+        return false;
+    case LANG_FEXPR_SYMBOL:
+        diag_error_c_at("AS137", a->file, e->line, e->col,
+                        "symbol reference is not allowed in float/double "
+                        "initializers");
+        return false;
+    case LANG_FEXPR_NONFINITE:
+        diag_error_c_at("AS298", a->file, e->line, e->col,
+                        "float constant expression result is not finite or not "
+                        "representable in the target format");
+        return false;
+    default:
+        diag_error_c_at("AS297", a->file, e->line, e->col,
+                        "unsupported operator or non-numeric operand in float "
+                        "constant expression");
+        return false;
+    }
+}
+
 /* 表达式是否「只是一个浮点字面量」（可带一元 + / -）。
  * NASM 的 `dd 1.5` 是浮点常量而非整数表达式：它按目标宽度的浮点格式
  * 写位模式（`dd 1.5` → `00 00 C0 3F`），因此必须在走整数求值之前拦下。
@@ -135,6 +169,47 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width, const char *di
             sbuf_putc(bytes, (char)((bits >> (8 * k)) & 0xFF));
         }
         return true;
+    }
+    /* ADR-0278 D1：tatum 方言的 dd/dq。裸字面量走与 NASM 相同的字面量
+     * 路径（同字节）；含运算符的浮点常量表达式按 binary64 求值后再按
+     * 整数位操作转成目标宽度。db/dw 仍不接受浮点（AS011）。 */
+    if (asm_tatum_dialect(a) && (width == 4 || width == 8) && !wrap) {
+        if (is_float_literal(e)) {
+            uint64_t bits = 0;
+            if (!eval_float_bits(a, e, width, &bits)) {
+                return false;
+            }
+            SBuf *bytes = &a->secs[a->cur].bytes;
+            for (int k = 0; k < width; k++) {
+                sbuf_putc(bytes, (char)((bits >> (8 * k)) & 0xFF));
+            }
+            return true;
+        }
+        if (lang_float_expr_has_float(e)) {
+            double d = 0;
+            uint64_t bits = 0;
+            if (!eval_float_expr_value(a, e, &d)) {
+                return false;
+            }
+            if (width == 4) {
+                uint32_t f32 = 0;
+                if (!lang_float_to_f32(d, &f32)) {
+                    diag_error_c_at("AS298", a->file, e->line, e->col,
+                                    "float constant expression result is not "
+                                    "finite or not representable in the target "
+                                    "format");
+                    return false;
+                }
+                bits = f32;
+            } else {
+                memcpy(&bits, &d, sizeof bits);
+            }
+            SBuf *bytes = &a->secs[a->cur].bytes;
+            for (int k = 0; k < width; k++) {
+                sbuf_putc(bytes, (char)((bits >> (8 * k)) & 0xFF));
+            }
+            return true;
+        }
     }
     if (lang_fmt_is_obj(a->format) && a->pass == 2 && expr_has_symbol(a, e)) {
         int64_t field = 0;
@@ -237,6 +312,29 @@ static bool emit_wide_data_value(Asm *a, const LangExpr *e, int width) {
             diag_error_c_at("AS254", a->file, lit->line, lit->col,
                             "floating-point constant '%s' cannot be parsed", lit->u.text);
             return false;
+        }
+        SBuf *bytes = &a->secs[a->cur].bytes;
+        for (int k = 0; k < 8; k++) {
+            sbuf_putc(bytes, (char)((lo >> (8 * k)) & 0xFF));
+        }
+        for (int k = 0; k < width - 8; k++) {
+            sbuf_putc(bytes, (char)((hi >> (8 * k)) & 0xFF));
+        }
+        return true;
+    }
+    /* ADR-0278 D1：tatum 方言的 dt/do 浮点常量表达式。binary64 值可以精确
+     * 加宽成 x87 80 位与 IEEE binary128（两者指数范围都远大于 binary64），
+     * 所以加宽不需要再舍入；裸字面量仍走上面的精确十进制路径。 */
+    if (asm_tatum_dialect(a) && (width == 10 || width == 16) && lang_float_expr_has_float(e)) {
+        double d = 0;
+        uint64_t lo = 0, hi = 0;
+        if (!eval_float_expr_value(a, e, &d)) {
+            return false;
+        }
+        if (width == 10) {
+            lang_float_to_f80(d, &lo, &hi);
+        } else {
+            lang_float_to_f128(d, &lo, &hi);
         }
         SBuf *bytes = &a->secs[a->cur].bytes;
         for (int k = 0; k < 8; k++) {

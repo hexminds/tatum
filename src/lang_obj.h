@@ -92,6 +92,11 @@ typedef struct {
                           * nasm bin 首节只有显式对齐才抬 org） */
     uint8_t bits;        /* 节位宽 16/32（ADR-0224）：OMF writer
                           * 据此选 SEGDEF 的 P 位与记录宽度 */
+    /* ADR-0278 D2：COFF COMDAT 声明（仅 win32/win64 且来源为 tatum
+     * 方言；其余格式恒为 0）。comdat_sel 为 COFF 选择号 1-6，
+     * comdat_assoc 为选择 5 时 1 起始的关联节号，否则 0。 */
+    uint8_t comdat_sel;
+    uint16_t comdat_assoc;
     uint64_t size;
     SBuf bytes;
     LangObjReloc *relocs;
@@ -405,6 +410,8 @@ enum {
     COFF_SCN_CNT_CODE = 0x00000020,
     COFF_SCN_CNT_INIT_DATA = 0x00000040,
     COFF_SCN_CNT_UNINIT_DATA = 0x00000080,
+    /* IMAGE_SCN_LNK_COMDAT：COMDAT 节（ADR-0278 D2） */
+    COFF_SCN_LNK_COMDAT = 0x00001000,
     COFF_SCN_ALIGN_1BYTES = 0x00100000,
     COFF_SCN_ALIGN_2BYTES = 0x00200000,
     COFF_SCN_ALIGN_4BYTES = 0x00300000,

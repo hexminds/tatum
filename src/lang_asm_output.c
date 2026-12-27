@@ -1138,7 +1138,9 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
             os->align = s->attr_align > s->max_align ? s->attr_align : s->max_align;
         }
         os->align_declared = s->align_declared;
-        os->bits = (uint8_t)s->bits; /* ADR-0224：OMF 按节位宽写 P 位 */
+        os->bits = (uint8_t)s->bits;    /* ADR-0224：OMF 按节位宽写 P 位 */
+        os->comdat_sel = s->comdat_sel; /* ADR-0278 D2：COFF COMDAT */
+        os->comdat_assoc = s->comdat_assoc;
         os->size = s->size;
         os->bytes = s->bytes;
         sbuf_init(&s->bytes); /* 所有权移交，asm_dispose 不再释放内容 */

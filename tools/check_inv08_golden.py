@@ -90,6 +90,24 @@ FIXTURES: list[tuple[str, list[str], str]] = [
             "  int 0x20\n"
         ),
     ),
+    (
+        # ADR-0278 D1: binary64 float constant expressions must produce the
+        # same bytes on every host (llvm/clang, MSVC and Apple libm all agree
+        # because the arithmetic uses stored doubles and integer bit widening).
+        "float_expr",
+        ["-f", "elf64"],
+        (
+            "bits 64\n"
+            "#const PI = 1.5\n"
+            "section .data\n"
+            "f32: dd 2 * PI\n"
+            "f32b: dd 1.0 / 3.0\n"
+            "f64: dq 1.0 / 3.0\n"
+            "f80: dt 1.5 * 2.0\n"
+            "f128: do 1.5 * 2.0\n"
+            "neg: dq -0.5 - 1.0\n"
+        ),
+    ),
 ]
 
 # SHA-256 digests verified identically across Windows / Linux / macOS (INV-08).
@@ -99,6 +117,7 @@ GOLDEN_SHA256: dict[str, str] = {
     "win64": "92186eb47275be18ffa2c615c624ca0285c46c65b1414df7a4bb71921956ca3f",
     "macho64": "26d634d099a96a6d4427e7ce71ebe4b1bf36e1728772818200fcf153c5964bb3",
     "omf16": "f33a4ea539bb9035252c08e344cbd4299aa1d8f6012ec435f1a9e30ab56ee323",
+    "float_expr": "1911e3e3773bff1d23498676918a8519ee96bc37a186e80bd2ae05e3edb23702",
 }
 
 

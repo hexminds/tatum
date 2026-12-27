@@ -59,6 +59,7 @@ add_library(tatum_asm STATIC
     lang_asm_names.c
     lang_asm_data.c
     lang_wide_float.c
+    lang_float_expr.c
     lang_asm_symbol.c
     lang_asm_directive.c
     lang_asm_masm_proc.c

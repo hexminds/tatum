@@ -945,7 +945,7 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
             return exec_fail(ex, s->line, s->col, "EX047", "cannot assign to '%s'",
                              s->u.binding.name);
         }
-        if (b->val.kind != LVAL_INT && b->val.kind != LVAL_STR) {
+        if (b->val.kind != LVAL_INT && b->val.kind != LVAL_STR && b->val.kind != LVAL_FLOAT) {
             return exec_fail(ex, s->line, s->col, "EX047", "cannot assign to '%s'",
                              s->u.binding.name);
         }

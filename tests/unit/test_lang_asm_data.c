@@ -432,8 +432,9 @@ static void run_tests(void) {
         const unsigned char w[] = {0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x00, 0x40};
         asm_ok("float 1.0, 2.0\n", w, sizeof w);
     }
-    /* 浮点字面量只在 float/double 初始化中合法 */
-    asm_fail("dd 1.5\n");
+    /* 浮点字面量只在 float/double 初始化（以及 ADR-0278 D1 之后的
+     * dd/dq/dt/do，见下方）中合法 */
+    asm_ok("dd 1.5\n", (const unsigned char[]){0x00, 0x00, 0xC0, 0x3F}, 4);
     asm_fail("db 1.5\n");
     asm_fail("mov eax, 1.5\n");
     asm_fail("float\n");
@@ -817,6 +818,96 @@ static void run_tests(void) {
     }
     asm_fail_msg("dy 1.0\n", "no 256-bit floating-point format");
     asm_fail_msg("dz 1.0\n", "no 512-bit floating-point format");
+
+    /* ---------------- ADR-0278 D1：tatum 浮点常量表达式 ---------------- */
+    /* 期望值来源：IEEE-754 编码手工推导（1.5f=0x3FC00000、4.0f=0x40800000、
+     * 4.0=0x4010000000000000、1/3 就近舍入 0x3EAAAAAB / 0x3FD5555555555555）。 */
+    {
+        const unsigned char w[] = {0x00, 0x00, 0xC0, 0x3F};
+        asm_ok("dd 1.5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0xC0, 0xBF};
+        asm_ok("dd -1.5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x3F};
+        asm_ok("dq 1.5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x80, 0x40};
+        asm_ok("dd 1.5 + 2.5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x40};
+        asm_ok("dq 1.5 + 2.5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xAB, 0xAA, 0xAA, 0x3E};
+        asm_ok("dd 1.0 / 3.0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xD5, 0x3F};
+        asm_ok("dq 1.0 / 3.0\n", w, sizeof w);
+    }
+    /* 优先级、括号与整数提升：1 + 2 * 3.5 = 8.0，(1.5 + 0.5) / 2 = 1.0。 */
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x41};
+        asm_ok("dd 1 + 2 * 3.5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x80, 0x3F};
+        asm_ok("dd (1.5 + 0.5) / 2\n", w, sizeof w);
+    }
+    /* dt/do：binary64 精确加宽（3.0 = 0x4000:C000…、binary128 同理）。 */
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x40};
+        asm_ok("dt 1.5 * 2.0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x40};
+        asm_ok("do 1.5 * 2.0\n", w, sizeof w);
+    }
+    /* times 对同一表达式重复发射；#const 替换后按普通字面量走。 */
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x40};
+        asm_ok("times 2 dd 1.0 + 1.0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0xC0, 0x3F, 0x00, 0x00, 0x80, 0x3F};
+        asm_ok("#const HALF = 0.75\ndd 2 * HALF\ndd HALF + 0.25\n", w, sizeof w);
+    }
+    /* 裸 dt/do 字面量仍走 ADR-0199 的精确十进制转换（不经 binary64）。 */
+    {
+        const unsigned char w[] = {0xCD, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xFB, 0x3F};
+        asm_ok("dt 0.1\n", w, sizeof w);
+    }
+    /* ---- 失败路径 ---- */
+    asm_fail_code_pos("dd 1.0 / 0.0\n", "AS296", 1, 8, "divides by zero");
+    asm_fail_code_pos("dd 1.5 % 2\n", "AS297", 1, 8, "unsupported operator");
+    asm_fail_code_pos("dd 1e308 * 2.0\n", "AS298", 1, 10, "not finite");
+    /* binary64 装不下目标格式：1e39 在 binary32 里溢出。 */
+    asm_fail_code_pos("dd 1e39 * 1.0\n", "AS298", 1, 9, "not representable");
+    /* 浮点初值里的符号引用沿用 AS137。 */
+    asm_fail_code_pos("dd 1.5 + sym\n", "AS137", 1, 8, "symbol reference");
+    /* db/dw 仍不接受浮点（tatum 与 NASM 同口径）。 */
+    asm_fail_msg("db 1.5\n", "floating-point literal");
+    asm_fail_msg("dw 1.5\n", "floating-point literal");
+    /* NASM/MASM 方言不获得浮点表达式支持。 */
+    {
+        LangAsmOptions nopt;
+        memset(&nopt, 0, sizeof nopt);
+        nopt.nasm = 1;
+        asm_fail_msg_opt("dd 1.5 + 2.5\n", &nopt, "floating-point literal");
+    }
+    {
+        LangAsmOptions mopt;
+        memset(&mopt, 0, sizeof mopt);
+        mopt.masm = 1;
+        mopt.asm86 = 1;
+        asm_fail_msg_opt("dd 1.5 + 2.5\n", &mopt, "floating-point");
+    }
 
     /* 字符串与字符常量 */
     {

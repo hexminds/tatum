@@ -2107,6 +2107,170 @@ static void test_obj32_errors(void) {
     macho64_fail("extern g\nsection .text\n    mov eax, [abs g]\n");
 }
 
+/* ---------- ADR-0278 D2：COFF COMDAT 节声明 ---------- */
+
+/* 读 1 起始的第 n 个节符号的 aux 记录。 */
+static const unsigned char *coff_sec_aux(const unsigned char *p, size_t n_secs, size_t sec_index) {
+    const uint32_t symptr = rd_u32(p + 8);
+    (void)n_secs;
+    return p + symptr + (sec_index * 2) * COFF_SYM_LEN + COFF_SYM_LEN;
+}
+
+/* 符号名（COFF 短名规则：不足 8 字节直接内联）。 */
+static bool coff_sym_name_is(const unsigned char *sym, const char *want) {
+    size_t n = strlen(want);
+    if (n > COFF_SYM_NAME_MAX) {
+        return false;
+    }
+    return memcmp(sym, want, n) == 0 && sym[n] == 0;
+}
+
+static void test_coff_comdat_writer(void) {
+    LangObj obj;
+    SBuf out;
+
+    /* nodup..largest 六个选择号按顺序映射 1..6，节头置 LNK_COMDAT。 */
+    static const struct {
+        const char *name;
+        int sel;
+    } sels[] = {
+        {"nodup", 1}, {"any", 2}, {"same_size", 3}, {"exact", 4}, {"largest", 6},
+    };
+    for (size_t i = 0; i < sizeof sels / sizeof sels[0]; i++) {
+        char src[160];
+        snprintf(src, sizeof src,
+                 "global f\nsection .text(exec, comdat=%s, leader=f)\nf: ret\n", sels[i].name);
+        win64_ok(src, &obj);
+        CHECK_I64(obj.n_secs, 1);
+        CHECK_I64(obj.secs[0].comdat_sel, sels[i].sel);
+        CHECK_I64(obj.secs[0].comdat_assoc, 0);
+        sbuf_init(&out);
+        CHECK(lang_obj_write_win64(&obj, &out));
+        const unsigned char *p = (const unsigned char *)out.data;
+        CHECK_I64(rd_u32(p + 56) & COFF_SCN_LNK_COMDAT, COFF_SCN_LNK_COMDAT);
+        const unsigned char *aux = coff_sec_aux(p, obj.n_secs, 0);
+        CHECK_I64(rd_u16(aux + 12), 0);          /* Number：仅 assoc 用 */
+        CHECK_I64(aux[14], sels[i].sel);          /* Selection */
+        /* leader 是普通 EXTERNAL 符号（无合成符号、aux 数量不变）。 */
+        CHECK_I64(rd_u32(p + 12), 3);             /* .text+aux、f 共 3 条 */
+        const unsigned char *fs = p + rd_u32(p + 8) + 2 * COFF_SYM_LEN;
+        CHECK(coff_sym_name_is(fs, "f"));
+        CHECK_I64(rd_u16(fs + 12), 1);            /* SectionNumber */
+        CHECK_I64(fs[16], COFF_SYM_CLASS_EXTERNAL);
+        CHECK_I64(fs[17], 0);
+        sbuf_free(&out);
+        lang_obj_free(&obj);
+    }
+
+    /* assoc(5)：aux+12 写 1 起始的关联节号，aux+14 写 5；目标可在后声明。 */
+    win64_ok("global f\n"
+             "section .text(exec, comdat=nodup, leader=f)\n"
+             "f: ret\n"
+             "section .text.part(exec, comdat=assoc, assoc=.text)\n"
+             "nop\n",
+             &obj);
+    CHECK_I64(obj.n_secs, 2);
+    CHECK_I64(obj.secs[0].comdat_sel, 1);
+    CHECK_I64(obj.secs[1].comdat_sel, 5);
+    CHECK_I64(obj.secs[1].comdat_assoc, 1);
+    sbuf_init(&out);
+    CHECK(lang_obj_write_win64(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+    CHECK_I64(rd_u32(p + 20 + 40 + 36) & COFF_SCN_LNK_COMDAT, COFF_SCN_LNK_COMDAT);
+    const unsigned char *aux = coff_sec_aux(p, obj.n_secs, 1);
+    CHECK_I64(rd_u16(aux + 12), 1);
+    CHECK_I64(aux[14], 5);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+
+    /* win32 与 win64 共用写手：同样的 flag 与 aux 字节。 */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_WIN32;
+        CHECK(asm_obj_opt("global f\nsection .text(exec, comdat=any, leader=f)\nf: ret\n", &aopt,
+                          &obj));
+        CHECK_I64(obj.secs[0].comdat_sel, 2);
+        sbuf_init(&out);
+        CHECK(lang_obj_write_win32(&obj, &out));
+        p = (const unsigned char *)out.data;
+        CHECK_I64(rd_u32(p + 56) & COFF_SCN_LNK_COMDAT, COFF_SCN_LNK_COMDAT);
+        aux = coff_sec_aux(p, obj.n_secs, 0);
+        CHECK_I64(aux[14], 2);
+        sbuf_free(&out);
+        lang_obj_free(&obj);
+    }
+
+    /* 未声明 comdat 的节：flag 与 aux 保持原样（既有字节不变）。 */
+    win64_ok("nop\n", &obj);
+    CHECK_I64(obj.secs[0].comdat_sel, 0);
+    sbuf_init(&out);
+    CHECK(lang_obj_write_win64(&obj, &out));
+    p = (const unsigned char *)out.data;
+    CHECK_I64(rd_u32(p + 56) & COFF_SCN_LNK_COMDAT, 0);
+    aux = coff_sec_aux(p, obj.n_secs, 0);
+    CHECK_I64(rd_u16(aux + 12), 0);
+    CHECK_I64(aux[14], 0);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_coff_comdat_errors(void) {
+    /* 方言/格式门禁 → AS299（tatum + COFF 才接受）。 */
+    expect_section_name_error("section .text(comdat=any, leader=f)\nnop\n", SEC_DIALECT_NASM,
+                              LANG_FMT_WIN64, "AS299");
+    expect_section_name_error("section .text(comdat=any, leader=f)\nnop\n", SEC_DIALECT_MASM,
+                              LANG_FMT_WIN64, "AS299");
+    expect_section_name_error("section .text(comdat=any, leader=f)\nnop\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_ELF64, "AS299");
+    expect_section_name_error("section .text(comdat=any, leader=f)\nnop\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_MACHO64, "AS299");
+    /* 非对象格式仍走既有的 AS150（节属性需要对象格式）。 */
+    expect_section_name_error("section .text(comdat=any)\nnop\n", SEC_DIALECT_TATUM, LANG_FMT_BIN,
+                              "AS150");
+
+    /* 语义违规 → AS300。 */
+    /* 未知选择值。 */
+    expect_section_name_error(
+        "global f\nsection .text(comdat=nope, leader=f)\nf: ret\n", SEC_DIALECT_TATUM,
+        LANG_FMT_WIN64, "AS300");
+    /* 缺 leader。 */
+    expect_section_name_error("section .text(comdat=any)\nret\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_WIN64, "AS300");
+    /* leader 未定义。 */
+    expect_section_name_error("section .text(comdat=any, leader=nosuch)\nret\n",
+                              SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    /* leader 不是 global：COFF 里只会写成 STATIC，链接器认不出 COMDAT key。 */
+    expect_section_name_error("section .text(comdat=any, leader=f)\nf: ret\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_WIN64, "AS300");
+    /* leader 定义在别的节。 */
+    expect_section_name_error(
+        "global g\nsection .data\ng: db 1\nsection .text(comdat=any, leader=g)\nret\n",
+        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    /* assoc 缺目标 / 与 leader 混用 / 目标不存在 / 自指 / 目标非 COMDAT。 */
+    expect_section_name_error("section .text(comdat=assoc)\nnop\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_WIN64, "AS300");
+    expect_section_name_error(
+        "global f\nsection .text(comdat=any, leader=f, assoc=.data)\nf: ret\n"
+        "section .data\ndb 1\n",
+        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    expect_section_name_error("section .text(comdat=assoc, assoc=.nope)\nnop\n",
+                              SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    expect_section_name_error("section .text(comdat=assoc, assoc=.text)\nnop\n",
+                              SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    expect_section_name_error(
+        "section .data\ndb 1\nsection .text(comdat=assoc, assoc=.data)\nnop\n",
+        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    /* 关联目标自身也是 associative：不允许链式关联。 */
+    expect_section_name_error(
+        "section .a(comdat=assoc, assoc=.b)\nnop\nsection .b(comdat=assoc, assoc=.a)\nnop\n",
+        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    /* 重复属性沿用 AS148。 */
+    expect_section_name_error(
+        "global f\nsection .text(comdat=any, comdat=nodup, leader=f)\nf: ret\n",
+        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS148");
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -2150,4 +2314,6 @@ static void run_tests(void) {
     test_obj32_errors();
     test_symbol_type();
     test_symbol_type_errors();
+    test_coff_comdat_writer();
+    test_coff_comdat_errors();
 }

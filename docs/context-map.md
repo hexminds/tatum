@@ -1,10 +1,10 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-28
 category: overview
 source_of_truth: false
 ---
@@ -72,7 +72,7 @@ To look up by change type see §1; to locate by section see §2.
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`) + P30 Batch 1A (`TC-455`): ADR-0270 doc drift and GCC 15 / MSVC zero-warning cleanup + P30 Batch 1B (`TC-456`): T0 gate set 7 → 8 and sharded `unit_python` + P30 Batch 2A (`TC-457`): `ADR-0256` / `ADR-0261` promoted to `Accepted`, `ADR-0244` superseded, lang specification doc drift closed + P30 Batch 1C (`TC-459`): 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`), three memory-safety defects surfaced + P30 Batch 1C follow-up (`TC-460`): the three memory-safety defects the sanitizer job surfaced are fixed (`BUG-070`/`BUG-071`/`BUG-072`)` | 18 | 11.8 |
+| `## Current Phase: P29 complete (M1–M3) + Wave 1 (`TC-433`–`TC-437`) + Wave 2 (`TC-438`–`TC-448`) + macOS platform verification (`TC-449`–`TC-453`) + dotted section names (`TC-454` / `ADR-0274`) + CMake 3.21 floor / presets schema 3 (`TC-305` second round / `ADR-0275`) + P30 Batch 1A (`TC-455`): ADR-0270 doc drift and GCC 15 / MSVC zero-warning cleanup + P30 Batch 1B (`TC-456`): T0 gate set 7 → 8 and sharded `unit_python` + P30 Batch 2A (`TC-457`): `ADR-0256` / `ADR-0261` promoted to `Accepted`, `ADR-0244` superseded, lang specification doc drift closed + P30 Batch 1C (`TC-459`): 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`), three memory-safety defects surfaced + P30 Batch 1C follow-up (`TC-460`): the three memory-safety defects the sanitizer job surfaced are fixed (`BUG-070`/`BUG-071`/`BUG-072`) + P30 Batch 2C (`TC-462`): `ADR-0278` delivered — native float constant expressions (`LVAL_FLOAT`, binary64, `dd`/`dq`/`dt`/`do`) and COFF COMDAT section declarations (`comdat=`/`leader=`/`assoc=`)` | 18 | 12.0 |
 | `## Status Highlights (basis for planning)` | 46 | 1.7 |
 | `## Next Steps (recommended order)` | 55 | 1.8 |
 | `## Open Items and Known Issues (unclosed items only)` | 61 | 3.9 |
@@ -80,11 +80,11 @@ To look up by change type see §1; to locate by section see §2.
 | `## Build and Test Commands` | 94 | 0.8 |
 | `## Document Map and Maintenance Rules` | 108 | 0.5 |
 
-### `docs/high-level-design.md` — 74 KB / 342 lines
+### `docs/high-level-design.md` — 75 KB / 342 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 40.1 |
+| `## 1. Module layout` | 14 | 40.5 |
 | `## 2. Token model (lexer)` | 90 | 3.9 |
 | `## 3. Expansion engine (preproc)` | 124 | 17.2 |
 | `## 4. Expression evaluation (expr)` | 230 | 0.8 |
@@ -279,21 +279,21 @@ To look up by change type see §1; to locate by section see §2.
 | `## 3. tatum-nm symbol inspector CLI (ADR-0262 / TC-416)` | 291 | 2.2 |
 | `## 4. Static KEX linker target` | 311 | 0.4 |
 
-### `docs/syntax-v0.1.md` — 239 KB / 1385 lines
+### `docs/syntax-v0.1.md` — 242 KB / 1388 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Design Goals` | 22 | 0.4 |
-| `## 2. Lexing` | 29 | 22.2 |
+| `## 2. Lexing` | 29 | 22.3 |
 | `## 3. Statements and Blocks` | 277 | 1.5 |
-| `## 4. Definitions` | 286 | 39.5 |
-| `## 5. Control Flow` | 955 | 2.2 |
-| `## 6. Name Resolution and Hygiene` | 1013 | 1.2 |
-| `## 7. Recursion and Limits` | 1030 | 0.6 |
-| `## 8. Execution and Output` | 1044 | 5.6 |
-| `## 9. Assembly Statements and Symbol Resolution` | 1081 | 161.9 |
-| `## 10. Differences from the Current Implementation` | 1366 | 1.2 |
-| `## 11. Open Questions` | 1382 | 0.9 |
+| `## 4. Definitions` | 286 | 40.5 |
+| `## 5. Control Flow` | 956 | 2.2 |
+| `## 6. Name Resolution and Hygiene` | 1014 | 1.2 |
+| `## 7. Recursion and Limits` | 1031 | 0.6 |
+| `## 8. Execution and Output` | 1045 | 5.6 |
+| `## 9. Assembly Statements and Symbol Resolution` | 1082 | 164.2 |
+| `## 10. Differences from the Current Implementation` | 1369 | 1.2 |
+| `## 11. Open Questions` | 1385 | 0.9 |
 
 ### `docs/macro-system.md` — 87 KB / 1361 lines
 

@@ -410,10 +410,49 @@ bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
-/* 解析单个属性切片：exec/write/alloc/progbits/nobits 或 align=N。 */
+/* ADR-0278 D2：COMDAT 属性的解析产物与去重标志（共用一次属性列表）。 */
+typedef struct {
+    int sel;            /* 0 = 未声明；1-6 = COFF 选择号 */
+    const char *leader; /* `leader=<symbol>`（借用驻留池） */
+    const char *assoc;  /* `assoc=<section>`（借用驻留池） */
+    bool seen_comdat;
+    bool seen_leader;
+    bool seen_assoc;
+} SecComdatAttr;
+
+/* ADR-0274：节名拼装与语法校验（定义在下方，这里先用）。 */
+static bool section_name_append(const LangTok *t, char *buf, size_t cap, size_t *pos);
+static bool section_name_valid(const char *s);
+
+/* ADR-0278 D2：选择名 -> COFF 选择号（大小写不敏感）；未知返回 0。 */
+static int comdat_selection(const char *name) {
+    if (strcasecmp(name, "nodup") == 0) {
+        return 1;
+    }
+    if (strcasecmp(name, "any") == 0) {
+        return 2;
+    }
+    if (strcasecmp(name, "same_size") == 0) {
+        return 3;
+    }
+    if (strcasecmp(name, "exact") == 0) {
+        return 4;
+    }
+    if (strcasecmp(name, "assoc") == 0) {
+        return 5;
+    }
+    if (strcasecmp(name, "largest") == 0) {
+        return 6;
+    }
+    return 0;
+}
+
+/* 解析单个属性切片：exec/write/alloc/progbits/nobits/align=N，以及
+ * ADR-0278 D2 的 comdat=/leader=/assoc=。 */
 static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n, LangSecType *type, uint32_t *flags,
                            uint64_t *align, bool *seen_type, bool *seen_align, bool *seen_exec,
-                           bool *seen_write, bool *seen_alloc, int line, int col) {
+                           bool *seen_write, bool *seen_alloc, SecComdatAttr *cd, int line,
+                           int col) {
     if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
         const char *t = v[0].text;
         if (strcasecmp(t, "exec") == 0) {
@@ -468,6 +507,84 @@ static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n, LangSecType *type
         *seen_align = true;
         *align = (uint64_t)av;
         return true;
+    }
+    /* ADR-0278 D2：comdat=<selection> / leader=<symbol> / assoc=<section>。
+     * 只允许 tatum 方言 + COFF 对象格式；其余组合报 AS299。 */
+    if (n >= 2 && v[0].kind == LANG_TOK_IDENT && is_punct(&v[1], "=") &&
+        (strcasecmp(v[0].text, "comdat") == 0 || strcasecmp(v[0].text, "leader") == 0 ||
+         strcasecmp(v[0].text, "assoc") == 0)) {
+        const char *key = v[0].text;
+
+        if (!asm_tatum_dialect(a) || (a->format != LANG_FMT_WIN64 && a->format != LANG_FMT_WIN32)) {
+            diag_error_c_at("AS299", a->file, line, col,
+                            "COMDAT section attributes require --syntax=tatum with "
+                            "win64 or win32 output");
+            return false;
+        }
+        if (strcasecmp(key, "comdat") == 0) {
+            int sel;
+            if (cd->seen_comdat) {
+                goto dup;
+            }
+            if (n != 3 || v[2].kind != LANG_TOK_IDENT || (sel = comdat_selection(v[2].text)) == 0) {
+                diag_error_c_at("AS300", a->file, line, col,
+                                "invalid COMDAT declaration: expected "
+                                "comdat=nodup|any|same_size|exact|assoc|largest");
+                return false;
+            }
+            cd->seen_comdat = true;
+            cd->sel = sel;
+            return true;
+        }
+        if (strcasecmp(key, "leader") == 0) {
+            if (cd->seen_leader) {
+                goto dup;
+            }
+            if (n != 3 || v[2].kind != LANG_TOK_IDENT) {
+                diag_error_c_at("AS300", a->file, line, col,
+                                "invalid COMDAT declaration: leader= requires a "
+                                "symbol name");
+                return false;
+            }
+            cd->seen_leader = true;
+            cd->leader = lang_pool_intern(a->pool, v[2].text, strlen(v[2].text));
+            return true;
+        }
+        {
+            /* assoc=<section>：节名按 ADR-0274 的语法在记号层拼回来。 */
+            char namebuf[256];
+            size_t pos = 0;
+            bool bad = false;
+
+            if (cd->seen_assoc) {
+                goto dup;
+            }
+            namebuf[0] = '\0';
+            for (size_t k = 2; k < n; k++) {
+                if (!is_punct(&v[k], ".")) {
+                    if (!section_name_append(&v[k], namebuf, sizeof namebuf, &pos)) {
+                        bad = true;
+                        break;
+                    }
+                } else {
+                    if (pos + 1 >= sizeof namebuf) {
+                        bad = true;
+                        break;
+                    }
+                    namebuf[pos++] = '.';
+                    namebuf[pos] = '\0';
+                }
+            }
+            if (bad || pos == 0 || !section_name_valid(namebuf)) {
+                diag_error_c_at("AS300", a->file, line, col,
+                                "invalid COMDAT declaration: assoc= requires a "
+                                "section name");
+                return false;
+            }
+            cd->seen_assoc = true;
+            cd->assoc = lang_pool_intern(a->pool, namebuf, pos);
+            return true;
+        }
     }
     diag_error_c_at("AS146", a->file, line, col, "unknown section attribute");
     return false;
@@ -635,6 +752,8 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     bool has_attrs = body < n && is_punct(&v[body], "(");
     bool attrs_nasm = false;
     bool align_declared = false;
+    SecComdatAttr cd;
+    memset(&cd, 0, sizeof cd);
     /* NASM 的属性写法是空格分隔、无括号：`section .text align=16 progbits`
      * （ADR-0074 D3）。bin 格式下 `align=` 按 ADR-0082 D3 生效。 */
     if (a->nasm && !has_attrs && body < n) {
@@ -673,7 +792,7 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
             }
             if (v[body].kind == LANG_TOK_IDENT) {
                 ook = parse_sec_attr(a, &v[body], 1, &atype, &aflags, &aalign, &seen_type,
-                                     &seen_align, &seen_exec, &seen_write, &seen_alloc,
+                                     &seen_align, &seen_exec, &seen_write, &seen_alloc, &cd,
                                      v[body].line, v[body].col);
                 body++;
                 continue;
@@ -721,7 +840,7 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         bool ok = true;
         for (size_t k = 0; ok && k < count; k++) {
             ok = parse_sec_attr(a, v + slices[k].start, slices[k].len, &atype, &aflags, &aalign,
-                                &seen_type, &seen_align, &seen_exec, &seen_write, &seen_alloc,
+                                &seen_type, &seen_align, &seen_exec, &seen_write, &seen_alloc, &cd,
                                 s->line, s->col);
         }
         free(slices);
@@ -752,6 +871,12 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
             a->secs[idx].attr_align = aalign;
             a->secs[idx].attrs_declared = has_attrs || attrs_nasm;
             a->secs[idx].align_declared = align_declared;
+            /* ADR-0278 D2：COMDAT 声明（解析阶段已限定 tatum + COFF）。 */
+            a->secs[idx].comdat_sel = (uint8_t)cd.sel;
+            a->secs[idx].comdat_leader = cd.leader;
+            a->secs[idx].comdat_assoc_name = cd.assoc;
+            a->secs[idx].comdat_line = s->line;
+            a->secs[idx].comdat_col = s->col;
         }
     } else if (has_attrs || attrs_nasm) {
         /* nasm bin 的 .text 在 asm_init 里预建，第一次写 section .text
@@ -776,10 +901,107 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
+/* ADR-0278 D2：第一趟末统一校验 COMDAT 声明。此刻节序、符号表与 `global`
+ * 都已就绪，才能判定 leader 的归属与可见性；assoc 只解析出关联节号，
+ * 不复制节属性（与 COFF 语义一致：关联节自己声明 comdat=assoc）。 */
+bool asm_validate_comdat(Asm *a) {
+    bool ok = true;
+
+    for (size_t i = 0; i < a->n_secs; i++) {
+        Section *s = &a->secs[i];
+        if (s->comdat_sel == 0) {
+            continue;
+        }
+        if (s->comdat_sel == 5) { /* associative：只收 assoc= */
+            int target = -1;
+            if (!s->comdat_assoc_name) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "comdat=assoc requires an assoc=<section> attribute");
+                ok = false;
+                continue;
+            }
+            if (s->comdat_leader) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "comdat=assoc does not accept a leader=<symbol>");
+                ok = false;
+                continue;
+            }
+            for (size_t k = 0; k < a->n_secs; k++) {
+                if (strcmp(a->secs[k].name, s->comdat_assoc_name) == 0) {
+                    target = (int)k;
+                    break;
+                }
+            }
+            if (target < 0) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "assoc section '%s' is not defined", s->comdat_assoc_name);
+                ok = false;
+                continue;
+            }
+            if (target == (int)i) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "assoc section '%s' cannot reference itself", s->comdat_assoc_name);
+                ok = false;
+                continue;
+            }
+            if (a->secs[target].comdat_sel == 0) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "assoc section '%s' is not a COMDAT section", s->comdat_assoc_name);
+                ok = false;
+                continue;
+            }
+            if (a->secs[target].comdat_sel == 5) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "assoc section '%s' is itself associative", s->comdat_assoc_name);
+                ok = false;
+                continue;
+            }
+            s->comdat_assoc = (uint16_t)(target + 1);
+            continue;
+        }
+        /* 其余选择：必须带 leader，且 leader 是同节里已定义的 global 符号
+         * （COFF 里只有 EXTERNAL 才能被链接器认成 COMDAT key）。 */
+        if (s->comdat_assoc_name) {
+            diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                            "assoc=<section> is only allowed with comdat=assoc");
+            ok = false;
+            continue;
+        }
+        if (!s->comdat_leader) {
+            diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                            "COMDAT section requires a leader=<symbol>");
+            ok = false;
+            continue;
+        }
+        {
+            const LangObjSym *hit = NULL;
+            for (size_t k = 0; k < a->n_sym_order; k++) {
+                if (strcmp(a->sym_order[k].name, s->comdat_leader) == 0) {
+                    hit = &a->sym_order[k];
+                    break;
+                }
+            }
+            if (!hit || hit->section_sym || hit->section != (int)i) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "COMDAT leader '%s' is not defined in section '%s'",
+                                s->comdat_leader, s->name);
+                ok = false;
+                continue;
+            }
+            if (!hit->global) {
+                diag_error_c_at("AS300", a->file, s->comdat_line, s->comdat_col,
+                                "COMDAT leader '%s' must be declared global", s->comdat_leader);
+                ok = false;
+                continue;
+            }
+        }
+    }
+    return ok;
+}
+
 /* ================================================================
  * reflect 元数据（ADR-0251）
  * ================================================================ */
-
 /* 惰性创建 .tatum.symtab（对齐 8）与 .tatum.strtab（对齐 1）：两者都是
  * 只读、可分配的 PROGBITS 节。创建顺序固定为 symtab → strtab，保证平二进制
  * 输出里的节序稳定。 */

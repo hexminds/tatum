@@ -1899,6 +1899,12 @@ source_of_truth: false
 - **测试条件**：tests/link/bin_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden，不设运行断言
 - **可能出现的测试结果**：通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：镜像字节、节顺序、重定位回填、.bss 省略或诊断码与期望不符
 
+### link_coff_comdat_e2e
+
+- **测试目的**：COFF COMDAT 端到端（TC-462 / ADR-0278 D2）：用 tatum -f win64 汇编带 `section name(comdat=<选择>, leader=<符号>, assoc=<节>)` 声明的对象，交给 tatum-link 逐条核对 COFF COMDAT 选择规则 1-6——nodup 重复报 LK004（退出码 1）、any 丢弃重复段并保留第一份、same_size 同大小成功而不同大小报 LK004、exact 内容相同成功而内容不同报 LK004、largest 保留较大者、assoc 关联节随主 COMDAT 一起丢弃且内容只出现一次；另核对非 COMDAT 重复定义仍报 LK004 与同一输入两次链接逐字节一致
+- **测试条件**：tests/link/coff_comdat_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做退出码、诊断码与 PE 镜像字节断言，不设运行断言
+- **可能出现的测试结果**：通过：退出码 0，六种选择规则的链接结果与 PE 节字节均与推导值一致；失败：链接退出码、LK004 诊断或 PE 节字节与期望不符
+
 ### link_pe64_e2e
 
 - **测试目的**：tatum-link Windows PE32+ 端到端（TC-308 / TC-369 / TC-371 / TC-372 / P25-M3）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess（含显式 -L System32 与裸 -l kernel32.dll），运行产物并断言退出码 42；另验证 MASM PROC FRAME 生成 .pdata/.xdata 与 PE32+ Exception Directory（DataDirectory[3]）及运行时 RtlLookupFunctionEntry，含大栈帧 UWOP_ALLOC_LARGE 与两个 PROC FRAME 的多函数 SEH（Exception Directory 含两条以上条目、两个函数均可查表）；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001

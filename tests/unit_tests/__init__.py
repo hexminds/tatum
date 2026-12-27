@@ -2100,9 +2100,19 @@ class TestNasmSyntax(TatumTestCase):
         """`dd 1.5` 按单精度位模式写出（不是整数截断）。"""
         self.assert_hex(["bits 32", "dd 1.5"], "0000c03f")
 
-    def test_float_literal_rejected_in_tatum(self):
-        """隔离：默认方言的 `dd` 仍拒收浮点字面量（AS011）。"""
-        self.assert_fail(["bits 32", "dd 1.5"], "AS011", self.TATUM)
+    def test_float_literal_accepted_in_tatum(self):
+        """ADR-0278 D1：默认方言的 `dd`/`dq` 也接受浮点字面量（与 NASM 同字节）。"""
+        self.assert_hex(["bits 32", "dd 1.5"], "0000c03f", self.TATUM)
+        self.assert_hex(["bits 32", "dq 1.5"], "000000000000f83f", self.TATUM)
+
+    def test_float_literal_expression_accepted_in_tatum(self):
+        """ADR-0278 D1：`dd` 接受浮点常量表达式（binary64 求值后舍入）。"""
+        self.assert_hex(["bits 32", "dd 1.5 + 2.5"], "00008040", self.TATUM)
+        self.assert_hex(["bits 32", "dq 1.0 / 4.0"], "000000000000d03f", self.TATUM)
+
+    def test_float_literal_rejected_for_db(self):
+        """隔离：`db`/`dw` 仍拒收浮点字面量（AS011）。"""
+        self.assert_fail(["bits 32", "db 1.5"], "AS011", self.TATUM)
 
     # ---- 对象格式的 global sym:type（TC-125 / ADR-0089） ----
 

@@ -1208,6 +1208,11 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
         }
     }
     if (ok) {
+        /* COMDAT 声明要等 global 应用完才能判 leader 的可见性
+         * （ADR-0278 D2）。 */
+        ok = asm_validate_comdat(&a);
+    }
+    if (ok) {
         a.deps_ir = opt ? opt->deps_ir : NULL;
         if (!have_layout) {
             assign_file_off(&a);

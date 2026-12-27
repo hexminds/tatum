@@ -40,13 +40,15 @@ static uint32_t coff_align_bits(uint64_t align) {
 }
 
 static uint32_t coff_section_flags(const LangObjSection *s) {
+    /* ADR-0278 D2：COMDAT 节在基础属性上 OR 上 LNK_COMDAT（0x1000）。 */
+    uint32_t comdat = s->comdat_sel ? COFF_SCN_LNK_COMDAT : 0;
     /* CodeView 调试节（ADR-0101 / TC-139）：NASM 实测 flags=0x42100040
      * = MEM_DISCARDABLE(0x02000000) | ALIGN_1BYTES | INIT_DATA | MEM_READ。 */
     if (strcmp(s->name, ".debug$S") == 0 || strcmp(s->name, ".debug$T") == 0) {
         return COFF_SCN_MEM_DISCARDABLE | COFF_SCN_ALIGN_1BYTES | COFF_SCN_CNT_INIT_DATA |
                COFF_SCN_MEM_READ;
     }
-    uint32_t f = coff_align_bits(s->align >= 1 ? s->align : 1);
+    uint32_t f = coff_align_bits(s->align >= 1 ? s->align : 1) | comdat;
     if (s->type == LANG_SEC_NOBITS) {
         return f | COFF_SCN_CNT_UNINIT_DATA | COFF_SCN_MEM_READ | COFF_SCN_MEM_WRITE;
     }
@@ -415,8 +417,8 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             objfmt_put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu : s->n_relocs));
             objfmt_put_u16(out, 0);
             objfmt_put_u32(out, 0);
-            objfmt_put_u16(out, 0);
-            objfmt_put_u8(out, 0);
+            objfmt_put_u16(out, s->comdat_assoc); /* Number：assoc 时 1 起始的关联节号 */
+            objfmt_put_u8(out, s->comdat_sel);    /* Selection：0 表示非 COMDAT */
             objfmt_put_u8(out, 0);
             objfmt_put_u8(out, 0);
             objfmt_put_u8(out, 0);

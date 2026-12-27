@@ -211,6 +211,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `EX078` | error | 同一个结构体里出现了重复的字段名 |
 | `EX079` | error | 结构体包含自身（直接或间接的环） |
 | `EX080` | error | align 的对齐值不是正的 2 的幂 |
+| `EX081` | error | 宏层浮点常量表达式除以零或结果不是有限值（ADR-0278 D1） |
 
 ### PP — 预处理器
 
@@ -621,6 +622,11 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS293` | error | `reflect` 的结束标签位于起始标签之前 |
 | `AS294` | error | `reflect` 的输出格式不支持（仅 -f bin / elf64 / win64） |
 | `AS295` | error | section 名称非法（语法 ^\.?[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$） |
+| `AS296` | error | 浮点常量表达式除以零（ADR-0278 D1） |
+| `AS297` | error | 浮点常量表达式使用了不支持的运算符或非数值操作数（ADR-0278 D1） |
+| `AS298` | error | 浮点常量表达式的结果不是有限值或目标宽度装不下（ADR-0278 D1） |
+| `AS299` | error | COMDAT 节属性需要 --syntax=tatum 与 win32/win64 对象格式（ADR-0278 D2） |
+| `AS300` | error | COMDAT 节声明无效（未知选择值、leader 或 assoc 不满足规则，ADR-0278 D2） |
 
 ### SY — 符号表
 
