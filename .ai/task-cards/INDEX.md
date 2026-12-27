@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 460 张：Confirmed 234、Done 168、Completed 57、Complete 1。
+> 收录 461 张：Confirmed 235、Done 168、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（234）
+### Confirmed（235）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -244,6 +244,7 @@
 | TC-456 | Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python | L1 | 2026-12-27 | [TC-456-t0-gate-and-unit-shards.md](TC-456-t0-gate-and-unit-shards.md) |
 | TC-457 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features | L2 | 2026-12-27 | [TC-457-adr-promotion-and-lang-doc-sync.md](TC-457-adr-promotion-and-lang-doc-sync.md) |
 | TC-459 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree | L1 | 2026-12-28 | [TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md](TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) |
+| TC-467 | Teach the --emit-doc model to document native #struct declarations | L2 | 2026-12-28 | [TC-467-struct-doc-comments.md](TC-467-struct-doc-comments.md) |
 
 ### Done（168）
 

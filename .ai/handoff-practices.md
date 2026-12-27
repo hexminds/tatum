@@ -572,6 +572,12 @@
   expanded with `ExpandEnvironmentStringsW` (plus `PYTHONIOENCODING=utf-8`). Verified `doctor.py` = 13 OK / 0 WARN
   and full Debug/Release green. Source: TC-458 takeover (`SESSION-20261228-06.md`), `environment-reproducibility.md`.
 
+- **`git commit` from a Python subprocess fails with `cannot spawn .githooks/pre-commit`**: on Windows the
+  tri-repo registry `PATH` has `Git\cmd` but not `Git\usr\bin`, so `git` cannot find `sh.exe` to run the
+  `#!/bin/sh` hooks. Do not bypass hooks or edit global git config: append the directory of `sh.exe`
+  (from `cygpath -w $(which sh)` in the Bash session) to the child process `PATH` just for the `git commit`
+  call. This runs both `pre-commit` and `commit-msg` normally. Source: TC-458 commit (`990d19c3`), `SESSION-20261228-07.md`.
+
 - **Parallel CTest transient `IO004 cannot write output file` on a single Golden case**: when one Golden
   (e.g. `golden_cli_replace_existing` on `replace_existing.out`) fails `IO004` under `-j 16` after an
   interrupted run, re-run that case solo first before suspecting product code — no other CTest case writes

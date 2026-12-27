@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.523
+version: 0.524
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8939,3 +8939,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   documentable declaration without `DC001`) awaits owner choice between a follow-up card and an
   ADR amendment. Separate incoming handoff `.ai/inbox/2026-12-28-tatum-playground-c11-embedding-api.md`
   awaits triage (P1 WASM C11 embedding API; requires L2 ADR before implementation).
+
+## 2026-12-28 TC-458 commit close-out and TC-467 / ADR-0277 drafting
+
+- `TC-458` (P30 Batch 2B, native `#struct`, `ADR-0276`) committed locally as `990d19c3`
+  (`feat(lang-asm): TC-458 deliver native #struct layout directive (ADR-0276)`, 31 files, `+1725/-133`).
+  `pre-commit` and `commit-msg` hooks passed. Not pushed. The incoming inbox handoff
+  `.ai/inbox/2026-12-28-tatum-playground-c11-embedding-api.md` was excluded and left untracked.
+- Environment note: `git commit` spawned from Python hit `cannot spawn .githooks/pre-commit` because the
+  registry `PATH` lacked Git's `usr/bin` (`sh.exe`); appending `sh.exe`'s directory to the child process
+  `PATH` for the commit call fixed it without touching repo or global git configuration. Recorded in
+  `.ai/handoff-practices.md`.
+- Owner decisions (2026-12-28): blessed all `TC-458` whitelist amendments (recorded on the card);
+  chose **Route A** for the `ADR-0276` §4 doc-comment gap (teach `--emit-doc` about `#struct`); left the
+  inbox C11 embedding handoff and the GitHub Actions spending-limit rerun untouched.
+- Drafted `ADR-0277` (`Proposed`, L2) and `TC-467` (`status: Draft`, L2, card number skips `TC-462`–`TC-466`
+  reserved by the P30 plan). Design: `LANG_DOC_STRUCT` binding via adjacency and `@target`, source-level
+  field `name`/`type` list via `LangDocField` in `LangDocItem`, no layout offsets (because `--emit-doc`
+  returns before execution while `align(N)` is evaluated in the executor scope), struct-only `"fields"`
+  JSON key so existing `lang_doc.*` Goldens stay byte-identical. No implementation code written; awaiting
+  owner promotion of `ADR-0277` to `Accepted` and `TC-467` confirmation.

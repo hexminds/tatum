@@ -183,7 +183,7 @@ L2: a new language-visible meta-statement, new grammar, new diagnostics and new 
      through a struct that shares a built-in width name), consistent with `field_type` and §4.9.
 - **Whitelist amendments recorded at closeout** — files modified beyond the original card text,
   all directly implied by the approved design and now folded into `Files Allowed to Change` above
-  (owner blessing requested on review; also listed in `SESSION-20261228-06.md`):
+  (blessed by the owner on 2026-12-28; also listed in `SESSION-20261228-06.md`):
   - `src/lang_exec_internal.h` — the `LangStructInfo` record and the new declarations (the design
     bullet "src/lang_exec*.c (scope lookup / operand substitution)" spans the shared header).
   - `src/lang_exec_macro.c` — operand-position substitution of qualified names and `sizeof(...)`
