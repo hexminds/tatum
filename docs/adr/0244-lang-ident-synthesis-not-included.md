@@ -1,20 +1,27 @@
 ---
 title: "P27-M4: hygienic identifier synthesis (`#ident(...)`) not included, design frozen"
 adr_id: ADR-0244
-version: 0.2
-status: Accepted
+version: 0.3
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 category: decision
 source_of_truth: true
 ---
 
 # ADR-0244 P27-M4: `#ident(...)` hygienic identifier synthesis not included
 
-- **Status**: Accepted (2026-12-17, user selected "close M4" after the design review)
+- **Status**: **Superseded** (2026-12-27; ADR-0261 reopens P27-M4 and delivers `#ident(...)` / `#sym(...)`, so D1 below no longer holds)
+- **Superseded by**: ADR-0261
 - **Date**: 2026-12-17
 - **Scope**: `docs/syntax-v0.1.md` §10/§11 wording, `docs/plan/roadmap.md` §17 M4, `docs/development-status.md`, `docs/development-log.md`, `docs/adr/README.md`. **No code, no syntax change, no generated-artifact change, no preproc or `lang` implementation change.**
 - **Related**: ADR-0049 (§2 D2/D3 and §5 review trigger 2), `docs/plan/roadmap.md` §17 P27-M4, `docs/syntax-v0.1.md` §4.4 (`ident` parameters), §4.5 (`#local`), §5.2 (`#for` ranges), §6 (hygiene), §8.2 (substitution), §8.3 (int64-only compile-time values), §10/§11.
+
+> **Superseded (2026-12-27)**: ADR-0261 reopens P27-M4 and implements identifier synthesis as
+> `#ident(...)` (hygienic) plus `#sym(...)` (explicit public symbol), together with compile-time
+> string values (`LVAL_STR`). The decision recorded in D1 below is kept as history; the frozen
+> design in Appendix A became the implemented design, and the "not included" rows in
+> `docs/syntax-v0.1.md` §10 / §11 were replaced accordingly.
 
 ## 1. Background and problem
 

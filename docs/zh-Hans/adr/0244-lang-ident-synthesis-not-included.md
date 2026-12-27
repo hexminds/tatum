@@ -1,20 +1,26 @@
 ---
 title: "P27-M4：卫生标识符合成（`#ident(...)`）不纳入，设计冻结"
 adr_id: ADR-0244
-version: 0.2
-status: Accepted
+version: 0.3
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 category: decision
 source_of_truth: true
 ---
 
 # ADR-0244 P27-M4：`#ident(...)` 卫生标识符合成不纳入
 
-- **状态**：Accepted（2026-12-17，用户在设计评审后选择「关闭 M4」）
+- **状态**：**Superseded**（2026-12-27；ADR-0261 重开 P27-M4 并交付 `#ident(...)` / `#sym(...)`，故下文 D1 不再成立）
+- **取代者**：ADR-0261
 - **日期**：2026-12-17
 - **范围**：`docs/syntax-v0.1.md` §10/§11 措辞、`docs/plan/roadmap.md` §17 M4、`docs/development-status.md`、`docs/development-log.md`、`docs/adr/README.md`。**无代码、无语法变更、无生成产物变更、无 preproc 或 `lang` 实现变更。**
 - **相关**：ADR-0049（§2 D2/D3 与 §5 复审触发条件 2）、`docs/plan/roadmap.md` §17 P27-M4、`docs/syntax-v0.1.md` §4.4（`ident` 参数）、§4.5（`#local`）、§5.2（`#for` 区间）、§6（卫生性）、§8.2（替换）、§8.3（仅 int64 编译期值）、§10/§11。
+
+> **已被取代（2026-12-27）**：ADR-0261 重开 P27-M4，并把标识符合成实现为 `#ident(...)`（卫生）
+> 加上 `#sym(...)`（显式公共符号），同时带来编译期字符串值（`LVAL_STR`）。下文 D1 记录的
+> 决策作为历史保留；附录 A 冻结的设计成为已实现的设计，`docs/syntax-v0.1.md` §10 / §11 中
+> 的「不纳入」条目也相应改写。
 
 ## 1. 背景与问题
 

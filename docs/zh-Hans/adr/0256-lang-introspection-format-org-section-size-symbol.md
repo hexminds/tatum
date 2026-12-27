@@ -1,17 +1,17 @@
 ---
 title: "补全 lang 前端内省面：输出格式、org 基址、节类型/位宽/大小与剩余符号元数据（L2）"
 adr_id: ADR-0256
-version: 0.2
-status: Proposed
+version: 0.3
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 category: decision
 source_of_truth: false
 ---
 
 # ADR-0256 补全 lang 前端内省面：输出格式、org 基址、节类型/位宽/大小与剩余符号元数据（L2）
 
-- **状态**：Proposed（2026-12-21）
+- **状态**：Accepted（2026-12-27）
 - **日期**：2026-12-21
 - **范围**：`--frontend=lang`，仅默认 tatum 方言：`src/lang_exec_expr.c`、`src/lang_asm_eval.c`、`src/lang_parser.c`（保留名列表）、文档与测试。不改 `--frontend=asm`/`preproc`、不改 `--syntax nasm|masm|asm86`、不改编码器、不改 CLI、不改不使用新内建时的发射字节。
 - **相关**：ADR-0250（三层求值纪律）、ADR-0255（首批补全：符号元数据、助记符/段寄存器查询、`__CPU__`、节属性）、ADR-0243（操作数谓词）、ADR-0048（32 位对象格式）、ADR-0223 D11（OMF `common` COMDEF）、ADR-0224（OMF 逐节位宽）、ADR-0093 D4（`private_extern` 与 `LangSymBind`/`LangSymVis` 对齐）、ADR-0046 D4（`LangSymType` 对齐）。
@@ -135,3 +135,4 @@ ADR-0250 D4 / ADR-0255 D4 表形状不变地扩展：
 - ADR-0223 D11（`common` COMDEF）、ADR-0093 D4（`private_extern`）：本批次暴露的 OMF/Mach-O 特定元数据字段。
 - ADR-0045/0047/0048/0223：`__FORMAT__` 复现的 `-f` 格式名拼写。
 - `src/lang_asm_eval.c` `intro_eval_ident`/`intro_eval_call`/`assert_string_value`、`src/lang_exec_expr.c` `query_kind`/`eval_query_builtin`/`introspect_assembly_context` 与 `src/lang_parser.c` `is_operand_predicate`：新 Tier A/B/C 名字的挂载点。
+- 交付：九个名字在提交 `2e87a7d7`（TC-408）落地；规范文本见 `docs/syntax-v0.1.md` §4.2.1（语义）与 §4.2.2（应用示例）。

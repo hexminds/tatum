@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.518
+version: 0.519
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: history
 source_of_truth: true
 ---
@@ -8760,3 +8760,42 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Wiring**: CTest case `unit_python` now passes `--jobs ${TATUM_UNIT_PYTHON_JOBS}` (CMake cache variable, default 4, set 1 for serial). The case name, `tests/test-cases.cmake` description and Golden files are untouched.
 - **Docs**: `docs/operations.md` (T0 gate list and `unit_python --jobs`), `docs/testing.md` (tree entry), `README.md` / `README.zh-Hans.md` (the commit-gate list no longer contradicts the 8-gate T0 path), `docs/development-status.md`.
 - **Open**: left uncommitted pending owner §9 authorization; the remote `/tmp/tatum-dbg` and `/tmp/tatum-rel` leftovers were not present on the host (nothing to clean).
+
+## 2026-12-28 — TC-457 (P30 Batch 2A: ADR-0256 / ADR-0261 accepted, ADR-0244 superseded)
+
+- **Source**: `docs/plan/p30-toolchain-maturity-plan.md` §4 Batch 2A (owner-committed 2026-12-27,
+  `2ea5c288`) plus the owner instruction "提升 ADR 状态" (2026-12-27).
+- **ADR status changes**: `ADR-0256` `Proposed` → `Accepted` (v0.2 → 0.3), `ADR-0261` `Proposed` →
+  `Accepted` (v0.1 → 0.2), `ADR-0244` `Accepted` → `Superseded` (v0.2 → 0.3, with the replacement
+  named at the top of the body per `docs/adr/README.md` §2). The `docs/adr/README.md` index rows and
+  the zh-Hans ADR mirrors carry the same statuses. No `Proposed` ADR remains in `docs/adr/` (only
+  the `0000-template.md` placeholder).
+- **Deviation from the plan**: the plan called the nine `ADR-0256` builtins "missing"; measurement
+  shows they landed in `2e87a7d7` (TC-408) and are already specified in `docs/syntax-v0.1.md`
+  §4.2.1 / §4.2.2 — so Batch 2A carried no implementation work for `ADR-0256`.
+- **`#for (i in 0..n)` does not work**: the lexer scans a `..`-prefixed name as one identifier, so
+  `..n` is a single IDENT and the range operator disappears (`PA004`). Measured: `0 .. n`,
+  `0.. n`, `0..(n)`, `0..(n+1)`, `8..-1 step -1` work; `0..n`, `0 ..n`, `n..m`, `(0..n)` fail.
+  The owner chose (2026-12-27) **not** to change the lexer — the `..`-prefixed rule is load-bearing
+  for NASM's `wrt ..gotpc` family and for `..@N.name` — and to use the supported spelling instead.
+  The constraint is now recorded in `ADR-0261` D1.2, `docs/syntax-v0.1.md` §2.4 / §5.2.1 and the
+  zh-Hans mirrors.
+- **Specification drift closed**: `docs/syntax-v0.1.md` (§2.4 `..` boundary, §4.2.1 compile-time
+  string values and the four string builtins, new §4.8 `#ident` / `#sym`, §5.2.1 range spelling,
+  §8.2 / §8.3, §10 / §11), `docs/macro-system.md` (§10, §12.1 / §12.4, new §12.6),
+  `docs/guide-user-manual.md` (§4.11, new §4.13, Appendix A.1 14 → 16), `docs/keywords.md`
+  (§1.5, §2.2), `docs/learn/02-lang-macros.md` (new §2.9) and every zh-Hans mirror.
+- **Test coverage**: `#ident` / `#sym` had **zero** coverage in `tests/` (measured:
+  `grep "#ident|#sym" tests/` → 0 hits), as did `EX072` / `EX073` / `EX076`.
+  `tests/unit/test_lang_exec.c` gained `run_ident_sym_tests()`: 7 positive cases (hygienic
+  spelling, same-expansion identity, cross-expansion distinctness, `#for` loop-variable parts,
+  `#sym` public spelling, top-level `#sym`) and 8 error cases (`EX072`, six `EX073` variants,
+  `EX076`). The new function was proven to have teeth: a deliberately wrong expectation fails
+  exactly 1 of 601 checks.
+- **Verification**: `python tools/build.py -c both --test` — Debug CTest **329/329**, Release CTest
+  **329/329** (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`), 0 compiler warnings;
+  `python tools/verify.py --docs-only` **8/8** gates green; `python tools/format.py --check` 152
+  files OK; `python tools/doc_version.py --check` OK; `python tools/gen_ai_index.py` regenerated.
+- **Open**: left uncommitted pending owner §9 authorization; no product source changed (the only
+  code change is a unit test in `tests/unit/test_lang_exec.c`), so the remote Linux GCC 15.2.0 run
+  was not repeated for this batch.

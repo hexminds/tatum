@@ -1,17 +1,17 @@
 ---
 title: "Strengthen native tatum hygienic expansion with #ident/#sym and compile-time strings (L2)"
 adr_id: ADR-0261
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-28
 category: decision
 source_of_truth: false
 ---
 
 # ADR-0261 Strengthen native `tatum` hygienic expansion with `#ident`/`#sym` and compile-time strings (L2)
 
-- **Status**: Proposed (2026-12-23)
+- **Status**: Accepted (2026-12-27)
 - **Date**: 2026-12-23
 - **Scope**: Native `--syntax=tatum` expansion layer (`src/lang_parser.c`, `src/lang_exec_internal.h`, `src/lang_exec.c`, `src/lang_exec_expr.c`, `src/lang_exec_macro.c`, `src/diag_codes.def`, `docs/syntax-v0.1.md`, `docs/macro-system.md`, `docs/guide-user-manual.md`, tests). Does not change `--syntax=nasm`, `--syntax=masm`, `--syntax=asm86`, the instruction encoder, or object-file emitters.
 - **Supersedes**: ADR-0244 (P27-M4 `#ident(...)` not included).
@@ -45,10 +45,10 @@ Both forms appear only inside the token stream of a **normal assembly statement*
 
 ```text
 #macro dispatch_table(n: value) {
-    #for (i in 0..n) {
+    #for (i in 0 .. n) {
         dq #ident(entry, i)
     }
-    #for (i in 0..n) {
+    #for (i in 0 .. n) {
         #ident(entry, i):
             mov eax, i
             ret
@@ -64,7 +64,7 @@ Both forms appear only inside the token stream of a **normal assembly statement*
 - **Rationale**: keeping `#ident(...)` hygienic by default while providing an explicit `#sym(...)` form makes unhygienic symbol generation opt-in and visible at the call site, covering kernel/ABI patterns such as:
 
 ```text
-#for (i in 0..32) {
+#for (i in 0 .. 32) {
     global #sym(isr_, i)
     #sym(isr_, i):
         push i
@@ -73,6 +73,7 @@ Both forms appear only inside the token stream of a **normal assembly statement*
 ```
 
 - **Length bound**: synthesized identifiers exceeding 255 bytes report `EX076`.
+- **Lexical constraint on the range operator**: `..` is the range operator only when it is not immediately followed by an identifier-start character. The lexer scans a `..`-prefixed name as one identifier — NASM's `..start` and the reserved `wrt` names `..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym`, plus the preprocessor-produced `..@6.bs` — so a range whose right endpoint is an identifier must separate the operator from the endpoint: write `#for (i in 0 .. n)` or `#for (i in 0..(n))`. The compact spelling `#for (i in 0..n)` lexes `..n` as a single identifier and reports `PA004`.
 
 ### D2 Typed compile-time string values (`LVAL_STR`)
 
@@ -177,3 +178,5 @@ Recommended two-slice delivery (each slice independently testable):
 2. `src/lang_exec.c` & `src/lang_exec_macro.c`: support `LVAL_STR` in `#const`/`#var`/`#expr`/macro `value` parameters, reject `LVAL_STR` in numeric-only contexts (`#if` condition, `#for` range, `#repeat` count) with `EX074`, and emit `LANG_TOK_STRING` when substituting `LVAL_STR` into raw statements.
 3. `src/diag_codes.def`: add `EX074`, `EX075`; regenerate `src/diag_codes_table.h` and `docs/diagnostics.md`.
 4. Docs & tests: update `docs/syntax-v0.1.md`, `docs/macro-system.md`, `docs/guide-user-manual.md`, `docs/adr/README.md`, mark `ADR-0244` as `Superseded`, and run full Debug/Release `ctest` + doc gates.
+
+- Delivery: both slices landed in commit `d57c5dd3`; the normative text is `docs/syntax-v0.1.md` §4.2.1 (compile-time string values), §4.8 (`#ident` / `#sym`) and §5.2.1 (the range spelling), with the user-facing text in `docs/guide-user-manual.md` §4.11 and §4.13.

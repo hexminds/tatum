@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.244
+version: 1.245
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -290,7 +290,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0241](0241-lang-include-and-import.md) | Lang frontend multi-file inclusion: `#include` fragment embedding and `#import` compile-time namespaces (L2) | Accepted | — |
 | [ADR-0242](0242-lang-macro-expansion-chain.md) | Lang `#macro` expansion-chain pool and traceback propagation into asm diagnostics, listings, and debug line tables (L2) | Accepted | — |
 | [ADR-0243](0243-lang-operand-parameter-categories.md) | Lang operand semantic parameter categories (`reg` / `mem` / `imm`) and compile-time predicates (`is_reg` / `is_mem` / `is_imm`) (L2) | Accepted | — |
-| [ADR-0244](0244-lang-ident-synthesis-not-included.md) | P27-M4: hygienic identifier synthesis (`#ident(...)`) not included; design frozen with review triggers (L2) | Accepted | — |
+| [ADR-0244](0244-lang-ident-synthesis-not-included.md) | P27-M4: hygienic identifier synthesis (`#ident(...)`) not included; design frozen with review triggers (L2) | Superseded | — |
 | [ADR-0245](0245-linker-synthesized-boundary-symbols.md) | P28-M2: linker-synthesized boundary symbols (`__image_start`, section ranges, `_end`) with `PROVIDE`-style override in static ELF and PE output (L2) | Accepted | — |
 | [ADR-0246](0246-flat-binary-output-and-section-ordering.md) | P28-M3: tatum-link flat binary output (`--oformat=binary`) and light section ordering (L2) | Accepted | — |
 | [ADR-0247](0247-elf64-symtab-dwarf-passthrough.md) | P28-M4: tatum-link ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough (L2) | Accepted | — |
@@ -302,12 +302,12 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0253](0253-lang-doc-comments.md) | Add Javadoc-style documentation comments to the lang frontend (L2) | Accepted | — |
 | [ADR-0254](0254-ar-quick-append-and-reindex.md) | 	atum-ar quick append (q) and symbol-index rebuild (s) (L2) | Accepted | — |
 | [ADR-0255](0255-lang-introspection-symbol-meta-and-section-attrs.md) | Extend lang-frontend introspection: symbol metadata, mnemonic and segment-register queries, `__CPU__` and section attributes (L2) | Accepted | — |
-| [ADR-0256](0256-lang-introspection-format-org-section-size-symbol.md) | Complete the lang-frontend introspection surface: output format, org base, section type/bits/size, and remaining symbol metadata (L2) | Proposed | — |
+| [ADR-0256](0256-lang-introspection-format-org-section-size-symbol.md) | Complete the lang-frontend introspection surface: output format, org base, section type/bits/size, and remaining symbol metadata (L2) | Accepted | — |
 | [ADR-0257](0257-linker-scope-non-goals-fr104-closeout.md) | Declare the remaining tatum-link boundary items as non-goals and close FR-104 (L2) | Accepted | — |
 | [ADR-0258](0258-frontends-doc-split.md) | Split the output/CLI and three-frontend contract out of syntax-v0.1.md into design-frontends.md (L2) | Accepted | — |
 | [ADR-0259](0259-file-extension-contract.md) | Standardize source extensions on .asm/.ttm and warn on .ttm with a NASM/MASM dialect (L2) | Accepted | — |
 | [ADR-0260](0260-unify-cli-dialect-and-remove-frontend.md) | Unify CLI around `--syntax` dialects and remove `--frontend` and `-a`/`--assemble` (L2) | Accepted | — |
-| [ADR-0261](0261-tatum-hygienic-ident-and-comptime-strings.md) | Strengthen native `tatum` hygienic expansion with `#ident`/`#sym` and compile-time strings (L2) | Proposed | — |
+| [ADR-0261](0261-tatum-hygienic-ident-and-comptime-strings.md) | Strengthen native `tatum` hygienic expansion with `#ident`/`#sym` and compile-time strings (L2) | Accepted | — |
 | [ADR-0262](0262-tatum-nm-symbol-inspector.md) | Add a standalone `tatum-nm` symbol inspector tool (L3) | Accepted | — |
 | [ADR-0263](0263-tatum-nm-elf-archives.md) | Extend tatum-nm to ELF archives | Accepted | — |
 | [ADR-0264](0264-static-kex-linker.md) | Add static KEX output to tatum-link | Accepted | — |

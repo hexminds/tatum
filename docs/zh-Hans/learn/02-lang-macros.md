@@ -1,10 +1,10 @@
 ---
 title: 原生 tatum 方言——# 宏语言
 doc_id: LEARN-LANG-MACROS
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-28
 category: guide
 source_of_truth: false
 ---
@@ -168,13 +168,36 @@ os::emit_pair(1, 2)  ; db 1 , 2
 
 被导入的文件必须仅含声明（无指令/标签/状态指令）；其导出是顶层作用域的 `#const`/`#expr`/`#macro`（`#var` 保持私有）；别名在词法作用域内解析，宏以定义它的文件的顶层作用域为父级运行。`#include` 做纯文本包含。
 
-## 2.9 实验
+## 2.9 标识符合成与编译期字符串
+
+`#ident(...)` 与 `#sym(...)` 在语句需要名字的地方用部件拼出一个名字，
+双引号字符串则是编译期值：
+
+```asm
+#macro dispatch_table(n: value) {
+    #for (i in 0 .. n) {
+        dq #ident(entry, i)
+    }
+}
+
+#const MAJOR = 1
+#const MINOR = 2
+#const BANNER = "tatum v" + str(MAJOR) + "." + str(MINOR)
+db BANNER, 0
+```
+
+- `#ident(...)` 是卫生的（`..@<展开号>.<parts>`，`#local` 命名空间），且只能在 `#macro` 体内使用；`#sym(...)` 是显式公共形式（`<parts>`，无前缀），也可以在顶层使用。
+- 部件先经当前作用域替换，替换后必须各自是一个标识符或一个非负整数，且首个部件必须是标识符。否则报 `EX073`。
+- 双引号字符串是编译期字符串值：`+` 拼接、`==`/`!=` 逐字节比较，`str()` / `hex()` / `strlen()` / `substr()` 对其操作。与整数混用报 `EX074`。
+
+## 2.10 实验
 
 1. 重跑 §2.2，但直接写 `db twice(21)`，阅读 `AS013` 诊断，再用一个 `#const` 修复。
 2. 把 §2.6 的例子改成 `#const FEATURE = 2`，确认 `#elseif` 分支胜出。
 3. 取 §2.3 的循环，重新引入 `#var i = i + 1` 以观察迭代上限诊断，然后修复。
 4. 写一个用 `#for` + `#repeat` 生成 256 项跳转表的宏，并用 `--emit-asm` 检查。
 5. 在产出 8 字节后使用 `#assert (__SECTION_SIZE__ == 8, "size check")`，改变计数确认它通过/失败。
+6. 把 §2.9 的跳转表改成用 `#sym(isr_, i)` 导出的 ISR 表，用 `--emit-asm` 检查生成的名字。
 
 权威细节：[`syntax-v0.1.md`](../syntax-v0.1.md) §3–§9。
 

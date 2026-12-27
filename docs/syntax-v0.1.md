@@ -1,10 +1,10 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.128
+version: 1.129
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: design
 source_of_truth: true
 ---
@@ -61,6 +61,7 @@ source_of_truth: true
 
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`, ASCII only.
 - Multi-character operators: `..` (range), `...` (variadic suffix), `::` (static namespace qualifier, tokenized as a single `SCOPE` token ahead of single `:`), `<<` `>>` `<=` `>=` `==` `!=` `<>` `&&` `||`, matched longest-first with `...` taking priority over `..`. `=` and `<>` are NASM's "equal / not equal" spellings (ADR-0075 D7), synonymous with `==` `!=`; both expression paths (preprocessor and lang) recognize them and both `--syntax` settings accept them.
+- **The `..` boundary**: `..` is the range operator only when it is **not** immediately followed by an identifier-start character (an ASCII letter, `_`, `@`, `?`, or a byte >= 0x80). A name that begins with `..` is scanned as one identifier — NASM's `..start`, the preprocessor-produced `..@6.bs`, and the reserved `wrt` names `..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym`. A range whose right endpoint is an identifier must therefore separate the operator from the endpoint: write `0 .. n` or `0..(n)`. The compact `0..n` lexes `..n` as one identifier and reports `PA004`.
 - Numeric literals:
   - Decimal, such as `123`;
   - Hex `0x`/`0X`, binary `0b`/`0B`, octal `0o`/`0O`, such as `0x1F`, `0b1010`, `0o17`; at least one valid digit must follow the base prefix, otherwise it is an invalid numeric literal (such as `0x`, `0b2`, `0o8`);
@@ -326,7 +327,9 @@ declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unboun
 
 - Atoms: numbers, strings, identifiers, `$`, calls `NAME(args)`, parenthesized `(expr)`.
 - `$` means the current position, valued as `org base + section output offset + offset within section`; it can only be evaluated at assembly time (see 9.2) and is an error in execution-time expressions.
-- String literals produce no execution-time value: single-quoted or backquoted character constants participate with byte values at assembly time; double-quoted strings are allowed only as `db` operands (ADR-0069 D3).
+- **Compile-time string values** (ADR-0261): a **double-quoted** string literal in a macro-layer expression is a compile-time value of type `LVAL_STR` holding the raw bytes between the quotes. `#const` / `#var` bind it, `#expr` functions and macro `value` parameters return it, `+` concatenates two strings, and `==` / `!=` compare them byte-wise and yield `1` or `0`. There is **no implicit int/string coercion**: arithmetic, bitwise, shift, unary `-` / `~` and the ordering operators (`<`, `<=`, `>`, `>=`) reject a string, mixing an integer with a string in `+`, `==` or `!=` reports `EX074`, and a string in a numeric-only context (`#if` condition, `#for` range, `#repeat` count) reports `EX074` as well. A single-quoted or backquoted string is **not** a compile-time value and reports `EX020`; a character constant still participates with byte values at assembly time (ADR-0069 D3).
+- **Compile-time string builtins** (ADR-0261): `str(x)` formats an integer in base-10 decimal (`str(42)` is `"42"`, `str(-1)` is `"-1"`) and returns a string unchanged; `hex(n)` formats an integer as lowercase hexadecimal without a `0x` prefix, using the unsigned two's-complement form for negative values (`hex(255)` is `"ff"`); `strlen(s)` returns the byte length; `substr(s, start, len)` returns the byte slice `[start, start + len)` and reports `EX075` when `start < 0`, `len < 0`, or `start + len > strlen(s)`. A synthesized string longer than 65,536 bytes reports `EX076`.
+- **Statement substitution**: a string binding substituted into a normal statement (`db BANNER, 0`) emits one string token that keeps its quotes, so the data directives consume it exactly like a literal string.
 - Call arguments are expressions separated by top-level commas; zero-argument calls are written `NAME()`.
 - Unary operators: `+` `-` `~` `!`.
 - Binary operators in C-style precedence from low to high:
@@ -842,6 +845,32 @@ os::emit_pair(1)
 - The alias binds in the current lexical scope: a collision in the same scope with an alias, `#const`, `#var`, `#expr`, or `#macro` reports `EX062`; an inner `{}` block may shadow an outer alias.
 - Lexical closure: an imported `#macro` or `#expr` executes with the defining file's top scope as the parent of its call frame (`home_scope`), so its free names resolve against its own file's constants, helpers, and nested imports; arguments are still evaluated in the caller's context.
 
+### 4.8 `#ident` and `#sym` (Identifier Synthesis)
+
+```text
+#ident(part1, part2, ...)      // hygienic identifier
+#sym(part1, part2, ...)        // explicit public identifier
+```
+
+- Both forms appear only inside the token stream of a normal assembly statement (label position, operand position, or mnemonic position). Neither is a compile-time expression value: they may not appear in `#const`, `#var`, `#if`, `#expr`, or a `#for` header.
+- `#ident(...)` is allowed only inside a `#macro` body; using it at top level reports `EX072`. `#sym(...)` is allowed inside a macro body and at top level, including inside a top-level `#for` loop.
+- Parts are comma-separated. Each part is substituted through the current scope (`#const`, `#var`, `#for` loop variables, macro parameters) and must then be exactly one token: an ASCII identifier or a non-negative integer literal (normalized to base-10 digits). The first part must be an identifier. An empty argument list, a non-identifier first part, a part that is neither an identifier nor a non-negative integer, a negative integer, a float, a string, or a multi-token operand reports `EX073`.
+- The `#ident(...)` result is spelled `..@<expansion-serial>.<part1><part2>...` and shares `#local`'s hygienic namespace: two calls with equal parts inside the same macro expansion produce the same label, and different expansions always produce different names. The `#sym(...)` result is `<part1><part2>...` with no prefix — a normal user-visible identifier suitable for `global`, `extern`, or an ABI-exported label table.
+- A synthesized identifier longer than 255 bytes reports `EX076`. Parts stay identifiers and non-negative integers; string parts are not spliced into identifiers (ADR-0261 D2).
+
+```text
+#macro dispatch_table(n: value) {
+    #for (i in 0 .. n) {
+        dq #ident(entry, i)
+    }
+    #for (i in 0 .. n) {
+        #ident(entry, i):
+            mov eax, i
+            ret
+    }
+}
+```
+
 ## 5. Control Flow
 
 ### 5.1 Conditionals
@@ -892,6 +921,7 @@ os::emit_pair(1)
 - `step 0` is an error.
 - Ascending requires `i < b`, descending `i > b`; zero iterations when the start does not satisfy the condition.
 - `0..7` means 0 through 6; eight elements are written `0..8`.
+- The right endpoint may be an expression, but `..` must not be immediately followed by an identifier-start character (see §2.4): write `0 .. n` or `0..(n)`. The compact `0..n` lexes `..n` as one identifier and reports `PA004`.
 
 ### 5.3 Jumps
 
@@ -944,14 +974,15 @@ call_helper()          // helper exists at execution time, expansion succeeds
 - Top-level statements execute in global scope; every `{}` block, loop body, and macro body introduces a child scope.
 - An identifier in a normal statement is replaced by the text of a compile-time binding (`#const`, `#var`, formal parameter, `#local`) found in the current scope chain; otherwise it stays literal.
 - Normal statements do not evaluate expressions or expand `#expr` calls: `db a + 1` only substitutes names (`#const a = 3` gives `db 3 + 1`, with addition done by the assembler), while `db twice(5)` is emitted verbatim and triggers assembler `AS013`. The place for `#expr` is macro-layer expressions (`#const`/`#if`/`#var` values), see §4.2.
-- `ident` arguments and `#local` fresh names are substituted by identifier text; `tokens` arguments are spliced as token sequences; `value` arguments are replaced by their decimal text; `stmt` arguments are substituted as whole statements.
+- `ident` arguments and `#local` fresh names are substituted by identifier text; `tokens` arguments are spliced as token sequences; `value` arguments are replaced by their decimal text, or by their quoted text when the value is a compile-time string (`LVAL_STR`); `stmt` arguments are substituted as whole statements.
+- `#ident(...)` and `#sym(...)` inside a normal statement are replaced by one identifier token (§4.8); they are not compile-time expression values.
 
 ### 8.3 Expression Evaluation
 
 - Integers are signed 64-bit (int64); add/sub/mul wrap as unsigned.
 - Division by zero, `INT64_MIN / -1`, and shift counts outside `0..63` are errors.
 - `>>` is an arithmetic right shift; `&&` / `||` short-circuit and yield `0` or `1`.
-- String literals and `$` are not compile-time values and are errors in execution-time expressions.
+- `$` is not a compile-time value and is an error in execution-time expressions. A double-quoted string literal **is** a compile-time value in the macro layer (`LVAL_STR`, §4.2.1); a single-quoted or backquoted string reports `EX020`, and a string in a numeric-only context reports `EX074`.
 - A literal outside the 64-bit range reports `invalid integer literal`.
 
 ### 8.4 Limits and Diagnostics
@@ -1263,9 +1294,9 @@ The assembler supports common x86-64 integer and floating subsets, with destinat
 | `%assign` | `#var` + assignment |
 | `%%name`, `%local` | Explicit `#local` (block scope) |
 | `%rotate`, `%00`, `%?` etc. | **Not included** (ADR-0049): `#for` covers `%rotate`'s main use; `%00`/`%?` depend on `%+` and `%imacro`, which lang lacks |
-| `%+`-class token pasting | **Not included** (ADR-0049 / ADR-0244): no general pasting operator; the hygienic `#ident(...)` alternative is designed but deferred (ADR-0244 Appendix A) |
-| String macro directives | **Not included** (ADR-0049): compile-time values are only int64 and there is no string-shaped value to concatenate |
+| `%+`-class token pasting | **Not included** (ADR-0049): there is no general pasting operator; identifier synthesis is provided by the scoped `#ident(...)` / `#sym(...)` forms (ADR-0261, §4.8), which splice only identifier and non-negative-integer parts |
+| String macro directives | **Not included** (ADR-0049): the macro layer has no `%defstr` / `%strcat` / `%substr` family; compile-time string values and the `+` / `str()` / `hex()` / `strlen()` / `substr()` builtins replace them (ADR-0261, §4.2.1) |
 
 ## 11. Open Questions
 
-There are no open questions within the native `tatum` syntax scope of this specification. Escape sequences, character constants, `$`, `align`, and `res*` are settled in sections 2.4, 4.2.1, and 9.2. The alignment items in the section 10 table are all settled: `%rotate`, `%00`, `%?`, string macro directives, and general `%+`-class token pasting are **not included** per ADR-0049 and ADR-0244, because the capability either has an equivalent mechanism in lang (`#for`, `#local`) or lacks a prerequisite mechanism (`%+` token concatenation and `%imacro`'s case-insensitive matching); the hygienic `#ident(...)` alternative is designed but deferred because no consumer exists (ADR-0244 Appendix A). Reopening requires a new proposal and a new ADR.
+There are no open questions within the native `tatum` syntax scope of this specification. Escape sequences, character constants, `$`, `align`, and `res*` are settled in sections 2.4, 4.2.1, and 9.2. The alignment items in the section 10 table are all settled: `%rotate`, `%00`, `%?`, string macro directives, and general `%+`-class token pasting are **not included** per ADR-0049, because the capability either has an equivalent mechanism in lang (`#for`, `#local`) or lacks a prerequisite mechanism (`%+` token concatenation and `%imacro`'s case-insensitive matching). Identifier synthesis and compile-time strings are settled by ADR-0261, which superseded ADR-0244: `#ident(...)` / `#sym(...)` (§4.8) and the `LVAL_STR` value type with its operators and builtins (§4.2.1) are part of the language. Reopening requires a new proposal and a new ADR.

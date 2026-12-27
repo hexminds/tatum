@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.55
+version: 0.56
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: guide
 source_of_truth: false
 ---
@@ -990,6 +990,15 @@ call_helper()
 它只能在汇编期求值（`db`/`dw` 的操作数、指令的位移），
 出现在 `#const`/`#if` 之类的执行期表达式里报错。
 
+**编译期字符串**（ADR-0261）：双引号字符串字面量是编译期值。
+`#const`/`#var` 可绑定它，`#expr` 函数与宏 `value` 参数可返回它，
+`+` 拼接两个字符串，`==`/`!=` 逐字节比较。
+没有隐式的 int/string 转换——整数与字符串混用，
+或在需要整数的地方使用字符串（`#if` 条件、`#for` 区间、`#repeat` 计数），
+报 `EX074`。字符串内建为 `str(x)`（十进制文本）、`hex(n)`（不带 `0x` 的小写十六进制）、
+`strlen(s)`（字节长度）与 `substr(s, start, len)`（字节切片；越界报 `EX075`）。
+单引号或反引号字符串不是编译期值，报 `EX020`。
+
 ## 4.12 递归与上限
 
 递归默认允许，
@@ -1034,6 +1043,26 @@ countdown(3)
 
 先剥离开头的标签前缀链，
 再按语句体首记号判定这句话是什么。
+
+## 4.13 标识符合成
+
+`#ident(...)` 与 `#sym(...)` 在语句需要名字的地方用部件拼出一个名字：
+
+```text
+#macro dispatch_table(n: value) {
+    #for (i in 0 .. n) {
+        dq #ident(entry, i)
+    }
+}
+```
+
+- `#ident(...)` 是卫生的：结果拼写为 `..@<展开号>.<parts>`，与 `#local` 同一命名空间，
+  同一次展开内的两次调用产生同一标签，两次展开之间不会冲突。
+  它只能在 `#macro` 体内使用（否则报 `EX072`）。
+- `#sym(...)` 是显式公共形式：结果是裸的 `<parts>` 拼写，可用于 `global` / `extern`，
+  也可以在顶层使用。
+- 部件先经当前作用域替换，替换后必须各自是一个标识符或一个非负整数，
+  且首个部件必须是标识符。否则报 `EX073`；名字超过 255 字节报 `EX076`。
 
 ## 5.1 标签
 
@@ -2402,7 +2431,7 @@ ASLR、PIE、copy relocation、符号版本、
 
 # 附录 A 关键字与宏清单
 
-## A.1 lang 元语句（14 条）
+## A.1 lang 元语句（16 条）
 
 | 元语句 | 类别 |
 | --- | --- |
@@ -2411,6 +2440,7 @@ ASLR、PIE、copy relocation、符号版本、
 | `#expr` | 定义 |
 | `#macro` | 定义 |
 | `#local` | 定义 |
+| `#ident` / `#sym` | 标识符合成 |
 | `#if` / `#elseif` / `#else` | 条件 |
 | `#while` / `#repeat` / `#for` | 循环 |
 | `#break` / `#continue` / `#return` | 跳转 |

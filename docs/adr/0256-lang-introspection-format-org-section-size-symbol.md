@@ -1,17 +1,17 @@
 ---
 title: "Complete the lang-frontend introspection surface: output format, org base, section type/bits/size, and remaining symbol metadata (L2)"
 adr_id: ADR-0256
-version: 0.2
-status: Proposed
+version: 0.3
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 category: decision
 source_of_truth: false
 ---
 
 # ADR-0256 Complete the lang-frontend introspection surface: output format, org base, section type/bits/size, and remaining symbol metadata (L2)
 
-- **Status**: Proposed (2026-12-21)
+- **Status**: Accepted (2026-12-27)
 - **Date**: 2026-12-21
 - **Scope**: `--frontend=lang`, default tatum dialect only: `src/lang_exec_expr.c`, `src/lang_asm_eval.c`, `src/lang_parser.c` (reserved-name list), docs and tests. No change to `--frontend=asm`/`preproc`, to `--syntax nasm|masm|asm86`, to the encoder, to the CLI, or to emitted bytes when no new builtin is used.
 - **Related**: ADR-0250 (three-tier evaluation discipline), ADR-0255 (the first completion batch: symbol metadata, mnemonic/segment-register queries, `__CPU__`, section attributes), ADR-0243 (operand predicates), ADR-0048 (32-bit object formats), ADR-0223 D11 (OMF `common` COMDEF), ADR-0224 (per-section bits for OMF), ADR-0093 D4 (`private_extern` and the `LangSymBind`/ `LangSymVis` alignment), ADR-0046 D4 (`LangSymType` alignment).
@@ -135,3 +135,4 @@ Re-evaluate this decision when any of the following holds:
 - ADR-0223 D11 (`common` COMDEF), ADR-0093 D4 (`private_extern`): the OMF/Mach-O-specific metadata fields this batch exposes.
 - ADR-0045/0047/0048/0223: the `-f` format names whose spellings `__FORMAT__` reproduces.
 - `src/lang_asm_eval.c` `intro_eval_ident`/`intro_eval_call`/`assert_string_value`, `src/lang_exec_expr.c` `query_kind`/`eval_query_builtin`/`introspect_assembly_context`, and `src/lang_parser.c` `is_operand_predicate`: the mount points for the new Tier A/B/C names.
+- Delivery: the nine names landed in commit `2e87a7d7` (TC-408); their normative text is `docs/syntax-v0.1.md` §4.2.1 (semantics) and §4.2.2 (applications).

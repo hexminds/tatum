@@ -768,6 +768,58 @@ static void run_comptime_string_tests(void) {
     exec_fail("#repeat (\"x\") {\n    db 0\n}\n");
 }
 
+/* ADR-0261 D1：#ident / #sym 标识符合成、卫生命名空间与错误路径。 */
+static void run_ident_sym_tests(void) {
+    /* #ident 合成卫生名 ..@<展开序号>.<部件>。 */
+    exec_ok("#macro m() {\n    dq #ident(entry, 0)\n}\nm()\n", "dq ..@1.entry0\n");
+    /* 同一次展开内部件相同得到同名；不同展开得到不同名。 */
+    exec_ok("#macro m() {\n    dq #ident(e, 0)\n    dq #ident(e, 0)\n}\nm()\n",
+            "dq ..@1.e0\ndq ..@1.e0\n");
+    exec_ok("#macro m() {\n    dq #ident(e, 0)\n}\nm()\nm()\n", "dq ..@1.e0\ndq ..@2.e0\n");
+    /* #for 循环变量可作部件：序号按宏展开计，不按迭代计。 */
+    exec_ok("#macro m() {\n    #for (i in 0 .. 2) {\n        dq #ident(e, i)\n    }\n}\nm()\n",
+            "dq ..@1.e0\ndq ..@1.e1\n");
+    /* #sym 合成公开名，无前缀。 */
+    exec_ok("#macro m() {\n    dq #sym(b, 1)\n}\nm()\n", "dq b1\n");
+    exec_ok("#macro m() {\n    #sym(b, 1):\n        ret\n}\nm()\n", "b1 :\nret\n");
+    /* #sym 允许出现在顶层（#ident 不允许）。 */
+    exec_ok("#sym(b, 1):\n    ret\n", "b1 :\nret\n");
+
+    /* ---- 错误路径 ---- */
+
+    /* #ident 用在 #macro 体之外报 EX072。 */
+    exec_fail_diag("dq #ident(a)\n", "EX072", 1, 4,
+                   "'#ident' is only allowed inside a '#macro' body");
+    /* 空实参列表报 EX073。 */
+    exec_fail_diag("#macro m() {\n    dq #ident()\n}\nm()\n", "EX073", 2, 8,
+                   "'#ident' requires at least one argument");
+    /* 首部件非标识符报 EX073。 */
+    exec_fail_diag("#macro m() {\n    dq #ident(1, 2)\n}\nm()\n", "EX073", 2, 8,
+                   "first argument of '#ident' must be an identifier");
+    /* 部件既非标识符也非非负整数报 EX073。 */
+    exec_fail_diag("#macro m() {\n    dq #ident(a, \"b\")\n}\nm()\n", "EX073", 2, 8,
+                   "argument 2 of '#ident' must be a single identifier or non-negative integer");
+    /* 尾逗号报 EX073。 */
+    exec_fail_diag("#macro m() {\n    dq #ident(a,)\n}\nm()\n", "EX073", 2, 8,
+                   "trailing comma in '#ident'");
+    /* 负整数不是合法部件报 EX073。 */
+    exec_fail_diag("#macro m() {\n    dq #ident(a, -1)\n}\nm()\n", "EX073", 2, 8,
+                   "argument 2 of '#ident' must be a single identifier or non-negative integer");
+    /* #sym 的实参同样受校验。 */
+    exec_fail_diag("#macro m() {\n    dq #sym(a,)\n}\nm()\n", "EX073", 2, 8,
+                   "trailing comma in '#sym'");
+    /* 合成名超过 255 字节报 EX076。 */
+    {
+        char part[301];
+        char src[512];
+
+        memset(part, 'x', 300);
+        part[300] = '\0';
+        snprintf(src, sizeof src, "#macro m() {\n    dq #ident(%s)\n}\nm()\n", part);
+        exec_fail_diag(src, "EX076", 2, 8, "synthesized identifier exceeds 255 bytes");
+    }
+}
+
 static void run_tests(void) {
     TatumOptions opt;
 
@@ -1191,6 +1243,9 @@ static void run_tests(void) {
 
     /* ADR-0261 D2/D3 / 编译期字符串值与运算符 */
     run_comptime_string_tests();
+
+    /* ADR-0261 D1 / #ident 与 #sym 标识符合成 */
+    run_ident_sym_tests();
 
     /* P27-M5 / TC-388 IR statement cap */
     run_statement_cap_tests();

@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 455 张：Confirmed 232、Done 165、Completed 57、Complete 1。
+> 收录 456 张：Confirmed 233、Done 165、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（232）
+### Confirmed（233）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -242,6 +242,7 @@
 | TC-454 | Support internal dots in tatum/masm section names | L2 | 2026-12-27 | [TC-454-dotted-section-names.md](TC-454-dotted-section-names.md) |
 | TC-455 | Clear ADR-0270 doc drift in design-linker.md and remove the GCC 15 warning set | L1 | 2026-12-27 | [TC-455-doc-drift-gcc15-warnings.md](TC-455-doc-drift-gcc15-warnings.md) |
 | TC-456 | Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python | L1 | 2026-12-27 | [TC-456-t0-gate-and-unit-shards.md](TC-456-t0-gate-and-unit-shards.md) |
+| TC-457 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features | L2 | 2026-12-27 | [TC-457-adr-promotion-and-lang-doc-sync.md](TC-457-adr-promotion-and-lang-doc-sync.md) |
 
 ### Done（165）
 

@@ -290,7 +290,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0241](0241-lang-include-and-import.md) | Lang 前端多文件包含：`#include` 片段嵌入与 `#import` 编译期命名空间（L2） | Accepted | — |
 | [ADR-0242](0242-lang-macro-expansion-chain.md) | Lang `#macro` 展开链池与回溯传播到汇编诊断、列表与调试行表（L2） | Accepted | — |
 | [ADR-0243](0243-lang-operand-parameter-categories.md) | Lang 操作数语义参数类别与编译期谓词（L2） | Accepted | — |
-| [ADR-0244](0244-lang-ident-synthesis-not-included.md) | P27-M4：卫生标识符合成（`#ident(...)`）不纳入，设计冻结 | Accepted | — |
+| [ADR-0244](0244-lang-ident-synthesis-not-included.md) | P27-M4：卫生标识符合成（`#ident(...)`）不纳入，设计冻结 | Superseded | — |
 | [ADR-0245](0245-linker-synthesized-boundary-symbols.md) | 在静态 ELF 与 PE 输出中合成链接器边界符号（L2） | Accepted | — |
 | [ADR-0246](0246-flat-binary-output-and-section-ordering.md) | tatum-link 平坦二进制输出与轻量节排序（L2） | Accepted | — |
 | [ADR-0247](0247-elf64-symtab-dwarf-passthrough.md) | tatum-link ELF64 `.symtab`/`.strtab` 生成与 DWARF `.debug_*` 透传（L2） | Accepted | — |
@@ -302,7 +302,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0253](0253-lang-doc-comments.md) | 为 lang 前端添加 Javadoc 风格文档注释（L2） | Accepted | — |
 | [ADR-0254](0254-ar-quick-append-and-reindex.md) | tatum-ar 快速追加（`q`）与符号索引重建（`s`）（L2） | Accepted | — |
 | [ADR-0255](0255-lang-introspection-symbol-meta-and-section-attrs.md) | 扩展 lang 前端内省：符号元数据、助记符与段寄存器查询、`__CPU__` 与节属性（L2） | Accepted | — |
-| [ADR-0256](0256-lang-introspection-format-org-section-size-symbol.md) | 补全 lang 前端内省面：输出格式、org 基址、节类型/位宽/大小与剩余符号元数据（L2） | Proposed | — |
+| [ADR-0256](0256-lang-introspection-format-org-section-size-symbol.md) | 补全 lang 前端内省面：输出格式、org 基址、节类型/位宽/大小与剩余符号元数据（L2） | Accepted | — |
 | [ADR-0257](0257-linker-scope-non-goals-fr104-closeout.md) | 宣告剩余 tatum-link 边界项为非目标并关闭 FR-104（L2） | Accepted | — |
 | [ADR-0258](0258-frontends-doc-split.md) | 把输出/CLI 与三前端契约从 syntax-v0.1 拆出到 design-frontends.md（L2） | Accepted | — |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。

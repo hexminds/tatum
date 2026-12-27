@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.55
+version: 0.56
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: guide
 source_of_truth: false
 ---
@@ -995,8 +995,19 @@ and yield 0/1; division by zero, `INT64_MIN / -1` and shift counts outside
 0..63 all report errors.
 
 **`$` is not a compile-time value**: it can only be evaluated at assembly time
-(operands of `db`/`dw`, instruction displacements) and reporting an error when
+(operands of `db`/`dw`, instruction displacements) and reports an error when
 used in execution-time expressions such as `#const`/`#if`.
+
+**Compile-time strings** (ADR-0261): a double-quoted string literal is a
+compile-time value. `#const`/`#var` bind it, `#expr` functions and macro `value`
+parameters return it, `+` concatenates two strings, and `==`/`!=` compare them
+byte-wise. There is no implicit int/string conversion — mixing an integer with a
+string, or using a string where an integer is required (`#if` condition, `#for`
+range, `#repeat` count), reports `EX074`. The string builtins are `str(x)`
+(decimal text), `hex(n)` (lowercase hexadecimal without `0x`), `strlen(s)` (byte
+length) and `substr(s, start, len)` (byte slice; out of range reports `EX075`).
+A single-quoted or backquoted string is not a compile-time value and reports
+`EX020`.
 
 ## 4.12 Recursion and limits
 
@@ -1042,6 +1053,29 @@ An assembly statement has the form:
 
 The leading chain of label prefixes is stripped first, then the first token of
 the statement body determines what the statement is.
+
+## 4.13 Identifier synthesis
+
+`#ident(...)` and `#sym(...)` build a name out of parts at the point where a
+statement needs one:
+
+```text
+#macro dispatch_table(n: value) {
+    #for (i in 0 .. n) {
+        dq #ident(entry, i)
+    }
+}
+```
+
+- `#ident(...)` is hygienic: the result is spelled `..@<expansion-number>.<parts>`
+  and shares `#local`'s namespace, so two calls in one expansion produce the same
+  label and two expansions never collide. It may only be used inside a `#macro`
+  body (else `EX072`).
+- `#sym(...)` is the explicit public form: the result is the bare `<parts>`
+  spelling, suitable for `global` / `extern`. It may also be used at top level.
+- Parts are substituted through the current scope and must each be one
+  identifier or one non-negative integer; the first part must be an identifier.
+  Anything else reports `EX073`, and a name longer than 255 bytes reports `EX076`.
 
 ## 5.1 Labels
 
@@ -2423,7 +2457,7 @@ macOS provides no i386 runtime.
 
 # Appendix A Keyword and macro inventory
 
-## A.1 lang meta-statements (14)
+## A.1 lang meta-statements (16)
 
 | Meta-statement | Class |
 | --- | --- |
@@ -2432,6 +2466,7 @@ macOS provides no i386 runtime.
 | `#expr` | Definition |
 | `#macro` | Definition |
 | `#local` | Definition |
+| `#ident` / `#sym` | Identifier synthesis |
 | `#if` / `#elseif` / `#else` | Conditional |
 | `#while` / `#repeat` / `#for` | Loop |
 | `#break` / `#continue` / `#return` | Jump |

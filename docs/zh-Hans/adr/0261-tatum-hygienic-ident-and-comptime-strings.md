@@ -1,17 +1,17 @@
 ---
 title: "以 `#ident`/`#sym` 与编译期字符串强化原生 tatum 卫生展开（L2）"
 adr_id: ADR-0261
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-28
 category: decision
 source_of_truth: false
 ---
 
 # ADR-0261 以 `#ident`/`#sym` 与编译期字符串强化原生 `tatum` 卫生展开（L2）
 
-- **状态**：Proposed（2026-12-23）
+- **状态**：Accepted（2026-12-27）
 - **日期**：2026-12-23
 - **范围**：原生 `--syntax=tatum` 展开层（`src/lang_parser.c`、`src/lang_exec_internal.h`、`src/lang_exec.c`、`src/lang_exec_expr.c`、`src/lang_exec_macro.c`、`src/diag_codes.def`、`docs/syntax-v0.1.md`、`docs/macro-system.md`、`docs/guide-user-manual.md`、测试）。不改变 `--syntax=nasm`、`--syntax=masm`、`--syntax=asm86`、指令编码器或目标文件发射器。
 - **取代**：ADR-0244（未包含 P27-M4 `#ident(...)`）。
@@ -45,10 +45,10 @@ source_of_truth: false
 
 ```text
 #macro dispatch_table(n: value) {
-    #for (i in 0..n) {
+    #for (i in 0 .. n) {
         dq #ident(entry, i)
     }
-    #for (i in 0..n) {
+    #for (i in 0 .. n) {
         #ident(entry, i):
             mov eax, i
             ret
@@ -64,7 +64,7 @@ source_of_truth: false
 - **理由**：默认让 `#ident(...)` 保持卫生，同时提供显式 `#sym(...)` 形式，使非卫生符号生成成为调用点可见的显式选择，覆盖内核/ABI 模式，例如：
 
 ```text
-#for (i in 0..32) {
+#for (i in 0 .. 32) {
     global #sym(isr_, i)
     #sym(isr_, i):
         push i
@@ -73,6 +73,7 @@ source_of_truth: false
 ```
 
 - **长度上界**：合成的标识符超过 255 字节报告 `EX076`。
+- **区间运算符的词法约束**：`..` 只有在不紧跟标识符起始字符时才是区间运算符。词法把 `..` 前缀的名字整体扫描成一个标识符——NASM 的 `..start`、保留的 `wrt` 名 `..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym`，以及预处理器产出的 `..@6.bs`——因此右端点是标识符的区间必须在运算符与端点之间分隔：写 `#for (i in 0 .. n)` 或 `#for (i in 0..(n))`。紧凑写法 `#for (i in 0..n)` 会把 `..n` 词法分析成一个标识符并报告 `PA004`。
 
 ### D2 带类型的编译期字符串值（`LVAL_STR`）
 
@@ -177,3 +178,5 @@ source_of_truth: false
 2. `src/lang_exec.c` 与 `src/lang_exec_macro.c`：在 `#const`/`#var`/`#expr`/宏 `value` 参数中支持 `LVAL_STR`，在仅数值上下文中（`#if` 条件、`#for` 范围、`#repeat` 计数）以 `EX074` 拒绝 `LVAL_STR`，并在把 `LVAL_STR` 替换进原始语句时发射 `LANG_TOK_STRING`。
 3. `src/diag_codes.def`：增加 `EX074`、`EX075`；重新生成 `src/diag_codes_table.h` 与 `docs/diagnostics.md`。
 4. 文档与测试：更新 `docs/syntax-v0.1.md`、`docs/macro-system.md`、`docs/guide-user-manual.md`、`docs/adr/README.md`，把 `ADR-0244` 标记为 `Superseded`，并运行完整 Debug/Release `ctest` + 文档门禁。
+
+- 交付：两个切片在提交 `d57c5dd3` 落地；规范文本见 `docs/syntax-v0.1.md` §4.2.1（编译期字符串值）、§4.8（`#ident` / `#sym`）与 §5.2.1（区间写法），面向用户的文本见 `docs/guide-user-manual.md` §4.11 与 §4.13。

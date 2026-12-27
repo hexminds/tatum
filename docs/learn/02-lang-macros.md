@@ -1,10 +1,10 @@
 ---
 title: The native tatum dialect — the # macro language
 doc_id: LEARN-LANG-MACROS
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-28
 category: guide
 source_of_truth: false
 ---
@@ -168,13 +168,36 @@ os::emit_pair(1, 2)  ; db 1 , 2
 
 Imported files must be declaration-only (no instructions/labels/state directives); exports are its top-scope `#const`/`#expr`/`#macro` (`#var` stays private); the alias resolves in lexical scope and the macro runs with the defining file's top scope as its parent. `#include` does plain textual inclusion.
 
-## 2.9 Experiments
+## 2.9 Identifier synthesis and compile-time strings
+
+`#ident(...)` and `#sym(...)` build a name at the point where a statement needs
+one, and a double-quoted string is a compile-time value:
+
+```asm
+#macro dispatch_table(n: value) {
+    #for (i in 0 .. n) {
+        dq #ident(entry, i)
+    }
+}
+
+#const MAJOR = 1
+#const MINOR = 2
+#const BANNER = "tatum v" + str(MAJOR) + "." + str(MINOR)
+db BANNER, 0
+```
+
+- `#ident(...)` is hygienic (`..@<expansion-number>.<parts>`, the `#local` namespace) and may only be used inside a `#macro` body; `#sym(...)` is the explicit public form (`<parts>`, no prefix) and may also be used at top level.
+- Parts are substituted through the current scope and must each be one identifier or one non-negative integer; the first part must be an identifier. Anything else reports `EX073`.
+- A double-quoted string is a compile-time string value: `+` concatenates, `==`/`!=` compare byte-wise, and `str()` / `hex()` / `strlen()` / `substr()` operate on it. Mixing it with an integer reports `EX074`.
+
+## 2.10 Experiments
 
 1. Re-run §2.2 but write `db twice(21)` directly and read the `AS013` diagnostic, then fix it with a `#const`.
 2. Change the §2.6 example to `#const FEATURE = 2` and confirm the `#elseif` branch wins.
 3. Take the §2.3 loop and reintroduce `#var i = i + 1` to see the iteration-cap diagnostic, then fix it.
 4. Write a macro that generates a 256-entry jump table using `#for` + `#repeat`, and inspect it with `--emit-asm`.
 5. Use `#assert (__SECTION_SIZE__ == 8, "size check")` after emitting 8 bytes and confirm it passes/fails as you change the count.
+6. Turn the §2.9 jump table into an exported ISR table with `#sym(isr_, i)` and check the emitted names with `--emit-asm`.
 
 Authoritative detail: [`syntax-v0.1.md`](../syntax-v0.1.md) §3–§9.
 

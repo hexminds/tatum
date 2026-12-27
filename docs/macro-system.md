@@ -1,10 +1,10 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-28
 category: design
 source_of_truth: true
 ---
@@ -685,7 +685,7 @@ All three are built-in defaults and can be overridden with config keys `max-dept
 
 > This section is a design record. Sections 1–9 describe the `%`-prefixed macro preprocessor (`--syntax=nasm`); this section records the decisions behind the native `tatum` dialect's macro language, made on the former `exp/modern-macro` branch before it was merged and became the default dialect (`--syntax=tatum`). The lexer, parser, executor, assembler (including instruction encoding for a common x86-64 integer subset), and CLI integration have been implemented. Finalized rules are documented in [`docs/syntax-v0.1.md`](syntax-v0.1.md).
 >
-> Decisions left open below were later finalized by follow-up ADRs: ADR-0241 (`#include` / `#import`), ADR-0242 (macro expansion chain), ADR-0243 (operand parameter categories `reg` / `mem` / `imm`), ADR-0244 (identifier synthesis — explicitly not included), ADR-0250 / ADR-0255 / ADR-0256 (three-tier assembly-time introspection), and ADR-0253 (documentation comments). Those ADRs are normative in `syntax-v0.1.md`; this section is a historical snapshot of the design process. ADR-0261 (Proposed) would supersede ADR-0244, reopening identifier synthesis as hygienic `#ident(...)` / public `#sym(...)` and adding compile-time string values (`LVAL_STR`); it is not yet accepted or implemented.
+> Decisions left open below were later finalized by follow-up ADRs: ADR-0241 (`#include` / `#import`), ADR-0242 (macro expansion chain), ADR-0243 (operand parameter categories `reg` / `mem` / `imm`), ADR-0244 (identifier synthesis — later superseded by ADR-0261), ADR-0250 / ADR-0255 / ADR-0256 (three-tier assembly-time introspection), and ADR-0253 (documentation comments). Those ADRs are normative in `syntax-v0.1.md`; this section is a historical snapshot of the design process. ADR-0261 (Accepted) supersedes ADR-0244, reopening identifier synthesis as hygienic `#ident(...)` / public `#sym(...)` and adding compile-time string values (`LVAL_STR`); it is implemented and specified in `syntax-v0.1.md` §4.2.1 and §4.8.
 
 ### 10.1 Design Method
 
@@ -1309,6 +1309,8 @@ The `--syntax=tatum` (default) dialect runs **no text preprocessor**: it has its
 - `#var NAME = expr` — a mutable binding, assigned with `name = expr`; each expansion frame owns an independent instance.
 - `#local a, b` — a static declaration inside a macro body, processed at definition time; produces a fresh name `..@<expansion-number>.<name>` per expansion (for labels emitted as text).
 - `#import "lib.ttm" as alias` — loads another file as an isolated compile-time module; its top-scope `#const`/`#expr`/`#macro` are exported under `alias::NAME`.
+- `#ident(part, ...)` — statement-scoped identifier synthesis; allowed only inside a `#macro` body; the result is hygienic (`..@<expansion-number>.<parts>`).
+- `#sym(part, ...)` — statement-scoped public identifier synthesis; allowed inside a macro body and at top level; the result is the bare `<parts>` spelling.
 
 ### 12.2 Parameter Categories
 
@@ -1336,6 +1338,7 @@ Defaults are written `name[: class] = <tokens>`, contiguous at the end and follo
 - The parent scope of a macro expansion frame is the global scope: the body reads global `#const`/`#var`/`#expr`/macros but cannot see the call site's local block bindings.
 - Compile-time names (macros, `#const`, `#expr`) resolve **at execution time** against the current global environment — later definitions are visible, and mutual recursion works.
 - Undeclared identifiers stay literal and may intentionally define global labels.
+- `#ident(...)` and `#sym(...)` are statement-scoped forms, not compile-time values: the first synthesizes a hygienic name in the `#local` namespace, the second an explicit public name. Parts must each be one identifier or one non-negative integer, and the first part must be an identifier (`EX073` otherwise); `#ident` outside a macro body reports `EX072` and a name longer than 255 bytes reports `EX076`. See §12.6.
 
 ### 12.5 Limits and Diagnostics
 
@@ -1347,4 +1350,11 @@ Defaults are written `name[: class] = <tokens>`, contiguous at the end and follo
 
 - Diagnostics carry stable codes (rendered `file:line:column: error[EX015]: ...`) with the macro expansion chain as notes; the error-count limit is `--max-errors` (default 20).
 - Exceeding `max-depth` reports an error whose message includes the call chain (`gen_table -> gen_table -> ...`).
+
+### 12.6 Compile-Time Values and Strings
+
+- A compile-time value is tagged: `LVAL_INT` (signed 64-bit) or `LVAL_STR` (the raw bytes of a double-quoted string literal). `#const` / `#var` bind either kind, and `#expr` functions and macro `value` parameters return either kind.
+- `+` concatenates two `LVAL_STR` values; `==` / `!=` compare them byte-wise and yield `1` or `0`. There is no implicit int/string coercion: arithmetic, bitwise, shift, unary `-` / `~` and the ordering operators reject a string, and mixing an integer with a string in `+`, `==` or `!=` reports `EX074`. A string in a numeric-only context (`#if` condition, `#for` range, `#repeat` count) reports `EX074` as well; a single-quoted or backquoted string is not a compile-time value at all and reports `EX020`.
+- The pure string builtins are `str(x)` (base-10 decimal), `hex(n)` (lowercase hexadecimal without a `0x` prefix), `strlen(s)` (byte length) and `substr(s, start, len)` (byte slice). An out-of-range `substr` reports `EX075`; a synthesized string longer than 65,536 bytes reports `EX076`.
+- A `LVAL_STR` binding substituted into a normal statement emits one quoted string token, so `db BANNER, 0` consumes it exactly like a literal string.
 
