@@ -32,6 +32,18 @@ if(NOT TATUM_SANITIZE MATCHES "^(OFF|address|undefined|undefined-report)$")
         "TATUM_SANITIZE 只支持 OFF / address / undefined / undefined-report，收到：${TATUM_SANITIZE}")
 endif()
 
+# 独立二进制（tatum / tatum-dbg / tatum-link / tatum-ar / tatum-nm）的链接方式。
+# 默认 ON：Linux 等非 MSVC、非 Apple 平台静态链接（macOS 不支持 -static）。
+# sanitizer 树必须 OFF：ASan/UBSan 需要动态加载器，静态链接的 ASan 运行时在链接期
+# 报 undefined reference to _DYNAMIC（ADR-0268 的 CI 作业实测）。
+set(TATUM_STATIC_LINK "ON" CACHE STRING
+    "独立二进制是否静态链接（非 MSVC、非 Apple 平台）：ON / OFF")
+set_property(CACHE TATUM_STATIC_LINK PROPERTY STRINGS ON OFF)
+if(NOT TATUM_STATIC_LINK MATCHES "^(ON|OFF)$")
+    message(FATAL_ERROR
+        "TATUM_STATIC_LINK 只支持 ON / OFF，收到：${TATUM_STATIC_LINK}")
+endif()
+
 # =undefined / =undefined-report：未定义行为检查（ADR-0067 / ADR-0107）。
 # 与 =address 是两条独立的路：MSVC 没有 UBSan；官方 LLVM Windows 包里的
 # `clang_rt.ubsan_standalone` 按动态 CRT 编译并引用 MSVC 私有的 `__coe_win`

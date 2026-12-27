@@ -1,10 +1,10 @@
 ---
 title: Tatum Architecture
 doc_id: ARCH
-version: 0.58
+version: 0.59
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: design
 source_of_truth: true
 ---
@@ -259,7 +259,7 @@ Search order: probe absolute paths directly; for relative paths, current file di
 - Path concatenation accepts both `/` and `\` (`dir_of`).
 - Files are read/written in text mode (`\r\n` may be normalized on Windows).
 - Executables are output uniformly to `build/<config>/bin/` via single-config Ninja presets (`CMakePresets.json`: `build/debug/bin/`, `build/release/bin/`, TC-415).
-- Standalone binaries: MSVC uses the static C runtime (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded...`); GCC/Clang add `-static` on non-macOS platforms (macOS does not support it, keeping the system default).
+- Standalone binaries: MSVC uses the static C runtime (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded...`); GCC/Clang add `-static` on non-macOS platforms (macOS does not support it, keeping the system default). The `-static` link mode is a build-tree property: `TATUM_STATIC_LINK` (default `ON`) turns it off for sanitizer trees, where ASan/UBSan need a dynamic loader (`ADR-0268` CI job).
 
 Cross-platform notes (formerly [`AGENTS.md`](../AGENTS.md) §8, the criteria when differences arise):
 

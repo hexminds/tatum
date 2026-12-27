@@ -31,6 +31,13 @@ on:
 permissions:
   contents: read
 
+# Windows runners 的 stdout 编码是 cp1252：本仓 15 个 Python 脚本会打印中文消息，
+# 直接 print 会抛 UnicodeEncodeError（实测：ci run 52139253271 的 17 个 CTest
+# 用例因此失败）。本仓本地已由 tools/env_config.py:sanitized_env() 强制
+# PYTHONIOENCODING=utf-8（docs/process/environment-reproducibility.md §1），CI 同一口径。
+env:
+  PYTHONIOENCODING: utf-8
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.66
+version: 0.67
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: quality
 source_of_truth: true
 ---
@@ -292,6 +292,10 @@ cmake --build build-ubsan-report --target ubsan_probe
 1. ASan 运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），位于 `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`。缺了它进程以 **127 且无任何输出**退出——看着像「找不到 Tatum」，其实是找不到运行库。CTest 用例 `fuzz_smoke` 已由 CMake 自动注入该目录，手工跑才需要自己加 `PATH`。
 2. ASan 与发布构建的**静态 CRT（`/MT`）可以共存**，不必改 `CMAKE_MSVC_RUNTIME_LIBRARY`。这是本机实测结论，推翻了「MSVC ASan 必须 `/MD`」的常见说法；换工具链须重跑该实测（ADR-0055 §6）。
 3. `tools/bench/bench_assemble.py` 的计时**不得**在 ASan 树上取：插桩会让端到端慢 2–5 倍，那是验证成本，不是性能回归。
+
+**Python 输出编码**（`PYTHONIOENCODING=utf-8`）：本仓的 Python 工具会打印中文消息，若 stdout 的编码无法表示这些字符，脚本会以 `UnicodeEncodeError: 'charmap' codec` 中止。Windows 上由控制台代码页决定（cp1252 代码页无法编码中文）；GitHub Actions 的 Windows runner 用的是 cp1252，这就是 `.github/workflows/ci.yml` 在工作流级设 `PYTHONIOENCODING: utf-8` 的原因。本地已由 `tools/env_config.py:sanitized_env()` 强制同一变量（`docs/process/environment-reproducibility.md` §1）；从代码页为西文的老 `cmd.exe` 手工跑工具时需自行设置。
+
+**sanitizer 树动态链接**（`TATUM_STATIC_LINK=OFF`）：独立二进制（`tatum`、`tatum-dbg`、`tatum-link`、`tatum-ar`、`tatum-nm`）在非 MSVC、非 Apple 平台带 `-static` 链接。ASan/UBSan 需要动态加载器，静态链接的 sanitizer 运行时会在链接期报 `undefined reference to _DYNAMIC`——这正是 `sanitizers` CI 作业此前建不起来的原因。`TATUM_STATIC_LINK`（默认 `ON`）为这类树关掉静态链接；`.github/workflows/sanitizers.yml` 传 `OFF`。
 
 ## 3. 本机环境限制（实测）
 

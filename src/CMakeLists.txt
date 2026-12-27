@@ -126,8 +126,9 @@ add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c confi
 target_link_libraries(tatum PRIVATE tatum_pipeline)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
-# 独立二进制：非 MSVC 平台静态链接；macOS 不支持 -static，保持系统默认。
-if(NOT MSVC AND NOT APPLE)
+# 独立二进制：非 MSVC 平台静态链接（macOS 不支持 -static）；TATUM_STATIC_LINK=OFF
+# （sanitizer 树：ASan/UBSan 需要动态加载器）保持系统默认。
+if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
     target_link_options(tatum PRIVATE -static)
 endif()
 
@@ -148,7 +149,7 @@ add_executable(tatum-dbg dbg.c opts.c)
 target_link_libraries(tatum-dbg PRIVATE tatum_asm)
 target_compile_definitions(tatum-dbg PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
-if(NOT MSVC AND NOT APPLE)
+if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
     target_link_options(tatum-dbg PRIVATE -static)
 endif()
 
@@ -185,7 +186,7 @@ target_link_libraries(tatum-link PRIVATE tatum_util)
 target_compile_definitions(tatum-link PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-link PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/link)
 
-if(NOT MSVC AND NOT APPLE)
+if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
     target_link_options(tatum-link PRIVATE -static)
 endif()
 
@@ -209,7 +210,7 @@ target_link_libraries(tatum-ar PRIVATE tatum_util)
 target_compile_definitions(tatum-ar PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-ar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ar)
 
-if(NOT MSVC AND NOT APPLE)
+if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
     target_link_options(tatum-ar PRIVATE -static)
 endif()
 
@@ -240,7 +241,7 @@ target_include_directories(tatum-nm PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/nm
     ${CMAKE_CURRENT_SOURCE_DIR}/link)
 
-if(NOT MSVC AND NOT APPLE)
+if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
     target_link_options(tatum-nm PRIVATE -static)
 endif()
 

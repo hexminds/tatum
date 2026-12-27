@@ -1,10 +1,10 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.66
+version: 0.67
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 category: quality
 source_of_truth: true
 ---
@@ -298,6 +298,10 @@ Three pitfalls (measured in ADR-0055 §1, 2026-11-21):
 1. The ASan runtime is a **dynamic DLL** (`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`) under `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`. Without it the process exits with **127 and no output** — it looks like "Tatum not found" but is actually a missing runtime library. CTest case `fuzz_smoke` injects that directory automatically via CMake; only manual runs need to add `PATH` themselves.
 2. ASan **coexists** with the release build's **static CRT (`/MT`)**; there is no need to change `CMAKE_MSVC_RUNTIME_LIBRARY`. This is a local empirical result overturning the common claim that "MSVC ASan requires `/MD`"; changing toolchains requires re-running that measurement (ADR-0055 §6).
 3. Timing from `tools/bench/bench_assemble.py` **must not** be taken on an ASan tree: instrumentation slows end-to-end by 2–5×, which is a verification cost, not a performance regression.
+
+**Python output encoding** (`PYTHONIOENCODING=utf-8`): the repository's Python tools print Chinese messages, so a stdout whose encoding cannot represent them aborts the script with `UnicodeEncodeError: 'charmap' codec`. On Windows the console code page decides (a cp1252 code page cannot encode Chinese); the GitHub Actions Windows runners use cp1252, which is why `.github/workflows/ci.yml` sets `PYTHONIOENCODING: utf-8` at the workflow level. Locally `tools/env_config.py:sanitized_env()` already forces the same variable (`docs/process/environment-reproducibility.md` §1); set it by hand when running a tool from a legacy `cmd.exe` with a Western code page.
+
+**Sanitizer trees link dynamically** (`TATUM_STATIC_LINK=OFF`): the standalone binaries (`tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm`) link with `-static` on non-MSVC, non-Apple platforms. ASan/UBSan need a dynamic loader, and a statically linked sanitizer runtime fails at link time with `undefined reference to _DYNAMIC` — the reason the `sanitizers` CI job could not build. `TATUM_STATIC_LINK` (default `ON`) turns the static link off for such trees; `.github/workflows/sanitizers.yml` passes `OFF`.
 
 ## 3. Local environment limits (measured)
 
