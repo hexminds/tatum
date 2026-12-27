@@ -395,6 +395,7 @@ static void test_bin_coff64(void) {
 
     link_image_init(&img, 0);
     CHECK(link_coff_load_mem("c64.obj", obj, len, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(img.bits, 64);
     CHECK_I64(cap.errors, 0);
     CHECK(link_imports_resolve(&img, NULL, 0));

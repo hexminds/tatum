@@ -10,7 +10,8 @@
   3 same_size —— 大小相同可丢弃（成功），大小不同报 LK004；
   4 exact     —— 内容相同可丢弃（成功），内容不同报 LK004；
   5 assoc     —— 随主 COMDAT 一起丢弃（成功且内容只出现一次）；
-  6 largest   —— 不误报重复（丢弃较早副本需要延迟布局，见 BUG-073）。
+  6 largest   —— 只发射较大的一份（较早副本在布局前丢弃，TC-468）；附大节 + 后续
+                 非 COMDAT 节的 VMA 检查。
 
 不运行宿主产物：所有断言都是退出码、诊断码与 PE 镜像字节。
 """
@@ -53,6 +54,21 @@ def section_bytes(data, name=".text"):
     for nm, body in pe_sections(data):
         if nm == name:
             return body
+    raise AssertionError("PE 输出里没有 %s 节" % name)
+
+
+def section_rva(data, name):
+    """返回 PE32+ 镜像中指定节的 VirtualAddress。"""
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    coff = pe + 4
+    nsec = struct.unpack_from("<H", data, coff + 2)[0]
+    optsz = struct.unpack_from("<H", data, coff + 16)[0]
+    sh = coff + 20 + optsz
+    for i in range(nsec):
+        base = sh + i * 40
+        nm = data[base:base + 8].rstrip(b"\0").decode("ascii", "replace")
+        if nm == name:
+            return struct.unpack_from("<I", data, base + 12)[0]
     raise AssertionError("PE 输出里没有 %s 节" % name)
 
 
@@ -128,14 +144,35 @@ def main():
         assert p.returncode == 1 and "LK004" in p.stderr, \
             "exact 内容不同应报 LK004/1：rc=%d %s" % (p.returncode, p.stderr)
 
-        # ---- 6 largest：不报重复错误。跨输入的节是即时布局的，丢弃较早
-        # 那份副本还需要延迟布局，当前实现只把 leader 重定向到较大的副本
-        # 并把旧字节留在输出里（见 .ai/bug-log.md BUG-073），所以这里只
-        # 断言「largest 不会误报 LK004」。 ----
+        # ---- 6 largest：只发射较大的一份，较早副本不进入镜像（TC-468）。 ----
         la = asm("larg_a", comdat("largest", "    db 0xAA\n    ret\n"))
         lb = asm("larg_b", comdat("largest", "    db 0xBB\n    nop\n    ret\n"))
-        p, _ = link("largest", [la, lb])
+        p, largest_out = link("largest", [la, lb])
         assert p.returncode == 0, "largest 应成功（不报 LK004）：%s%s" % (p.stdout, p.stderr)
+        largest_bytes = largest_out.read_bytes()
+        assert section_bytes(largest_bytes) == b"\xBB\x90\xC3", \
+            "largest 应只保留较大副本：%s" % section_bytes(largest_bytes).hex()
+        # 可复现：同一输入两次链接逐字节一致。
+        p, largest_out2 = link("largest2", [la, lb])
+        assert p.returncode == 0 and largest_out2.read_bytes() == largest_bytes
+
+        # ---- 6 largest + 后续非 COMDAT 节：VMA 随胜出副本大小前移。 ----
+        # 第一份 0x800 字节，第二份 0x801 字节：修复后 .text 大小 0x801，
+        # .data 的 RVA 为 0x2000；双份发射时 .text 为 0x1001，.data 会落到
+        # 0x3000。
+        ba = asm("larg_big_a", comdat("largest", "    times 0x800 db 0xAA\n"))
+        bb = asm("larg_big_b",
+                 comdat("largest", "    times 0x801 db 0xBB\n") +
+                 "section .data\n    db 0x5A, 0x6B\n")
+        p, big_out = link("largest_big", [ba, bb])
+        assert p.returncode == 0, "largest 大节应成功：%s%s" % (p.stdout, p.stderr)
+        big_bytes = big_out.read_bytes()
+        text = section_bytes(big_bytes)
+        assert len(text) == 0x801 and text == b"\xBB" * 0x801, \
+            "largest 大节应只保留较大副本：size=%d" % len(text)
+        assert section_bytes(big_bytes, ".data") == b"\x5A\x6B"
+        assert section_rva(big_bytes, ".data") == 0x2000, \
+            "largest 胜出后 .data 的 RVA 应为 0x2000：0x%x" % section_rva(big_bytes, ".data")
 
         # ---- 5 assoc：关联节随主 COMDAT 一起丢弃，内容只出现一次。 ----
         aa = asm("assoc_a",

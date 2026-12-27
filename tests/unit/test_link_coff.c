@@ -90,6 +90,7 @@ static void test_read(void) {
 
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("t.obj", buf, len, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(img.n_inputs, 1);
     CHECK_I64(img.n_secs, 1);
     if (img.n_secs == 1) {
@@ -117,6 +118,7 @@ static void test_read(void) {
     LinkImage img32;
     link_image_init(&img32, 0x400000);
     CHECK(link_coff_load_mem("t32.obj", i386, i386len, &img32));
+    CHECK(link_coff_flush(&img32));
     CHECK_I64(img32.bits, 32);
     CHECK_I64(img32.n_secs, 1);
     if (img32.n_secs == 1) {
@@ -178,6 +180,7 @@ static void test_long_symbols(void) {
     link_image_init(&img, 0x140000000);
 
     CHECK(link_coff_load_mem("long.obj", buf, longlen, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(cap.errors, 0);
     if (img.secs[0].n_relocs == 1) {
         CHECK_STR(img.secs[0].relocs[0].sym, longname);
@@ -203,6 +206,7 @@ static void test_long_symbols(void) {
     LinkImage img2;
     link_image_init(&img2, 0x140000000);
     CHECK(link_coff_load_mem("long2.obj", buf2, longlen, &img2));
+    CHECK(link_coff_flush(&img2));
     CHECK_I64(cap.errors, 0);
     if (img2.secs[0].n_relocs == 1) {
         CHECK_STR(img2.secs[0].relocs[0].sym, longname);
@@ -256,13 +260,15 @@ static void test_comdat(void) {
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", a, alen, &img));
     CHECK(link_coff_load_mem("b.obj", b, blen, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(cap.errors, 0);
     /* Second COMDAT ANY copy dropped -> .text size stays 4, not 8/20. */
     CHECK_I64(img.secs[0].size, 4);
     CHECK(link_sym_find(&img, "fn_com") >= 0);
 
     /* NODUPLICATES (1) against existing symbol must fail with LK004. */
-    CHECK(!link_coff_load_mem("n.obj", nodup, nlen, &img));
+    CHECK(link_coff_load_mem("n.obj", nodup, nlen, &img));
+    CHECK(!link_coff_flush(&img));
     CHECK_STR(cap.last_code, "LK004");
 
     link_image_free(&img);
@@ -465,13 +471,15 @@ static void test_comdat_selection_rules(void) {
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
     CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(cap.errors, 0);
     link_image_free(&img);
 
     l2 = build_comdat_sel_obj(o2, 3, p8, 8, "fn_ss");
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
-    CHECK(!link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(!link_coff_flush(&img));
     CHECK_STR(cap.last_code, "LK004");
     link_image_free(&img);
 
@@ -482,29 +490,39 @@ static void test_comdat_selection_rules(void) {
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
     CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(cap.errors, 0);
     link_image_free(&img);
 
     l2 = build_comdat_sel_obj(o2, 4, p4b, 4, "fn_em");
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
-    CHECK(!link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(!link_coff_flush(&img));
     CHECK_STR(cap.last_code, "LK004");
     link_image_free(&img);
 
-    /* LARGEST (6): newer strictly larger section redirects leader symbol. */
+    /* LARGEST (6): newer strictly larger section wins; only one copy is laid out. */
     cap.errors = 0;
     l1 = build_comdat_sel_obj(o1, 6, p4a, 4, "fn_lg");
     l2 = build_comdat_sel_obj(o2, 6, p8, 8, "fn_lg");
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_flush(&img));
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.n_secs, 1);
+    if (img.n_secs == 1) {
+        CHECK_I64(img.secs[0].size, 8);
+        if (img.secs[0].size == 8 && img.secs[0].data) {
+            CHECK(memcmp(img.secs[0].data, p8, 8) == 0);
+        }
+    }
     int si = link_sym_find(&img, "fn_lg");
     CHECK(si >= 0);
-    uint64_t off_first = img.syms[si].off;
-    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
-    CHECK_I64(cap.errors, 0);
-    si = link_sym_find(&img, "fn_lg");
-    CHECK(si >= 0 && img.syms[si].off > off_first);
+    if (si >= 0) {
+        CHECK_I64(img.syms[si].off, 0);
+    }
     link_image_free(&img);
 
     /* ASSOCIATIVE (5): dropped iff associated primary section is dropped. */
@@ -514,6 +532,7 @@ static void test_comdat_selection_rules(void) {
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
     CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(cap.errors, 0);
     CHECK(link_sym_find(&img, "aux_a1") >= 0);
     CHECK(link_sym_find(&img, "aux_a2") < 0);
@@ -525,8 +544,85 @@ static void test_comdat_selection_rules(void) {
     l2 = build_comdat_sel_obj(o2, 1, p4a, 4, "fn_nd");
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
-    CHECK(!link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(!link_coff_flush(&img));
     CHECK_STR(cap.last_code, "LK004");
+    link_image_free(&img);
+
+    diag_unbind(prev);
+}
+
+/* TC-468 / BUG-073: LARGEST must emit exactly one copy, the larger one. */
+static void test_comdat_largest_deferred(void) {
+    uint8_t o1[512], o2[512];
+    const uint8_t p2[2] = {0xAA, 0xC3};
+    const uint8_t p3[3] = {0xBB, 0x90, 0xC3};
+    const uint8_t p4a[4] = {0x90, 0x90, 0x90, 0xC3};
+    const uint8_t p4b[4] = {0xCC, 0xCC, 0xCC, 0xC3};
+    const uint8_t p8[8] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0xC3};
+
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    /* Later strictly larger copy wins; the earlier copy is not emitted. */
+    size_t l1 = build_comdat_sel_obj(o1, 6, p2, 2, "fn_lg2");
+    size_t l2 = build_comdat_sel_obj(o2, 6, p3, 3, "fn_lg2");
+    LinkImage img;
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_flush(&img));
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.n_secs, 1);
+    if (img.n_secs == 1) {
+        CHECK_I64(img.secs[0].size, 3);
+        if (img.secs[0].size == 3 && img.secs[0].data) {
+            CHECK(memcmp(img.secs[0].data, p3, 3) == 0);
+        }
+    }
+    int si = link_sym_find(&img, "fn_lg2");
+    CHECK(si >= 0);
+    if (si >= 0) {
+        CHECK_I64(img.syms[si].off, 0);
+    }
+    link_image_free(&img);
+
+    /* Equal sizes: the first copy is kept, no diagnostic. */
+    cap.errors = 0;
+    l1 = build_comdat_sel_obj(o1, 6, p4a, 4, "fn_lge");
+    l2 = build_comdat_sel_obj(o2, 6, p4b, 4, "fn_lge");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_flush(&img));
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.n_secs, 1);
+    if (img.n_secs == 1) {
+        CHECK_I64(img.secs[0].size, 4);
+        if (img.secs[0].size == 4 && img.secs[0].data) {
+            CHECK(memcmp(img.secs[0].data, p4a, 4) == 0);
+        }
+    }
+    link_image_free(&img);
+
+    /* Larger first: the first copy is kept, no diagnostic. */
+    cap.errors = 0;
+    l1 = build_comdat_sel_obj(o1, 6, p8, 8, "fn_lgf");
+    l2 = build_comdat_sel_obj(o2, 6, p4a, 4, "fn_lgf");
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", o1, l1, &img));
+    CHECK(link_coff_load_mem("b.obj", o2, l2, &img));
+    CHECK(link_coff_flush(&img));
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.n_secs, 1);
+    if (img.n_secs == 1) {
+        CHECK_I64(img.secs[0].size, 8);
+        if (img.secs[0].size == 8 && img.secs[0].data) {
+            CHECK(memcmp(img.secs[0].data, p8, 8) == 0);
+        }
+    }
     link_image_free(&img);
 
     diag_unbind(prev);
@@ -536,6 +632,7 @@ static void run_tests(void) {
     test_read();
     test_comdat();
     test_comdat_selection_rules();
+    test_comdat_largest_deferred();
     test_long_symbols();
     test_bounded_string_table_name();
     test_objfmt_coff_name_boundaries();

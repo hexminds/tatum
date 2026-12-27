@@ -134,12 +134,59 @@ typedef struct {
     uint64_t size;
 } LinkDbgSym;
 
+/* Deferred COFF input (TC-468): a parsed input waiting for the flush that runs
+ * COMDAT selection across all pending inputs before merging them in order. */
+typedef struct {
+    char *name; /* owned section name */
+    uint32_t size;
+    uint32_t flags;
+    bool bss;
+    bool dropped; /* pre-dropped, COMDAT loser, or associative drop */
+    bool comdat;  /* IMAGE_SCN_LNK_COMDAT */
+    /* Archive-member LARGEST replacement (BUG-073 boundary): the earlier copy
+     * was already merged, so its leader symbol is redirected to this section. */
+    bool replace_leader;
+    uint8_t sel;    /* IMAGE_COMDAT_SELECT_* (0 when absent) */
+    uint16_t assoc; /* 1-based associated section for sel 5 */
+    char *leader;   /* owned COMDAT leader symbol name */
+    uint8_t *bytes; /* owned raw bytes; NULL for bss or empty */
+    int merged;     /* output section index, -1 when dropped */
+    uint64_t base;  /* offset within the output section */
+} CoffPendSec;
+
+typedef struct {
+    char *name; /* owned symbol name (NULL for aux slots) */
+    uint32_t value;
+    int16_t secnum;
+    uint16_t type;
+    uint8_t storage;
+    bool primary; /* false for aux slots */
+} CoffPendSym;
+
+typedef struct {
+    uint32_t vaddr;
+    uint32_t symidx;
+    uint16_t type;
+} CoffPendReloc;
+
+typedef struct {
+    char *src; /* owned input name */
+    bool is64;
+    CoffPendSec *secs;
+    uint16_t nsec;
+    CoffPendSym *syms;
+    uint32_t nsyms;
+    CoffPendReloc **relocs; /* per section, NULL when none */
+    size_t *nrelocs;
+} CoffPending;
+
 /* COFF COMDAT selection record (ADR-0270 Slice C / TC-447). */
 typedef struct {
     char *name;
     uint8_t sel;
     uint32_t size;
-    uint8_t *data; /* owned copy of raw bytes for EXACT_MATCH; NULL for bss */
+    uint8_t *data;       /* owned copy of raw bytes for EXACT_MATCH; NULL for bss */
+    CoffPendSec *winner; /* pending section supplying the kept copy (NULL after flush) */
 } LinkComdat;
 
 /* ELF64 GOT slot entry (ADR-0270 Slice D / TC-448). */
@@ -153,6 +200,9 @@ typedef struct {
     size_t n_secs, cap_secs;
     LinkComdat *comdats;
     size_t n_comdats, cap_comdats;
+    /* Deferred COFF inputs (TC-468); merged and freed by link_coff_flush(). */
+    CoffPending *pending_coff;
+    size_t n_pending_coff, cap_pending_coff;
     LinkGotEntry *got_entries;
     size_t n_got_entries, cap_got_entries;
     LinkSym *syms;
@@ -260,6 +310,8 @@ bool link_image_add_needed(LinkImage *img, const char *name);
 /* COFF 读取（link_coff.c）。 */
 bool link_coff_load_file(const char *path, LinkImage *img);
 bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img);
+/* Merge all queued COFF inputs (COMDAT selection then per-input merge). */
+bool link_coff_flush(LinkImage *img);
 
 /* DLL 导出表（link_import.c）。 */
 bool link_dll_load_file(const char *path, const char *name, LinkDll *out);

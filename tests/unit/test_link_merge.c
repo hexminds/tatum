@@ -119,6 +119,7 @@ static void test_merge(void) {
     link_image_init(&img, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", a, len_a, &img));
     CHECK(link_coff_load_mem("b.obj", b, len_b, &img));
+    CHECK(link_coff_flush(&img));
     CHECK_I64(img.n_inputs, 2);
     CHECK_I64(img.n_secs, 1);
     if (img.n_secs == 1) {
@@ -144,7 +145,8 @@ static void test_merge(void) {
     LinkImage dup;
     link_image_init(&dup, 0x140000000);
     CHECK(link_coff_load_mem("a.obj", a, len_a, &dup));
-    CHECK(!link_coff_load_mem("c.obj", a, len_a, &dup));
+    CHECK(link_coff_load_mem("c.obj", a, len_a, &dup));
+    CHECK(!link_coff_flush(&dup));
     CHECK_STR(cap.last_code, "LK004");
     link_image_free(&dup);
 
@@ -152,6 +154,7 @@ static void test_merge(void) {
     LinkImage undef;
     link_image_init(&undef, 0x140000000);
     CHECK(link_coff_load_mem("b.obj", b, len_b, &undef));
+    CHECK(link_coff_flush(&undef));
     CHECK(!link_imports_resolve(&undef, NULL, 0));
     CHECK_STR(cap.last_code, "LK005");
     link_image_free(&undef);

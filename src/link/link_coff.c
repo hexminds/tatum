@@ -37,20 +37,6 @@ enum {
     COFF_REL_I386_REL32 = 0x0014
 };
 
-typedef struct {
-    char *name;
-    uint32_t size;
-    uint32_t raw_ptr;
-    uint32_t rel_ptr;
-    uint32_t virt_size;
-    uint16_t nrel;
-    uint32_t flags;
-    bool bss;
-    bool dropped;
-    int merged;
-    uint64_t base;
-} CSection;
-
 static bool in_range(size_t off, size_t len, size_t total) {
     return off <= total && len <= total - off;
 }
@@ -186,7 +172,51 @@ static bool map_reloc(uint16_t type, bool is64, LinkRelocKind *kind, size_t *wid
     }
 }
 
-bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img) {
+static void coff_pending_free_node(CoffPending *node) {
+    if (!node) {
+        return;
+    }
+    free(node->src);
+    for (uint16_t i = 0; i < node->nsec; i++) {
+        free(node->secs[i].name);
+        free(node->secs[i].leader);
+        free(node->secs[i].bytes);
+    }
+    free(node->secs);
+    if (node->syms) {
+        for (uint32_t i = 0; i < node->nsyms; i++) {
+            free(node->syms[i].name);
+        }
+        free(node->syms);
+    }
+    if (node->relocs) {
+        for (uint16_t i = 0; i < node->nsec; i++) {
+            free(node->relocs[i]);
+        }
+        free(node->relocs);
+    }
+    free(node->nrelocs);
+    memset(node, 0, sizeof *node);
+}
+
+/* Release every queued input (also drops the queue array, which link_image_free
+ * does not know about). */
+static void coff_pending_clear(LinkImage *img) {
+    for (size_t i = 0; i < img->n_pending_coff; i++) {
+        coff_pending_free_node(&img->pending_coff[i]);
+    }
+    free(img->pending_coff);
+    img->pending_coff = NULL;
+    img->n_pending_coff = 0;
+    img->cap_pending_coff = 0;
+}
+
+/* Parse one COFF input into a pending node without touching the image. All
+ * structural validation happens here; COMDAT selection and merging are deferred
+ * to link_coff_flush() (TC-468). */
+static bool coff_parse(const char *name, const uint8_t *data, size_t len, LinkImage *img,
+                       CoffPending *out) {
+    memset(out, 0, sizeof *out);
     const char *src = name ? name : "tatum-link";
     img->coff = true;
     if (!data || len < 20) {
@@ -241,212 +271,342 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
         }
     }
 
-    CSection *cs = (CSection *)tatum_xmalloc((nsec ? (size_t)nsec : 1) * sizeof *cs);
-    memset(cs, 0, (nsec ? (size_t)nsec : 1) * sizeof *cs);
+    out->src = str_dup(src);
+    out->is64 = is64;
+    out->nsec = nsec;
+    size_t nsc = nsec ? (size_t)nsec : 1;
+    out->secs = (CoffPendSec *)tatum_xmalloc(nsc * sizeof *out->secs);
+    memset(out->secs, 0, nsc * sizeof *out->secs);
+    out->relocs = (CoffPendReloc **)tatum_xmalloc(nsc * sizeof *out->relocs);
+    memset(out->relocs, 0, nsc * sizeof *out->relocs);
+    out->nrelocs = (size_t *)tatum_xmalloc(nsc * sizeof *out->nrelocs);
+    memset(out->nrelocs, 0, nsc * sizeof *out->nrelocs);
 
     bool ok = true;
     for (uint16_t i = 0; ok && i < nsec; i++) {
         const uint8_t *sh = data + shoff + (size_t)i * 40;
-        cs[i].name = coff_name(sh, strtab, strsize);
-        if (!cs[i].name) {
+        CoffPendSec *sec = &out->secs[i];
+        sec->merged = -1;
+        sec->name = coff_name(sh, strtab, strsize);
+        if (!sec->name) {
             diag_error_c("LK002", src, 0, "bad section name");
             ok = false;
             break;
         }
-        cs[i].virt_size = link_rd32(sh + 8);
-        cs[i].size = link_rd32(sh + 16);
-        cs[i].raw_ptr = link_rd32(sh + 20);
-        cs[i].rel_ptr = link_rd32(sh + 24);
-        cs[i].nrel = link_rd16(sh + 32);
-        cs[i].flags = link_rd32(sh + 36);
-        cs[i].bss = (cs[i].flags & COFF_SEC_UNINIT) != 0 || cs[i].raw_ptr == 0;
-        if (cs[i].bss && cs[i].size == 0) {
-            cs[i].size = cs[i].virt_size;
+        uint32_t virt_size = link_rd32(sh + 8);
+        uint32_t raw_ptr = link_rd32(sh + 20);
+        uint32_t rel_ptr = link_rd32(sh + 24);
+        uint16_t nrel = link_rd16(sh + 32);
+        sec->size = link_rd32(sh + 16);
+        sec->flags = link_rd32(sh + 36);
+        sec->bss = (sec->flags & COFF_SEC_UNINIT) != 0 || raw_ptr == 0;
+        if (sec->bss && sec->size == 0) {
+            sec->size = virt_size;
         }
-        if (!cs[i].bss && cs[i].size > 0 && !in_range(cs[i].raw_ptr, cs[i].size, len)) {
-            diag_error_c("LK002", src, 0, "section '%s' raw data is out of range", cs[i].name);
+        if (!sec->bss && sec->size > 0 && !in_range(raw_ptr, sec->size, len)) {
+            diag_error_c("LK002", src, 0, "section '%s' raw data is out of range", sec->name);
             ok = false;
             break;
         }
-        if (cs[i].nrel > 0 && !in_range(cs[i].rel_ptr, (size_t)cs[i].nrel * 10, len)) {
+        if (nrel > 0 && !in_range(rel_ptr, (size_t)nrel * 10, len)) {
             diag_error_c("LK002", src, 0, "section '%s' relocation table is out of range",
-                         cs[i].name);
+                         sec->name);
             ok = false;
             break;
         }
-        if (coff_dropped(cs[i].name, cs[i].flags)) {
-            cs[i].dropped = true;
-            cs[i].merged = -1;
+        if (coff_dropped(sec->name, sec->flags)) {
+            sec->dropped = true;
             continue;
         }
-        if (img->kex && cs[i].size && (cs[i].flags & 0xA0000000u) == 0xA0000000u) {
-            diag_error_c("LK008", src, 0, "KEX section '%s' is writable and executable",
-                         cs[i].name);
+        if (img->kex && sec->size && (sec->flags & 0xA0000000u) == 0xA0000000u) {
+            diag_error_c("LK008", src, 0, "KEX section '%s' is writable and executable", sec->name);
             ok = false;
             break;
+        }
+        sec->comdat = (sec->flags & COFF_SEC_COMDAT) != 0;
+        if (!sec->bss && sec->size > 0) {
+            sec->bytes = (uint8_t *)tatum_xmalloc(sec->size);
+            memcpy(sec->bytes, data + raw_ptr, sec->size);
+        }
+        if (nrel > 0) {
+            out->relocs[i] = (CoffPendReloc *)tatum_xmalloc((size_t)nrel * sizeof *out->relocs[i]);
+            out->nrelocs[i] = nrel;
+            for (uint16_t r = 0; r < nrel; r++) {
+                const uint8_t *rp = data + rel_ptr + (size_t)r * 10;
+                out->relocs[i][r].vaddr = link_rd32(rp + 0);
+                out->relocs[i][r].symidx = link_rd32(rp + 4);
+                out->relocs[i][r].type = link_rd16(rp + 8);
+            }
         }
     }
 
-    /* COMDAT selection rules (IMAGE_SCN_LNK_COMDAT, ADR-0270 Slice C / TC-447):
-     * 1=NODUPLICATES (let link_sym_add report LK004), 2=ANY (drop dup),
-     * 3=SAME_SIZE (drop iff size matches else LK004), 4=EXACT_MATCH (drop iff
-     * size and bytes match else LK004), 5=ASSOCIATIVE (drop iff assoc section
-     * is dropped), 6=LARGEST (keep larger; redirect leader symbol if newer is
-     * strictly larger). */
-    bool *comdat_replace = NULL;
+    /* Symbol table: decode names, validate section numbers, and capture COMDAT
+     * selection/leader metadata (IMAGE_SCN_LNK_COMDAT, ADR-0270 Slice C). */
     if (ok && nsyms > 0) {
-        size_t nsc = nsec ? (size_t)nsec : 1;
-        uint8_t *comdat_sel = (uint8_t *)tatum_xmalloc(nsc * sizeof *comdat_sel);
-        uint16_t *comdat_assoc = (uint16_t *)tatum_xmalloc(nsc * sizeof *comdat_assoc);
-        char **comdat_sym = (char **)tatum_xmalloc(nsc * sizeof *comdat_sym);
-        comdat_replace = (bool *)tatum_xmalloc(nsc * sizeof *comdat_replace);
-        memset(comdat_sel, 0, nsc * sizeof *comdat_sel);
-        memset(comdat_assoc, 0, nsc * sizeof *comdat_assoc);
-        memset(comdat_sym, 0, nsc * sizeof *comdat_sym);
-        memset(comdat_replace, 0, nsc * sizeof *comdat_replace);
+        out->nsyms = nsyms;
+        out->syms = (CoffPendSym *)tatum_xmalloc((size_t)nsyms * sizeof *out->syms);
+        memset(out->syms, 0, (size_t)nsyms * sizeof *out->syms);
         for (uint32_t i = 0; i < nsyms;) {
             const uint8_t *ent = data + symoff + (size_t)i * 18;
             uint8_t naux = ent[17];
             if ((size_t)i + 1 + naux > nsyms) {
+                diag_error_c("LK002", src, 0, "symbol aux entries are out of range");
+                ok = false;
                 break;
             }
+            char *symname = coff_name(ent, strtab, strsize);
+            if (!symname) {
+                diag_error_c("LK002", src, 0, "bad symbol name");
+                ok = false;
+                break;
+            }
+            uint32_t value = link_rd32(ent + 8);
             int16_t secnum = (int16_t)link_rd16(ent + 12);
+            uint16_t type = link_rd16(ent + 14);
             uint8_t storage = ent[16];
-            if (secnum > 0 && (uint16_t)secnum <= nsec &&
-                (cs[secnum - 1].flags & COFF_SEC_COMDAT)) {
-                size_t si_sec = (size_t)(secnum - 1);
-                if (storage == 3 && naux >= 1 && comdat_sel[si_sec] == 0) {
-                    const uint8_t *aux = ent + 18;
-                    comdat_assoc[si_sec] = link_rd16(aux + 12);
-                    comdat_sel[si_sec] = aux[14];
-                } else if (storage == 2 && !comdat_sym[si_sec]) {
-                    comdat_sym[si_sec] = coff_name(ent, strtab, strsize);
+            if (secnum > 0 && (uint16_t)secnum > nsec) {
+                diag_error_c("LK002", src, 0, "symbol '%s' has invalid section %d", symname,
+                             (int)secnum);
+                free(symname);
+                ok = false;
+                break;
+            }
+            CoffPendSym *ps = &out->syms[i];
+            ps->name = symname;
+            ps->value = value;
+            ps->secnum = secnum;
+            ps->type = type;
+            ps->storage = storage;
+            ps->primary = true;
+            if (secnum > 0) {
+                CoffPendSec *sec = &out->secs[secnum - 1];
+                if (sec->flags & COFF_SEC_COMDAT) {
+                    if (storage == 3 && naux >= 1 && sec->sel == 0) {
+                        const uint8_t *aux = ent + 18;
+                        sec->assoc = link_rd16(aux + 12);
+                        sec->sel = aux[14];
+                    } else if (storage == 2 && !sec->leader) {
+                        sec->leader = str_dup(symname);
+                    }
                 }
             }
             i += 1 + naux;
         }
-        for (uint16_t i = 0; ok && i < nsec; i++) {
-            if (!(cs[i].flags & COFF_SEC_COMDAT) || cs[i].dropped || !comdat_sym[i]) {
+    }
+
+    if (ok) {
+        if (img->n_pending_coff == img->cap_pending_coff) {
+            size_t cap = img->cap_pending_coff ? img->cap_pending_coff * 2 : 4;
+            img->pending_coff =
+                (CoffPending *)tatum_xrealloc(img->pending_coff, cap * sizeof *img->pending_coff);
+            img->cap_pending_coff = cap;
+        }
+        img->pending_coff[img->n_pending_coff++] = *out;
+        memset(out, 0, sizeof *out);
+        return true;
+    }
+    coff_pending_free_node(out);
+    return false;
+}
+
+bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img) {
+    CoffPending node;
+    if (coff_parse(name, data, len, img, &node)) {
+        return true;
+    }
+    /* The link is aborted by the caller; drop any inputs queued before this one. */
+    coff_pending_clear(img);
+    return false;
+}
+
+static int coff_comdat_find(const LinkImage *img, const char *name) {
+    for (size_t i = 0; i < img->n_comdats; i++) {
+        if (strcmp(img->comdats[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* Whether merging pending inputs [0, upto_node) would have defined `name` in
+ * img->syms with sec >= 0, which is what the eager selection loop tested. */
+static bool coff_pending_name_defined(const LinkImage *img, size_t upto_node, const char *name) {
+    for (size_t n = 0; n < upto_node && n < img->n_pending_coff; n++) {
+        const CoffPending *node = &img->pending_coff[n];
+        for (uint32_t i = 0; i < node->nsyms; i++) {
+            const CoffPendSym *ps = &node->syms[i];
+            if (!ps->primary) {
                 continue;
             }
-            uint8_t sel = comdat_sel[i];
-            if (sel == 1 || sel == 5) {
-                continue; /* NODUPLICATES reports LK004 in link_sym_add; ASSOCIATIVE handled below
-                           */
-            }
-            int existing = link_sym_find(img, comdat_sym[i]);
-            int rec_idx = -1;
-            for (size_t c = 0; c < img->n_comdats; c++) {
-                if (strcmp(img->comdats[c].name, comdat_sym[i]) == 0) {
-                    rec_idx = (int)c;
-                    break;
+            if (ps->secnum > 0) {
+                if ((uint16_t)ps->secnum > node->nsec) {
+                    continue;
                 }
+                const CoffPendSec *sec = &node->secs[ps->secnum - 1];
+                if (sec->dropped) {
+                    continue;
+                }
+                if ((ps->storage == 2 || ps->storage == 105) && strcmp(ps->name, name) == 0) {
+                    return true;
+                }
+            } else if (ps->secnum == 0 && ps->storage == 2 && ps->value > 0 &&
+                       strcmp(ps->name, name) == 0) {
+                return true;
             }
-            if (existing >= 0 && img->syms[existing].sec >= 0) {
+        }
+    }
+    return false;
+}
+
+static LinkComdat *coff_comdat_add(LinkImage *img, const char *name, uint8_t sel,
+                                   CoffPendSec *sec) {
+    if (img->n_comdats == img->cap_comdats) {
+        size_t cap = img->cap_comdats ? img->cap_comdats * 2 : 8;
+        img->comdats = (LinkComdat *)tatum_xrealloc(img->comdats, cap * sizeof *img->comdats);
+        img->cap_comdats = cap;
+    }
+    LinkComdat *rec = &img->comdats[img->n_comdats++];
+    memset(rec, 0, sizeof *rec);
+    rec->name = str_dup(name);
+    rec->sel = sel;
+    rec->size = sec->size;
+    if (!sec->bss && sec->size > 0 && sec->bytes) {
+        rec->data = (uint8_t *)tatum_xmalloc(sec->size);
+        memcpy(rec->data, sec->bytes, sec->size);
+    }
+    rec->winner = sec;
+    return rec;
+}
+
+static void coff_propagate_assoc(CoffPending *node) {
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (uint16_t i = 0; i < node->nsec; i++) {
+            CoffPendSec *sec = &node->secs[i];
+            if (sec->dropped || !sec->comdat || sec->sel != 5) {
+                continue;
+            }
+            uint16_t a = sec->assoc;
+            if (a > 0 && a <= node->nsec && node->secs[a - 1].dropped) {
+                sec->dropped = true;
+                sec->merged = -1;
+                changed = true;
+            }
+        }
+    }
+}
+
+/* COMDAT selection rules (IMAGE_SCN_LNK_COMDAT, ADR-0270 Slice C / TC-447):
+ * 1=NODUPLICATES (let link_sym_add report LK004), 2=ANY (drop dup),
+ * 3=SAME_SIZE (drop iff size matches else LK004), 4=EXACT_MATCH (drop iff
+ * size and bytes match else LK004), 5=ASSOCIATIVE (drop iff assoc section
+ * is dropped), 6=LARGEST (keep larger; the losing copy is dropped before any
+ * section is merged). Runs over all pending inputs before the merge phase. */
+static bool coff_select(LinkImage *img) {
+    for (size_t n = 0; n < img->n_pending_coff; n++) {
+        CoffPending *node = &img->pending_coff[n];
+        const char *src = node->src;
+        for (uint16_t i = 0; i < node->nsec; i++) {
+            CoffPendSec *sec = &node->secs[i];
+            if (!sec->comdat || sec->dropped || !sec->leader) {
+                continue;
+            }
+            uint8_t sel = sec->sel;
+            if (sel == 1 || sel == 5) {
+                continue;
+            }
+            bool defined = coff_pending_name_defined(img, n, sec->leader);
+            int rec_idx = coff_comdat_find(img, sec->leader);
+            if (defined) {
                 if (rec_idx >= 0) {
                     LinkComdat *rec = &img->comdats[rec_idx];
-                    if (sel == 3 && cs[i].size != rec->size) {
+                    if (sel == 3 && sec->size != rec->size) {
                         diag_error_c("LK004", src, 0, "COMDAT '%s' size mismatch (%u vs %u)",
-                                     comdat_sym[i], (unsigned)cs[i].size, (unsigned)rec->size);
-                        ok = false;
-                        break;
+                                     sec->leader, (unsigned)sec->size, (unsigned)rec->size);
+                        return false;
                     }
                     if (sel == 4) {
-                        bool same_sz = cs[i].size == rec->size;
+                        bool same_sz = sec->size == rec->size;
                         bool same_bytes = false;
                         if (same_sz) {
-                            if (cs[i].bss || cs[i].size == 0) {
+                            if (sec->bss || sec->size == 0) {
                                 same_bytes = (rec->data == NULL);
                             } else if (rec->data) {
                                 same_bytes =
-                                    memcmp(data + cs[i].raw_ptr, rec->data, cs[i].size) == 0;
+                                    sec->bytes && memcmp(sec->bytes, rec->data, sec->size) == 0;
                             }
                         }
                         if (!same_sz || !same_bytes) {
                             diag_error_c("LK004", src, 0, "COMDAT '%s' content mismatch",
-                                         comdat_sym[i]);
-                            ok = false;
-                            break;
+                                         sec->leader);
+                            return false;
                         }
                     }
-                    if (sel == 6 && cs[i].size > rec->size) {
-                        rec->size = cs[i].size;
+                    if (sel == 6 && sec->size > rec->size) {
+                        rec->size = sec->size;
                         free(rec->data);
                         rec->data = NULL;
-                        if (!cs[i].bss && cs[i].size > 0) {
-                            rec->data = (uint8_t *)tatum_xmalloc(cs[i].size);
-                            memcpy(rec->data, data + cs[i].raw_ptr, cs[i].size);
+                        if (!sec->bss && sec->size > 0 && sec->bytes) {
+                            rec->data = (uint8_t *)tatum_xmalloc(sec->size);
+                            memcpy(rec->data, sec->bytes, sec->size);
                         }
-                        comdat_replace[i] = true;
+                        if (rec->winner) {
+                            /* Deferred case: drop the earlier copy before layout. */
+                            rec->winner->dropped = true;
+                            rec->winner->merged = -1;
+                        } else {
+                            /* Earlier copy was already merged (archive member, BUG-073
+                             * boundary): redirect its leader to this section instead. */
+                            sec->replace_leader = true;
+                        }
+                        rec->winner = sec;
                         continue;
                     }
                 }
-                cs[i].dropped = true;
-                cs[i].merged = -1;
+                sec->dropped = true;
+                sec->merged = -1;
             } else if (rec_idx < 0) {
-                if (img->n_comdats == img->cap_comdats) {
-                    size_t cap = img->cap_comdats ? img->cap_comdats * 2 : 8;
-                    img->comdats =
-                        (LinkComdat *)tatum_xrealloc(img->comdats, cap * sizeof *img->comdats);
-                    img->cap_comdats = cap;
-                }
-                LinkComdat *rec = &img->comdats[img->n_comdats++];
-                rec->name = str_dup(comdat_sym[i]);
-                rec->sel = sel;
-                rec->size = cs[i].size;
-                rec->data = NULL;
-                if (!cs[i].bss && cs[i].size > 0) {
-                    rec->data = (uint8_t *)tatum_xmalloc(cs[i].size);
-                    memcpy(rec->data, data + cs[i].raw_ptr, cs[i].size);
-                }
+                coff_comdat_add(img, sec->leader, sel, sec);
             }
         }
-        /* Propagate drops to IMAGE_COMDAT_SELECT_ASSOCIATIVE(5) sections. */
-        if (ok) {
-            bool changed = true;
-            while (changed) {
-                changed = false;
-                for (uint16_t i = 0; i < nsec; i++) {
-                    if (cs[i].dropped || !(cs[i].flags & COFF_SEC_COMDAT) || comdat_sel[i] != 5) {
-                        continue;
-                    }
-                    uint16_t a = comdat_assoc[i];
-                    if (a > 0 && a <= nsec && cs[a - 1].dropped) {
-                        cs[i].dropped = true;
-                        cs[i].merged = -1;
-                        changed = true;
-                    }
-                }
-            }
-        }
-        for (uint16_t i = 0; i < nsec; i++) {
-            free(comdat_sym[i]);
-        }
-        free(comdat_sym);
-        free(comdat_assoc);
-        free(comdat_sel);
+        /* Propagate drops to IMAGE_COMDAT_SELECT_ASSOCIATIVE(5) sections before
+         * the next input's definition lookup. */
+        coff_propagate_assoc(node);
     }
+    /* A later LARGEST winner may have dropped an earlier primary whose
+     * associative sections were kept; propagate once more across all inputs. */
+    for (size_t n = 0; n < img->n_pending_coff; n++) {
+        coff_propagate_assoc(&img->pending_coff[n]);
+    }
+    return true;
+}
 
-    for (uint16_t i = 0; ok && i < nsec; i++) {
-        if (cs[i].dropped) {
+static bool coff_merge_node(LinkImage *img, CoffPending *node) {
+    const char *src = node->src;
+    bool ok = true;
+
+    for (uint16_t i = 0; ok && i < node->nsec; i++) {
+        CoffPendSec *sec = &node->secs[i];
+        if (sec->dropped) {
             continue;
         }
-        const char *canon = coff_canon(cs[i].name, cs[i].flags);
-        if (link_sec_is_first(img, cs[i].name)) {
-            canon = cs[i].name;
+        const char *canon = coff_canon(sec->name, sec->flags);
+        if (link_sec_is_first(img, sec->name)) {
+            canon = sec->name;
         }
-        uint32_t align = coff_align(cs[i].flags);
-        int merged = link_section_find_or_add(img, canon, out_flags(canon), align, cs[i].bss);
-        cs[i].merged = merged;
-        cs[i].base = link_align_up((uint32_t)img->secs[merged].size, align);
-        if (!link_section_append(img, merged, cs[i].bss ? NULL : data + cs[i].raw_ptr, cs[i].size,
-                                 align)) {
-            diag_error_c("LK008", src, 0, "section '%s' is too large", cs[i].name);
+        uint32_t align = coff_align(sec->flags);
+        int merged = link_section_find_or_add(img, canon, out_flags(canon), align, sec->bss);
+        sec->merged = merged;
+        sec->base = link_align_up((uint32_t)img->secs[merged].size, align);
+        if (!link_section_append(img, merged, sec->bss ? NULL : sec->bytes, sec->size, align)) {
+            diag_error_c("LK008", src, 0, "section '%s' is too large", sec->name);
             ok = false;
             break;
         }
     }
 
+    uint32_t nsyms = node->nsyms;
     char **keys = NULL;
     bool *is_sec = NULL;
     int16_t *sym_sec = NULL;
@@ -459,38 +619,21 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
         memset(sym_sec, 0, (size_t)nsyms * sizeof *sym_sec);
     }
 
-    for (uint32_t i = 0; ok && i < nsyms;) {
-        const uint8_t *ent = data + symoff + (size_t)i * 18;
-        uint8_t naux = ent[17];
-        if ((size_t)i + 1 + naux > nsyms) {
-            diag_error_c("LK002", src, 0, "symbol aux entries are out of range");
-            ok = false;
-            break;
+    for (uint32_t i = 0; ok && i < nsyms; i++) {
+        CoffPendSym *ps = &node->syms[i];
+        if (!ps->primary) {
+            continue;
         }
-        char *symname = coff_name(ent, strtab, strsize);
-        if (!symname) {
-            diag_error_c("LK002", src, 0, "bad symbol name");
-            ok = false;
-            break;
-        }
-        uint32_t value = link_rd32(ent + 8);
-        int16_t secnum = (int16_t)link_rd16(ent + 12);
-        uint16_t type = link_rd16(ent + 14);
-        uint8_t storage = ent[16];
+        const char *symname = ps->name;
+        uint32_t value = ps->value;
+        int16_t secnum = ps->secnum;
+        uint16_t type = ps->type;
+        uint8_t storage = ps->storage;
         sym_sec[i] = secnum;
 
         if (secnum > 0) {
-            if ((uint16_t)secnum > nsec) {
-                diag_error_c("LK002", src, 0, "symbol '%s' has invalid section %d", symname,
-                             (int)secnum);
-                free(symname);
-                ok = false;
-                break;
-            }
-            const CSection *sec = &cs[secnum - 1];
+            CoffPendSec *sec = &node->secs[secnum - 1];
             if (sec->dropped) {
-                free(symname);
-                i += 1 + naux;
                 continue;
             }
             bool section_sym =
@@ -503,20 +646,17 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
                 char *key =
                     (global || weak) ? str_dup(symname) : link_sym_local_name(img->n_inputs, i);
                 int bind = weak ? 2 : (global ? 1 : 0);
-                if (global && comdat_replace && comdat_replace[secnum - 1]) {
+                if (global && sec->replace_leader) {
                     int existing = link_sym_find(img, key);
                     if (existing >= 0) {
                         img->syms[existing].sec = sec->merged;
                         img->syms[existing].off = sec->base + value;
                         keys[i] = key;
-                        free(symname);
-                        i += 1 + naux;
                         continue;
                     }
                 }
                 if (link_sym_add(img, key, sec->merged, sec->base + value, bind, global) < 0) {
                     free(key);
-                    free(symname);
                     ok = false;
                     break;
                 }
@@ -530,17 +670,14 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
                 int bss = link_section_find_or_add(img, ".bss", 0xC0000080u, 16, true);
                 uint64_t base = link_align_up((uint32_t)img->secs[bss].size, 16);
                 if (!link_section_append(img, bss, NULL, value, 16)) {
-                    free(symname);
                     ok = false;
                     break;
                 }
                 if (link_sym_add(img, symname, bss, base, 1, true) < 0) {
-                    free(symname);
                     ok = false;
                     break;
                 }
             } else if (link_sym_add(img, symname, -1, 0, weak ? 2 : 1, false) < 0) {
-                free(symname);
                 ok = false;
                 break;
             }
@@ -549,46 +686,44 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
             char *key = storage == 3 ? link_sym_local_name(img->n_inputs, i) : str_dup(symname);
             if (link_sym_add(img, key, -2, value, storage == 3 ? 0 : 1, storage == 2) < 0) {
                 free(key);
-                free(symname);
                 ok = false;
                 break;
             }
             keys[i] = key;
         }
-        free(symname);
-        i += 1 + naux;
     }
 
-    for (uint16_t i = 0; ok && i < nsec; i++) {
-        if (cs[i].merged < 0 || cs[i].nrel == 0) {
+    for (uint16_t i = 0; ok && i < node->nsec; i++) {
+        CoffPendSec *sec = &node->secs[i];
+        if (sec->merged < 0 || node->nrelocs[i] == 0) {
             continue;
         }
-        if (cs[i].bss) {
-            diag_error_c("LK008", src, 0, "relocations in uninitialized section '%s'", cs[i].name);
+        if (sec->bss) {
+            diag_error_c("LK008", src, 0, "relocations in uninitialized section '%s'", sec->name);
             ok = false;
             break;
         }
-        for (uint16_t r = 0; ok && r < cs[i].nrel; r++) {
-            const uint8_t *rp = data + cs[i].rel_ptr + (size_t)r * 10;
-            uint32_t vaddr = link_rd32(rp + 0);
-            uint32_t symidx = link_rd32(rp + 4);
-            uint16_t type = link_rd16(rp + 8);
+        for (size_t r = 0; ok && r < node->nrelocs[i]; r++) {
+            const CoffPendReloc *pr = &node->relocs[i][r];
+            uint32_t vaddr = pr->vaddr;
+            uint32_t symidx = pr->symidx;
+            uint16_t type = pr->type;
             LinkRelocKind kind;
             size_t width = 0;
-            if (!map_reloc(type, is64, &kind, &width)) {
+            if (!map_reloc(type, node->is64, &kind, &width)) {
                 diag_error_c("LK008", src, 0, "unsupported COFF relocation type 0x%04x", type);
                 ok = false;
                 break;
             }
-            if (symidx >= nsyms || vaddr + width > cs[i].size) {
-                diag_error_c("LK002", src, 0, "bad relocation in section '%s'", cs[i].name);
+            if (symidx >= nsyms || vaddr + width > sec->size) {
+                diag_error_c("LK002", src, 0, "bad relocation in section '%s'", sec->name);
                 ok = false;
                 break;
             }
-            LinkOutSection *ms = &img->secs[cs[i].merged];
-            uint64_t at = cs[i].base + vaddr;
+            LinkOutSection *ms = &img->secs[sec->merged];
+            uint64_t at = sec->base + vaddr;
             if (at + width > ms->size) {
-                diag_error_c("LK008", src, 0, "relocation outside section '%s'", cs[i].name);
+                diag_error_c("LK008", src, 0, "relocation outside section '%s'", sec->name);
                 ok = false;
                 break;
             }
@@ -597,7 +732,7 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
                 addend = (int64_t)link_rd64(ms->data + at);
             } else if (width == 4) {
                 addend = (int32_t)link_rd32(ms->data + at);
-                if (is64 && type >= COFF_REL_REL32_1 && type <= COFF_REL_REL32_5) {
+                if (node->is64 && type >= COFF_REL_REL32_1 && type <= COFF_REL_REL32_5) {
                     addend -= (int64_t)(type - COFF_REL_REL32);
                 }
             } else {
@@ -609,18 +744,18 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
             int target_sec = -1;
             if (!key && is_sec && is_sec[symidx]) {
                 int16_t ssec = sym_sec[symidx];
-                if (ssec <= 0 || (uint16_t)ssec > nsec || cs[ssec - 1].merged < 0) {
+                if (ssec <= 0 || (uint16_t)ssec > node->nsec || node->secs[ssec - 1].merged < 0) {
                     continue;
                 }
                 if (kind == LINK_R_SECTION || kind == LINK_R_SECREL) {
-                    target_sec = cs[ssec - 1].merged;
+                    target_sec = node->secs[ssec - 1].merged;
                 } else {
                     char tmp[64];
                     snprintf(tmp, sizeof tmp, "@sec.%u.%u", img->n_inputs, (unsigned)symidx);
                     owned_key = str_dup(tmp);
                     key = owned_key;
-                    if (link_sym_add(img, key, cs[ssec - 1].merged, cs[ssec - 1].base, 0, false) <
-                        0) {
+                    if (link_sym_add(img, key, node->secs[ssec - 1].merged,
+                                     node->secs[ssec - 1].base, 0, false) < 0) {
                         free(owned_key);
                         ok = false;
                         break;
@@ -637,8 +772,8 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
                     img->syms[si].used = true;
                 }
             }
-            if (!link_reloc_add(img, cs[i].merged, kind, (uint32_t)(cs[i].base + vaddr), addend,
-                                key, target_sec)) {
+            if (!link_reloc_add(img, sec->merged, kind, (uint32_t)(sec->base + vaddr), addend, key,
+                                target_sec)) {
                 free(owned_key);
                 ok = false;
                 break;
@@ -655,15 +790,26 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
     }
     free(is_sec);
     free(sym_sec);
-    free(comdat_replace);
-    for (uint16_t i = 0; i < nsec; i++) {
-        free(cs[i].name);
-    }
-    free(cs);
 
     if (ok) {
         img->n_inputs++;
     }
+    return ok;
+}
+
+bool link_coff_flush(LinkImage *img) {
+    if (!img || img->n_pending_coff == 0) {
+        return true;
+    }
+    bool ok = coff_select(img);
+    for (size_t n = 0; ok && n < img->n_pending_coff; n++) {
+        ok = coff_merge_node(img, &img->pending_coff[n]);
+    }
+    /* Winners point into pending nodes that are about to be freed. */
+    for (size_t i = 0; i < img->n_comdats; i++) {
+        img->comdats[i].winner = NULL;
+    }
+    coff_pending_clear(img);
     return ok;
 }
 

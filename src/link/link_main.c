@@ -793,6 +793,9 @@ static bool link_run_bin_coff(LinkCli *o, LinkImage *img) {
         ok = link_coff_load_file(o->inputs.items[i], img);
     }
     if (ok) {
+        ok = link_coff_flush(img);
+    }
+    if (ok) {
         ok = link_imports_resolve(img, NULL, 0);
     }
     if (ok) {
@@ -1072,6 +1075,9 @@ static bool link_run_pe(LinkCli *o, LinkImage *img) {
     for (size_t i = 0; ok && i < o->inputs.n; i++) {
         ok = link_coff_load_file(o->inputs.items[i], img);
     }
+    if (ok) {
+        ok = link_coff_flush(img);
+    }
 
     LinkLib *clibs = NULL;
     size_t n_clibs = 0;
@@ -1161,6 +1167,9 @@ static bool link_dispatch(LinkCli *o, LinkImage *img, InputFmt fmt, unsigned bit
         img->kex = true;
         for (size_t i = 0; ok && i < o->inputs.n; i++) {
             ok = link_coff_load_file(o->inputs.items[i], img);
+        }
+        if (ok) {
+            ok = link_coff_flush(img);
         }
         LinkKexLayout layout;
         memset(&layout, 0, sizeof layout);

@@ -581,6 +581,11 @@ bool link_lib_resolve_coff(LinkImage *img, LinkLib *libs, size_t n_libs) {
                     if (!link_coff_load_mem(who, m->data, m->len, img)) {
                         return false;
                     }
+                    /* Merge each member immediately so later resolution rounds
+                     * see its symbols (TC-468 archive-member boundary). */
+                    if (!link_coff_flush(img)) {
+                        return false;
+                    }
                     changed = true;
                 } else {
                     diag_error_c("LK030", who, 0, "library member is not COFF");
