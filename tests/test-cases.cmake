@@ -2487,9 +2487,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME test_link_macho
     GROUP "单元测试"
-    PURPOSE "验证 tatum-link 的 Mach-O 64 MH_OBJECT 读取与静态链接（TC-310）：构造带 __text/__data/__bss 与 BRANCH/UNSIGNED 重定位的对象，校验节合并、符号偏移、pcrel 加数归一化、本地节号重定位、MH_EXECUTE 布局、LC_MAIN 入口、ad-hoc 签名的 SuperBlob/CodeDirectory/codeLimit 与首页哈希，以及两次构建逐字节一致；非法头报 LK018、不支持的重定位报 LK021、入口缺失报 LK010"
+    PURPOSE "验证 tatum-link 的 Mach-O 64 MH_OBJECT 读取与静态链接（TC-310 / TC-469）：构造带 __text/__data/__bss 与 BRANCH/UNSIGNED 重定位的对象，校验节合并、符号偏移、pcrel 加数归一化、本地节号重定位、MH_EXECUTE 布局、LC_MAIN 入口、ad-hoc 签名的 SuperBlob/CodeDirectory/codeLimit 与首页哈希，以及两次构建逐字节一致；含 zerofill（__bss）时校验 __DATA 的 vmsize 大于 filesize、__LINKEDIT 的 vmaddr 越过 __DATA 的 vmsize 而 fileoff 只按 filesize 前进（__data+5000 B __bss 与仅 100 B __bss 两种布局）；非法头报 LK018、不支持的重定位报 LK021、入口缺失报 LK010"
     CONDITIONS "tests/unit/test_link_macho.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 Mach-O 字节，不依赖 macOS 工具"
-    RESULTS "通过：61 项检查全部通过；失败：合并偏移、重定位结果、布局或签名结构与期望不符，多为 Mach-O 读写或签名布局回归"
+    RESULTS "通过：132 项检查全部通过；失败：合并偏移、重定位结果、布局或签名结构与期望不符，多为 Mach-O 读写或签名布局回归"
 )
 
 tatum_case_descr(
@@ -2519,9 +2519,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME macho64_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-link macOS Mach-O 64 端到端（TC-310）：用 tatum -f macho64 汇编夹具并链接为 MH_EXECUTE，所有宿主解析头、__PAGEZERO/__TEXT/__DATA/__LINKEDIT、LC_MAIN、LC_BUILD_VERSION、LC_LOAD_DYLINKER 与 LC_CODE_SIGNATURE，校验 ad-hoc 签名 SuperBlob、CodeDirectory 的 codeLimit/页哈希与特殊槽；macOS 上追加 -l system 动态产物的 __stubs/__got、LC_LOAD_DYLIB、LC_DYLD_INFO_ONLY 立即绑定 opcodes，并运行静态与动态产物断言退出码 42"
+    PURPOSE "tatum-link macOS Mach-O 64 端到端（TC-310 / TC-469）：用 tatum -f macho64 汇编夹具并链接为 MH_EXECUTE，所有宿主解析头、__PAGEZERO/__TEXT/__DATA/__LINKEDIT、LC_MAIN、LC_BUILD_VERSION、LC_LOAD_DYLINKER 与 LC_CODE_SIGNATURE，校验 ad-hoc 签名 SuperBlob、CodeDirectory 的 codeLimit/页哈希与特殊槽，且 __LINKEDIT 的 vmaddr 页对齐并不落入 __TEXT/__DATA 的 vmsize 范围、fileoff 紧跟 __DATA 的 filesize；含 __bss 的静态夹具（仅 100 B zerofill 与 __data+5000 B __bss）做同样的结构校验；macOS 上追加 -l system 动态产物的 __stubs/__got、LC_LOAD_DYLIB、LC_DYLD_INFO_ONLY 立即绑定 opcodes，并运行静态（含两个 __bss 夹具）与动态产物断言退出码 42"
     CONDITIONS "tests/link/macho64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，运行断言仅 macOS，非 macOS 以 77 退出按跳过处理"
-    RESULTS "通过：退出码 0（macOS）或 77（非 macOS，结构检查已通过），静态/动态结构正确且运行退出码 42；失败：结构、签名、绑定或退出码与期望不符"
+    RESULTS "通过：退出码 0（macOS）或 77（非 macOS，结构检查已通过），静态/含 __bss 静态/动态结构正确且运行退出码 42；失败：结构、签名、绑定或退出码与期望不符"
 )
 
 tatum_case_descr(

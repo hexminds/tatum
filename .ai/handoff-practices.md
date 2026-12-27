@@ -52,6 +52,8 @@
 - **macOS 上 `Path.write_text(..., newline="\n")` 在 Python 3.9 直接 TypeError**：写 LF-only UTF-8 文本统一用 `Path.write_bytes(text.encode("utf-8"))`；改生成器后既要 `python3.9 -m py_compile` 也要跑对应 `--check` 门禁。出处：BUG-066、TC-449。
 - **Mach-O 对象写入器改段映射时先查不变量**：`LC_SEGMENT[_64]` 必须有 `filesize <= vmsize` 且 `sec_addr == sec_off - fileoff`；`fileoff` 自身要按最大节对齐上抬，而不是只对齐各节。`otool`/`ld -r` 的报错文案可作为判据。出处：BUG-067、ADR-0271。
 
+- **Mach-O 可执行文件的 `__LINKEDIT` 有虚拟与文件两条推进线**：`__bss`（S_ZEROFILL）只进 `vmsize` 不进 `filesize`，所以段头 `vmaddr` 按 `data_off + data_vmsize`、`fileoff` 按 `data_off + data_filesize`（无 `__DATA` 时两者都取 `text_vmsize`）；把同一个偏移变量同时喂给 `vmaddr` 与 `fileoff` 只在无 zerofill 时碰巧正确，带 `.bss` 的镜像会被 macOS 内核以 SIGKILL 拒绝加载（exit 137）。判据：`otool -l` 的 `__LINKEDIT.vmaddr >= __DATA.vmaddr + __DATA.vmsize`。出处：BUG-074、TC-469、`docs/design-linker.md` §14。
+
 ## 2. 测试与门禁
 
 - 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。

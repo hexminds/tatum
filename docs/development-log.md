@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.529
+version: 0.530
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9087,3 +9087,13 @@ calls only. Red phase: `test_link_coff` 2/105 failed (`.text` size 19 != 3, lead
 0x800/0x801 VMA check: `.data` RVA 0x2000), full Debug/Release CTest **334/334**.
 `docs/design-linker.md` 0.30 records the deferred merge and the archive boundary; `BUG-073`
 is marked fixed for direct inputs.
+
+## 2026-12-28 — TC-469 (Mach-O `__LINKEDIT` vmaddr overlap with zerofill `__DATA`)
+
+- **Source**: cross-repo handoff from matum (`MATUM-TC0187` in `.ai/inbox/`): `tatum --syntax=tatum -f macho64` + `tatum-link -e _start` on a source with `section .bss` / `resb 100` produced an image whose `__LINKEDIT.vmaddr` equalled `__DATA.vmaddr`; macOS killed it with SIGKILL (exit 137); moving the buffer to `.data` exited 0.
+- **Root cause**: `src/link/link_macho_out.c` computed one `linkedit_off = data_off + data_filesize` and passed it as both `fileoff` and `vmaddr` of the `__LINKEDIT` segment. With zerofill, `data_vmsize > data_filesize`, so the virtual address fell inside `__DATA`'s vmsize; `__LINKEDIT` only stayed disjoint while no `__bss` existed.
+- **Fix (L0)**: `MachLayout` gains `linkedit_vm_off = has_data ? data_off + data_vmsize : text_vmsize`; `linkedit_off` keeps its file-offset role (`bind_off`, `sig_off`, `link_filesize`, file fill); the `__LINKEDIT` segment command now emits `image_base + linkedit_vm_off` as vmaddr and `linkedit_off` as fileoff; the 32-bit overflow guard covers the new field. 64-bit and 32-bit share the path; images without zerofill are byte-identical.
+- **Tests**: `tests/unit/test_link_macho.c` adds `test_bss_layout` with helpers `find_segment` / `set_bss_size` / `build_bss_only_object`: `__data` 16 B + `__bss` 5000 B (`data.vmsize 0x2000 > data.filesize 0x1000`) and `__bss`-only 100 B (`data.filesize 0`); 132 checks total (was 61). `tests/link/macho64_e2e.py` `check_common` asserts `__LINKEDIT` is page-aligned, does not overlap `__TEXT`/`__DATA` vmsize, and its fileoff follows `__DATA` filesize; new fixtures `macho64_static_bss.asm` (100 B `.bss`) and `macho64_static_data_bss.asm` (`.data` + 5000 B `.bss`) are built, structurally checked and run to exit 42 on macOS. `tests/test-cases.cmake` descriptions updated; `docs/test-cases.md` regenerated (335 cases).
+- **Docs**: `docs/design-linker.md` §14 gains the zerofill layout bullet (v0.30 → 0.31); `docs/plan/p30-toolchain-maturity-plan.md` unchanged (v0.4) — this card takes `TC-469`, the next free number beyond the plan's reserved `TC-455`–`TC-466` range, so no batch-number shift is needed.
+- **Verification**: Debug **329/329**, Release **329/329** with `python tools/verify.py` (macOS 11.7.11, PATH prefixed with NASM 3.02; 6 documented SKIPs: `nasm_unimplemented_gen`, `web_demo_smoke`, `link_pe64_e2e`, `link_pe32_e2e`, `elf32_e2e`, `iced_check_8086`); `python tools/verify.py --docs-only` 8/8; `python tools/format.py --check` 152 files OK; `python tools/gen_test_docs.py --check` OK. Probe `b100.s` now exits 42 with `__LINKEDIT vmaddr 0x100002000 fileoff 4096`.
+- **Open**: committed after §9 authorization (not pushed); receipt written to `matum/.ai/inbox/`; the processed request was removed from `.ai/inbox/`.

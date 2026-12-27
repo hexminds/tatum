@@ -208,6 +208,110 @@ static int sec_of(const LinkImage *img, const char *name) {
     return -1;
 }
 
+/* 从已构建的 Mach-O 64 镜像里按段名读取 LC_SEGMENT_64 的虚拟与文件范围。 */
+typedef struct {
+    uint64_t vmaddr;
+    uint64_t vmsize;
+    uint64_t fileoff;
+    uint64_t filesize;
+} MachSeg;
+
+static bool find_segment(const uint8_t *b, const char *name, MachSeg *out) {
+    uint32_t ncmds = link_rd32(b + 16);
+    uint32_t off = 32;
+    for (uint32_t c = 0; c < ncmds; c++) {
+        uint32_t cmd = link_rd32(b + off);
+        uint32_t cmdsize = link_rd32(b + off + 4);
+        if (cmdsize < 8) {
+            return false;
+        }
+        if (cmd == 0x19 && strncmp((const char *)b + off + 8, name, 16) == 0) {
+            out->vmaddr = link_rd64(b + off + 24);
+            out->vmsize = link_rd64(b + off + 32);
+            out->fileoff = link_rd64(b + off + 40);
+            out->filesize = link_rd64(b + off + 48);
+            return true;
+        }
+        off += cmdsize;
+    }
+    return false;
+}
+
+/* 把 build_object() 产出的 __bss 节大小改写为 size（按节名定位节头）。 */
+static void set_bss_size(uint8_t *buf, size_t len, uint64_t size) {
+    for (size_t i = 32; i + 72 <= len; i++) {
+        if (memcmp(buf + i, "__bss", 6) == 0) {
+            put64(buf + i + 40, size);
+            return;
+        }
+    }
+}
+
+/* 构造一个只含 __text 与 __bss（zerofill）的 Mach-O 64 对象：
+ * _start 在 __text 内，LC_SYMTAB 提供入口符号，便于链接出仅含 zerofill
+ * 的 __DATA 布局。 */
+static size_t build_bss_only_object(uint8_t *buf, size_t cap, uint64_t bss_size) {
+    enum {
+        HDR = 32,
+        SEG_CMD = 72 + 2 * 80,
+        SYMCMD = HDR + SEG_CMD,
+        DATA_OFF = 288,
+        SYMOFF = 304,
+        STROFF = 320,
+        LEN = 328
+    };
+    memset(buf, 0, cap);
+    put32(buf + 0, 0xFEEDFACFu);
+    put32(buf + 4, 0x01000007u);
+    put32(buf + 8, 3);
+    put32(buf + 12, 1); /* MH_OBJECT */
+    put32(buf + 16, 2);
+    put32(buf + 20, SEG_CMD + 24);
+
+    uint8_t *seg = buf + HDR;
+    put32(seg + 0, 0x19);
+    put32(seg + 4, SEG_CMD);
+    put64(seg + 40, DATA_OFF);
+    put64(seg + 48, 1);
+    put32(seg + 56, 7);
+    put32(seg + 60, 7);
+    put32(seg + 64, 2);
+
+    uint8_t *s0 = seg + 72;
+    memcpy(s0 + 0, "__text", 7);
+    memcpy(s0 + 16, "__TEXT", 7);
+    put64(s0 + 32, 0);
+    put64(s0 + 40, 1);
+    put32(s0 + 48, DATA_OFF);
+    put32(s0 + 52, 4);
+    put32(s0 + 64, 0x80000400u);
+
+    uint8_t *s1 = s0 + 80;
+    memcpy(s1 + 0, "__bss", 6);
+    memcpy(s1 + 16, "__DATA", 7);
+    put64(s1 + 32, 1);
+    put64(s1 + 40, bss_size);
+    put32(s1 + 48, 0);
+    put32(s1 + 52, 3);
+    put32(s1 + 64, 1); /* S_ZEROFILL */
+
+    uint8_t *symcmd = buf + SYMCMD;
+    put32(symcmd + 0, 2);
+    put32(symcmd + 4, 24);
+    put32(symcmd + 8, SYMOFF);
+    put32(symcmd + 12, 1);
+    put32(symcmd + 16, STROFF);
+    put32(symcmd + 20, 8);
+
+    buf[DATA_OFF] = 0xC3; /* ret */
+    uint8_t *sym = buf + SYMOFF;
+    put32(sym + 0, 1);  /* _start */
+    sym[4] = 0x0F;      /* N_SECT | N_EXT */
+    sym[5] = 1;
+    memcpy(buf + STROFF, "\0_start", 8);
+    return LEN;
+}
+
 static void test_read_merge(void) {
     uint8_t obj[4096];
     size_t len = build_object(obj, sizeof obj, 2);
@@ -614,11 +718,78 @@ static void test_macho32(void) {
     diag_unbind(prev);
 }
 
+/* __DATA 的 zerofill（__bss）让 data_vmsize 大于 data_filesize 时，
+ * __LINKEDIT 的虚拟地址必须越过 __DATA 的 vmsize，而文件偏移只按
+ * filesize 前进（TC-456 / matum TC-0187）。 */
+static void test_bss_layout(void) {
+    /* 情况 1：__data（16 B）+ 大 __bss（5000 B），vmsize 0x2000 > filesize 0x1000。 */
+    {
+        uint8_t obj[4096];
+        size_t len = build_object(obj, sizeof obj, 2);
+        set_bss_size(obj, len, 5000);
+        LinkImage img;
+        Capture cap = {0};
+        Diag d;
+        diag_init(&d, capture_sink, &cap);
+        Diag *prev = diag_bind(&d);
+        link_image_init(&img, 0x100000000ull);
+        CHECK(link_macho_load_mem("bss.o", obj, len, &img));
+        CHECK(link_macho_layout(&img, "_start"));
+        CHECK_I64(cap.errors, 0);
+        SBuf out;
+        sbuf_init(&out);
+        CHECK(link_macho_build(&img, &out));
+        const uint8_t *b = (const uint8_t *)out.data;
+        MachSeg data, link;
+        CHECK(find_segment(b, "__DATA", &data));
+        CHECK(find_segment(b, "__LINKEDIT", &link));
+        CHECK(data.filesize == 0x1000 && data.vmsize == 0x2000);
+        CHECK(link.vmaddr >= data.vmaddr + data.vmsize);
+        CHECK(link.vmaddr % 0x1000 == 0);
+        CHECK(link.fileoff == data.fileoff + data.filesize);
+        sbuf_free(&out);
+        link_image_free(&img);
+        diag_unbind(prev);
+    }
+    /* 情况 2：只有 __bss（100 B），__DATA filesize 为 0。 */
+    {
+        uint8_t obj[512];
+        size_t len = build_bss_only_object(obj, sizeof obj, 100);
+        LinkImage img;
+        Capture cap = {0};
+        Diag d;
+        diag_init(&d, capture_sink, &cap);
+        Diag *prev = diag_bind(&d);
+        link_image_init(&img, 0x100000000ull);
+        CHECK(link_macho_load_mem("bss-only.o", obj, len, &img));
+        CHECK(link_macho_layout(&img, "_start"));
+        CHECK_I64(cap.errors, 0);
+        SBuf out;
+        sbuf_init(&out);
+        CHECK(link_macho_build(&img, &out));
+        const uint8_t *b = (const uint8_t *)out.data;
+        MachSeg text, data, link;
+        CHECK(find_segment(b, "__TEXT", &text));
+        CHECK(find_segment(b, "__DATA", &data));
+        CHECK(find_segment(b, "__LINKEDIT", &link));
+        CHECK(data.filesize == 0 && data.vmsize == 0x1000);
+        CHECK(link.vmaddr >= data.vmaddr + data.vmsize);
+        CHECK(link.vmaddr % 0x1000 == 0);
+        CHECK(link.fileoff == data.fileoff + data.filesize);
+        CHECK(link.fileoff == text.fileoff + text.filesize);
+        CHECK_I64(img.secs[sec_of(&img, ".bss")].rva, 0x1000);
+        sbuf_free(&out);
+        link_image_free(&img);
+        diag_unbind(prev);
+    }
+}
+
 static void run_tests(void) {
     test_read_merge();
     test_link_static();
     test_errors();
     test_macho32();
+    test_bss_layout();
 }
 
 TEST_MAIN()
