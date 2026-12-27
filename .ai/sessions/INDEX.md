@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 437 份：当前 266 份，归档 171 份。
+> 收录 438 份：当前 267 份，归档 171 份。
 
-### 2026-12（266 份）
+### 2026-12（267 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-28 | `SESSION-20261228-02` | Session Handoff — 2026-12-28 (02): 3-OS CI matrix repaired, sanitizer job runs, three memory-safety… | [SESSION-20261228-02.md](SESSION-20261228-02.md) |
 | 2026-12-28 | `SESSION-20261228-01` | Session Handoff — 2026-12-28 (01): ADR-0256 / ADR-0261 accepted, ADR-0244 superseded, lang spec doc… | [SESSION-20261228-01.md](SESSION-20261228-01.md) |
 | 2026-12-27 | `SESSION-20261227-10` | Session Handoff — 2026-12-27 (10): T0 gate 7 → 8 and sharded `unit_python` | [SESSION-20261227-10.md](SESSION-20261227-10.md) |
 | 2026-12-27 | `SESSION-20261227-09` | Session Handoff — 2026-12-27 (09): ADR-0270 doc drift and GCC 15 zero-warning cleanup | [SESSION-20261227-09.md](SESSION-20261227-09.md) |

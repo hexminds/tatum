@@ -991,3 +991,36 @@
 - **Fix**: **Fixed (TC-453 / ADR-0273, 2026-12-27)** — `resolve_macho_lib()` keeps the disk dylib first and otherwise probes `libSystem.B.tbd` (`$SDKROOT`, CommandLineTools/Xcode SDKs, `-L` directories); `link_macho_lib_load_mem()` parses the bounded `--- !tapi-tbd` subset (`install-name`, `symbols`/`weak-symbols`, `data`/`thread-local`, `$ld$` skip, `LK019` on empty/invalid).
 - **Verification**: Red (`test_link_macho_dyn` 18 of 62 checks failed; `macho64_e2e` LK019) → green (`test_link_macho_dyn` 62 checks passed; `macho64_e2e` static and dynamic structure ok + exit 42); `docs/diagnostics.md` coverage 1705/1705.
 - **Lesson**: On modern macOS, system-library export information lives in SDK `.tbd` stubs; reading the text stub keeps export validation (`LK017`/`LK020`) intact instead of bypassing it.
+
+## BUG-070 `check_nobits_write` 越界读 `a->secs[-1]`（尚未进入任何段时）
+
+- **日期**：2026-12-28T01:10:31+08:00
+- **类别**：产品缺陷（汇编器第二趟；内存越界读）
+- **现象**：ASan 报 `heap-buffer-overflow`：`src/lang_asm_data.c:317` 读 4 字节，地址落在段数组**起点之前 96 字节**（`a->secs[-1].type`，`sizeof(Section) = 144`、`offsetof(Section, type) = 48`）。用 GCC 15.2 `-fsanitize=address` 复现：`test_lang_asm_reloc` 在 `asm_ok("bits 64\no64\n")` 处中止。
+- **触发条件**：第二趟（`a->pass == 2`）里出现「尚未进入任何段」（`a->cur == -1`）却要发字节的语句——即独立成句的 `o64` 前缀（ADR-0249 D1），且它出现在任何 `section` 之前。
+- **根因**：`check_nobits_write()` 直接用 `a->secs[a->cur].type` 判断当前段是否 nobits，没有先判 `a->cur >= 0`。`Asm.cur` 的约定是 `-1` 表示尚未进入任何段（`src/lang_asm_internal.h`），而 `src/lang_asm.c:349` 的独立 `o64` 路径在调用 `sec_current()`（会惰性建出默认 `.text`）**之前**就调 `check_nobits_write()`，于是读到 `a->secs[-1]`。其余五个调用点都在 `sec_current()` 之后，`a->cur >= 0` 恒成立。
+- **修复**：**未修复**——修复要动 `src/` 产品代码，需另开任务卡（设计已备：`a->cur >= 0` 作为短路条件；`a->cur < 0` 时不存在当前段，也就不可能是 nobits 段，语义不变）。
+- **验证**：远端 Ubuntu 26.04.1 / GCC 15.2.0，`cmake -DCMAKE_C_FLAGS="-fsanitize=address" -DTATUM_STATIC_LINK=OFF` 构建后运行 `build-san/tests/unit/test_lang_asm_reloc` → 稳定复现同一处 ASan 报告；探针打印确认崩溃前一次调用为 `cur=-1 n_secs=1 secs=<有效指针>`。
+- **教训**：`Asm.cur` 的 `-1` 哨兵值必须在下标前判掉；凡是「当前段」语义的访问都要先过 `sec_current()` 或显式判 `>= 0`。第一趟不读 `a->secs`（`&&` 短路），所以这个越界只在第二趟暴露——单趟测试容易漏。
+
+## BUG-071 `%undefalias` 把宏名指针交给 `ms_remove`，释放后继续比较（use-after-free）
+
+- **日期**：2026-12-28T01:10:31+08:00
+- **类别**：产品缺陷（预处理器宏存储；use-after-free）
+- **现象**：ASan 报 `heap-use-after-free`：`src/macro.c:272` 的 `strcmp` 读了已被释放的 3 字节缓冲区。释放点同为 `remove_key()` 内的 `macro_free()`（`src/macro.c:278`），调用链 `%undefalias` → `handle_undefalias`（`src/preproc_directive.c:375`）→ `ms_remove` → `remove_key`。
+- **触发条件**：对某个**别名宏**执行 `%undefalias NAME`，且该名字在同一个存储桶里还有别的定义（重载）或后续要继续扫桶。
+- **根因**：`handle_undefalias()` 传的是 `m->name`——这个缓冲区归被删除的宏所有。`remove_key()` 在循环里 `macro_free(dead->m)` 释放了 `dead->m->name`，随后循环继续用 `key` 做 `strcmp((*link)->m->name, key)`；当 `key` 正好指向刚释放的那份名字时，就是读已释放内存。`ms_remove()` 的其它调用点传的都是外部缓冲（token 文本或 `str_trim_dup` 的副本），只有这一处把存储自己拥有的指针传了进去。
+- **修复**：**未修复**——修复要动 `src/` 产品代码，需另开任务卡（设计已备：`remove_key()` 内部对 key 做一份私有拷贝再比较，使宏存储的 API 不会被「key 指向自己的名字」这种用法击穿；备选是只在 `handle_undefalias()` 处拷贝 `m->name`，改动更小但把陷阱留在 API 上）。
+- **验证**：远端 Ubuntu 26.04.1 / GCC 15.2.0 的 ASan 构建运行 `build-san/tests/unit/test_directives` → 稳定复现同一处 use-after-free（3 字节区域，读取偏移 0）。
+- **教训**：把「存储自己拥有的指针」交回给「会释放它的 API」是典型的别名缺陷；删除类 API 必须在入口就切断指针别名，而不是指望调用方守规矩。
+
+## BUG-072 `test_link_bin` 用 24 字节栈缓冲声明 25 字节长度（测试侧越界读）
+
+- **日期**：2026-12-28T01:10:31+08:00
+- **类别**：测试缺陷（单测夹具；栈越界读）
+- **现象**：ASan 报 `stack-buffer-overflow`：`src/link/link_image.c:167` 的 `memcpy` 从 24 字节的栈数组 `rec0` 读了 25 字节。调用点是 `tests/unit/test_link_bin.c:525`。
+- **触发条件**：运行 `test_link_bin` 的 `test_bin_tatum_metadata` 用例。
+- **根因**：该用例故意喂一个「记录长度不是 24 的倍数」的畸形 `.tatum.symtab` 块来触发 `LK008`，写法是 `add_sec(&bad, ".tatum.symtab", 2, 8, false, rec0, 25)`——`len` 写成 25，缓冲区 `rec0` 仍是 `uint8_t rec0[24]`。`link_section_append()` 按约定照抄 `len` 字节，长度校验 `LK008` 发生在之后的 `link_bin_layout()`，所以拷贝先越界。
+- **修复**：**未修复**——修复要动 `tests/` 代码，需另开任务卡（设计已备：给畸形用例单独一块 25 字节缓冲，保持「长度不是 24 的倍数」的意图不变；产品侧 `link_section_append()` 照抄调用方给的字节数是 API 约定，不改）。
+- **验证**：远端 Ubuntu 26.04.1 / GCC 15.2.0 的 ASan 构建运行 `build-san/tests/unit/test_link_bin` → 稳定复现同一处栈越界。
+- **教训**：故意喂畸形长度时，「畸形」必须落在**值**上而不是落在**缓冲大小**上；否则测的是自己的夹具，不是被测代码。

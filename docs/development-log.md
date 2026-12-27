@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.519
+version: 0.520
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8799,3 +8799,48 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Open**: left uncommitted pending owner §9 authorization; no product source changed (the only
   code change is a unit test in `tests/unit/test_lang_exec.c`), so the remote Linux GCC 15.2.0 run
   was not repeated for this batch.
+## 2026-12-28 — TC-459 (P30 Batch 1C: 3-OS CI matrix and sanitizer job repaired)
+
+- **Source**: `docs/plan/p30-toolchain-maturity-plan.md` §3 Batch 1C (Ops: Remote Push & 3-OS
+  GitHub Actions Verification) plus the owner instruction "P30 Batch 1C" (2026-12-27).
+- **Push**: `master` was pushed to `origin` (`9a8ee5f8` → `5871d345` → `5bf1468c` → `e5114542`).
+  The 3-OS matrix had been red on **every** push since it was introduced (`ac55739f`, TC-438);
+  the green runs before that belong to the earlier single-OS workflow.
+- **Defect 1 — Windows stdout encoding**: the runner's stdout encoding is cp1252 while 15
+  repository Python scripts print Chinese messages, so 17 of 329 CTest cases aborted with
+  `UnicodeEncodeError: 'charmap' codec`. `.github/workflows/ci.yml` now sets
+  `PYTHONIOENCODING=utf-8` at the workflow level — the same contract
+  `tools/env_config.py:sanitized_env()` already enforces locally
+  (`docs/process/environment-reproducibility.md` §1). Measured effect: 17 → 5 failures.
+- **Defect 2 — sanitizer link**: `src/CMakeLists.txt` adds `-static` to the five standalone
+  binaries on non-MSVC, non-Apple platforms, and a statically linked ASan runtime fails at link
+  time with `undefined reference to _DYNAMIC`. The new `TATUM_STATIC_LINK` cache option
+  (ON/OFF, default ON, validated like `TATUM_SANITIZE` / `TATUM_FUZZ`) turns the static link off
+  for such trees; `.github/workflows/sanitizers.yml` passes `OFF`. The default debug/release trees
+  keep `-static` (measured on the remote Ubuntu host).
+- **Defect 3 — stale NASM on the Windows runner**: the image ships Strawberry Perl's NASM 2.x and
+  the comparison scripts discover NASM via `shutil.which("nasm")` without a version check, so the
+  differential cases compared against the wrong baseline. The Windows cell now installs the official
+  NASM 3.02 win64 zip (SHA-256 pinned) and prepends it to `PATH`.
+- **Defect 4 — non-ASCII case directory**: with NASM 3.02, `win64_coff_struct` still failed: its
+  per-case directory name was derived from the Chinese case name, and NASM on Windows writes
+  through the ANSI code page (cp1252 on the runner). `tests/compare_nasm/coff_struct.py` now
+  derives the directory name from the case index, the convention `macho_struct.py` and
+  `obj32_struct.py` already follow.
+- **Findings — three memory-safety defects**: with the link error fixed, the sanitizer job finally
+  ran the C suite: 34 of 37 cases pass, and the 3 failures are genuine defects (reproduced on the
+  remote Ubuntu host with GCC 15.2 `-fsanitize=address`): `BUG-070` (`check_nobits_write` reads
+  `a->secs[-1]` when no section was entered), `BUG-071` (`%undefalias` frees the macro name buffer
+  and keeps comparing with it), `BUG-072` (a test fixture declares 25 bytes over a 24-byte
+  buffer). All three are recorded in `.ai/bug-log.md` and handed to the next card; this batch does
+  not fix them.
+- **Verification**: `python tools/build.py -c both --test` — Debug **329/329**, Release
+  **329/329** (2 documented Windows SKIPs); remote Ubuntu 26.04.1 / GCC 15.2.0 with
+  `TATUM_STATIC_LINK=OFF` — **329/329** in 9.63 s; `TATUM_STATIC_LINK=BAD` is rejected at
+  configure time; `python tools/verify.py --docs-only` **8/8**.
+- **Open**: the final verification run (`52142351782`, head `e5114542`) and its rerun could not
+  start a single job — every job finished in 1–8 s with zero steps, and the check-run annotations
+  read "The job was not started because recent account payments have failed or your spending limit
+  needs to be increased". The organisation's GitHub Actions spending limit has to be raised before
+  the matrix can be re-verified green; a `workflow_dispatch` of `sanitizers.yml` on the same commit
+  failed identically, so the block is account-level, not tree-level.

@@ -555,6 +555,8 @@
 
 - **Windows runner 镜像自带旧 NASM**：`windows-latest` 的 PATH 里有 Strawberry Perl 的 `C:\Strawberry\c\bin\nasm.EXE`，脚本用 `shutil.which("nasm")` 发现它且不判版本；旧 NASM 无法把输出目标文件写进**目录名含非 ASCII 字符**的临时目录，于是 5 个对拍用例在 Windows 单元全红。判据：失败信息是 `unable to open output file ... theirs.obj` 就不是语义差异；修法是在工作流里装 3.02 win64 zip（SHA-256 固定）并前置到 PATH，别去改脚本的发现逻辑。出处：TC-459、`.github/workflows/ci.yml`、`docs/operations.md` §1.3。
 
+- **GitHub Actions 消费上限会让所有作业「0 步骤秒败」**：症状是所有作业 `conclusion: failure` 且 `steps` 为空、1–8 秒内结束、`gh run view --log-failed` 只报 `log not found`；换工作流 `workflow_dispatch` 也一样，说明不是工作流的问题。真正的文案在 check-run 注解里（`gh api repos/<owner>/<repo>/commits/<sha>/check-runs` 的 `output` 为空，要用 `gh api repos/<owner>/<repo>/check-runs/<id>/annotations` 取）："The job was not started because recent account payments have failed or your spending limit needs to be increased"。判据：0 步骤 + 无日志 + 注解是账单文案 → 账号级阻塞，需要 owner 在组织 *Billing & plans* 提高 Actions 消费上限，别改工作流也别改代码。出处：TC-459、`.github/workflows/ci.yml`。
+
 - **`-static` 与 ASan 互斥**：ASan 运行时要动态加载器，静态链接的 ASan 目标在链接期报 `undefined reference to _DYNAMIC`；本仓 `tatum`/`tatum-dbg`/`tatum-link`/`tatum-ar`/`tatum-nm` 五个独立二进制在非 MSVC、非 Apple 平台默认加 `-static`。判据：`grep 'LINK_FLAGS.*-static' build.ninja` 看链接行；sanitizer 树用 `-DTATUM_STATIC_LINK=OFF` 关掉，别在 `src/CMakeLists.txt` 里正则匹配 `CMAKE_C_FLAGS` 去猜是不是 sanitizer 构建。出处：TC-459、`src/CMakeLists.txt`、`docs/high-level-design.md`。
 
 - **新增任务卡后必须重跑 `python tools/gen_ai_index.py`**：`.ai/task-cards/INDEX.md` 与 `.ai/sessions/INDEX.md` 是生成物，新增或删除卡片后不重跑，pre-commit 钩子的 `gen_ai_index --check` 就会以「现有 N 行，应为 N+1 行」判红。出处：TC-459、`docs/process/dev-test-playbook.md` §3。

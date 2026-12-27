@@ -200,3 +200,45 @@ has no clang, so the CI job stays the only Clang witness.
 | A | `src/lang_asm_data.c:317` `check_nobits_write` | heap-buffer-overflow, 4-byte read 96 bytes before the section array | `bits 64` + a standalone `o64` (`tests/unit/test_lang_asm_reloc.c:12662`) | `a->cur == -1` (no section entered yet) still indexes `a->secs[a->cur]`; the only call site that can see `cur == -1` is the standalone `o64` path (`src/lang_asm.c:349`), which calls `check_nobits_write` before `sec_current()` |
 | B | `src/macro.c:272` `remove_key` + `src/preproc_directive.c:375` `handle_undefalias` | heap-use-after-free in `strcmp` | `%undefalias NAME` | the directive passes `m->name` — the name buffer owned by the macro that `ms_remove` frees — so the next bucket comparison reads freed memory |
 | C | `tests/unit/test_link_bin.c:525` | stack-buffer-overflow, 25-byte read from a 24-byte buffer | the malformed-input case of the reflect-metadata test | the case passes `len = 25` for a 24-byte stack buffer to exercise the "record length is not a multiple of 24" path, but `link_section_append` copies `len` bytes eagerly |
+
+The three defects are recorded as `BUG-070`, `BUG-071` and `BUG-072` in `.ai/bug-log.md`.
+
+## Verification Evidence
+
+- Windows local: `python tools/build.py -c both --test` → Debug **329/329**, Release **329/329**
+  (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`).
+- Remote Ubuntu 26.04.1 / GCC 15.2.0: `TATUM_STATIC_LINK=BAD` → configure fails with
+  `TATUM_STATIC_LINK 只支持 ON / OFF，收到：BAD`; the default tree keeps `-static` in the link
+  line (`LINK_FLAGS = -static` for `tatum`, `tatum-dbg`, `tatum-link`); the `TATUM_STATIC_LINK=OFF`
+  tree has no `-static` and passes 329/329 in 9.63 s.
+- `ci` run `52140553516` (head `5871d345`): `format-check` green, `ubuntu-latest` and `macos-latest`
+  debug+release green, `windows-latest` debug+release red with 5 remaining NASM-dependent failures
+  (the encoding defect was gone: 17 → 5).
+- `ci` run `52141555376` (head `5bf1468c`): `format-check`, `ubuntu-latest` and `macos-latest` green;
+  `windows-latest` debug+release red with **1** failing case out of 329 (`win64_coff_struct`, the
+  non-ASCII case directory). `nasm_macro_matrix` and `nasm_syntax_matrix` turned green once NASM
+  3.02 was installed.
+- `sanitizers` run `52140573747` (head `5871d345`): the link error is gone; the ASan/UBSan tree
+  builds and runs, 34 of 37 CTest cases pass, and the 3 failures are the memory-safety defects
+  listed under "Handover".
+- `python tools/verify.py --docs-only`: **8/8**; `python tools/format.py --check`: OK;
+  `python tools/doc_version.py --check`: OK.
+
+## Open Blocker — the final verification run could not start any job
+
+`ci` run `52142351782` (head `e5114542`, the commit that carries the `win64_coff_struct` fix) and
+its rerun attempt both failed **before any step ran**: all seven jobs finished in 1–8 seconds with
+zero steps, and `gh run view --log-failed` returns `log not found`. The check-run annotations carry
+the reason:
+
+> The job was not started because recent account payments have failed or your spending limit needs
+> to be increased. Please check the 'Billing & plans' section in your settings
+
+A `workflow_dispatch` of `sanitizers.yml` on the same commit failed the same way, so this is an
+account-level block (the organisation's GitHub Actions spending limit), not a defect in the
+workflow or in the tree. The `win64_coff_struct` fix is therefore **committed, pushed and locally
+verified, but not yet re-verified by CI**: once the spending limit is raised, re-run
+`gh run rerun 52142351782 --failed` (or push a new commit) to close the matrix.
+
+Because of this, the card stays `Confirmed` (not `Done`): the "CI matrix green" acceptance item
+is blocked on an account-level condition outside the repository.
