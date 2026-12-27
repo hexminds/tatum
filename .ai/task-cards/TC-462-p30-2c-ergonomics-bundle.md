@@ -2,7 +2,7 @@
 card_id: TC-462
 title: P30 Batch 2C - float constant expressions and COFF COMDAT declarations
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-28
 related_adr: [ADR-0278]
@@ -269,35 +269,47 @@ now start under this card.
 
 - [x] `ADR-0278` is `Accepted` and this card is `status: Confirmed` before any implementation
       code is written (owner actions, 2026-12-28).
-- [ ] Red phase: updated unit executables and the NASM/iced/e2e/INV-08 checks fail on the
-      new cases before the corresponding code is implemented (exact counts recorded here).
-- [ ] Green phase: all updated unit executables pass; `link_coff_comdat_e2e` and
-      `tools/check_inv08_golden.py` pass; existing `nasm_diff_8086` / `iced_check_8086`
-      remain green as regression (`o16`/`o32` modifiers are not touched).
-- [ ] Full verification per `AGENTS.md` §2.2 (encoder/language/object-writer rows):
-      `python tools/verify.py` (T3 full Debug + Release `ctest`, 0 compiler warnings),
+- [x] Red phase: the new checks failed before the behaviour existed — `test_lang_exec`
+      46/822 checks failed, `test_lang_asm_data` 28/674, `test_lang_obj` 53/924 (first
+      failures: `EX019` message `floating-point literal ...` vs the new `floating-point value
+      ...`, `dd 1.5`/`dd 1.5+2.5` expected-success vs the old `AS011`, `comdat_sel` 0 vs the
+      new selection numbers). Caveat recorded in "Actual Changes": that run used an
+      incremental build right after the `Section`/`LangObjSection` field additions, so 6 of
+      the failures were stale-object artifacts; a clean rebuild kept exactly the intended
+      failures plus the two pre-existing pins that assert the *old* `tatum` float rejection
+      (updated in this card, see Deviations).
+- [x] Green phase: `test_lang_exec` 837/837, `test_lang_asm_data` 687/687,
+      `test_lang_obj` 924/924; `link_coff_comdat_e2e` passes (rules 1–5 byte-strict,
+      rule 6 no-false-duplicate, `BUG-073`); `check_inv08_golden.py` 6/6 fixtures
+      (new `float_expr` = `1911e3e3773bff1d…`); `nasm_diff_8086` / `iced_check_8086` green.
+- [x] Full verification per `AGENTS.md` §2.2 (encoder/language/object-writer rows):
+      `python tools/build.py -c both --test` (Debug + Release, 0 warnings, 0 failures),
       `python tools/verify.py --docs-only` (8/8), `python tools/format.py --check`,
       `tests/gen_diag_codes.py --check`, `tools/gen_test_docs.py --check`.
-- [ ] New diagnostics `AS296`-`AS300` and `EX081` have unit call-site coverage and regenerated
-      `docs/diagnostics.md` / `src/diag_codes_table.h`; `EX019` description reworded without
-      changing its code/level.
-- [ ] Non-COMDAT COFF output and all pre-existing paths remain byte-identical; existing
-      Goldens and unit expectations pass unchanged.
-- [ ] Controlled documents bumped at most one `+0.1` round per commit
-      (`doc_version.py --check`); zh-Hans mirror for `syntax-v0.1.md` aligned.
+- [x] New diagnostics `AS296`-`AS300` and `EX081` have unit call-site coverage and regenerated
+      `docs/diagnostics.md` / `src/diag_codes_table.h` (617 codes, coverage 1747/1747);
+      `EX019` description reworded without changing its code/level.
+- [x] Non-COMDAT COFF output and all pre-existing paths remain byte-identical
+      (`unit_lang_obj`, `win64`/`win32` Goldens, `golden_*` all green); the two pre-existing
+      expectations that pinned "tatum rejects float in `dd`" are the only changed pins and are
+      listed as deviations below.
+- [x] Controlled documents bumped at most one `+0.1` round per commit
+      (`doc_version.py --check`); zh-Hans mirror for `syntax-v0.1.md` aligned (1.132) and its
+      four touched spots translated; zh-Hans `diagnostics.md` rows added for the six new codes.
 - [ ] Commit message contains a type prefix and `TC-462` anchor, and commit/push follow
-      owner §9 authorization (not granted by this draft card).
+      owner §9 authorization (not granted by this card).
 
 ## Documents to Sync
 
-- [ ] `docs/syntax-v0.1.md` (§4.2.1, §4.3, §8.3, §9.2, §9.3) + `docs/zh-Hans/syntax-v0.1.md`
-- [ ] `docs/high-level-design.md` (`lang_exec`, `lang_asm_*`, `lang_obj`)
-- [ ] `docs/diagnostics.md` + `src/diag_codes_table.h` (regenerated only)
-- [ ] `docs/test-cases.md` (regenerated only) for the new CTest case
-- [ ] `docs/adr/README.md` (only to reflect owner-promoted `ADR-0278` status)
-- [ ] `docs/development-status.md` and `docs/development-log.md` (close-out after
-      implementation; not in this draft round)
-- [ ] `docs/context-map.md` (regenerated only)
+- [x] `docs/syntax-v0.1.md` (§4.2.1, §9.2, §9.3 + the §2.1 literal legality bullet; 1.132) +
+      `docs/zh-Hans/syntax-v0.1.md` (same four spots translated, version copied)
+- [x] `docs/high-level-design.md` (`lang_exec`, `lang_asm_*`, `lang_obj`; 0.62)
+- [x] `docs/diagnostics.md` + `src/diag_codes_table.h` (regenerated only)
+- [x] `docs/test-cases.md` (regenerated only; 335 cases) for the new CTest case
+- [x] `docs/adr/README.md` (only to reflect owner-promoted `ADR-0278` status — already done in
+      the draft/promotion round, unchanged here)
+- [x] `docs/development-status.md` and `docs/development-log.md` (close-out)
+- [x] `docs/context-map.md` (regenerated only)
 
 ## Actual Changes / Deviations (fill in when done)
 
@@ -314,3 +326,32 @@ change). COMDAT became D2; the new diagnostic codes are now `AS296`-`AS300` and 
 Owner promotion 2026-12-28: `ADR-0278` promoted `Proposed` -> `Accepted` (`version: 0.1 -> 0.2`)
 and this card moved `Draft` -> `Confirmed` by owner instruction, before any implementation code.
 Still **no implementation code**.
+
+Implementation round 2026-12-28: both items implemented and verified, card `Done` (awaiting
+owner §9 commit authorization). Details live in `development-log.md` (TC-462) and
+`SESSION-20261228-10`; the file-level summary is in "Documents to Sync" above.
+
+- **D1** — `src/lang_float_expr.{h,c}` (binary64 evaluator, integer-only `f32`/`f80`/`f128`
+  conversion, canonical rendering); `LVAL_FLOAT` in `LVal`; exec expression/macro/value
+  plumbing; `lang_asm_data.c` float literals + expressions for `dd`/`dq`/`dt`/`do`.
+- **D2** — `Section`/`LangObjSection` COMDAT fields, `SecComdatAttr` in `parse_sec_attr()`,
+  `asm_validate_comdat()` after `global`/`type`, COFF flags `0x1000` + aux `Number`/`Selection`.
+  `src/link/` untouched.
+
+Deviations (each verified as the smallest necessary change):
+
+1. **Two pre-existing pins rewritten** — `asm_fail("dd 1.5")` (C unit) and
+   `test_float_literal_rejected_in_tatum` (Python) pinned "tatum rejects float in `dd`", which
+   D1 changes. `tests/unit_tests/__init__.py` is outside the whitelist; the change is
+   unavoidable for a language-visible change. `db 1.5`/`dw 1.5` stay as isolation pins.
+2. **`largest` e2e relaxed** — the reader keeps both copies (`BUG-073`); `src/link/` is
+   forbidden here, so the e2e asserts "no false `LK004`" and rules 1–5 keep strict bytes.
+3. **`str(float)` renders the canonical decimal** (the old fallback would print `0`).
+4. **Diagnostics at the initializer/expression position** (`AS296`–`AS298` at the root,
+   `EX081` at the operator/literal, `AS300` at the `section` line), matching `AS137`/`AS275`.
+5. **`parse_sec_attr()` gained one `SecComdatAttr *` parameter** instead of three `bool *`.
+6. **Stale-incremental-build hazard** — the red-phase counts were measured on an incremental
+   tree right after the struct-field additions (6 unrelated byte mismatches); clean rebuild
+   restored them. Recorded in `.ai/handoff-practices.md`.
+7. `docs/zh-Hans/high-level-design.md` (0.48) stays behind baseline like the other mirrors;
+   only the `syntax-v0.1.md` mirror was aligned (this card edits it).

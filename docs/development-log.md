@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.527
+version: 0.528
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9034,3 +9034,30 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   stays at 0.4 (no body change).
 - Implementation of `TC-462` (float constant expressions + COFF COMDAT declarations) starts next via
   TDD; `o16`/`o32` instruction modifiers stay rejected (ADR-0249 D3/§7, ADR-0278 §3).
+
+## 2026-12-28 · TC-462 (P30 Batch 2C) — float constant expressions and COFF COMDAT declarations
+
+`ADR-0278` is delivered. Item D1 adds native float constant expressions to `--syntax=tatum`:
+the new `src/lang_float_expr.{h,c}` module owns the shared binary64 evaluator (per-step
+`double` storage, `+ - * /`, `EX081` for division by zero / non-finite, `EX074` for every other
+operator), canonical 17-significant-digit rendering and integer-only bit conversions to
+binary32 (ties-to-even, `AS298` when the value does not fit), x87 80-bit and binary128.
+`LVal` gained `LVAL_FLOAT`; `#const`/`#var`, identifier substitution (`-` split off so `-0.0`
+survives), `str()` and the data initializers accept it, while `#if`/`#repeat`/`#assert` keep
+reporting `EX019` (message reworded from "literal" to "value"). `dd`/`dq` accept bare float
+literals in the tatum dialect with the same bytes as NASM, and `dd`/`dq`/`dt`/`do` accept
+whole float expressions (`AS137`/`AS296`/`AS297`/`AS298`); `db`/`dw`/`dy`/`dz`, `float`/`double`
+and the nasm/masm/asm86 paths are untouched. Item D2 adds
+`section name(comdat=<sel>, leader=<sym>, assoc=<sec>)` to the tatum dialect for `win64`/`win32`
+output: selections 1–6 map to the COFF `Selection` byte in the section-symbol aux record,
+`IMAGE_SCN_LNK_COMDAT` is ORed into the section flags, and the leader stays an ordinary
+external symbol; every semantic violation reports the new `AS300`, other dialects/formats
+report `AS299`. `src/link/` is unchanged — the existing COFF COMDAT reader is the integration
+contract, exercised by the new `link_coff_comdat_e2e` CTest case (rules 1–5 byte-strict). A new
+INV-08 fixture (`float_expr`) pins the cross-platform bytes of float arithmetic, and `BUG-073`
+records that the linker's `largest` selection still leaves the older copy in the image because
+sections are laid out eagerly per input (needs a deferred-layout card; the card whitelist
+forbids touching `src/link/`). Debug and Release both pass **334/334** CTest cases; the red
+phase failed 46/822 (`test_lang_exec`), 28/674 (`test_lang_asm_data`) and 53/924
+(`test_lang_obj`) checks, and two pre-existing expectations that pinned the old "tatum rejects
+`dd 1.5`" behaviour were rewritten as the only changed pins.
