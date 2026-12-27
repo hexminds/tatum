@@ -1,7 +1,7 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -40,7 +40,7 @@ The following remain explicitly **out of scope** unless a separate L3 ADR is app
 
 ```mermaid
 flowchart LR
-    B1A["1A: Hygiene & GCC warnings (L0)"] --> B1B["1B: T0/T3 gate upgrades (L1)"]
+    B1A["1A: Hygiene & GCC warnings (L1)"] --> B1B["1B: T0/T3 gate upgrades (L1)"]
     B1B --> B1C["1C: Push & 3-OS CI check"]
     B1B --> B2A["2A: Close ADR-0261 & ADR-0256 (L2)"]
     B2A --> B2B["2B: Native #struct (L2)"]
@@ -59,12 +59,24 @@ flowchart LR
 
 No new ADR required. Each batch ends with one commit upon owner authorization.
 
-### Batch 1A (`TC-455`, L0): Doc Drift & GCC 15 Zero-Warning Cleanup
-- **Scope**:
-  - `docs/design-linker.md` §8: remove stale "no ordinal imports" and "no ELF32 `.a` pulls" notes superseded by `ADR-0270` (`TC-445`–`TC-448`).
-  - `docs/adr/README.md`: align `ADR-0262` status row from `Proposed` to `Accepted` (matching `docs/adr/0262-tatum-nm-symbol-inspector.md`).
-  - `src/lang_vocab.c`: add explicit `vec_w = 0` initializers in `RENAME_ALIASES` to eliminate GCC 15 `-Wmissing-field-initializers` warnings.
-  - `src/lang_asm_parse.c`: clean up unused static helper warnings under GCC 15 `-Wall -Wextra -Wpedantic`.
+### Batch 1A (`TC-455`, L1): Doc Drift & GCC 15 Zero-Warning Cleanup
+- **Scope** (file list corrected by the GCC 15.2.0 measurement in `TC-455`; the first draft of this
+  plan named `src/lang_vocab.c` and `src/lang_asm_parse.c`, which carry no GCC 15 warning — the
+  eight real warnings sit in `src/config.c`, `src/nm/nm_coff.c` and three unit-test files):
+  - `docs/design-linker.md` §1/§3/§8/§22: remove the stale "no ordinal imports", "PE import
+    libraries are not parsed" and "no ELF32 `.a` pulls" notes superseded by `ADR-0270`
+    (`TC-445`–`TC-448`), and state the COMDAT selection rules and ELF GOT relocations that the
+    same ADR delivered.
+  - `docs/adr/README.md`: align `ADR-0262` status row from `Proposed` to `Accepted` (matching
+    `docs/adr/0262-tatum-nm-symbol-inspector.md`).
+  - `src/config.c`: bound the comment-delimiter copy with a `"%.*s"` precision (GCC 15
+    `-Wformat-truncation`).
+  - `src/nm/nm_coff.c`: compute the allocation-overflow guard in `uint64_t` (GCC 15
+    `-Wtype-limits`).
+  - `tests/unit/test_lang_omf.c`, `tests/unit/test_lang_obj.c`: explicit `(char)` casts for byte
+    literals (GCC 15 `-Woverflow`).
+  - `tests/unit/test_lang_disasm.c`: grow the round-trip reassembly buffer and assert the
+    `snprintf` length (GCC 15 `-Wformat-truncation`, plus a latent truncation in the test).
 - **Verification**: Windows MSVC + Ubuntu GCC 15 Debug/Release zero warnings; `python tools/verify.py --docs-only`; full CTest green; zero output-byte change.
 
 ### Batch 1B (`TC-456`, L1): T0/T3 Tooling & Gate Upgrades

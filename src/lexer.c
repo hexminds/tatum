@@ -180,6 +180,7 @@ static void push_tok(TokVec *out, TokKind kind, const char *s, size_t n, int lin
     t.kind = kind;
     t.text = str_dup_n(s, n);
     t.line = line;
+    t.def_line = 0; /* not a macro body: __?LINE?__ falls back to line */
     t.col = col;
     t.sp_before = sp;
     t.sp_count = 0;

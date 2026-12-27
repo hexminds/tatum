@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.516
+version: 0.517
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8740,3 +8740,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Doc sync to "CMake ≥ 3.21"**: `technology-selection.md` §1 (ADR ref → ADR-0275), `operations.md` (three platforms + §1.6 schema note), `reference/sources.md` S-05, `onboarding/environment.md` §1, `README.md` and `README.zh-Hans.md` (badge + Quick start), `tools/doctor.py` install hints, `.ai/handoff-practices.md` macOS baseline note, all matching `docs/zh-Hans/` mirrors; removed the four now-aligned entries from `tests/zh_hans_mirror_baseline.txt`.
 - **Verification**: `python tools/verify.py` Debug 329/329 & Release 329/329 (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`; CMake reconfigured with preset schema 3); `cmake --list-presets` and `cmake --preset debug` / `--preset release` accept the rewritten presets (local CMake 4.3.1-msvc1); `python tools/format.py --check` OK; `python tools/verify.py --docs-only` 7/7 OK; `git diff --check` clean.
 - **Open**: left uncommitted for owner §9 authorization; CMake 3.21 binary itself not installed on this host (compatibility argued from the documented schema v3 / post-3.21 command audit).
+
+## 2026-12-27 — TC-455 (ADR-0270 doc drift + GCC 15 zero-warning cleanup)
+
+- **Source**: `docs/plan/p30-toolchain-maturity-plan.md` §3 Batch 1A (owner-committed 2026-12-27, `2ea5c288`).
+- **Deviation from the plan**: the plan named `src/lang_vocab.c` and `src/lang_asm_parse.c`; a measured GCC 15.2.0 build of `master` shows those files carry no warning. The real set is 8 Debug warnings (`src/config.c:315` ×2 `-Wformat-truncation`, `src/nm/nm_coff.c:67` ×2 `-Wtype-limits`, `tests/unit/test_lang_omf.c:783,786` and `tests/unit/test_lang_obj.c:98` ×3 `-Woverflow`, `tests/unit/test_lang_disasm.c:3035` `-Wformat-truncation`) plus 2 Release-only ones (`src/lexer.c:179` `-Wuninitialized`, `src/exec.c:895` `-Wmaybe-uninitialized`). The MSVC `/W4` build of the same tree had 5 (3 × C4310 byte literals, 2 × C4334 32-bit shift). The plan text was corrected in place (v0.2); the batch goal is unchanged.
+- **Doc drift**: `docs/design-linker.md` §1/§3/§8/§18/§22 no longer claim that PE import libraries / ordinal imports, ELF32 `.a` archives or COMDAT selection rules are missing — all four `ADR-0270` slices are in the code (`src/link/link_lib.c`, `link_import.c`, `link_coff.c`, `link_elf_out.c`, `src/ar/ar_elf.c`). `docs/adr/README.md` ADR-0262 row aligned to `Accepted` (v1.244).
+- **Code**: `src/config.c` copies the validated 1-3 character comment delimiter with a bounded `"%.*s"` precision; `src/nm/nm_coff.c` multiplies the allocation-overflow guard in `uint64_t` (same threshold, still meaningful for 32-bit `size_t`); `src/lexer.c` initializes `Tok.def_line` (it was read uninitialized by `__?LINE?__`); `src/exec.c` initializes the register-name buffer; `tests/unit/test_lang_omf.c` and `tests/unit/test_lang_obj.c` use named `unsigned char` constants plus a 64-bit shift; `tests/unit/test_lang_disasm.c` grows the round-trip `src2` buffer to `SRC_MAX * 3` and asserts the `snprintf` length (removes a latent truncation).
+- **Verification**: GCC 15.2.0 (Ubuntu 26.04.1) Debug and Release builds: 10 warnings → 0; Windows MSVC Debug/Release: 5 warnings → 0, CTest 329/329 each (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`); `python tools/format.py --check` 152 files OK; `python tools/verify.py --docs-only` 7/7.
+- **Open**: left uncommitted pending owner §9 authorization; next batch is TC-456 (P30 Batch 1B: T0/T3 gate upgrades).

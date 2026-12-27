@@ -533,6 +533,12 @@
 
 - **Linux CI 的 NASM 必须钉 3.02，不能用 apt 包**：ubuntu-latest 的 apt NASM 是 3.01，会让 `nasm_syntax_matrix`/`nasm_macro_matrix`/`nasm_corpus_syntax`/`win64_coff_struct`/`obj32_struct` 五个差分用例假红（3.01 拒收 AVX10 与 COFF 特殊符号类型）。判据：先 `nasm -v`，不是 3.02 就按 `docs/operations.md` §1.2 从官方源码包构建 3.02；不要改 EXPECT 标签或加 SKIP。出处：TC-427、`.github/workflows/ci.yml`。
 
+- **Reproduce GCC 15 warnings on the remote Ubuntu host**: MSVC and clang do not emit GCC's `-Wformat-truncation`/`-Wtype-limits`/`-Woverflow`/`-Wuninitialized`, and the GCC set differs between Debug (`-O0`) and Release (`-O3` + NDEBUG) — the Release-only `-Wuninitialized` / `-Wmaybe-uninitialized` pair is invisible in Debug. Recipe: `git archive --format=tar -o t.tar HEAD`, `scp` it to `ubuntu:/tmp/`, extract into a self-made `/tmp/` directory (never `rm -rf` on the remote — the harness blocks delete-like commands; use a fresh build directory name), then configure `cmake -S . -B build/gcc15 -DCMAKE_C_COMPILER=gcc` once per `CMAKE_BUILD_TYPE` and count `grep -c "warning:"` in the build log. The remote checkout `~/src/hexminds/tatum` lags behind `master`, so sync the tree instead of trusting it. Source: TC-455.
+
+- **Byte literals crossing a `char` parameter**: GCC 15 `-Woverflow` fires on `sbuf_putc(sb, 0x90)`, and the obvious fix `(char)0x90` trips MSVC C4310 ("cast truncates constant value") instead. The form that is warning-free on both toolchains is a named `unsigned char` constant: `const unsigned char b = 0x90; sbuf_putc(sb, (char)b);`. Source: TC-455.
+
+- **`Tok` fields must be initialized in `push_tok()`**: the lexer token struct carries `def_line` (the macro-definition line used by `__?LINE?__`) and `push_tok()` leaves it unset, so a token that `tag_def_line()` never tagged read stack garbage as a line number. When adding a field to `Tok`, set it in `push_tok()` — the preprocessor's "not a macro body" value is `0`. Source: TC-455.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

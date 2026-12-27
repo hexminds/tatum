@@ -780,10 +780,11 @@ static void test_bits32_mixed(void) {
     int d = lang_obj_add_section(&obj, ".data");
     obj.secs[t].bits = 16;
     obj.secs[t].size = 1;
-    sbuf_putc(&obj.secs[t].bytes, 0x90);
+    const unsigned char nop = 0x90;
+    sbuf_putc(&obj.secs[t].bytes, (char)nop);
     obj.secs[d].bits = 32;
     obj.secs[d].size = 1;
-    sbuf_putc(&obj.secs[d].bytes, 0x90);
+    sbuf_putc(&obj.secs[d].bytes, (char)nop);
 
     SBuf out;
     sbuf_init(&out);

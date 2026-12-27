@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -17,11 +17,11 @@ source_of_truth: true
 
 - Inputs: COFF AMD64 (`0x8664`) or I386 (`0x014C`), ELF64/ELF32 little-endian x86 ET_REL, Mach-O 64/32 little-endian x86 MH_OBJECT, or 16/32-bit OMF (32-bit in §17); these formats must not be mixed within one link (`LK013`), nor may 16/32/64-bit objects be mixed (`LK023`).
 - Outputs: PE32+/PE32 console or GUI programs, fixed-base ELF64/ELF32 ET_EXEC, fixed-base Mach-O 64/32 MH_EXECUTE, or DOS MZ EXE / `.COM` (from 16-bit OMF input), PE32 (from 32-bit OMF input).
-- PE dynamic linking: resolve undefined symbol names against the export table of the DLL named by `-l <dll>`, generate ILT/IAT and `FF 25` jump stubs; forwarded exports (`DLL.Function`) are resolved by the system loader — the linker only checks that the forward string exists.
+- PE dynamic linking: resolve undefined symbol names against the export table of the DLL named by `-l <dll>`, generate ILT/IAT and `FF 25` jump stubs; forwarded exports (`DLL.Function`) are resolved by the system loader — the linker only checks that the forward string exists. MSVC COFF import libraries (`.lib` short-format `IMPORT_OBJECT_HEADER` members) are read for by-name and by-ordinal imports (ADR-0270 Slice A).
 - ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`, bound eagerly; only functions are imported (data and TLS symbols report `LK017`).
 - Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`, or to the SDK TAPI text stub `libSystem.B.tbd` when that dylib is not on disk (macOS 11+, ADR-0273); undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
 - Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
-- Not doing: archive libraries, debug info, exception/unwind tables, incremental linking, ASLR, ordinal imports, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads.
+- Not doing: debug-info passthrough beyond the ELF64 `-g` path (§21), exception/unwind tables, incremental linking, ASLR, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads.
 
 ## 2. Modules and data flow
 
@@ -91,7 +91,7 @@ read MH_OBJECT (possibly multiple; merge four section kinds by segname/sectname 
   to avoid cross-object conflicts; duplicate strong definitions report `LK004`.
 - Relocations: `ADDR64`, `ADDR32`, `ADDR32NB`, `REL32`, `SECTION`,
   `SECREL`; other types report `LK008`. Addends are read back from the field, per COFF semantics.
-- COMDAT: deduplicated by symbol name (`link_coff.c`, keeping the first definition); selection-rule variants (`SAME_SIZE`/`LARGEST`/etc.) are not yet differentiated.
+- COMDAT: deduplicated by symbol name (`link_coff.c`); the `IMAGE_COMDAT_SELECT_*` selection rules are honored (ADR-0270 Slice C): `NODUPLICATES` (a duplicate strong definition reports `LK004`), `ANY`, `SAME_SIZE`, `EXACT_MATCH`, `ASSOCIATIVE` and `LARGEST` (the larger section wins).
 
 ## 4. PE32+ layout
 
@@ -173,10 +173,15 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   section order and no per-segment LMA.
 - No CRT linking; entry is user-specified and global constructors are not called; to use system APIs such as
   `ExitProcess`, pass `-l kernel32` explicitly.
-- PE import libraries (`.lib` COFF members) are not parsed; the PE path only reads DLL export tables;
-  no ordinal imports. The 32-bit OMF `.lib` is a Microsoft Library static library
+- PE import libraries (MSVC `.lib` COFF short-format `IMPORT_OBJECT_HEADER` members) are parsed for
+  by-name and by-ordinal imports (ADR-0270 Slice A); the PE path otherwise still reads DLL export
+  tables directly. The 32-bit OMF `.lib` is a Microsoft Library static library
   (§17), not a COFF import library.
-- COFF static `.lib` archives (§18, ADR-0238) and ELF64 static `.a` archives (§22, ADR-0248) are supported, and ELF64 static linking supports `-g` DWARF passthrough (§21, ADR-0247). Still unsupported: PE/Mach-O/ELF32 debug-info passthrough, PE exception/unwind tables (`.pdata`/`.xdata`), and ELF32 `.a` static-library pulls; 16-bit OMF Microsoft Library reading is in §16 (D14), 32-bit in §17.
+- COFF static `.lib` archives (§18, ADR-0238), ELF64 static `.a` archives (§22, ADR-0248) and ELF32
+  static `.a` archives (ADR-0270 Slice B) are supported, and ELF64 static linking supports `-g` DWARF
+  passthrough (§21, ADR-0247). Still unsupported: PE/Mach-O/ELF32 debug-info passthrough and PE
+  exception/unwind tables (`.pdata`/`.xdata`); 16-bit OMF Microsoft Library reading is in §16 (D14),
+  32-bit in §17.
 - Empty sections are not written to PE; `SECTION` relocations referencing an empty section have no practical meaning.
 - Supports x86-64, i386, 16-bit OMF (output MZ EXE or `.COM`) and 32-bit
   OMF (output PE32); see §16 for the 16-bit batch scope, §17 for 32-bit.
@@ -537,7 +542,7 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
 - `x` writes only the basename, rejecting empty names, `.`/`..` and member names containing path separators
   (`AR007`); a named member not found reports `AR008`.
 - Not doing: `u`/`q`/`s` (archive time fields are fixed at `0`, so there is no mtime to compare),
-  Mach-O members, cross-member duplicate common symbols (ELF64 members are covered in §22).
+  Mach-O members, cross-member duplicate common symbols (ELF64/ELF32 members are covered in §22).
 
 ## 19. Linker-synthesized boundary symbols (TC-391 / ADR-0245)
 
@@ -615,13 +620,13 @@ COFF64/COFF32 inputs. There are no headers, section tables, or symbol tables: `i
 
 ## 22. ELF64 `.a` static archives (TC-394 / ADR-0248)
 
-`tatum-ar` accepts ELF64 `ET_REL` x86-64 (little-endian) members in addition to OMF and COFF.
-One archive is one flavor: mixing ELF with OMF or COFF reports `AR008`, and the mix message
-lists all three kinds.
+`tatum-ar` accepts ELF64 `ET_REL` x86-64 and ELF32 `ET_REL` i386 (little-endian) members in
+addition to OMF and COFF. One archive is one flavor: mixing ELF with OMF or COFF reports `AR008`,
+and the mix message lists all three kinds.
 
 - **Member validation and index (`ar_elf.c`)**: the ELF header, section-header table, and
-  `SHT_SYMTAB` (with its `sh_link` `SHT_STRTAB`) are validated; a malformed object or non-ELF64
-  class reports `AR002`. The symbol index collects defined (`st_shndx != SHN_UNDEF`)
+  `SHT_SYMTAB` (with its `sh_link` `SHT_STRTAB`) are validated; a malformed object or an
+  unsupported ELF class reports `AR002`. The symbol index collects defined (`st_shndx != SHN_UNDEF`)
   `STB_GLOBAL`/`STB_WEAK` symbols that are neither `STT_SECTION` nor `STT_FILE`; `SHN_ABS` and
   `SHN_COMMON` count as defined.
 - **GNU/SVR4 writer (`ar_lib.c`, `kind = AR_KIND_ELF`)**: global header, a single `/` symbol-index
@@ -634,17 +639,18 @@ lists all three kinds.
   one `/` linker member and accepts both NUL-terminated and GNU `name/\n` long-name entries.
   `tatum-ar r`/`d` keep the flavor through an emptied archive, so an emptied ELF archive stays
   GNU layout.
-- **`tatum-link -l` resolution (ELF64 only)**: shared-object search runs first unchanged; when no
+- **`tatum-link -l` resolution (ELF64 and ELF32)**: shared-object search runs first unchanged; when no
   shared object is found, an explicit path or `.a` name is used directly, otherwise `lib<name>.a`
   is searched in the `-L` directories and then the current directory. Missing both reports `LK014`
-  (message: cannot find shared object or static archive). ELF32 keeps the shared-only search.
+  (message: cannot find shared object or static archive). ELF32 static archives are supported as well
+  (ADR-0270 Slice B).
 - **On-demand pulling (`link_lib_resolve_elf`)**: the existing Microsoft Library reader loads the
   GNU container; the resolver iterates archive symbols to a fixed point and pulls a member when
   its symbol is undefined (`sec == -1`), referenced by a relocation (`used`), and not common. A
-  member must be ELF64 `ET_REL` or the link fails with `LK030`; loaded members go through
-  `link_elf_load_mem`. Order: input objects, archive pull, dynamic imports, layout/fixup/relocs/
-  write.
-- **Limitations**: no `/SYM64/`, no archives above 4 GiB, no ELF32 archives, duplicate public
+  member must be an `ET_REL` object of the link width (ELF64 or ELF32) or the link fails with
+  `LK030`; loaded members go through `link_elf_load_mem`. Order: input objects, archive pull,
+  dynamic imports, layout/fixup/relocs/write.
+- **Limitations**: no `/SYM64/`, no archives above 4 GiB, duplicate public
   symbols across members stay `AR006`, and `-g` with any `-l` stays `LK009`.
 
 ## 23. Static KEX output (ADR-0264 / TC-425)

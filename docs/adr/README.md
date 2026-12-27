@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.243
+version: 1.244
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -308,7 +308,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0259](0259-file-extension-contract.md) | Standardize source extensions on .asm/.ttm and warn on .ttm with a NASM/MASM dialect (L2) | Accepted | — |
 | [ADR-0260](0260-unify-cli-dialect-and-remove-frontend.md) | Unify CLI around `--syntax` dialects and remove `--frontend` and `-a`/`--assemble` (L2) | Accepted | — |
 | [ADR-0261](0261-tatum-hygienic-ident-and-comptime-strings.md) | Strengthen native `tatum` hygienic expansion with `#ident`/`#sym` and compile-time strings (L2) | Proposed | — |
-| [ADR-0262](0262-tatum-nm-symbol-inspector.md) | Add a standalone `tatum-nm` symbol inspector tool (L3) | Proposed | — |
+| [ADR-0262](0262-tatum-nm-symbol-inspector.md) | Add a standalone `tatum-nm` symbol inspector tool (L3) | Accepted | — |
 | [ADR-0263](0263-tatum-nm-elf-archives.md) | Extend tatum-nm to ELF archives | Accepted | — |
 | [ADR-0264](0264-static-kex-linker.md) | Add static KEX output to tatum-link | Accepted | — |
 | [ADR-0265](0265-tatum-nm-coff-objects.md) | Extend tatum-nm to COFF objects | Accepted | — |

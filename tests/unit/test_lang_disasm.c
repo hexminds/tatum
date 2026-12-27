@@ -3031,9 +3031,10 @@ static void check_roundtrip(const RtCase *c) {
         addr += (uint64_t)len;
     }
 
-    char src2[SRC_MAX * 2];
-    snprintf(src2, sizeof src2, "bits %d\n%s%s", c->bits,
-             c->reasm_prefix ? c->reasm_prefix : "", text);
+    char src2[SRC_MAX * 3];
+    int  w2 = snprintf(src2, sizeof src2, "bits %d\n%s%s", c->bits,
+                       c->reasm_prefix ? c->reasm_prefix : "", text);
+    CHECK(w2 > 0 && (size_t)w2 < sizeof src2);
     unsigned char back[SRC_MAX];
     size_t        back_n = 0;
     CHECK(assemble(src2, back, sizeof back, &back_n));

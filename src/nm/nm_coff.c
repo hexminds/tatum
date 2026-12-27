@@ -64,7 +64,9 @@ static bool coff_list_mem(const char *path, const uint8_t *data, size_t len, con
         goto malformed;
     }
     const uint8_t *strings = data + str_off;
-    if ((size_t)count > SIZE_MAX / sizeof *syms || (size_t)count > SIZE_MAX / sizeof *names) {
+    /* Multiply in 64-bit so the check stays meaningful when size_t is 32-bit wide. */
+    if ((uint64_t)count * sizeof *syms > (uint64_t)SIZE_MAX ||
+        (uint64_t)count * sizeof *names > (uint64_t)SIZE_MAX) {
         goto malformed;
     }
     syms = (NmSym *)tatum_xmalloc((size_t)count * sizeof *syms);

@@ -95,7 +95,8 @@ static void test_bin_writer_nasm_section_align(void) {
     obj.secs[s2].size = 3;
     obj.secs[s3].align = 16;
     obj.secs[s3].size = 1;
-    sbuf_putc(&obj.secs[s3].bytes, 0xAA);
+    const unsigned char fill = 0xAA;
+    sbuf_putc(&obj.secs[s3].bytes, (char)fill);
 
     SBuf out;
     sbuf_init(&out);
@@ -1308,8 +1309,8 @@ static void macho_segment_invariants(const unsigned char *p, bool is64) {
         const unsigned char *sh = p + sh_base + (size_t)i * sh_len;
         uint64_t addr = is64 ? rd_u64(sh + 32) : rd_u32(sh + 32);
         uint32_t align = is64 ? rd_u32(sh + 52) : rd_u32(sh + 44);
-        if (align < 31 && (1u << align) > max_align) {
-            max_align = 1u << align;
+        if (align < 31 && (1ULL << align) > max_align) {
+            max_align = 1ULL << align;
         }
         uint32_t sflags = rd_u32(sh + (is64 ? 64 : 56));
         uint32_t off = is64 ? rd_u32(sh + 48) : rd_u32(sh + 40);

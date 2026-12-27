@@ -312,7 +312,9 @@ static bool parse_delim(Cursor *c, const char *key, char out[TATUM_COMMENT_DELIM
     if (vovf || !delim_ok(value)) {
         return fail(c, value_line, "value of '%s' must be 1-3 comment characters", key);
     }
-    (void)snprintf(out, TATUM_COMMENT_DELIM_MAX, "%s", value);
+    /* delim_ok() already bounds the value to 1-3 characters; the explicit precision
+     * keeps the copy inside the 4-byte delimiter buffer. */
+    (void)snprintf(out, TATUM_COMMENT_DELIM_MAX, "%.*s", TATUM_COMMENT_DELIM_MAX - 1, value);
     return true;
 }
 

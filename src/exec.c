@@ -876,7 +876,7 @@ void exec_flag_set(ExecCpu *cpu, int bit, int value) {
 
 int exec_reg_index(const char *name) {
     static const char *gpr[] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di"};
-    char buf[8];
+    char buf[8] = {0};
     size_t i, n = 0;
 
     if (!name) {
