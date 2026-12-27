@@ -539,6 +539,10 @@
 
 - **`Tok` fields must be initialized in `push_tok()`**: the lexer token struct carries `def_line` (the macro-definition line used by `__?LINE?__`) and `push_tok()` leaves it unset, so a token that `tag_def_line()` never tagged read stack garbage as a line number. When adding a field to `Tok`, set it in `push_tok()` — the preprocessor's "not a macro body" value is `0`. Source: TC-455.
 
+- **Parallel shards of the Python black-box suite must not sweep shared temp files**: `tests/unit_tests.py --jobs N` splits the case list by index and runs one child process per shard; the golden class's `setUpClass`/`tearDownClass` sweep of `tests/golden/_temp_*` would delete a sibling shard's in-flight temporary file, so shard workers disable the sweep (module flag `SWEEP_ENABLED`). A shard worker also needs the **absolute** `tatum` path (its cwd is its own scratch directory, so a relative path does not resolve) and its own scratch cwd so relative-path products cannot collide. Source: TC-456.
+
+- **A CTest case can get faster without changing its name**: `unit_python` (505 black-box cases) went from 22.7 s to 10.1 s inside `ctest -j 16` by running 4 shards (`TATUM_UNIT_PYTHON_JOBS` in `tests/CMakeLists.txt`), while the case name, the `tests/test-cases.cmake` description and the Golden files stayed untouched — `gen_test_docs.py --check` therefore keeps passing. Source: TC-456.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

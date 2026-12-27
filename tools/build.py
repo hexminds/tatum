@@ -12,7 +12,7 @@ Examples:
     python tools/build.py -t test_lang_asm       # Targeted build
     python tools/build.py --fast                 # Build + fast tests (skip 5 heaviest suites)
     python tools/build.py --no-build --test -R test_lang_asm  # Run one suite without building
-    python tools/build.py --docs-only            # Run all 7 doc/index/budget gates (no CMake)
+    python tools/build.py --docs-only            # Run all 8 doc/index/budget gates (no CMake)
     python tools/build.py --doctor               # Run environment diagnostics (read-only)
     python tools/build.py -c both --test         # Build both + full ctest
     python tools/build.py --asan --test          # ASan build + fuzz_smoke
@@ -46,6 +46,7 @@ DOC_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("gen_test_docs --check", ("tools/gen_test_docs.py", "--check")),
     ("doc_version --check", ("tools/doc_version.py", "--check")),
     ("gen_ai_index --check", ("tools/gen_ai_index.py", "--check")),
+    ("check_arch_docs", ("tools/check_arch_docs.py",)),
     ("check_context_budget", ("tools/check_context_budget.py",)),
     ("check_context_budget --boot", ("tools/check_context_budget.py", "--boot")),
 )
@@ -355,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--docs-only",
         action="store_true",
-        help="Run all doc/mirror/index/context-budget gates without CMake.",
+        help="Run all 8 doc/mirror/index/context-budget/architecture gates without CMake.",
     )
     parser.add_argument(
         "--doctor",

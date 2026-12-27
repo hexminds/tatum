@@ -304,11 +304,18 @@ if(Python3_Interpreter_FOUND)
     # Python 黑盒单元测试：调用 tatum 可执行文件做断言式测试。
     # 交互运行时支持彩色输出并逐个显示测试状态；CTest 下 stdout 非 TTY
     # 自动关闭着色，这里显式 --no-color --quiet 保持日志干净简洁。
+    # `--jobs N` 把 505 条黑盒用例切成 N 份并行跑（默认 4，串行用 1）。
+    # 用例之间没有共享可变状态：内联用例各自建临时目录，golden 用例的临时
+    # 文件名带随机后缀；分片子进程关闭临时文件清扫，避免删掉兄弟分片正在
+    # 使用的临时文件。
+    set(TATUM_UNIT_PYTHON_JOBS 4 CACHE STRING
+        "Number of parallel shards for the unit_python CTest case (1 = serial)")
     add_test(NAME unit_python
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/unit_tests.py
                 --no-color
                 --quiet
+                --jobs ${TATUM_UNIT_PYTHON_JOBS}
                 --tatum $<TARGET_FILE:tatum>)
 
     # 交互式汇编前端（tatum-dbg）的黑盒测试：管道送入命令序列，逐行比对

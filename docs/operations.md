@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.65
+version: 0.66
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -150,11 +150,15 @@ python tools/build.py -c release         # full Release
 python tools/build.py -t test_lang_asm   # targeted development build (full only at closeout)
 python tools/build.py --fast             # build + fast CTest (skip 5 heaviest suites)
 python tools/build.py --no-build -R test_lang_asm  # re-run one suite without building
-python tools/build.py --docs-only        # run all 7 doc/mirror/index/budget gates (no CMake)
+python tools/build.py --docs-only        # run all 8 doc/mirror/index/budget/architecture gates (no CMake)
 python tools/build.py -c both --test     # build both configs + full ctest for each
 ```
 
 `python tools/build.py -j <n>` sets the parallelism of `cmake --build` (default 6); `--test-jobs <n>` sets CTest parallelism (default 16, overridable via `CTEST_PARALLEL_LEVEL=<n>`).
+
+The `--docs-only` tier runs **8** gates, in this order: `check_docs`, `mirror_parity`, `gen_test_docs --check`, `doc_version --check`, `gen_ai_index --check`, `check_arch_docs`, `check_context_budget`, `check_context_budget --boot`. `check_arch_docs` keeps `src/CMakeLists.txt` and `docs/high-level-design.md` in sync with the `src/**/*.c` translation units and the executable targets (TC-456).
+
+The slowest CTest case, `unit_python` (505 black-box cases), runs in parallel shards: the `TATUM_UNIT_PYTHON_JOBS` cache variable (default 4, set it to 1 for the serial behaviour) is passed to the runner as `--jobs N`. The same switch works by hand: `python tests/unit_tests.py --jobs 4 --tatum build/debug/bin/tatum.exe`. Shards split the case list by index and run in separate processes, so the case set and the verdict are identical to the serial run.
 
 Equivalent manual commands (what the script executes internally):
 

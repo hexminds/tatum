@@ -6,7 +6,7 @@ the same environment sanitization, Ninja presets, and Visual Studio discovery
 (INV-05, INV-08).
 
 Tiers:
-    T0 (--docs-only):  7 doc, mirror, test-doc, version, index, and budget gates
+    T0 (--docs-only):  8 doc, mirror, test-doc, version, index, budget, and architecture gates
     T1 (--only REGEX): targeted CTest run matching REGEX
     T2 (--fast):       Debug build + CTest excluding the 5 heaviest suites
     T3 (default):      Full Debug + Release build & CTest (includes NASM/iced checks)
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument(
         "--docs-only",
         action="store_true",
-        help="T0: run all 7 doc, mirror, index, and context-budget gates (no CMake).",
+        help="T0: run all 8 doc, mirror, index, context-budget, and architecture gates (no CMake).",
     )
     mode.add_argument(
         "--only",

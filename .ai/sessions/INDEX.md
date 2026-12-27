@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 435 份：当前 264 份，归档 171 份。
+> 收录 436 份：当前 265 份，归档 171 份。
 
-### 2026-12（264 份）
+### 2026-12（265 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-27 | `SESSION-20261227-10` | Session Handoff — 2026-12-27 (10): T0 gate 7 → 8 and sharded `unit_python` | [SESSION-20261227-10.md](SESSION-20261227-10.md) |
 | 2026-12-27 | `SESSION-20261227-09` | Session Handoff — 2026-12-27 (09): ADR-0270 doc drift and GCC 15 zero-warning cleanup | [SESSION-20261227-09.md](SESSION-20261227-09.md) |
 | 2026-12-27 | `SESSION-20261227-08` | Session Handoff — 2026-12-27 (08): CMake Minimum 3.21 and CMakePresets Schema Version 3 | [SESSION-20261227-08.md](SESSION-20261227-08.md) |
 | 2026-12-27 | `SESSION-20261227-07` | Session Handoff — 2026-12-27 (07): Dotted Section Names (Matum Handoff) | [SESSION-20261227-07.md](SESSION-20261227-07.md) |

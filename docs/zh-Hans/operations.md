@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.65
+version: 0.66
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -146,10 +146,15 @@ cmake --preset release   # Release → build/release/ (Ninja 单配置)
 python tools/build.py                    # Debug 全量
 python tools/build.py -c release         # Release 全量
 python tools/build.py -t test_lang_asm   # 开发期定向构建（收口才全量）
+python tools/build.py --docs-only        # 跑全部 8 道文档/镜像/索引/预算/架构门禁（不调 CMake）
 python tools/build.py -c both --test     # 两配置构建 + 各自全量 ctest
 ```
 
 `python tools/build.py -j <n>` 只设置 `cmake --build` 的并行度（默认 6）；ctest 从 2026-12-02 起默认带 `-j 16`，可用 `CTEST_PARALLEL_LEVEL=<n>` 覆盖。实测 Debug/Release 各 284/284、墙钟约 34 秒，0 失败。
+
+`--docs-only` 这一档按顺序跑 **8** 道门禁：`check_docs`、`mirror_parity`、`gen_test_docs --check`、`doc_version --check`、`gen_ai_index --check`、`check_arch_docs`、`check_context_budget`、`check_context_budget --boot`。其中 `check_arch_docs` 负责让 `src/CMakeLists.txt` 与 `docs/high-level-design.md` 跟上 `src/**/*.c` 编译单元与可执行目标的变化（TC-456）。
+
+CTest 里最慢的用例 `unit_python`（505 条黑盒用例）默认按分片并行跑：`TATUM_UNIT_PYTHON_JOBS` 缓存变量（默认 4，设为 1 回到串行）会作为 `--jobs N` 传给运行器。手工运行同理：`python tests/unit_tests.py --jobs 4 --tatum build/debug/bin/tatum.exe`。分片按用例序号切分、每片一个独立进程，因此用例集合与结论都与串行一致。
 
 等价的手工命令（脚本内部执行的就是这些）：
 

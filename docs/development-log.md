@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.517
+version: 0.518
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-27
@@ -8749,3 +8749,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Code**: `src/config.c` copies the validated 1-3 character comment delimiter with a bounded `"%.*s"` precision; `src/nm/nm_coff.c` multiplies the allocation-overflow guard in `uint64_t` (same threshold, still meaningful for 32-bit `size_t`); `src/lexer.c` initializes `Tok.def_line` (it was read uninitialized by `__?LINE?__`); `src/exec.c` initializes the register-name buffer; `tests/unit/test_lang_omf.c` and `tests/unit/test_lang_obj.c` use named `unsigned char` constants plus a 64-bit shift; `tests/unit/test_lang_disasm.c` grows the round-trip `src2` buffer to `SRC_MAX * 3` and asserts the `snprintf` length (removes a latent truncation).
 - **Verification**: GCC 15.2.0 (Ubuntu 26.04.1) Debug and Release builds: 10 warnings → 0; Windows MSVC Debug/Release: 5 warnings → 0, CTest 329/329 each (2 documented Windows SKIPs: `macho64_e2e`, `elf32_e2e`); `python tools/format.py --check` 152 files OK; `python tools/verify.py --docs-only` 7/7.
 - **Open**: left uncommitted pending owner §9 authorization; next batch is TC-456 (P30 Batch 1B: T0/T3 gate upgrades).
+
+## 2026-12-27 — TC-456 (P30 Batch 1B: T0 gate 7 → 8, sharded unit_python)
+
+- **Source**: `docs/plan/p30-toolchain-maturity-plan.md` §3 Batch 1B (owner-committed 2026-12-27, `2ea5c288`).
+- **T0 gate set 7 → 8**: `tools/check_arch_docs.py` (added in TC-441, previously only run by hand) is now part of `tools/build.py` `DOC_GATES`, so `python tools/verify.py --docs-only` runs 8 gates: check_docs, mirror_parity, gen_test_docs --check, doc_version --check, gen_ai_index --check, **check_arch_docs**, check_context_budget, check_context_budget --boot. The new gate was proven to have teeth: against a scratch copy of the tree with one `src/*.c` reference removed from `src/CMakeLists.txt` it exits 1 with `FAIL: src/lang_vocab.c is not listed in src/CMakeLists.txt`.
+- **Sharded `unit_python`**: `tests/unit_tests.py` gained `--jobs N` (default 1 = serial). The parent splits the flattened case list by index and runs one child process per shard; each child rebuilds the same suite, applies the same `-k` filter and takes the slice `index % shards == shard`. Children report counters on a machine-readable stdout line (`TATUM_SHARD_RESULT`), the parent merges them and prints the summary through the existing `print_summary()`; failure details stay on stderr. Two invariants keep shards independent: the golden class's stale-temp sweep is disabled inside workers (`SWEEP_ENABLED`, otherwise one shard would delete a sibling's in-flight temp file), and each worker runs in its own scratch cwd so relative-path products cannot collide. The worker receives the **absolute** binary path — a relative one does not resolve in the worker's cwd.
+- **Measured**: Windows Debug idle host — 505 cases, **14.0 s** serial → **3.7 s** with `--jobs 4` → **2.2 s** with `--jobs 8`; inside CTest (`-j 16`) the case drops from **22.7 s** to **10.1 s** and the whole suite from 23.6 s to 16.4 s (Debug) and 19.6 s to 14.5 s (Release). Linux (Ubuntu 26.04.1 / GCC 15.2.0) — `unit_python` 2.76 s, full ctest **329/329** in 8.76 s, build 0 warnings.
+- **Failure path verified**: with a stub binary that always exits 1, the serial run reports `442 failed, 155 errors` and the two shards report `222+220 failed` and `74+81 errors` — identical totals, exit code 1 in both modes.
+- **Wiring**: CTest case `unit_python` now passes `--jobs ${TATUM_UNIT_PYTHON_JOBS}` (CMake cache variable, default 4, set 1 for serial). The case name, `tests/test-cases.cmake` description and Golden files are untouched.
+- **Docs**: `docs/operations.md` (T0 gate list and `unit_python --jobs`), `docs/testing.md` (tree entry), `README.md` / `README.zh-Hans.md` (the commit-gate list no longer contradicts the 8-gate T0 path), `docs/development-status.md`.
+- **Open**: left uncommitted pending owner §9 authorization; the remote `/tmp/tatum-dbg` and `/tmp/tatum-rel` leftovers were not present on the host (nothing to clean).

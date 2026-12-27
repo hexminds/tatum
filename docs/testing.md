@@ -1,10 +1,10 @@
 ---
 title: Test Strategy and Test Specification
 doc_id: TESTING
-version: 0.58
+version: 0.59
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 category: quality
 source_of_truth: true
 ---
@@ -55,7 +55,7 @@ tests/
 ├── test-cases.cmake       description data for every CTest case (single source, see §4.5)
 ├── gen_test_docs.py       generates docs/test-cases.md; --check validates (CTest: test_docs_sync)
 ├── gen_test_report.py     runs CTest and generates an HTML test report (test-report target)
-├── unit_tests.py              thin entry point over the unit_tests/ package (CTest: unit_python)
+├── unit_tests.py              thin entry point over the unit_tests/ package (CTest: unit_python; `--jobs N` runs the cases in N shards)
 ├── unit_tests/            black-box tests for tatum: sources via stdin, assertions on stdout/stderr/artifacts (CTest: unit_python)
 ├── unit_tests_dbg.py      black-box tests for tatum-dbg: command sequences via stdin, line-by-line echo and exit-code assertions (CTest: unit_dbg)
 ├── unit/                  C unit tests (linked against tatum_util / tatum_asm / tatum_preproc)

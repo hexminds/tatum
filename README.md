@@ -167,7 +167,9 @@ python tests/unit_tests.py -k aranges  # filter by name
 python tools/build.py --asan --test    # ASan tree (build-asan) + fuzz_smoke
 ```
 
-Seven gates (all must be green before committing):
+Commit gates (all must be green before committing). `python tools/verify.py --docs-only`
+runs the authoritative T0 set of 8 gates and is what the pre-commit hook executes; the
+individual scripts behind it are:
 
 ```sh
 python tools/check_docs.py               # doc structure, frontmatter, ID references
@@ -177,6 +179,7 @@ python tools/gen_test_docs.py --check    # test case index is up to date
 python tests/check_doc_cpu_names.py      # CPU names in docs are valid
 python tests/check_insn_tables.py        # instruction tables match generated artifacts
 python tests/check_lexer_dfa.py          # lexer DFA docs match implementation
+python tools/check_arch_docs.py          # src/ translation units and executables match the design doc
 ```
 
 NASM compatibility, three criteria (requires `nasm` installed locally):
@@ -218,7 +221,7 @@ This repository is organized around "decisions before implementation":
    the card must state the change points, stance, impact, rejected alternatives
    and verification approach.
 3. Correctness-related changes write failing tests first; run build, tests and all
-   seven gates before committing.
+   commit gates before committing.
 4. Commit message format: `<type>(<scope>): <anchor> <description>`, where type is
    `feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore`, etc.,
    and the anchor (TC / ADR) must be retained.

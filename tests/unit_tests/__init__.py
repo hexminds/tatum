@@ -5737,6 +5737,10 @@ INLINE_TEST_CLASSES = [
 # golden 类时各清扫一次，残留不跨轮次累积。
 TEMP_PREFIX = "_temp_"
 
+# Shard workers must not sweep: a sweep would delete a sibling shard's
+# in-flight temporary file (see the --jobs block below).
+SWEEP_ENABLED = True
+
 
 def _remove_temp(path: Path) -> None:
     """删除临时文件；瞬时失败重试一次，彻底失败也不抛。"""
@@ -5751,6 +5755,8 @@ def _remove_temp(path: Path) -> None:
 
 def sweep_stale_temp_files() -> int:
     """清扫 GOLDEN_DIR 下遗留的临时产物，返回删除条数。"""
+    if not SWEEP_ENABLED:
+        return 0
     removed = 0
     for path in GOLDEN_DIR.glob(f"{TEMP_PREFIX}*"):
         try:
@@ -6789,6 +6795,189 @@ def build_suite() -> unittest.TestSuite:
     return suite
 
 
+# ---- Sharded parallel execution (--jobs) ---------------------------------
+#
+# unit_python is the slowest CTest case: every black-box case spawns a tatum
+# process. --jobs N splits the suite into N shards by case index, runs each
+# shard in its own child process, and merges the counters into the same
+# summary line the serial run prints. The default N=1 keeps the serial
+# behaviour unchanged.
+#
+# Two invariants keep the shards independent:
+#   1. The golden class sweeps stale `_temp_*` files in GOLDEN_DIR on
+#      setUpClass/tearDownClass. One shard sweeping would delete a sibling
+#      shard's in-flight temporary file, so shard workers disable the sweep
+#      (SWEEP_ENABLED).
+#   2. Every shard worker runs in its own scratch working directory, so a
+#      product written through a relative path stays inside that directory.
+#
+# The cases themselves share no mutable state: inline cases build their own
+# temporary directory and run the binary with cwd=<that directory>; golden
+# cases use random `_temp_<hex>` file names.
+
+SHARD_RESULT_TAG = "TATUM_SHARD_RESULT"
+
+
+class _NullStream:
+    """Discard writer: shard workers report through stderr and the result tag."""
+
+    def write(self, text: str) -> int:
+        return len(text)
+
+    def writeln(self, text: str = "") -> None:
+        pass
+
+    def flush(self) -> None:
+        pass
+
+
+class ShardTotals:
+    """Merged counters of all shards, shaped for print_summary()."""
+
+    def __init__(self) -> None:
+        self.testsRun = 0
+        self.failures: list = []
+        self.errors: list = []
+        self.skipped: list = []
+        self.expectedFailures: list = []
+        self.unexpectedSuccesses: list = []
+
+
+def flatten_suite(suite: unittest.TestSuite) -> list:
+    """Flatten a suite into a stable list of test cases."""
+    flat: list = []
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            flat.extend(flatten_suite(item))
+        else:
+            flat.append(item)
+    return flat
+
+
+def shard_suite(suite: unittest.TestSuite, shard: int, shards: int) -> unittest.TestSuite:
+    """Select the cases whose index satisfies index % shards == shard."""
+    cases = flatten_suite(suite)
+    return unittest.TestSuite([c for i, c in enumerate(cases) if i % shards == shard])
+
+
+def emit_shard_result(result) -> None:
+    """Print the machine-readable shard counter line on stdout."""
+    print(
+        f"{SHARD_RESULT_TAG} {result.testsRun} {len(result.failures)} "
+        f"{len(result.errors)} {len(result.skipped)} "
+        f"{len(result.expectedFailures)} {len(result.unexpectedSuccesses)}"
+    )
+
+
+def run_shard_worker(args) -> int:
+    """Run one shard and report its counters (worker mode)."""
+    global SWEEP_ENABLED
+    SWEEP_ENABLED = False
+
+    suite = build_suite()
+    if args.pattern:
+        suite = filter_suite(suite, args.pattern)
+    suite = shard_suite(suite, args.shard, args.shards)
+
+    result = ColorTextTestResult(_NullStream(), True, 0, use_color=False)
+    result.startTestRun()
+    try:
+        suite.run(result)
+    finally:
+        result.stopTestRun()
+    # Failure details go to stderr so the parent can forward them untouched.
+    result.stream = _WritelnStream(sys.stderr)
+    result.printErrors()
+    emit_shard_result(result)
+
+    fails = len(result.failures)
+    errors = len(result.errors)
+    unexpected = len(result.unexpectedSuccesses)
+    return 0 if not (fails or errors or unexpected) else 1
+
+
+def run_shards(args, binary: str, jobs: int) -> int:
+    """Run the suite in `jobs` child processes and merge their results."""
+    script = Path(__file__).resolve().parent.parent / "unit_tests.py"
+    # The worker runs in its own working directory, so the binary path must
+    # be absolute; a relative path would not resolve there.
+    binary_path = str(Path(binary).resolve())
+    procs: list = []
+    for index in range(jobs):
+        # Each worker owns its scratch directory: relative-path products stay
+        # inside it and cannot overwrite a sibling worker's file.
+        scratch = tempfile.mkdtemp(prefix="tatum-unit-shard-")
+        cmd = [
+            sys.executable,
+            str(script),
+            "--tatum",
+            binary_path,
+            "--no-color",
+            "--quiet",
+            "--shard",
+            str(index),
+            "--shards",
+            str(jobs),
+        ]
+        if args.pattern:
+            cmd += ["--pattern", args.pattern]
+        procs.append(
+            (
+                index,
+                subprocess.Popen(
+                    cmd,
+                    cwd=scratch,
+                    stdout=subprocess.PIPE,
+                    stderr=None,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                ),
+                scratch,
+            )
+        )
+
+    totals = ShardTotals()
+    broken: list = []
+    start = time.perf_counter()
+    for index, proc, scratch in procs:
+        out, _ = proc.communicate()
+        # The scratch directory only holds relative-path products (rare); an
+        # empty one is removed, a non-empty one is left for the OS to reap.
+        try:
+            os.rmdir(scratch)
+        except OSError:
+            pass
+        counts = None
+        for line in (out or "").splitlines():
+            if line.startswith(SHARD_RESULT_TAG):
+                counts = line.split()
+        if counts is None or len(counts) != 7:
+            broken.append(index)
+            sys.stderr.write(
+                f"shard {index} produced no result line (exit code {proc.returncode})\n"
+            )
+            continue
+        ran, fails, errs, skips, expected, unexpected = (int(v) for v in counts[1:7])
+        totals.testsRun += ran
+        totals.failures += [f"shard {index}"] * fails
+        totals.errors += [f"shard {index}"] * errs
+        totals.skipped += [f"shard {index}"] * skips
+        totals.expectedFailures += [f"shard {index}"] * expected
+        totals.unexpectedSuccesses += [f"shard {index}"] * unexpected
+    elapsed = time.perf_counter() - start
+
+    print_summary(totals, elapsed)
+    if broken:
+        sys.stderr.write(f"parallel run incomplete: shards {broken} did not report\n")
+        return 1
+    fails = len(totals.failures)
+    errors = len(totals.errors)
+    unexpected = len(totals.unexpectedSuccesses)
+    return 0 if not (fails or errors or unexpected) else 1
+
+
 def main(argv=None) -> int:
     global BINARY, USE_COLOR
 
@@ -6802,11 +6991,29 @@ def main(argv=None) -> int:
     parser.add_argument("-v", "--verbose", action="store_true", help="逐个显示测试（默认开启）")
     parser.add_argument("-q", "--quiet", action="store_true", help="简洁模式：仅显示进度点")
     parser.add_argument("-k", "--pattern", help="只运行名称匹配（正则）的测试")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="run the suite in N parallel shards (default 1 = serial)",
+    )
+    # Internal: set by the parent process when it spawns a shard worker.
+    parser.add_argument("--shard", type=int, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--shards", type=int, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+
+    if args.jobs < 1:
+        parser.error("--jobs must be >= 1")
+    if (args.shard is None) != (args.shards is None):
+        parser.error("--shard and --shards must be used together")
+    if args.shard is not None and not (0 <= args.shard < args.shards):
+        parser.error("--shard must be in the range [0, --shards)")
+    args.shard_worker = args.shard is not None
 
     USE_COLOR = decide_color(args)
 
-    print_logo()
+    if not args.shard_worker:
+        print_logo()
 
     BINARY = find_binary(args.tatum)
     if BINARY is None:
@@ -6825,8 +7032,14 @@ def main(argv=None) -> int:
             )
         return 2
 
+    if args.shard_worker:
+        return run_shard_worker(args)
+
     # 显式打印被测二进制：自动查找可能命中别的构建配置，日志里必须能看出来。
     sys.stdout.write(f"tatum: {BINARY}\n")
+
+    if args.jobs > 1:
+        return run_shards(args, BINARY, args.jobs)
 
     suite = build_suite()
     if args.pattern:

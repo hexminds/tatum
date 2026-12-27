@@ -166,7 +166,8 @@ python tests/unit_tests.py -k aranges  # 按名称过滤
 python tools/build.py --asan --test    # ASan 树（build-asan）+ fuzz_smoke
 ```
 
-七道门禁（提交前必须全绿）：
+提交门禁（提交前必须全绿）。`python tools/verify.py --docs-only` 跑权威的 T0 八道门禁，
+也是 pre-commit 钩子实际执行的内容；其背后的单个脚本如下：
 
 ```sh
 python tools/check_docs.py               # 文档结构、frontmatter、ID 引用
@@ -176,6 +177,7 @@ python tools/gen_test_docs.py --check    # 测试用例索引为最新
 python tests/check_doc_cpu_names.py      # 文档中的 CPU 名合法
 python tests/check_insn_tables.py        # 指令表与生成物一致
 python tests/check_lexer_dfa.py          # 词法 DFA 文档与实现一致
+python tools/check_arch_docs.py          # src/ 编译单元与可执行目标与设计文档一致
 ```
 
 NASM 兼容性三判据（需要本机有 `nasm`）：
@@ -213,7 +215,7 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
 1. 先读 [`AGENTS.md`](AGENTS.md)（协作契约、优先级、变更分级）与
    `docs/development-status.md`，再读最新交接 `.ai/sessions/`。
 2. 黄区及以上改动必须先有 `Accepted` 的 ADR 与 `status: Confirmed` 的任务卡（`.ai/task-cards/TC-<三位>-<slug>.md`），卡内写清改动点、取向、影响面、被否方案与验证方式。
-3. 正确性相关改动先写失败测试；提交前跑构建、测试与七道门禁。
+3. 正确性相关改动先写失败测试；提交前跑构建、测试与全部提交门禁。
 4. 提交信息格式：`<type>(<scope>): <编号锚点> <描述>`，type 取
    `feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore` 等，
    编号锚点（TC / ADR）必须保留。
