@@ -1,10 +1,10 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
@@ -70,13 +70,14 @@ python tools/doc_version.py --bump docs/high-level-design.md   # 自动 +0.1 并
 
 ## 6. 与钩子的关系
 
-`.githooks/pre-commit` 按顺序执行：
+`.githooks/pre-commit` 执行：
 
-1. `tools/check_docs.py`（结构、ID 引用完整性）
-2. `tools/gen_test_docs.py --check`（生成物与登记表一致）
-3. `tools/doc_version.py --check`（提交锁）
+1. `python tools/verify.py --docs-only`（完整 7 项 T0 文档门禁：`check_docs`、`mirror_parity`、
+   `gen_test_docs --check`、`doc_version --check`、`gen_ai_index --check`、`check_context_budget`、
+   `check_context_budget --boot`）
+2. `python tools/format.py --check --staged`（暂存 C/H 文件的格式检查）
 
-三条任一失败即拒绝提交。钩子是**本地**配置（`git config core.hooksPath.githooks`），
+任一项失败即拒绝提交。钩子是**本地**配置（`git config core.hooksPath .githooks`），
 克隆仓库后需自行执行一次；未安装钩子的提交仍应手动跑
 [`definition-of-done.md`](definition-of-done.md) §3 的命令。
 

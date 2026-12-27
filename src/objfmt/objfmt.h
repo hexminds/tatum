@@ -40,4 +40,12 @@ ObjfmtStatus objfmt_omf_get_index(const uint8_t *p, size_t n, size_t *pos, unsig
  * followed by 2 / 3 / 4 little-endian bytes (ADR-0223 D11). */
 ObjfmtStatus objfmt_omf_get_communal(const uint8_t *p, size_t n, size_t *pos, uint32_t *v);
 
+/* COFF 8-byte Name field decoder (IMAGE_SYMBOL.Name / IMAGE_SECTION_HEADER.Name).
+ * Supports <Zeros=0><Offset>, "/<decimal>" string-table offsets, and inline up-to-8-byte
+ * short names (copied into short_name[9] with a trailing NUL). Long names require a non-NULL
+ * strtab, 4 <= offset < str_size, and a NUL terminator within strtab[offset..str_size).
+ * Returns a borrowed pointer into strtab or short_name, or NULL on an invalid long name. */
+const char *objfmt_coff_name(const uint8_t *raw, const uint8_t *strtab, size_t str_size,
+                             char short_name[9]);
+
 #endif /* TATUM_OBJFMT_H */

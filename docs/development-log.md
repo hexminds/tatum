@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.508
+version: 0.509
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 category: history
 source_of_truth: true
 ---
@@ -8653,3 +8653,16 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Change**: moved `tests/{check_docs,doc_version,gen_test_docs}.py` to `tools/` and updated `.githooks/pre-commit`, `.github/workflows/docs-ci.yml`, `tests/CMakeLists.txt`, `tools/build.py`, and `tests/gen_test_report.py`. Added `tools/verify.py` (T0 `--docs-only` / T1 `--only` / T2 `--fast` / T3 default full Debug+Release) and `tools/notify.py` (`--type done|attention|fail`, `--dry-run`, `--strict`). Rebuilt `build/release/bin/tatum.exe` so it includes `BUG-064` (`6522c142`). Removed processed inbox handoff and dropped receipt in `matum/.ai/inbox/2026-12-26-tatum-tri-repo-governance-receipt.md`.
 - **Verification**: `python tools/verify.py` Debug **329/329 (18.1s)**, Release **329/329 (20.3s)** (2 expected Windows skips); `python tools/verify.py --docs-only` 7/7 OK; `python tools/notify.py --type done --dry-run` rc=0.
 - **Open**: left uncommitted for user review (no §9 commit authorization).
+
+
+## 2026-12-27 TC-433..TC-437 Wave 1 governance, doc drift, shared COFF name codec, vocab binary lookup, and CI wiring
+
+- **Scope**: Five Wave 1 batches — `TC-433` (L0 controlled-doc drift alignment, snapshot slimming, and `Proposed` ADR drafts `ADR-0266`/`0267`/`0268`), `TC-434` (L1 `.githooks/pre-commit` unified onto `verify.py --docs-only`), `TC-435` (L1 `BUG-065` shared bounded COFF 8-byte name decoder `objfmt_coff_name`), `TC-436` (L1 ASCII binary search for `STR_INSNS` and `RENAME_ALIASES` in `lang_vocab.c`), and `TC-437` (L1 `TATUM_NASM_INSNS` in Linux CI). Zero changes to valid emitted bytes, public API, or CLI contracts (`INV-07`, `INV-08`).
+- **Changes**:
+  - `TC-435` (`BUG-065`): added `objfmt_coff_name()` in `src/objfmt/objfmt.{h,c}` enforcing `strtab != NULL`, `4 <= off < str_size`, and `memchr` NUL termination plus overflow-safe `/decimal` parsing; wired `src/link/link_coff.c`, `src/nm/nm_coff.c`, and `src/ar/ar_coff.c` to it; added Red→Green unit tests in `tests/unit/test_ar_lib.c` (165 → 169 checks) and `tests/unit/test_link_coff.c` (43 → 61 checks); logged `BUG-065` in `.ai/bug-log.md`.
+  - `TC-436`: sorted `STR_INSNS` (20 keys) and `RENAME_ALIASES` (75 keys) in strict ASCII lowercase order in `src/lang_vocab.c`, unified `ascii_strcasecmp` for `reg_lookup`/`string_lookup`/`rename_alias_lookup`, and added `vocab_binary_lookup()` in `tests/unit/test_theme.c` (166 → 290 checks).
+  - `TC-434`: replaced 6 separate Python subprocesses in `.githooks/pre-commit` with `python tools/verify.py --docs-only` (keeping `format.py --check --staged`); updated `AGENTS.md` §9, `docs/process/document-versioning.md` (+ `zh-Hans`), and `docs/process/definition-of-done.md`.
+  - `TC-437`: added `TATUM_NASM_INSNS: ${{ github.workspace }}/nasm-3.02/x86/insns.dat` to `.github/workflows/ci.yml` `build-test` job and documented it in `docs/operations.md` §1.2; verified negative control (`***Skipped`) and positive control (`Passed` against extracted NASM 3.02 tarball `x86/insns.dat`).
+  - `TC-433`: aligned drifted sections in `docs/high-level-design.md`, `docs/design-linker.md`, `docs/charter.md`, and `docs/technology-selection.md` (+ `zh-Hans`); drafted `Proposed` `ADR-0266`, `ADR-0267`, `ADR-0268` and registered in `docs/adr/README.md`; slimmed `docs/development-status.md` from 24.4 KB to ~11 KB with command-verified 2026-12-27 numbers.
+- **Verification**: `python tools/format.py --check` (151 files OK); `python tools/verify.py` Debug **329/329 (17.7s)**, Release **329/329 (23.6s)** (2 expected Windows skips, 0 warnings); `python tools/verify.py --docs-only` 7/7 OK; `python tools/gen_context_map.py --check` OK; `sh .githooks/pre-commit` OK.
+- **Open**: left uncommitted for user review (no §9 commit authorization); `ADR-0266`/`0267`/`0268` remain `Proposed` awaiting owner decision.

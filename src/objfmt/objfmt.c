@@ -1,5 +1,8 @@
 #include "objfmt/objfmt.h"
 
+#include <stdbool.h>
+#include <string.h>
+
 /* objfmt/objfmt.c: shared object-format primitives (TC-421). */
 
 uint16_t objfmt_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)(p[1] << 8)); }
@@ -94,4 +97,42 @@ ObjfmtStatus objfmt_omf_get_communal(const uint8_t *p, size_t n, size_t *pos, ui
         return OBJFMT_INVALID;
     }
     return OBJFMT_OK;
+}
+
+const char *objfmt_coff_name(const uint8_t *raw, const uint8_t *strtab, size_t str_size,
+                             char short_name[9]) {
+    bool indirect = false;
+    uint32_t off = 0;
+
+    if (objfmt_rd32(raw) == 0) {
+        off = objfmt_rd32(raw + 4);
+        indirect = true;
+    } else if (raw[0] == '/' && raw[1] >= '0' && raw[1] <= '9') {
+        size_t i = 1;
+        while (i < 8 && raw[i] >= '0' && raw[i] <= '9') {
+            uint32_t d = (uint32_t)(raw[i] - '0');
+            if (off > (UINT32_MAX - d) / 10u) {
+                return NULL;
+            }
+            off = off * 10u + d;
+            i++;
+        }
+        if (i == 8 || raw[i] == 0) {
+            indirect = true;
+        }
+    }
+
+    if (indirect) {
+        if (!strtab || off < 4u || (size_t)off >= str_size) {
+            return NULL;
+        }
+        if (!memchr(strtab + off, 0, str_size - (size_t)off)) {
+            return NULL;
+        }
+        return (const char *)(strtab + off);
+    }
+
+    memcpy(short_name, raw, 8);
+    short_name[8] = '\0';
+    return short_name;
 }

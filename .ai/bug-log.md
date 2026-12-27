@@ -935,3 +935,15 @@
 - **Fix**: **Fixed (TC-418, 2026-12-24)** — the unified core uses one `rm_put(..., w, ...)` call with the effective operand width (`w = 1` for 8-bit ops), so every mode writes exactly the operand width.
 - **Verification**: TDD/differential Red (3 mismatches in the first 100,000 random 16/32/64 instruction streams, all in the byte-store neighbor bytes) → Green (unit `exec_8bit_store_writes_one_byte`; 500,000 differential iterations / 1.2M steps, 0 mismatches against the old code with this one call site corrected); full Debug & Release `ctest` 326/326.
 - **Lesson**: A "width" parameter that means operand size at one layer and register-class size at another must be resolved at the store helper boundary; passing the mode width into a byte store silently widens it.
+
+
+## BUG-065 Divergent COFF 8-byte Name decoders across `link_coff`, `nm_coff`, and `ar_coff`
+
+- **Date**: 2026-12-27T14:05:00+08:00
+- **Category**: Product bug (object-format decoding; unbounded string-table read in `tatum-link` and missing `/N` resolution in `tatum-ar`).
+- **Symptom**: (1) `link_coff.c:coff_name` accepted a COFF string-table entry whose terminating NUL lay past the declared `strsize`, reading out of bounds via `str_dup`; (2) `ar_coff.c` only checked `rd32(sym) != 0` and indexed legacy `/N` long symbol names literally as `"/N"` instead of resolving them from the string table, diverging from `link_coff.c` and `nm_coff.c`.
+- **Trigger**: Any COFF object with an unterminated string-table entry within `strsize` (in `tatum-link`) or a `/decimal` long symbol name (in `tatum-ar`).
+- **Root Cause**: Three independent hand-written decoders of the COFF 8-byte `Name` union (`src/link/link_coff.c:58`, `src/nm/nm_coff.c:17`, `src/ar/ar_coff.c:55`) drifted in boundary checks and `/N` support.
+- **Fix**: **Fixed (TC-435, 2026-12-27)** — consolidated COFF 8-byte `Name` decoding into a single bounded leaf helper `objfmt_coff_name()` in `src/objfmt/objfmt.{h,c}` (checking `strtab != NULL`, `4 <= off < str_size`, and `memchr(strtab + off, 0, str_size - off) != NULL`, plus overflow-safe `/decimal` parsing with short-name fallback for non-numeric `/foo`). `link_coff.c`, `nm_coff.c`, and `ar_coff.c` now all delegate to `objfmt_coff_name()`.
+- **Verification**: TDD Red (`test_link_coff` 3/46 failed on `test_bounded_string_table_name`; `test_ar_lib` 1/169 failed on `test_coff_slash_long_symbol_scan`, got `"/4"` want `"long_archive_fn"`) → Green (`test_link_coff`, `test_ar_lib`, `nm_e2e` all pass, plus direct `objfmt_coff_name` boundary checks); full Debug/Release `ctest`.
+- **Lesson**: Shared binary format field decoders (not just endian primitives) belong in `src/objfmt/` so writers and all readers (`link`, `ar`, `nm`) enforce identical bounds and encoding rules.

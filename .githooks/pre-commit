@@ -53,12 +53,7 @@ run_check() {
     fi
 }
 
-run_check "check_docs" tools/check_docs.py
-run_check "gen_test_docs --check" tools/gen_test_docs.py --check
-run_check "doc_version --check" tools/doc_version.py --check
-run_check "gen_ai_index --check" tools/gen_ai_index.py --check
-run_check "check_context_budget" tools/check_context_budget.py
-run_check "check_context_budget --boot" tools/check_context_budget.py --boot
+run_check "verify --docs-only" tools/verify.py --docs-only
 
 # clang-format 只查本次提交暂存的 C/H 文件，避免历史文件一次性拖慢提交。
 # 有暂存 C/H 文件却查不了（本机没装 clang-format，退出码 2）同样拦提交，

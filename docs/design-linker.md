@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-27
 category: design
 source_of_truth: true
 ---
@@ -91,7 +91,7 @@ read MH_OBJECT (possibly multiple; merge four section kinds by segname/sectname 
   to avoid cross-object conflicts; duplicate strong definitions report `LK004`.
 - Relocations: `ADDR64`, `ADDR32`, `ADDR32NB`, `REL32`, `SECTION`,
   `SECREL`; other types report `LK008`. Addends are read back from the field, per COFF semantics.
-- COMDAT reports `LK008`; no merge deduplication.
+- COMDAT: deduplicated by symbol name (`link_coff.c`, keeping the first definition); selection-rule variants (`SAME_SIZE`/`LARGEST`/etc.) are not yet differentiated.
 
 ## 4. PE32+ layout
 
@@ -176,8 +176,7 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
 - PE import libraries (`.lib` COFF members) are not parsed; the PE path only reads DLL export tables;
   no ordinal imports. The 32-bit OMF `.lib` is a Microsoft Library static library
   (§17), not a COFF import library.
-- No COFF archive libraries, no 32-bit OMF archive production, no debug info, no exception/unwind tables;
-  16-bit OMF Microsoft Library reading is in §16 (D14), 32-bit in §17.
+- COFF static `.lib` archives (§18, ADR-0238) and ELF64 static `.a` archives (§22, ADR-0248) are supported, and ELF64 static linking supports `-g` DWARF passthrough (§21, ADR-0247). Still unsupported: PE/Mach-O/ELF32 debug-info passthrough, PE exception/unwind tables (`.pdata`/`.xdata`), and ELF32 `.a` static-library pulls; 16-bit OMF Microsoft Library reading is in §16 (D14), 32-bit in §17.
 - Empty sections are not written to PE; `SECTION` relocations referencing an empty section have no practical meaning.
 - Supports x86-64, i386, 16-bit OMF (output MZ EXE or `.COM`) and 32-bit
   OMF (output PE32); see §16 for the 16-bit batch scope, §17 for 32-bit.

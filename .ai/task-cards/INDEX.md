@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 431 张：Confirmed 220、Done 153、Completed 57、Complete 1。
+> 收录 436 张：Confirmed 220、Done 158、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（153）
+### Done（158）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -388,6 +388,11 @@
 | TC-430 | Align tri-repo governance tooling (verify.py, notify.py, tools/*.py gates) | L1 | 2026-12-26 | [TC-430-tri-repo-governance-alignment.md](TC-430-tri-repo-governance-alignment.md) |
 | TC-431 | Tri-repo governance Wave E alignment in tatum | L1 | 2026-12-26 | [TC-431-tri-repo-wave-e-alignment.md](TC-431-tri-repo-wave-e-alignment.md) |
 | TC-432 | Upgrade tatum dev-test-playbook to 8-step lifecycle with Code Review and Push order | L0 | 2026-12-26 | [TC-432-8-step-playbook-and-code-review.md](TC-432-8-step-playbook-and-code-review.md) |
+| TC-433 | Wave 1 controlled-doc drift alignment, snapshot slimming and red-zone ADR drafts | L0 | 2026-12-27 | [TC-433-wave1-doc-drift-and-adr-drafts.md](TC-433-wave1-doc-drift-and-adr-drafts.md) |
+| TC-434 | Unify pre-commit documentation gates through verify.py --docs-only | L1 | 2026-12-27 | [TC-434-precommit-verify-docs-only.md](TC-434-precommit-verify-docs-only.md) |
+| TC-435 | Share bounded COFF symbol/section Name codec in objfmt and fix divergent readers | L1 | 2026-12-27 | [TC-435-shared-coff-name-codec.md](TC-435-shared-coff-name-codec.md) |
+| TC-436 | Replace linear string/mnemonic alias scans with ASCII binary search | L1 | 2026-12-27 | [TC-436-vocab-binary-lookup.md](TC-436-vocab-binary-lookup.md) |
+| TC-437 | Point TATUM_NASM_INSNS at CI NASM 3.02 source so nasm_unimplemented_gen does not skip | L1 | 2026-12-27 | [TC-437-ci-nasm-insns-env.md](TC-437-ci-nasm-insns-env.md) |
 
 ### Completed（57）
 

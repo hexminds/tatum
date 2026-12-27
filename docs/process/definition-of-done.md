@@ -1,10 +1,10 @@
 ---
 title: Definition of Done (DoD)
 doc_id: PROC-DOD
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
@@ -34,13 +34,9 @@ source_of_truth: true
 ## 3. Batch-level Checklist (Before Committing)
 
 ```sh
-# 1. Document, index and context-budget gates (the hook runs all of these automatically)
+# 1. Document, index and context-budget gates (the hook runs verify.py --docs-only automatically)
+python tools/verify.py --docs-only
 python tools/check_docs.py --selftest
-python tools/gen_test_docs.py --check
-python tools/doc_version.py --check
-python tools/gen_ai_index.py --check
-python tools/check_context_budget.py
-python tools/check_context_budget.py --boot
 
 # 2. Generated-artifact consistency
 python tests/check_doc_cpu_names.py

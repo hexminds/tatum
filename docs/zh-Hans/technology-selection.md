@@ -1,10 +1,10 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 category: overview
 source_of_truth: true
 ---
@@ -54,8 +54,8 @@ source_of_truth: true
 | --- | --- | --- |
 | 词法生成器（flex / re2c） | 现有 DFA 已由 Python 生成并文档化，手写扫描器便于加诊断位置 | DFA 规模增长到手工维护不可行时 |
 | 单元测试框架（Unity / CMocka） | 现有断言宏 + CTest 已够用，且要满足 INV-05 | 断言类型需求超出宏能表达的范围时 |
-| CI 服务 | 当前单人开发，本地钩子 + ctest 已覆盖；远端尚未推送 | 出现第二个开发者或需要发布流水线时 |
-| ASan/UBSan 构建配置 | 未做，属已知安全缺口（[`security-privacy.md`](security-privacy.md) §2） | 处理不可信输入成为主要风险时，优先级提升 |
+| 多平台 CI（Windows / macOS） | GitHub Actions CI（`.github/workflows/ci.yml`、`docs-ci.yml`）目前仅跑 Linux `ubuntu-latest`；Windows 靠本机验证，macOS 尚无 CI 运行记录 | 当 INV-08 跨平台验证纳入 CI 矩阵时（见草案 [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)） |
+| CI 内存安全 / fuzz 任务 | 本地 ASan、UBSan 与 libFuzzer 构建树均已落地并手工验证（[`security-privacy.md`](security-privacy.md) §2），但尚未接入 GitHub Actions 定期任务 | 当 CI 启用周期性 sanitizer / fuzz 冒烟任务时（见草案 [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)） |
 
 ## 6. 版本策略
 

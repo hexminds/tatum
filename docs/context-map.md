@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -68,23 +68,23 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Frontmatter conventions` | 252 | 1.2 |
 | `## 5. Maintenance rules` | 277 | 1.3 |
 
-### `docs/development-status.md` — 24 KB / 136 lines
+### `docs/development-status.md` — 10 KB / 99 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete; `tatum-nm` Phase 1 delivered (TC-416 / ADR-0262)` | 18 | 8.5 |
-| `## Status Highlights (basis for planning)` | 44 | 2.5 |
-| `## Next Steps (recommended order)` | 53 | 1.0 |
-| `## Open Items and Known Issues (unclosed items only)` | 60 | 5.5 |
-| `## Key Numbers (2026-12-25, all values measured by command)` | 77 | 2.9 |
-| `## Build and Test Commands` | 98 | 1.5 |
-| `## Document Map and Maintenance Rules` | 127 | 0.6 |
+| `## Current Phase: P29 complete (M1–M3) + Wave 1 governance/codec/lookup cleanup (`TC-433`–`TC-437`)` | 18 | 2.3 |
+| `## Status Highlights (basis for planning)` | 34 | 1.3 |
+| `## Next Steps (recommended order)` | 42 | 0.7 |
+| `## Open Items and Known Issues (unclosed items only)` | 48 | 2.4 |
+| `## Key Numbers (2026-12-27, measured by command)` | 64 | 1.5 |
+| `## Build and Test Commands` | 80 | 0.8 |
+| `## Document Map and Maintenance Rules` | 94 | 0.5 |
 
-### `docs/high-level-design.md` — 72 KB / 340 lines
+### `docs/high-level-design.md` — 73 KB / 340 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 38.3 |
+| `## 1. Module layout` | 14 | 39.1 |
 | `## 2. Token model (lexer)` | 90 | 3.7 |
 | `## 3. Expansion engine (preproc)` | 122 | 17.2 |
 | `## 4. Expression evaluation (expr)` | 228 | 0.8 |
@@ -438,7 +438,7 @@ To look up by change type see §1; to locate by section see §2.
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Environment requirements and per-platform configuration` | 16 | 10.1 |
+| `## 1. Environment requirements and per-platform configuration` | 16 | 10.3 |
 | `## 2. Build` | 130 | 15.7 |
 | `## 3. Local environment limits (measured)` | 298 | 12.0 |
 | `## 4. Running` | 327 | 2.3 |

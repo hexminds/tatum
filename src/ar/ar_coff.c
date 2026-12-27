@@ -51,26 +51,9 @@ bool ar_coff_scan(const char *path, ArMember *member) {
         uint8_t naux = sym[17];
         if (sclass == 2 && (sec > 0 || sec == -1 || (sec == 0 && val > 0))) {
             char short_name[9];
-            const char *name = NULL;
-            if (objfmt_rd32(sym + 0) != 0) {
-                memcpy(short_name, sym, 8);
-                short_name[8] = '\0';
-                name = short_name;
-            } else {
-                uint32_t off = objfmt_rd32(sym + 4);
-                if (!strtab || off < 4 || off >= str_sz) {
-                    return bad_coff(path, "COFF symbol name offset is out of range");
-                }
-                const char *p = (const char *)(strtab + off);
-                size_t max = str_sz - off;
-                size_t sl = 0;
-                while (sl < max && p[sl]) {
-                    sl++;
-                }
-                if (sl == max) {
-                    return bad_coff(path, "unterminated COFF string table entry");
-                }
-                name = p;
+            const char *name = objfmt_coff_name(sym, strtab, str_sz, short_name);
+            if (!name) {
+                return bad_coff(path, "invalid COFF symbol name");
             }
             if (name[0] && !ar_member_add_sym(member, name)) {
                 return false;

@@ -1,10 +1,10 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.235
+version: 1.236
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-27
 source_of_truth: false
 ---
 
@@ -312,6 +312,9 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0263](0263-tatum-nm-elf-archives.md) | Extend tatum-nm to ELF archives | Accepted | — |
 | [ADR-0264](0264-static-kex-linker.md) | Add static KEX output to tatum-link | Accepted | — |
 | [ADR-0265](0265-tatum-nm-coff-objects.md) | Extend tatum-nm to COFF objects | Accepted | — |
+| [ADR-0266](0266-native-incbin-and-asset-deps.md) | Native `tatum` `incbin` directive and binary asset dependency tracking (L2) | Proposed | — |
+| [ADR-0267](0267-compile-and-emit-dependencies-md.md) | Decouple dependency emission from object output and add `-MD`/`-MF`/`-MT` (L2) | Proposed | — |
+| [ADR-0268](0268-ci-multi-platform-and-sanitizer-jobs.md) | Multi-platform CI matrix (Windows/macOS/Linux) and scheduled sanitizer jobs (L2) | Proposed | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
@@ -332,4 +335,4 @@ Spec / Req (syntax-v0.1) ──produces──▶ ADR (this dir) ──constrains
                                              └──────── development-log records batches ────────────┘
 ```
 
-`tests/check_docs.py` verifies: ADR IDs are contiguous, frontmatter is complete, statuses are valid, the index matches actual files, and every `ADR-NNNN` referenced in prose exists in the index.
+`tools/check_docs.py` verifies: ADR IDs are contiguous, frontmatter is complete, statuses are valid, the index matches actual files, and every `ADR-NNNN` referenced in prose exists in the index.

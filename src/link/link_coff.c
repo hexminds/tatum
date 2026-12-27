@@ -2,6 +2,7 @@
 
 #include "alloc.h"
 #include "diag.h"
+#include "objfmt/objfmt.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,36 +55,11 @@ static bool in_range(size_t off, size_t len, size_t total) {
     return off <= total && len <= total - off;
 }
 
-/* COFF 名字：8 字节短名、"<4 个零><偏移>" 或 NASM/本仓使用的 "/偏移"。 */
+/* COFF 8-byte name (short, <Zeros><Offset>, or "/decimal") via shared objfmt decoder. */
 static char *coff_name(const uint8_t *raw, const uint8_t *str, size_t strsize) {
-    bool longname = false;
-    size_t off = 0;
-    if (raw[0] == 0 && raw[1] == 0 && raw[2] == 0 && raw[3] == 0) {
-        off = link_rd32(raw + 4);
-        longname = true;
-    } else if (raw[0] == '/') {
-        size_t i = 1;
-        off = 0;
-        while (i < 8 && raw[i] >= '0' && raw[i] <= '9') {
-            off = off * 10 + (size_t)(raw[i] - '0');
-            i++;
-        }
-        if (i == 1) {
-            return NULL;
-        }
-        longname = true;
-    }
-    if (longname) {
-        if (!str || off < 4 || off >= strsize) {
-            return NULL;
-        }
-        return str_dup((const char *)str + off);
-    }
-    size_t n = 0;
-    while (n < 8 && raw[n] != 0) {
-        n++;
-    }
-    return str_dup_n((const char *)raw, n);
+    char short_name[9];
+    const char *name = objfmt_coff_name(raw, str, strsize, short_name);
+    return name ? str_dup(name) : NULL;
 }
 
 static uint32_t coff_align(uint32_t flags) {

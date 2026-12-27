@@ -27,11 +27,10 @@ typedef struct {
  * Register lookup (tools/regs.dat -> REGS[])
  * ================================================================ */
 
-/* Register name compare with ASCII case folding (ADR-0029 D2). Binary search
- * needs a strict weak order, and strcasecmp folding follows the locale, so it
- * cannot define the sort order; regs.dat names are validated lowercase
- * alphanumeric by the generator and REG_NAME_ORDER uses the same order. */
-static int reg_name_cmp(const char *a, const char *b) {
+/* ASCII case-insensitive string comparison (ADR-0029 D2, TC-436). Binary
+ * search needs a strict weak order independent of the process locale; all
+ * register, string-instruction, and rename-alias keys are lowercase ASCII. */
+static int ascii_strcasecmp(const char *a, const char *b) {
     for (;;) {
         unsigned char ca = (unsigned char)*a++;
         unsigned char cb = (unsigned char)*b++;
@@ -54,7 +53,7 @@ const RegDef *reg_lookup(const char *name) {
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2;
         const RegDef *r = &REGS[REG_NAME_ORDER[mid]];
-        int c = reg_name_cmp(r->name, name);
+        int c = ascii_strcasecmp(r->name, name);
         if (c == 0) {
             return r;
         }
@@ -71,20 +70,33 @@ const RegDef *reg_lookup(const char *name) {
  * Mnemonic name tables and source-level aliases
  * ================================================================ */
 
+/* Sorted strictly by ASCII lowercase mnemonic for binary search (TC-436). */
 static const StrInsnDef STR_INSNS[] = {
-    {"movsb", 1, 0xA4, false}, {"movsw", 2, 0xA5, false}, {"movsd", 4, 0xA5, false},
-    {"movsq", 8, 0xA5, false}, {"stosb", 1, 0xAA, false}, {"stosw", 2, 0xAB, false},
-    {"stosd", 4, 0xAB, false}, {"stosq", 8, 0xAB, false}, {"lodsb", 1, 0xAC, false},
-    {"lodsw", 2, 0xAD, false}, {"lodsd", 4, 0xAD, false}, {"lodsq", 8, 0xAD, false},
-    {"cmpsb", 1, 0xA6, true},  {"cmpsw", 2, 0xA7, true},  {"cmpsd", 4, 0xA7, true},
-    {"cmpsq", 8, 0xA7, true},  {"scasb", 1, 0xAE, true},  {"scasw", 2, 0xAF, true},
-    {"scasd", 4, 0xAF, true},  {"scasq", 8, 0xAF, true},
+    {"cmpsb", 1, 0xA6, true},  {"cmpsd", 4, 0xA7, true},  {"cmpsq", 8, 0xA7, true},
+    {"cmpsw", 2, 0xA7, true},  {"lodsb", 1, 0xAC, false}, {"lodsd", 4, 0xAD, false},
+    {"lodsq", 8, 0xAD, false}, {"lodsw", 2, 0xAD, false}, {"movsb", 1, 0xA4, false},
+    {"movsd", 4, 0xA5, false}, {"movsq", 8, 0xA5, false}, {"movsw", 2, 0xA5, false},
+    {"scasb", 1, 0xAE, true},  {"scasd", 4, 0xAF, true},  {"scasq", 8, 0xAF, true},
+    {"scasw", 2, 0xAF, true},  {"stosb", 1, 0xAA, false}, {"stosd", 4, 0xAB, false},
+    {"stosq", 8, 0xAB, false}, {"stosw", 2, 0xAB, false},
 };
 
 const StrInsnDef *string_lookup(const char *mn) {
-    for (size_t i = 0; i < sizeof STR_INSNS / sizeof STR_INSNS[0]; i++) {
-        if (strcasecmp(STR_INSNS[i].mn, mn) == 0) {
-            return &STR_INSNS[i];
+    if (mn == NULL || mn[0] == '\0') {
+        return NULL;
+    }
+    size_t lo = 0;
+    size_t hi = sizeof STR_INSNS / sizeof STR_INSNS[0];
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int c = ascii_strcasecmp(STR_INSNS[mid].mn, mn);
+        if (c == 0) {
+            return &STR_INSNS[mid];
+        }
+        if (c < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
     return NULL;
@@ -314,99 +326,103 @@ bool pclmul_alias_parse(const char *mn, InsnAlias *out) {
     return false;
 }
 
+/* Sorted strictly by ASCII lowercase alias for binary search (TC-436).
+ * Includes TC-278 AMD FMA permutation renames (123->213, 312->132, 321->231)
+ * and miscellaneous aliases (vldqqu/vmovqqa/vmovqqu/vmovntqq encode 256-bit). */
 static const RenameAlias RENAME_ALIASES[] = {
+    {"brkpt", "int3", 0},
+    {"int01", "int1", 0},
+    {"int03", "int3", 0},
     {"movsxb", "movsx", 1},
     {"movsxw", "movsx", 2},
     {"movzxb", "movzx", 1},
     {"movzxw", "movzx", 2},
     {"salx", "shlx", 0},
-    {"vbcstnebf16ps", "vbcstnebf162ps", 0},
-
-    /* TC-278: AMD notation permutations for the three FMA accumulation
-     * orders. NASM defines them as pure renames (123->213, 312->132,
-     * 321->231) with unchanged operand order, so they reuse the existing
-     * encoding rows and copy no byte definitions (INV-01/INV-03). */
-    {"vfmadd123ps", "vfmadd213ps", 0},
-    {"vfmadd123pd", "vfmadd213pd", 0},
-    {"vfmadd123ss", "vfmadd213ss", 0},
-    {"vfmadd123sd", "vfmadd213sd", 0},
-    {"vfmadd312ps", "vfmadd132ps", 0},
-    {"vfmadd312pd", "vfmadd132pd", 0},
-    {"vfmadd312ss", "vfmadd132ss", 0},
-    {"vfmadd312sd", "vfmadd132sd", 0},
-    {"vfmadd321ps", "vfmadd231ps", 0},
-    {"vfmadd321pd", "vfmadd231pd", 0},
-    {"vfmadd321ss", "vfmadd231ss", 0},
-    {"vfmadd321sd", "vfmadd231sd", 0},
-    {"vfmsub123ps", "vfmsub213ps", 0},
-    {"vfmsub123pd", "vfmsub213pd", 0},
-    {"vfmsub123ss", "vfmsub213ss", 0},
-    {"vfmsub123sd", "vfmsub213sd", 0},
-    {"vfmsub312ps", "vfmsub132ps", 0},
-    {"vfmsub312pd", "vfmsub132pd", 0},
-    {"vfmsub312ss", "vfmsub132ss", 0},
-    {"vfmsub312sd", "vfmsub132sd", 0},
-    {"vfmsub321ps", "vfmsub231ps", 0},
-    {"vfmsub321pd", "vfmsub231pd", 0},
-    {"vfmsub321ss", "vfmsub231ss", 0},
-    {"vfmsub321sd", "vfmsub231sd", 0},
-    {"vfnmadd123ps", "vfnmadd213ps", 0},
-    {"vfnmadd123pd", "vfnmadd213pd", 0},
-    {"vfnmadd123ss", "vfnmadd213ss", 0},
-    {"vfnmadd123sd", "vfnmadd213sd", 0},
-    {"vfnmadd312ps", "vfnmadd132ps", 0},
-    {"vfnmadd312pd", "vfnmadd132pd", 0},
-    {"vfnmadd312ss", "vfnmadd132ss", 0},
-    {"vfnmadd312sd", "vfnmadd132sd", 0},
-    {"vfnmadd321ps", "vfnmadd231ps", 0},
-    {"vfnmadd321pd", "vfnmadd231pd", 0},
-    {"vfnmadd321ss", "vfnmadd231ss", 0},
-    {"vfnmadd321sd", "vfnmadd231sd", 0},
-    {"vfnmsub123ps", "vfnmsub213ps", 0},
-    {"vfnmsub123pd", "vfnmsub213pd", 0},
-    {"vfnmsub123ss", "vfnmsub213ss", 0},
-    {"vfnmsub123sd", "vfnmsub213sd", 0},
-    {"vfnmsub312ps", "vfnmsub132ps", 0},
-    {"vfnmsub312pd", "vfnmsub132pd", 0},
-    {"vfnmsub312ss", "vfnmsub132ss", 0},
-    {"vfnmsub312sd", "vfnmsub132sd", 0},
-    {"vfnmsub321ps", "vfnmsub231ps", 0},
-    {"vfnmsub321pd", "vfnmsub231pd", 0},
-    {"vfnmsub321ss", "vfnmsub231ss", 0},
-    {"vfnmsub321sd", "vfnmsub231sd", 0},
-    {"vfmaddsub123ps", "vfmaddsub213ps", 0},
-    {"vfmaddsub123pd", "vfmaddsub213pd", 0},
-    {"vfmaddsub312ps", "vfmaddsub132ps", 0},
-    {"vfmaddsub312pd", "vfmaddsub132pd", 0},
-    {"vfmaddsub321ps", "vfmaddsub231ps", 0},
-    {"vfmaddsub321pd", "vfmaddsub231pd", 0},
-    {"vfmsubadd123ps", "vfmsubadd213ps", 0},
-    {"vfmsubadd123pd", "vfmsubadd213pd", 0},
-    {"vfmsubadd312ps", "vfmsubadd132ps", 0},
-    {"vfmsubadd312pd", "vfmsubadd132pd", 0},
-    {"vfmsubadd321ps", "vfmsubadd231ps", 0},
-    {"vfmsubadd321pd", "vfmsubadd231pd", 0},
-
-    /* TC-278: miscellaneous aliases. vldqqu encodes the 256-bit form of
-     * VLDDQU (F2 0F F0), not VMOVDQU; the rest are true renames. */
-    {"brkpt", "int3", 0},
-    {"int01", "int1", 0},
-    {"int03", "int3", 0},
     {"ud2a", "ud2", 0},
     {"ud2b", "ud1", 0},
+    {"vbcstnebf16ps", "vbcstnebf162ps", 0},
+    {"vfmadd123pd", "vfmadd213pd", 0},
+    {"vfmadd123ps", "vfmadd213ps", 0},
+    {"vfmadd123sd", "vfmadd213sd", 0},
+    {"vfmadd123ss", "vfmadd213ss", 0},
+    {"vfmadd312pd", "vfmadd132pd", 0},
+    {"vfmadd312ps", "vfmadd132ps", 0},
+    {"vfmadd312sd", "vfmadd132sd", 0},
+    {"vfmadd312ss", "vfmadd132ss", 0},
+    {"vfmadd321pd", "vfmadd231pd", 0},
+    {"vfmadd321ps", "vfmadd231ps", 0},
+    {"vfmadd321sd", "vfmadd231sd", 0},
+    {"vfmadd321ss", "vfmadd231ss", 0},
+    {"vfmaddsub123pd", "vfmaddsub213pd", 0},
+    {"vfmaddsub123ps", "vfmaddsub213ps", 0},
+    {"vfmaddsub312pd", "vfmaddsub132pd", 0},
+    {"vfmaddsub312ps", "vfmaddsub132ps", 0},
+    {"vfmaddsub321pd", "vfmaddsub231pd", 0},
+    {"vfmaddsub321ps", "vfmaddsub231ps", 0},
+    {"vfmsub123pd", "vfmsub213pd", 0},
+    {"vfmsub123ps", "vfmsub213ps", 0},
+    {"vfmsub123sd", "vfmsub213sd", 0},
+    {"vfmsub123ss", "vfmsub213ss", 0},
+    {"vfmsub312pd", "vfmsub132pd", 0},
+    {"vfmsub312ps", "vfmsub132ps", 0},
+    {"vfmsub312sd", "vfmsub132sd", 0},
+    {"vfmsub312ss", "vfmsub132ss", 0},
+    {"vfmsub321pd", "vfmsub231pd", 0},
+    {"vfmsub321ps", "vfmsub231ps", 0},
+    {"vfmsub321sd", "vfmsub231sd", 0},
+    {"vfmsub321ss", "vfmsub231ss", 0},
+    {"vfmsubadd123pd", "vfmsubadd213pd", 0},
+    {"vfmsubadd123ps", "vfmsubadd213ps", 0},
+    {"vfmsubadd312pd", "vfmsubadd132pd", 0},
+    {"vfmsubadd312ps", "vfmsubadd132ps", 0},
+    {"vfmsubadd321pd", "vfmsubadd231pd", 0},
+    {"vfmsubadd321ps", "vfmsubadd231ps", 0},
+    {"vfnmadd123pd", "vfnmadd213pd", 0},
+    {"vfnmadd123ps", "vfnmadd213ps", 0},
+    {"vfnmadd123sd", "vfnmadd213sd", 0},
+    {"vfnmadd123ss", "vfnmadd213ss", 0},
+    {"vfnmadd312pd", "vfnmadd132pd", 0},
+    {"vfnmadd312ps", "vfnmadd132ps", 0},
+    {"vfnmadd312sd", "vfnmadd132sd", 0},
+    {"vfnmadd312ss", "vfnmadd132ss", 0},
+    {"vfnmadd321pd", "vfnmadd231pd", 0},
+    {"vfnmadd321ps", "vfnmadd231ps", 0},
+    {"vfnmadd321sd", "vfnmadd231sd", 0},
+    {"vfnmadd321ss", "vfnmadd231ss", 0},
+    {"vfnmsub123pd", "vfnmsub213pd", 0},
+    {"vfnmsub123ps", "vfnmsub213ps", 0},
+    {"vfnmsub123sd", "vfnmsub213sd", 0},
+    {"vfnmsub123ss", "vfnmsub213ss", 0},
+    {"vfnmsub312pd", "vfnmsub132pd", 0},
+    {"vfnmsub312ps", "vfnmsub132ps", 0},
+    {"vfnmsub312sd", "vfnmsub132sd", 0},
+    {"vfnmsub312ss", "vfnmsub132ss", 0},
+    {"vfnmsub321pd", "vfnmsub231pd", 0},
+    {"vfnmsub321ps", "vfnmsub231ps", 0},
+    {"vfnmsub321sd", "vfnmsub231sd", 0},
+    {"vfnmsub321ss", "vfnmsub231ss", 0},
     {"vldqqu", "vlddqu", 0, 32},
+    {"vmovntqq", "vmovntdq", 0, 32},
     {"vmovqqa", "vmovdqa", 0, 32},
     {"vmovqqu", "vmovdqu", 0, 32},
-    {"vmovntqq", "vmovntdq", 0, 32},
 };
 
 const RenameAlias *rename_alias_lookup(const char *mn) {
     if (mn == NULL || mn[0] == '\0') {
         return NULL;
     }
-    for (size_t i = 0; i < sizeof RENAME_ALIASES / sizeof RENAME_ALIASES[0]; i++) {
-        if (strcasecmp(mn, RENAME_ALIASES[i].alias) == 0) {
-            return &RENAME_ALIASES[i];
+    size_t lo = 0;
+    size_t hi = sizeof RENAME_ALIASES / sizeof RENAME_ALIASES[0];
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int c = ascii_strcasecmp(RENAME_ALIASES[mid].alias, mn);
+        if (c == 0) {
+            return &RENAME_ALIASES[mid];
+        }
+        if (c < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
     return NULL;

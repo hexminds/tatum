@@ -8,6 +8,7 @@
 
 #include "test.h"
 
+#include "lang_vocab.h"
 #include "theme.h"
 
 #include <stdio.h>
@@ -15,8 +16,8 @@
 #include <string.h>
 
 /* 把一次 theme_text 渲染进缓冲区（tmpfile 在 Windows/POSIX 都在）。 */
-static size_t render(const TatumTheme *t, TatumTextMode mode, const char *text,
-                     char *out, size_t cap) {
+static size_t render(const TatumTheme *t, TatumTextMode mode, const char *text, char *out,
+                     size_t cap) {
     FILE *f = tmpfile();
     size_t n;
 
@@ -104,16 +105,15 @@ static void mode_names_roundtrip(void) {
 /* ---------------------------------------------------------------- 解析 */
 
 static void parse_accepts_jsonc_subset(void) {
-    const char *text =
-        "/* header */\n"
-        "{\n"
-        "  // line comment\n"
-        "  \"color\": \"always\",\n"
-        "  \"register\": \"36;1\",\n"
-        "  \"immediate\": \"38;5;214\",\n"
-        "  \"bytes\": \"\",\n"
-        "  \"punct\": \"38;2;1;2;3\",\n" /* 真彩色：仍是 SGR 参数 */
-        "}\n";
+    const char *text = "/* header */\n"
+                       "{\n"
+                       "  // line comment\n"
+                       "  \"color\": \"always\",\n"
+                       "  \"register\": \"36;1\",\n"
+                       "  \"immediate\": \"38;5;214\",\n"
+                       "  \"bytes\": \"\",\n"
+                       "  \"punct\": \"38;2;1;2;3\",\n" /* 真彩色：仍是 SGR 参数 */
+                       "}\n";
     TatumTheme t;
     ThemeError err;
     ThemeStatus st = theme_parse_text(text, &t, &err);
@@ -135,8 +135,8 @@ static void parse_accepts_jsonc_subset(void) {
 
 static void parse_accepts_bom_and_trailing_comma(void) {
     const char *text = "\xEF\xBB\xBF{\n  \"label\": \"33\",\n}\n";
-    TatumTheme   t;
-    ThemeError   err;
+    TatumTheme t;
+    ThemeError err;
 
     CHECK(theme_parse_text(text, &t, &err) == THEME_OK);
     CHECK_STR(t.style[TATUM_ROLE_LABEL], "33");
@@ -151,8 +151,7 @@ static void parse_rejects_unknown_key(void) {
     TatumTheme t;
     ThemeError err;
 
-    CHECK(theme_parse_text("{\n  \"registr\": \"36\"\n}", &t, &err) ==
-          THEME_ERROR);
+    CHECK(theme_parse_text("{\n  \"registr\": \"36\"\n}", &t, &err) == THEME_ERROR);
     CHECK_I64(err.line, 2);
     CHECK(strstr(err.message, "unknown theme key") != NULL);
 }
@@ -161,8 +160,7 @@ static void parse_rejects_duplicate_key(void) {
     TatumTheme t;
     ThemeError err;
 
-    CHECK(theme_parse_text("{\"label\": \"33\", \"label\": \"32\"}", &t,
-                           &err) == THEME_ERROR);
+    CHECK(theme_parse_text("{\"label\": \"33\", \"label\": \"32\"}", &t, &err) == THEME_ERROR);
     CHECK(strstr(err.message, "duplicate theme key") != NULL);
 }
 
@@ -170,17 +168,16 @@ static void parse_rejects_bad_mode(void) {
     TatumTheme t;
     ThemeError err;
 
-    CHECK(theme_parse_text("{\"color\": \"sometimes\"}", &t, &err) ==
-          THEME_ERROR);
+    CHECK(theme_parse_text("{\"color\": \"sometimes\"}", &t, &err) == THEME_ERROR);
     CHECK(strstr(err.message, "invalid color mode") != NULL);
 }
 
 static void parse_rejects_bad_sgr(void) {
     static const char *const bad[] = {
-        "{\"label\": \"33;\"}",   /* 尾分号 */
-        "{\"label\": \";33\"}",   /* 首分号 */
-        "{\"label\": \"3;;3\"}",  /* 双分号 */
-        "{\"label\": \"3a\"}",    /* 非数字 */
+        "{\"label\": \"33;\"}",         /* 尾分号 */
+        "{\"label\": \";33\"}",         /* 首分号 */
+        "{\"label\": \"3;;3\"}",        /* 双分号 */
+        "{\"label\": \"3a\"}",          /* 非数字 */
         "{\"label\": \"\\u001b[31m\"}", /* 反斜杠：拒绝转义 */
         "{\"label\": \""
         "1234567890123456789012345678901\"}", /* 31 位：允许 */
@@ -205,8 +202,7 @@ static void parse_rejects_non_string_value(void) {
 
     CHECK(theme_parse_text("{\"label\": 33}", &t, &err) == THEME_ERROR);
     CHECK(theme_parse_text("{\"label\": \"33\"", &t, &err) == THEME_ERROR);
-    CHECK(theme_parse_text("{\"label\": \"33\"} tail", &t, &err) ==
-          THEME_ERROR);
+    CHECK(theme_parse_text("{\"label\": \"33\"} tail", &t, &err) == THEME_ERROR);
     CHECK(theme_parse_text("[]", &t, &err) == THEME_ERROR);
 }
 
@@ -236,8 +232,7 @@ static void parse_tab_key(void) {
     CHECK(theme_parse_text("{\"tab\": 17}", &t, &err) == THEME_ERROR);
     CHECK(theme_parse_text("{\"tab\": \"8\"}", &t, &err) == THEME_ERROR);
     CHECK(strstr(err.message, "number") != NULL);
-    CHECK(theme_parse_text("{\"tab\": 4, \"tab\": 8}", &t, &err) ==
-          THEME_ERROR);
+    CHECK(theme_parse_text("{\"tab\": 4, \"tab\": 8}", &t, &err) == THEME_ERROR);
     CHECK(strstr(err.message, "duplicate") != NULL);
     CHECK(theme_parse_text("{\"tab\": 4x}", &t, &err) == THEME_ERROR);
     CHECK(theme_parse_text("{\"tab\": }", &t, &err) == THEME_ERROR);
@@ -250,11 +245,10 @@ static void print_output_can_be_reparsed(void) {
     TatumTheme a;
     TatumTheme b;
     ThemeError err;
-    char       text[4096];
+    char text[4096];
 
     theme_defaults(&a);
-    memcpy(a.style[TATUM_ROLE_REGISTER], "38;5;45",
-           sizeof "38;5;45");
+    memcpy(a.style[TATUM_ROLE_REGISTER], "38;5;45", sizeof "38;5;45");
     a.mode = TATUM_COLOR_NEVER;
     a.mode_from_file = 1;
     a.tab_width = 8;
@@ -276,26 +270,24 @@ static void print_output_can_be_reparsed(void) {
 
 static void classify_disasm_line(void) {
     TatumTheme t;
-    char       out[1024];
+    char out[1024];
 
     theme_defaults(&t);
     render(&t, TATUM_TEXT_DISASM, "mov eax, 0x3c", out, sizeof out);
-    CHECK_STR(out,
-              "\x1b[1;94mmov\x1b[0m \x1b[36meax\x1b[0m, "
-              "\x1b[35m0x3c\x1b[0m");
+    CHECK_STR(out, "\x1b[1;94mmov\x1b[0m \x1b[36meax\x1b[0m, "
+                   "\x1b[35m0x3c\x1b[0m");
 }
 
 static void classify_source_line(void) {
     TatumTheme t;
-    char       out[2048];
+    char out[2048];
 
     theme_defaults(&t);
 
     /* 标签定义 + 助记符 + 寄存器 + 立即数 */
     render(&t, TATUM_TEXT_SOURCE, "start: mov ax, 1", out, sizeof out);
-    CHECK_STR(out,
-              "\x1b[33mstart\x1b[0m: \x1b[1;94mmov\x1b[0m "
-              "\x1b[36max\x1b[0m, \x1b[35m1\x1b[0m");
+    CHECK_STR(out, "\x1b[33mstart\x1b[0m: \x1b[1;94mmov\x1b[0m "
+                   "\x1b[36max\x1b[0m, \x1b[35m1\x1b[0m");
 
     /* 段寄存器后随 ':' 仍是寄存器，不是标签定义 */
     render(&t, TATUM_TEXT_SOURCE, "es:", out, sizeof out);
@@ -315,8 +307,7 @@ static void classify_source_line(void) {
 
     /* rep 前缀不消耗「语句首」 */
     render(&t, TATUM_TEXT_SOURCE, "rep movsb", out, sizeof out);
-    CHECK_STR(out,
-              "\x1b[1;94mrep\x1b[0m \x1b[1;94mmovsb\x1b[0m");
+    CHECK_STR(out, "\x1b[1;94mrep\x1b[0m \x1b[1;94mmovsb\x1b[0m");
 
     /* 元前缀与其后的词整体是关键字 */
     render(&t, TATUM_TEXT_SOURCE, "#include \"x\"", out, sizeof out);
@@ -332,7 +323,7 @@ static void classify_source_line(void) {
  * alias mnemonics) as before the move. */
 static void classify_vocab_names(void) {
     TatumTheme t;
-    char       out[2048];
+    char out[2048];
 
     theme_defaults(&t);
 
@@ -355,19 +346,18 @@ static void classify_vocab_names(void) {
 
 static void classify_disasm_comment_suffix(void) {
     TatumTheme t;
-    char       out[1024];
+    char out[1024];
 
     theme_defaults(&t);
     /* 反汇编模式：`;` 起到行尾是注释（`; rip-rel`） */
-    render(&t, TATUM_TEXT_DISASM, "mov rax, [rip+8]  ; rip-rel", out,
-           sizeof out);
+    render(&t, TATUM_TEXT_DISASM, "mov rax, [rip+8]  ; rip-rel", out, sizeof out);
     CHECK(strstr(out, "\x1b[2m; rip-rel\x1b[0m") != NULL);
 }
 
 static void disabled_path_writes_plain_text(void) {
     TatumTheme t;
-    char       out[1024];
-    FILE      *f;
+    char out[1024];
+    FILE *f;
 
     theme_defaults(&t);
     f = tmpfile();
@@ -388,8 +378,8 @@ static void disabled_path_writes_plain_text(void) {
 
 static void primitive_is_noop_when_disabled(void) {
     TatumTheme t;
-    FILE      *f;
-    char       out[64];
+    FILE *f;
+    char out[64];
 
     theme_defaults(&t);
     f = tmpfile();
@@ -426,6 +416,72 @@ static void primitive_is_noop_when_disabled(void) {
     CHECK_STR(out, "y");
 }
 
+static void vocab_binary_lookup(void) {
+    static const struct {
+        const char *lo;
+        const char *mixed;
+        int width;
+        unsigned char opc;
+        bool cond;
+    } str_cases[] = {
+        {"cmpsb", "CmPsB", 1, 0xA6, true},  {"cmpsd", "CMPSD", 4, 0xA7, true},
+        {"cmpsq", "CmpsQ", 8, 0xA7, true},  {"cmpsw", "cmpsW", 2, 0xA7, true},
+        {"lodsb", "LODSB", 1, 0xAC, false}, {"lodsd", "LodsD", 4, 0xAD, false},
+        {"lodsq", "lodsQ", 8, 0xAD, false}, {"lodsw", "LoDsW", 2, 0xAD, false},
+        {"movsb", "MOVSB", 1, 0xA4, false}, {"movsd", "MovSd", 4, 0xA5, false},
+        {"movsq", "movsQ", 8, 0xA5, false}, {"movsw", "MoVsW", 2, 0xA5, false},
+        {"scasb", "SCASB", 1, 0xAE, true},  {"scasd", "ScasD", 4, 0xAF, true},
+        {"scasq", "scasQ", 8, 0xAF, true},  {"scasw", "ScAsW", 2, 0xAF, true},
+        {"stosb", "STOSB", 1, 0xAA, false}, {"stosd", "StosD", 4, 0xAB, false},
+        {"stosq", "stosQ", 8, 0xAB, false}, {"stosw", "StOsW", 2, 0xAB, false},
+    };
+    for (size_t i = 0; i < sizeof str_cases / sizeof str_cases[0]; i++) {
+        const StrInsnDef *a = string_lookup(str_cases[i].lo);
+        const StrInsnDef *b = string_lookup(str_cases[i].mixed);
+        CHECK(a != NULL && a == b);
+        if (a) {
+            CHECK_I64(a->width, str_cases[i].width);
+            CHECK_I64(a->opc, str_cases[i].opc);
+            CHECK(a->cond == str_cases[i].cond);
+        }
+    }
+    CHECK(string_lookup(NULL) == NULL);
+    CHECK(string_lookup("") == NULL);
+    CHECK(string_lookup("movsbx") == NULL);
+    CHECK(string_lookup("cmps") == NULL);
+
+    /* Rename aliases: start, middle, end of sorted table + mixed case + fields. */
+    static const struct {
+        const char *key;
+        const char *base;
+        int src_w;
+        int vec_w;
+    } alias_cases[] = {
+        {"brkpt", "int3", 0, 0},
+        {"BrKpT", "int3", 0, 0},
+        {"movsxb", "movsx", 1, 0},
+        {"MOVZXW", "movzx", 2, 0},
+        {"vfmadd321ps", "vfmadd231ps", 0, 0},
+        {"VFMSUBADD312PD", "vfmsubadd132pd", 0, 0},
+        {"vldqqu", "vlddqu", 0, 32},
+        {"vmovntqq", "vmovntdq", 0, 32},
+        {"VMOVQQU", "vmovdqu", 0, 32},
+    };
+    for (size_t i = 0; i < sizeof alias_cases / sizeof alias_cases[0]; i++) {
+        const RenameAlias *r = rename_alias_lookup(alias_cases[i].key);
+        CHECK(r != NULL);
+        if (r) {
+            CHECK_STR(r->base, alias_cases[i].base);
+            CHECK_I64(r->src_w, alias_cases[i].src_w);
+            CHECK_I64(r->vec_w, alias_cases[i].vec_w);
+        }
+    }
+    CHECK(rename_alias_lookup(NULL) == NULL);
+    CHECK(rename_alias_lookup("") == NULL);
+    CHECK(rename_alias_lookup("vfmadd321psx") == NULL);
+    CHECK(rename_alias_lookup("brkpts") == NULL);
+}
+
 static void run_tests(void) {
     defaults_are_complete();
     role_names_roundtrip();
@@ -445,6 +501,7 @@ static void run_tests(void) {
     classify_disasm_comment_suffix();
     disabled_path_writes_plain_text();
     primitive_is_noop_when_disabled();
+    vocab_binary_lookup();
 }
 
 TEST_MAIN()

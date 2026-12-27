@@ -16,25 +16,7 @@ static bool coff_range(size_t off, size_t size, size_t len) {
 /* The short-name buffer belongs to the caller. Long names borrow the file data. */
 static const char *coff_symbol_name(const uint8_t *raw, const uint8_t *strings, size_t size,
                                     char short_name[9]) {
-    bool indirect = objfmt_rd32(raw) == 0;
-    uint32_t off = indirect ? objfmt_rd32(raw + 4) : 0;
-    /* Tatum and NASM also use /decimal offsets in the eight-byte name field. */
-    if (raw[0] == '/' && raw[1] >= '0' && raw[1] <= '9') {
-        size_t i = 1;
-        while (i < 8 && raw[i] >= '0' && raw[i] <= '9') {
-            off = off * 10 + (uint32_t)(raw[i++] - '0');
-        }
-        indirect = i == 8 || raw[i] == 0;
-    }
-    if (indirect) {
-        if (off < 4 || off >= size || !memchr(strings + off, 0, size - off)) {
-            return NULL;
-        }
-        return (const char *)strings + off;
-    }
-    memcpy(short_name, raw, 8);
-    short_name[8] = 0;
-    return short_name;
+    return objfmt_coff_name(raw, strings, size, short_name);
 }
 
 static char coff_section_type(uint32_t flags) {

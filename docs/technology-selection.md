@@ -1,10 +1,10 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 category: overview
 source_of_truth: true
 ---
@@ -54,8 +54,8 @@ Introducing any new dependency requires a pass over this table with justificatio
 | --- | --- | --- |
 | Lexer generator (flex / re2c) | The existing DFA is already generated and documented by Python; a hand-written scanner makes it easier to attach diagnostic locations | When DFA scale grows beyond feasible manual maintenance |
 | Unit-test framework (Unity / CMocka) | The existing assert macros + CTest are sufficient and must satisfy INV-05 | When assertion needs exceed what macros can express |
-| CI service | Currently single-developer; local hooks + ctest already cover it; no remote push yet | When a second developer appears or a release pipeline is needed |
-| ASan/UBSan build configs | Not done; a known security gap ([`security-privacy.md`](security-privacy.md) §2) | When handling untrusted input becomes the main risk — raise priority |
+| Multi-platform CI (Windows / macOS) | GitHub Actions CI (`.github/workflows/ci.yml`, `docs-ci.yml`) currently runs Linux `ubuntu-latest` only; Windows is verified locally and macOS has no CI runner yet | When INV-08 cross-platform verification moves into CI (proposed in [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) |
+| CI sanitizer / fuzz jobs | Local ASan, UBSan, and libFuzzer trees exist and are verified manually ([`security-privacy.md`](security-privacy.md) §2), but are not yet scheduled in GitHub Actions CI | When scheduled sanitizer / fuzz regression jobs are enabled in CI (proposed in [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) |
 
 ## 6. Version policy
 

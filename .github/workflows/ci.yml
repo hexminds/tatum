@@ -53,6 +53,10 @@ jobs:
 
   build-test:
     runs-on: ubuntu-latest
+    env:
+      # Supply the SHA-256-pinned NASM 3.02 tarball's x86/insns.dat so CTest
+      # nasm_unimplemented_gen executes instead of silently SKIP 77 (TC-437).
+      TATUM_NASM_INSNS: ${{ github.workspace }}/nasm-3.02/x86/insns.dat
     strategy:
       fail-fast: false
       matrix:

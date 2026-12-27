@@ -733,6 +733,46 @@ static void test_elf_build_and_parse(void) {
     }
 }
 
+/* TC-435 (BUG-065): ar must resolve legacy "/N" long symbol names into the string
+ * table just like tatum-link and tatum-nm, not index "/N" as a short name. */
+static void test_coff_slash_long_symbol_scan(void) {
+    uint8_t obj[0x100];
+    memset(obj, 0, sizeof obj);
+    obj[0] = 0x64;
+    obj[1] = 0x86; /* Machine = AMD64 */
+    obj[2] = 1;    /* NumberOfSections = 1 */
+    obj[8] = 0x40; /* PointerToSymbolTable */
+    obj[12] = 1;   /* NumberOfSymbols = 1 */
+    memcpy(obj + 20, ".text\0\0\0", 8);
+    /* Symbol 0: "/4" -> string table offset 4 ("long_archive_fn"), sec=1, EXTERNAL. */
+    obj[0x40] = '/';
+    obj[0x41] = '4';
+    obj[0x40 + 12] = 1; /* SectionNumber = 1 */
+    obj[0x40 + 16] = 2; /* IMAGE_SYM_CLASS_EXTERNAL */
+    const char *long_name = "long_archive_fn";
+    size_t nlen = strlen(long_name);
+    size_t str_off = 0x40 + 18; /* 0x52 */
+    uint32_t str_sz = (uint32_t)(4 + nlen + 1);
+    obj[str_off] = (uint8_t)(str_sz & 0xFF);
+    memcpy(obj + str_off + 4, long_name, nlen + 1);
+    size_t total = str_off + (size_t)str_sz;
+
+    ArMember m;
+    memset(&m, 0, sizeof m);
+    m.name = str_dup("slash.obj");
+    m.data = (uint8_t *)tatum_xmalloc(total);
+    memcpy(m.data, obj, total);
+    m.len = total;
+    ArKind kind = AR_KIND_NONE;
+    CHECK(ar_member_scan("slash.obj", &m, &kind));
+    CHECK_I64(kind, AR_KIND_COFF);
+    CHECK_I64(m.n_syms, 1);
+    if (m.n_syms == 1) {
+        CHECK_STR(m.syms[0], "long_archive_fn");
+    }
+    ar_member_free(&m);
+}
+
 static void run_tests(void) {
     Diag d;
     diag_init(&d, NULL, NULL);
@@ -742,6 +782,7 @@ static void run_tests(void) {
     test_rebuild_after_parse();
     test_omf_scan();
     test_coff_scan();
+    test_coff_slash_long_symbol_scan();
     test_duplicates();
     test_names_and_parse_errors();
     test_elf_scan();

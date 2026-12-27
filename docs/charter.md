@@ -1,10 +1,10 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.9
+version: 1.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-27
 category: overview
 source_of_truth: true
 ---
@@ -47,7 +47,7 @@ To build an x86 assembler toolchain — a language that is **clear in syntax, ex
 | Disassembly: `--disasm` and `tatum-dbg`'s `U`, sharing `insns.dat` with the assembler | Implemented | [`design-disassembler.md`](design-disassembler.md), [ADR-0053](adr/0053-disassembler-shared-tables.md) |
 | Offline finite-subset interpretation and interactive front end `tatum-dbg` | Implemented | [`design-execution-engine.md`](design-execution-engine.md), [ADR-0052](adr/0052-interactive-assembler-frontend.md) |
 | Unified configuration system and `--show-config` | Implemented | [`keywords.md`](keywords.md) §7 |
-| Symbol inspection: standalone `tatum-nm` reads symbol tables from object files and archives (ELF64/ELF32 first) | Planned (ADR-0262) | [ADR-0262](adr/0262-tatum-nm-symbol-inspector.md), [`design-object-files.md`](design-object-files.md) |
+| Symbol inspection: standalone `tatum-nm` reads symbol tables from ELF64/ELF32 objects, ELF archives, and standalone COFF objects | Implemented | [ADR-0262](adr/0262-tatum-nm-symbol-inspector.md), [ADR-0263](adr/0263-tatum-nm-elf-archives.md), [ADR-0265](adr/0265-tatum-nm-coff-objects.md) |
 
 ## 3. What we do not do (Non-goals)
 

@@ -1,10 +1,10 @@
 ---
 title: Document Versioning and the Commit Lock
 doc_id: PROC-DOCVER
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 source_of_truth: true
 ---
 
@@ -70,11 +70,12 @@ Implementation: compare the old version in `HEAD` with the working-tree file.
 
 ## 6. Relation to the Hooks
 
-`.githooks/pre-commit` runs, in order:
+`.githooks/pre-commit` runs:
 
-1. `tools/check_docs.py` (structure, ID reference integrity)
-2. `tools/gen_test_docs.py --check` (generated artifacts match the registry)
-3. `tools/doc_version.py --check` (the commit lock)
+1. `python tools/verify.py --docs-only` (the full 7-gate T0 suite: `check_docs`, `mirror_parity`,
+   `gen_test_docs --check`, `doc_version --check`, `gen_ai_index --check`, `check_context_budget`,
+   and `check_context_budget --boot`)
+2. `python tools/format.py --check --staged` (formatting check on staged C/H files)
 
 Any failure rejects the commit. The hook is **local** configuration (`git config core.hooksPath
 .githooks`) and must be installed once after cloning; commits made without the hook should still run
