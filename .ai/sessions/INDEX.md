@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 444 份：当前 273 份，归档 171 份。
+> 收录 445 份：当前 274 份，归档 171 份。
 
-### 2026-12（273 份）
+### 2026-12（274 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-28 | `SESSION-20261228-09` | TC-467 local commit close-out and ADR-0278 / TC-462 draft (P30 Batch 2C) | [SESSION-20261228-09.md](SESSION-20261228-09.md) |
 | 2026-12-28 | `SESSION-20261228-08` | ADR-0277 acceptance commit and TC-467 TDD implementation of #struct --emit-doc | [SESSION-20261228-08.md](SESSION-20261228-08.md) |
 | 2026-12-28 | `SESSION-20261228-07` | TC-458 local commit and TC-467 / ADR-0277 draft (no implementation code) | [SESSION-20261228-07.md](SESSION-20261228-07.md) |
 | 2026-12-28 | `SESSION-20261228-06` | Session Handoff — 2026-12-28 (06): TC-458 native `#struct` takeover and verification closeout | [SESSION-20261228-06.md](SESSION-20261228-06.md) |

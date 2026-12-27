@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.526
+version: 0.527
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -8987,3 +8987,50 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - Spec/manual sync: `syntax-v0.1.md` (1.131, §4.0) + zh-Hans mirror, `guide-user-manual.md` (0.57, §3.2)
   + zh-Hans mirror (also filled the pre-existing untranslated `--emit-doc` paragraph in the zh-Hans §3.2),
   `high-level-design.md` (0.61). Three new CTest cases registered; `docs/test-cases.md` regenerated.
+
+## 2026-12-28 TC-467 local commit close-out and ADR-0278 / TC-462 drafting (P30 Batch 2C)
+
+- Committed the `TC-467` implementation locally as `3dfa2baa` (`feat(lang-asm): TC-467 document native
+  #struct in --emit-doc (ADR-0277)`, 22 files changed, 760 insertions, 90 deletions) after owner §9
+  authorization; the untracked `.ai/inbox/2026-12-28-tatum-playground-c11-embedding-api.md` was excluded.
+  The commit is local only (not pushed).
+- Drafted `ADR-0278` (`Proposed`, L2, `version: 0.1`) and `TC-462` (`Draft`, L2) for P30 Batch 2C
+  (`docs/plan/p30-toolchain-maturity-plan.md` §4), with **no implementation code** written. The
+  first draft had three items; an owner review on the same day removed the `o16`/`o32` modifier:
+  - D1: native `tatum`-dialect float constant expressions for `dd`/`dq`/`dt`/`do` (including `times`)
+    and `#const`/`#var` via a new `LVAL_FLOAT` (finite binary64, locale-independent canonical decimal
+    rendering; deterministic binary64 -> binary32/x87-80/binary128 widening; bare literals keep the
+    existing exact `lang_wide_float_bits` path; integer contexts report the existing `EX019`); new
+    `AS296`-`AS298` and `EX081`.
+  - D2: COFF-only `section name(comdat=<selection>, leader=<symbol>, assoc=<section>)` on the `tatum`
+    dialect, writing `IMAGE_SCN_LNK_COMDAT`, the COMDAT `aux[+12]`/`aux[+14]` fields and using the
+    ordinary external section symbol as COMDAT leader, matching the existing `src/link/link_coff.c`
+    COMDAT reader (`TC-447`); new `AS299`/`AS300`; `src/link/` untouched.
+  - Removed candidate: `o16`/`o32` prefix-modifies-instruction was dropped after the owner noted it
+    had been rejected before. `ADR-0168` §4 deferred it and `ADR-0249` D3/§7 closed it behind a
+    NASM-parity / `matum`-request gate (no matrix cases exist); NASM 3.02 also warns `prefix-opsize`
+    (`o16 mov rax,rcx` = `66 89 C8`, a 16-bit move) and silently ignores `o16 db 1`, which conflicts
+    with tatum's diagnostic contract. `ADR-0278` keeps the measurements in §1.2 and the rejection
+    in §3; Batch 2C was narrowed to the two items above in the same draft round.
+- Synced `docs/plan/p30-toolchain-maturity-plan.md` (0.3 -> 0.4): Batch 2C scope is float
+  expressions + COFF COMDAT declarations (ADR-0278), with the dropped `o16`/`o32` candidate
+  recorded as rejected; overview and diagram labels updated.
+- Research used read-only probes under the gitignored `temp/` (`temp/probe_2c*.py`) against tatum and
+  NASM 3.02; the measured behaviour tables live in `ADR-0278` §1. No tracked file outside `docs/`,
+  `.ai/` and the new session record was modified.
+- Owner pushed `3dfa2baa` (`TC-467`) on 2026-12-28. On the same day the owner instructed promotion of
+  `ADR-0278` to `Accepted` and confirmation of `TC-462` (see the next entry); this document round
+  awaits §9 commit authorization.
+
+## 2026-12-28 ADR-0278 promoted to Accepted and TC-462 confirmed
+
+- On owner instruction (2026-12-28), `ADR-0278` is promoted `Proposed` → `Accepted` (`version: 0.1` →
+  `0.2`) and `TC-462` moves `Draft` → `Confirmed` (whitelist and TDD plan unchanged), before any
+  implementation code. The promotion shares one change set with the draft round above (no separate
+  draft-only commit); both the draft and the promotion remain uncommitted pending §9 authorization.
+- Synced: `docs/adr/README.md` (1.250, ADR-0278 row `Accepted`), `docs/development-status.md` (2.344,
+  Pending Proposed ADRs, TL;DR TC-462 row, Next Steps item 1, key numbers), this entry, and
+  regenerated `docs/context-map.md` and the `.ai/` indexes; `docs/plan/p30-toolchain-maturity-plan.md`
+  stays at 0.4 (no body change).
+- Implementation of `TC-462` (float constant expressions + COFF COMDAT declarations) starts next via
+  TDD; `o16`/`o32` instruction modifiers stay rejected (ADR-0249 D3/§7, ADR-0278 §3).

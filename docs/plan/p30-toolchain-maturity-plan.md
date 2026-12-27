@@ -1,7 +1,7 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -22,7 +22,7 @@ With P8–P29, Wave 1/2 (`TC-433`–`TC-448`), macOS verification (`TC-449`–`T
 The remaining gaps compared with mature assemblers (NASM, MASM) and production toolchains (GNU binutils, MSVC `link.exe`) concentrate in three areas:
 
 1. **Governance & CI hygiene (L0/L1)**: minor doc drift after `ADR-0270`, residual GCC 15 warnings, wiring `check_arch_docs.py` into T0 gates, parallelizing `unit_python`, and exercising the 3-OS GitHub Actions matrix.
-2. **Native `--syntax tatum` ergonomics (L2)**: closing the two pending `Proposed` ADRs (`ADR-0261`, `ADR-0256`) and adding native `#struct` layout directives, controlled compile-time floating-point constant expressions, `o16`/`o32` prefix-modifies-instruction, and native COFF COMDAT section declarations.
+2. **Native `--syntax tatum` ergonomics (L2)**: closing the two pending `Proposed` ADRs (`ADR-0261`, `ADR-0256`) and adding native `#struct` layout directives, controlled compile-time floating-point constant expressions, and native COFF COMDAT section declarations.
 3. **`tatum-link`, debug info, and binary tool productionization (L2)**: lightweight declarative linker scripts (P26-M2), PIE / ASLR / `-shared` (DLL & `.so`), `.cfi_*` / `.debug_frame` & Win64 `.pdata`/`.xdata` unwind + multi-format `-g` passthrough, cross-module data/TLS imports, and Mach-O/OMF coverage in `tatum-ar`/`tatum-nm`.
 
 ### Non-Goals (Charter §3 Boundary)
@@ -44,7 +44,7 @@ flowchart LR
     B1B --> B1C["1C: Push & 3-OS CI check"]
     B1B --> B2A["2A: Close ADR-0261 & ADR-0256 (L2)"]
     B2A --> B2B["2B: Native #struct (L2)"]
-    B2B --> B2C["2C: Float expr + o16/o32 + COMDAT decl (L2)"]
+    B2B --> B2C["2C: Float expr + COMDAT decl (L2)"]
     B1B --> B3A["3A: Light linker script P26-M2 (L2)"]
     B3A --> B3B["3B: PIE / ASLR / -shared DLL & .so (L2)"]
     B3B --> B3C["3C: CFI/.debug_frame & -g passthrough (L2)"]
@@ -118,12 +118,12 @@ Every L2 batch requires its ADR to reach `status: Accepted` (owner approval) and
   - Zero impact on instruction tables or object-file emitters.
 - **Verification**: Cross-check computed offsets and sizes against NASM `struc` and MASM `STRUCT`; negative diagnostic tests for cycles, duplicate fields, and invalid alignments.
 
-### Batch 2C (`TC-462`, L2, new ADR TBD): Practical Assembly Ergonomics Bundle
+### Batch 2C (`TC-462`, L2, `ADR-0278`): Practical Assembly Ergonomics Bundle
 - **Scope**:
   1. **Controlled compile-time floating-point constant expressions**: deterministic IEEE-754 `+ - * /` and unary `-` on float literals in data initializers (`dd`/`dq`/`dt`/`do`) and `#const`, preserving INV-08 byte identity across platforms.
-  2. **`o16`/`o32` prefix-modifies-instruction**: close `ADR-0168` §4 deferral so `o16 nop` / `o32 ret` assemble on one line while preserving standalone `o16`/`o32` lines.
-  3. **Native `section` COFF COMDAT declaration**: allow `--syntax tatum` `section` directives to emit COFF COMDAT selection attributes (`any`, `nodup`, `same_size`, `exact`, `assoc`, `largest`), completing the assembler side of `ADR-0270`.
-- **Verification**: Cross-platform INV-08 golden check on float expressions; `nasm_diff_8086` + `iced_check_8086` for `o16`/`o32`; `test_lang_obj` + `test_link_coff` round-trip for COMDAT sections.
+  2. **Native `section` COFF COMDAT declaration**: allow `--syntax tatum` `section` directives to emit COFF COMDAT selection attributes (`any`, `nodup`, `same_size`, `exact`, `assoc`, `largest`), completing the assembler side of `ADR-0270`.
+- **Verification**: Cross-platform INV-08 golden check on float expressions; `test_lang_obj` + `test_link_coff` round-trip for COMDAT sections.
+- **Dropped candidate (2026-12-28)**: `o16`/`o32` prefix-modifies-instruction was removed from Batch 2C during owner review of `ADR-0278`: `ADR-0168` §4 deferred it and `ADR-0249` D3/§7 closed it behind a NASM-parity / `matum`-request gate, while NASM 3.02 warns `prefix-opsize` on mismatched operand sizes and tatum keeps rejecting `o16 db 1`. Reopening requires a new ADR that revises that scope bound (see `ADR-0278` §1.2 and §3).
 
 ---
 
