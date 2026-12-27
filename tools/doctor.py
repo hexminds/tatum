@@ -33,7 +33,7 @@ import env_config as ec  # noqa: E402
 REQUIRED_NASM_VER = "3.02"
 PINNED_CLANG_FORMAT_VER = "23.1.4"
 MIN_NODE_MAJOR = 22
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 
 def _run_first_line(
