@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 462 张：Confirmed 234、Done 170、Completed 57、Complete 1。
+> 收录 463 张：Confirmed 234、Done 170、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
@@ -487,3 +487,9 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
+
+### Draft（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-468 | Defer COFF section merges so IMAGE_COMDAT_SELECT_LARGEST emits exactly one copy | L1 | 2026-12-28 | [TC-468-link-comdat-largest-deferred-layout.md](TC-468-link-comdat-largest-deferred-layout.md) |

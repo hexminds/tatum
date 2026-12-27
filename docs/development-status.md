@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.345
+version: 2.346
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -54,7 +54,7 @@ source_of_truth: true
 
 ## Next Steps (recommended order)
 
-1. **Next P30 language batch / owner decisions**: `TC-458` (`990d19c3`), the `TC-467` draft/accept commits (`090f4266`, `e0527fcf`) and the `TC-467` implementation (`3dfa2baa`, `#struct` in `--emit-doc`, `ADR-0277`) are on `origin/master` (pushed 2026-12-28). `TC-462` (P30 Batch 2C, `ADR-0278`: float constant expressions + COFF COMDAT declarations) is **implemented, verified and awaiting the owner's §9 commit authorization** — see the card's implementation round and `BUG-073` (linker `largest` keeps both copies; needs a deferred-layout card). The next P30 batch (`TC-463`+) still needs its ADR/card.
+1. **Next P30 language batch / owner decisions**: `TC-458` (`990d19c3`), the `TC-467` draft/accept commits (`090f4266`, `e0527fcf`) and its implementation (`3dfa2baa`) are on `origin/master` (pushed 2026-12-28). `TC-462` (P30 Batch 2C, `ADR-0278`) is committed locally as `3181423b` + `af37af5e` (not pushed). Its follow-up `BUG-073` (linker `largest` keeps both copies) now has `Draft` card `TC-468` (deferred COFF section merge; archive-member `largest` recorded as a boundary) awaiting owner `Confirmed`. The next P30 batch (`TC-463`+) still needs its ADR/card.
 2. **Build/docs follow-ons**: `TC-459` (P30 Batch 1C) is committed and pushed (`5871d345`, `5bf1468c`, `e5114542`) but its **final CI verification is blocked account-side** — the organisation's GitHub Actions spending limit was reached, so the last run could not start a single job; raise the limit under *Billing & plans* and re-run `gh run rerun 52142351782 --failed` to close the matrix. The three memory-safety defects the sanitizer job surfaced (`BUG-070`/`BUG-071`/`BUG-072`) are fixed in `TC-460` and green under ASan on the remote Ubuntu host. Also awaiting triage in `.ai/inbox/`: `2026-12-28-tatum-playground-c11-embedding-api.md` (P1 headless C11 embedding API for `tatum-playground` WASM; L2 ADR + owner scope decision needed before code, Phases 1–3). Remaining optional hygiene: zh-Hans mirrors for `ADR-0266`–`0270`, `ADR-0276` and the P30 plan.
 3. **Do not re-review closed ground**: the 86 NASM-lenient aliases stay frozen (`insn-form-gap-audit-2026-12.md`, ADR-0123/0204/0206 — AMX 32-bit needs a new ADR); `bt` has no EVEX/NF shapes (ADR-0189); 10 P20 candidates characterised (ADR-0074 §4.2); 4 disassembler boundaries are all `rip-rel` (ADR-0195); 16-bit DOS linking non-goals frozen (ADR-0257).
 
