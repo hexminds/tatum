@@ -1,7 +1,7 @@
 ---
 title: Output, CLI and Dialects
 doc_id: DESIGN-FRONTENDS
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -185,6 +185,8 @@ The other four PIC modifiers of the same family (TC-128 / ADR-0092) have also be
 - Any width-under/over combination reports `AS256` and never degrades into a "narrow field + wide relocation" bad object; a pure-constant left side is accepted and the modifier ignored, with no relocation.
 - Deliberate deviations from NASM: ELF32 `dd sym+4 wrt ..sym` in this implementation keeps the constant 4 (NASM's REL field writes 0 and loses the constant); ELF32 `..plt` rejects both ordinary locals and `sym+4` uniformly with `AS256` (NASM accepts them and lands on a section symbol, registered as a gap).
 
+A further `wrt` special, `..tpoff`, is a Tatum extension (NASM 3.02 has no local-exec special; TC-466 / ADR-0283 D5). Under `--syntax=nasm` with ELF64 object output it accepts only a 32-bit non-PC-relative field (for example `mov eax, [fs:sym wrt ..tpoff]`) and emits `R_X86_64_TPOFF32` with the symbol value as addend; a width or PC-relative misuse reports `AS256`, and any output format other than ELF64 (including ELF32) reports `AS020`.
+
 Under NASM dialect OMF output (`-f omf`), `SEG sym` takes the paragraph value of the symbol's section (TC-312 / ADR-0223 D7, TC-325 / ADR-0230):
 
 - A relocatable segment or undefined external symbol produces a segment-base relocation: the patched field is written 0, and `FIXUPP` uses `LOC=2` (`M=1`, `FRAME=TARGET`, no Target Displacement); a target defined in this file uses `FIXDAT=0x54` pointing to `SEGDEF`, and an external symbol `0x56` pointing to `EXTDEF`. The linker converts it to `LINK_R_SEG16`, and the MZ header writes a relocation table entry.
@@ -212,7 +214,7 @@ Under NASM dialect ELF object output, the core `.cfi_*` call-frame directives ar
 - The namespace must match the current format (`macho` covers macho32/macho64, `macho32` only works under macho32); namespace and subdirective are case-insensitive. Under non-Mach-O formats it is silently accepted with no effect (branches stay short). It is orthogonal to `--syntax`: writing it in the default dialect also takes effect, and sources without it produce zero byte changes in any dialect.
 - Extra arguments report `PP104`; a namespace without a subdirective is silent (NASM 3.02 crashes here). `%pragma macho no_dead_strip <sym>` reports `cannot parse contents after symbol` for any symbol under 3.02; this implementation silently ignores it (registered gap).
 
-**Not yet supported (reporting errors per NASM semantics)**: none. (`db`/`dw` floats, object-format `global sym:type`, `wrt ..gotpc`, `wrt ..gotoff/..got/..plt/..sym`, `-O`, ELF bind/visibility, Mach-O `private_extern`, and `%pragma` format facilities are all complete and have been removed from this list.)
+**Not yet supported (reporting errors per NASM semantics)**: none. (`db`/`dw` floats, object-format `global sym:type`, `wrt ..gotpc`, `wrt ..gotoff/..got/..plt/..sym/..tpoff`, `-O`, ELF bind/visibility, Mach-O `private_extern`, and `%pragma` format facilities are all complete and have been removed from this list.)
 
 Coverage (measured at TC-126 closeout on 2026-11-24): of the 71 independently assemblable files in the ingested libjpeg-turbo SIMD corpus, **all 71 are byte-for-byte identical to NASM**; of 117 NASM spelling comparisons, NASM considers 97 valid and Tatum is **byte-identical on 95**, with the remaining 2 registered as `gap:` (nested `struc`, 64-bit `es:` segment prefix), and no `diff`.
 

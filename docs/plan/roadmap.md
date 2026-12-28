@@ -1,10 +1,10 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.201
+version: 0.202
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-29
 source_of_truth: true
 ---
 
@@ -33,10 +33,11 @@ Convention: a task group is an independent session unit; batches inside a group 
 | P23 | `matum` full-chain self-hosting support (M1–M4): end-to-end verification, SDK-free DLL/.def imports, COFF64/PE32+ & SEH hardening, regression matrix | Complete (`TC-369`, `TC-371`, `TC-372`, `TC-373`) |
 | P24 | `matum` advanced self-hosting & multi-module support (M5–M8): COFF `.lib` archives/imports, COMDAT & large-frame SEH, cross-platform ELF64/Mach-O 64, `rom8086` | Windows complete (`TC-374`, `TC-376`, `TC-377`; M7 deferred) |
 | P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Complete (`TC-379`, `TC-380`, `TC-381`) |
-| P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
+| P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script | M1–M2 complete (`TC-382`, `TC-463` / `ADR-0279`) |
 | P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M3, M5 complete (`TC-384`, `TC-385` / `ADR-0241`; `TC-386` / `ADR-0242`; `TC-387` / `ADR-0243`; `TC-388`); M4 closed by `ADR-0244` (not included) |
 | P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | M1–M5 complete (`TC-390`, `TC-391`, `TC-392`, `TC-393`, `TC-394` / `ADR-0248`) |
 | P29 | Joint OS kernel & Ring-3 Shell delivery — tatum-side support & coordination (M1–M3, details in [`p29-os-kernel-shell-support.md`](./p29-os-kernel-shell-support.md)): cross-repo capability reconciliation & completion receipts, downstream-consumption regression guard, toolchain-gap intake protocol | M1–M3 complete (`TC-395`, `TC-396`, `TC-397`) |
+| P30 | Toolchain maturity & NASM/MASM gap closure (Batches 1A–3D, details in [`p30-toolchain-maturity-plan.md`](./p30-toolchain-maturity-plan.md)): hygiene & CI, native `tatum` completeness (`#struct`, float expressions, COMDAT), linker script, PIE/`-shared`, CFI & `-g` passthrough, data/TLS imports, Mach-O/OMF archive and `tatum-nm` coverage | Complete (`TC-455`–`TC-466`, `ADR-0276`–`ADR-0283`) |
 
 ## 2. Completed Phase (P8)
 
@@ -387,7 +388,7 @@ Operating steps and verification commands are in [`../guide-add-instruction.md`]
 | Batch | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | --- | --- |
 | **M1** | Bare-metal / high-half ELF kernel linking: width-aware overflow guard on `--image-base` / `--lma-base` (`LK008`), new `--lma-base` VMA/LMA split for static ELF (`PT_LOAD` `p_paddr = lma_base + offset`, `p_vaddr` unchanged), regression lock for high-half `--image-base`, all-host structural E2E checks | L2 (ADR required) | **Complete (`TC-382` / ADR-0240)**: high-half `--image-base 0xFFFFFFFF80100000` verified and locked; base wrap at `0xFFFFFFFFFFFFF000` and LMA overflow report `LK008`; `--lma-base` rejects non-ELF/dynamic/invalid values with `LK009`; `test_link_elf` 117/117, `elf64_e2e` structural all-host PASS, Debug/Release ctest -E "^web_demo_smoke$" 308/308 |
-| **M2** | Light linker script / custom section names and ordering (kept as an outlook; starts only on a consumer need) | L2 (ADR required) | **Not started** — review trigger ADR-0240 §5 |
+| **M2** | Light linker script / custom section names and ordering (kept as an outlook; starts only on a consumer need) | L2 (ADR required) | **Complete (`TC-463` / ADR-0279)**: `-T`/`--script` declarative subset (`ENTRY`, `SECTIONS`, per-section VMA/LMA, `AT`, `ALIGN`, expressions, `.`/symbol assignments) and `--keep-section`; `LK031`–`LK033`; unit `test_link_script` 104 checks and E2E `link_script_e2e` green; existing outputs byte-identical without the new options |
 
 ## 17. Phase P27: Modern `lang` Frontend Completion (M1a–M5)
 
@@ -423,3 +424,18 @@ Operating steps and verification commands are in [`../guide-add-instruction.md`]
 | **M1** | Cross-repo capability reconciliation & completion receipts: maintain the slice↔capability matrix and write receipts to `matum/.ai/inbox/` for satisfied requests (first: `T-19e` high-half / ELF64 freestanding linking) | L0 | **Complete (`TC-395`)** 2026-12-18: `T-19e` receipt written to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md`; `p29-os-kernel-shell-support.md` §1.1 matrix synced; no `matum/` path touched outside that receipt |
 | **M2** | Downstream-consumption regression guard: audit P28 e2e/unit coverage against the exact `matum` link shapes (multi-`.o`, high-half, flat-binary, `.multiboot`-first, boundary symbols, `.a` pull); add one consolidated fixture only if a shape is uncovered | L0/L1 | **Complete (`TC-396`)**: per-shape verdicts recorded in `p29-os-kernel-shell-support.md` §1.1.1; one consolidated fixture added to `tests/link/bin_e2e.py` (multi-`.o` + high-half + `.multiboot`-first + boundary symbols); the `.a`-pull + flat-binary combination is N/A (`LK009`, ADR-0246 D2, §10 deviation); no new CLI; Debug/Release `ctest` green |
 | **M3** | Toolchain-gap intake & standby batch protocol: `matum/.ai/inbox/` request → triage → L1 task card or L2 ADR + task card → new `P29-Mxx` batch → receipt; standby candidate list with no committed batch numbers | L0 | **Complete (`TC-397`)** 2026-12-18: §3.3 review passed — intake chain complete, standby list carries no committed batch numbers; §1/§19 + status + log synced; docs only |
+
+## 20. Phase P30: Toolchain Maturity & NASM/MASM Gap Closure (Batches 1A–3D)
+
+> Goal: close the remaining gaps between `tatum`'s assembler and its surrounding toolchain against mature assemblers and production toolchains. Detailed scopes, verification plans, and per-batch outcomes live in [`p30-toolchain-maturity-plan.md`](./p30-toolchain-maturity-plan.md) (the plan's Phase 4 keeps the deferred L3 owner decisions).
+
+| Batch | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | --- | --- |
+| **1A–1C** | Hygiene & CI: `ADR-0270` doc drift and GCC 15 / MSVC zero-warning cleanup (`TC-455`), T0 gate set 7 → 8 and sharded `unit_python` (`TC-456`), 3-OS CI matrix and sanitizer repair plus three memory-safety fixes (`TC-459`, `TC-460`) | L1 | **Complete** (`TC-455`, `TC-456`, `TC-459`, `TC-460`) |
+| **2A** | Close pending `ADR-0261` and deliver `ADR-0256`: introspection builtins, `#ident`/`#sym`, `LVAL_STR` doc sync | L2 | **Complete (`TC-457`)** |
+| **2B** | Native `#struct` layout directive (`ADR-0276`) | L2 | **Complete (`TC-458`)**; `--emit-doc` struct fields followed in `TC-467` / `ADR-0277` |
+| **2C** | Float constant expressions and COFF COMDAT section declarations (`ADR-0278`) | L2 | **Complete (`TC-462`)**; `LARGEST` merge fix in `TC-468` |
+| **3A** | Declarative linker script subset (`-T`/`--script`) and `--keep-section` (`ADR-0279`, closing P26-M2) | L2 | **Complete (`TC-463`)** |
+| **3B** | PE ASLR / DLL exports and ELF64 PIE / `-shared` (`ADR-0280`) | L2 | **Complete (`TC-464`)** |
+| **3C** | `.cfi_*` / `.eh_frame` and multi-format `-g` passthrough (`ADR-0282`) | L2 | **Complete (`TC-465`)** |
+| **3D** | Data/TLS imports, `tatum-ar` Mach-O archives, `tatum-nm` Mach-O/OMF (`ADR-0283`) | L2 | **Complete (`TC-466`)**; closes FR-105 |

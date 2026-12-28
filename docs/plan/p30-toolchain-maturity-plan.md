@@ -1,17 +1,19 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 category: plan
 source_of_truth: false
 ---
 
 # Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure
 
-> **Audience**: any human or AI contributor working on the post-P29 toolchain maturity phase. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code, comments, ADRs, task cards, handoffs, and commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates). **Baseline**: `master` at `590429f5` (2026-12-28, Batch 1C evidence commit); the next free task card starts at `TC-462` (see "Card numbering" in §2); new ADRs take the next available number in `docs/adr/README.md` at drafting time.
+> **Status: Done.** All Phase 1–3 batches (1A–1C, 2A–2C, 3A–3D) are delivered and carry an Outcome line; Phase 4 (§6) remains deferred owner-decision material.
+>
+> **Audience**: any human or AI contributor working on the post-P29 toolchain maturity phase. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code, comments, ADRs, task cards, handoffs, and commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates). **Baseline**: `master` at `6609317d` (2026-12-29, Batch 3D implementation commit); this closeout takes `TC-476` (next free `TC-477`; see "Card numbering" in §2); new ADRs take the next available number in `docs/adr/README.md` at drafting time.
 
 ---
 
@@ -111,18 +113,20 @@ Every L2 batch requires its ADR to reach `status: Accepted` (owner approval) and
 - **Verification**: Unit + black-box tests for every builtin and error path; full Debug/Release CTest + T0 gates.
 - **Outcome (`TC-457`, 2026-12-27)**: delivered — `ADR-0256` and `ADR-0261` promoted `Proposed → Accepted`, `ADR-0244` marked `Superseded`, the lang specification doc drift closed (`syntax-v0.1.md` / `macro-system.md` / user manual + the zh-Hans mirrors), and `EX072` / `EX073` / `EX076` given unit coverage.
 
-### Batch 2B (`TC-458`, L2, new ADR TBD): Native `#struct` Layout Directive
+### Batch 2B (`TC-458`, L2, `ADR-0276`): Native `#struct` Layout Directive
 - **Problem**: `struc` is NASM-only and `STRUCT`/`UNION`/`RECORD` are MASM-only; native `--syntax tatum` users must hand-maintain `#const` offset tables.
 - **Design target**:
   - Declarative `#struct Name { field: type, ... }` (with optional `packed` / `align(N)` and nested structs), emitting `Name.field` offset constants and `sizeof(Name)` / `Name.__size__` purely at assembly time.
   - Zero impact on instruction tables or object-file emitters.
 - **Verification**: Cross-check computed offsets and sizes against NASM `struc` and MASM `STRUCT`; negative diagnostic tests for cycles, duplicate fields, and invalid alignments.
+- **Outcome (`TC-458`, 2026-12-28)**: delivered — definition-time C-style layout (`packed`, `align(N)`, nesting) bound as flattened `Name.field` / `Name.__size__` / `Name.__align__` constants plus `sizeof(Name)`; parser-only dotted qualified names (lexer untouched) with per-token fallback on scope miss; `EX077`–`EX080` and new `src/lang_exec_struct.c`; `test_lang_exec` 741 checks and a 6-case NASM 3.02 `struc` cross-check; Debug/Release CTest 330/330. `--emit-doc` struct field rendering followed in `TC-467` / `ADR-0277`.
 
 ### Batch 2C (`TC-462`, L2, `ADR-0278`): Practical Assembly Ergonomics Bundle
 - **Scope**:
   1. **Controlled compile-time floating-point constant expressions**: deterministic IEEE-754 `+ - * /` and unary `-` on float literals in data initializers (`dd`/`dq`/`dt`/`do`) and `#const`, preserving INV-08 byte identity across platforms.
   2. **Native `section` COFF COMDAT declaration**: allow `--syntax tatum` `section` directives to emit COFF COMDAT selection attributes (`any`, `nodup`, `same_size`, `exact`, `assoc`, `largest`), completing the assembler side of `ADR-0270`.
 - **Verification**: Cross-platform INV-08 golden check on float expressions; `test_lang_obj` + `test_link_coff` round-trip for COMDAT sections.
+- **Outcome (`TC-462`, 2026-12-28)**: delivered — deterministic binary64 float constant expressions (`LVAL_FLOAT`, `dd`/`dq`/`dt`/`do`, `AS296`–`AS298`/`EX081`) and native COFF COMDAT section declarations (`comdat=`/`leader=`/`assoc=`, `AS299`/`AS300`); new `link_coff_comdat_e2e` and `float_expr` INV-08 fixture; COMDAT rule 6 (`LARGEST`) was fixed as `BUG-073` in `TC-468`.
 - **Dropped candidate (2026-12-28)**: `o16`/`o32` prefix-modifies-instruction was removed from Batch 2C during owner review of `ADR-0278`: `ADR-0168` §4 deferred it and `ADR-0249` D3/§7 closed it behind a NASM-parity / `matum`-request gate, while NASM 3.02 warns `prefix-opsize` on mismatched operand sizes and tatum keeps rejecting `o16 db 1`. Reopening requires a new ADR that revises that scope bound (see `ADR-0278` §1.2 and §3).
 
 ---
@@ -138,28 +142,31 @@ Addresses the primary product-level gap between `tatum`'s assembler and its surr
 - **Verification**: Multi-segment VMA/LMA bare-metal kernel link tests, overlap/overflow diagnostics, `elf64_e2e` and `bin_e2e` regression.
 - **Outcome (`TC-463`, 2026-12-28)**: delivered — `src/link/link_script.c` adds the ADR-0279 parser/evaluator/layout, `-T`/`--script` and `--keep-section` are wired into `tatum-link`, `LK031`–`LK033` are registered, and `LinkOutSection` carries per-section 64-bit VMA/LMA with address-model-aware relocation and boundary resolution. Unit `test_link_script` (104 checks) and E2E `link_script_e2e` (ELF64/ELF32 multi-segment VMA/LMA, flat binary, keep-section, all negative paths) are green; existing outputs are byte-identical without the new options. `check_insn_tables.py` was also repaired to copy `env_config.py` (a `TC-471` follow-on).
 
-### Batch 3B (`TC-464`, L2, new ADR TBD): PIE / ASLR & Shared Libraries (`-shared`)
+### Batch 3B (`TC-464`, L2, `ADR-0280`): PIE / ASLR & Shared Libraries (`-shared`)
 - **Slice 1 (PE/Windows)**:
   - Emit `.reloc` base relocation table (enabling ASLR).
   - Support `-shared` producing DLLs with `.edata` export directory (from `.def` or explicit export list).
 - **Slice 2 (ELF64/Linux)**:
   - Support `-shared` (`ET_DYN` `.so`) and `-pie` position-independent executables, building on the `.got` synthesis landed in `ADR-0270`.
 - **Verification**: End-to-end Windows test loading a `tatum-link`-built DLL; end-to-end Linux test linking/running a `tatum-link`-built `.so` and PIE executable.
+- **Outcome (`TC-464`, 2026-12-29)**: delivered — PE `.reloc` base relocations (ASLR) and `-shared` DLLs with `.edata` exports (`--export`/`--def`/`--soname`, `LK034`/`LK035`), plus ELF64 `ET_DYN` `-shared` `.so` and `-pie` executables with `.rela.dyn` (`RELATIVE`/`R_X86_64_64`/`GLOB_DAT`) and `DT_FLAGS_1/DF_1_PIE`; new `src/link/link_export.c`, unit `test_link_export` 120 checks and E2E `reloc_export_e2e` (Windows DLL load + static PIE structural cases); outputs without the new options stay byte-identical.
 
-### Batch 3C (`TC-465`, L2, new ADR TBD): Debug & Stack-Unwind Upgrade
+### Batch 3C (`TC-465`, L2, `ADR-0282`): Debug & Stack-Unwind Upgrade
 - **Slice 1 (Unwind tables)**:
   - Assembler support for core `.cfi_*` directives emitting ELF `.eh_frame`/`.debug_frame`.
   - Linker merging and PE exception-directory emission for Win64 `.pdata`/`.xdata`.
 - **Slice 2 (Linker `-g` passthrough)**:
   - Extend `-g` debug line-table passthrough beyond ELF64 (`TC-393`) to PE (CodeView), Mach-O, and ELF32.
 - **Verification**: Structural inspection (`test_lang_obj`, `test_link_*`) and host tool checks (`dumpbin`/`objdump`/`llvm-dwarfdump` where available).
+- **Outcome (`TC-465`, 2026-12-29)**: delivered — core `.cfi_*` directives emit ELF `.eh_frame` (CIE/FDE, `AS301`) via new `src/lang_asm_cfi.c`, the linker merges `.eh_frame` with CIE dedup (`src/link/link_ehframe.c`), and `-g` debug passthrough now covers ELF32 and PE (CodeView `.debug$S`/`.debug$T`, characteristics `0x40000240`) besides ELF64; new unit `test_lang_asm_cfi` and E2E `eh_frame_e2e`/`debug_passthrough_e2e`; CTest 343. Deviations: implementation landed before the red tests, and `.debug_frame`/`.eh_frame_hdr`/Win64 `.pdata` remain future work.
 
-### Batch 3D (`TC-466`, L2, new ADR TBD): Data/TLS Imports & `tatum-ar`/`tatum-nm` Coverage
+### Batch 3D (`TC-466`, L2, `ADR-0283`): Data/TLS Imports & `tatum-ar`/`tatum-nm` Coverage
 - **Scope**:
   - `tatum-link`: lift `LK017` for cross-module data imports (PE IAT / ELF GOT data slots) and add static/local-exec TLS support.
   - `tatum-ar`: add Mach-O static archive support (FR-105).
   - `tatum-nm`: add Mach-O `.o` and OMF `.obj` symbol inspection.
 - **Verification**: Unit tests + macOS verification for Mach-O archive and `tatum-nm`.
+- **Outcome (`TC-466`, 2026-12-29)**: delivered — data imports across dynamic boundaries (PE `__imp_<name>` → `.idata` IAT slot with no code thunk; ELF64 `STT_OBJECT` imports via zeroed `.got` slot + `R_X86_64_GLOB_DAT`; Mach-O `OBJECT` exports via `__got` pointer slot with no `__stubs`), ELF64 static local-exec TLS (`.tdata`/`.tbss` `SHF_TLS`/`STT_TLS`, `wrt ..tpoff` → `R_X86_64_TPOFF32`, linker `PT_TLS`/`TPOFF32`), `tatum-ar` Mach-O 64/32 Darwin/BSD archives (`#1/<len>`, `__.SYMDEF SORTED`, 8-byte alignment, closing FR-105), and `tatum-nm` Mach-O/OMF readers with content-magic archive dispatch (`src/ar/ar_macho.c`, `src/nm/nm_macho.c`, `src/nm/nm_omf.c`); new `data_import_e2e`/`tls_local_exec_e2e`; CTest 345.
 
 ---
 

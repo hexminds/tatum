@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.201
+version: 0.202
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-29
 source_of_truth: true
 ---
 
@@ -33,10 +33,11 @@ source_of_truth: true
 | P23 | `matum` 全链路自举护航（M1–M4）：端到端自举验证、去 SDK 导入库、COFF64/PE32+ 与 SEH 加固、入库回归矩阵 | 已完成（`TC-369`、`TC-371`、`TC-372`、`TC-373`） |
 | P24 | `matum` 进阶自举与多模块/跨平台护航（M5–M8）：COFF `.lib` 归档与导入库、COMDAT 与大栈帧 SEH、跨平台 ELF64/Mach-O 64、`rom8086` | Windows 已完成（`TC-374`、`TC-376`、`TC-377`；M7 暂缓） |
 | P25 | `matum` 自举加固与 MASM/Win64 缺口清零（M1–M3）：下游联动实测与站点同步、MASM x64 系统/内核指令与伪指令审计、多模块 `.lib`/SEH 压力覆盖 | 已完成（`TC-379`、`TC-380`、`TC-381`） |
-| P26 | 裸机 ELF 内核链接（M1–M2）：基址/LMA 溢出护栏、`--lma-base` VMA/LMA 分离、轻量链接脚本（展望） | M1 已完成（`TC-382`）；M2 未开工 |
+| P26 | 裸机 ELF 内核链接（M1–M2）：基址/LMA 溢出护栏、`--lma-base` VMA/LMA 分离、轻量链接脚本 | M1–M2 已完成（`TC-382`、`TC-463` / `ADR-0279`） |
 | P27 | 现代 `lang` 前端补全（M1a–M5）：`#include` + `-M`、`#import` + `::` 命名空间、`LangIrStmt` 宏展开链、`reg`/`mem`/`imm` 操作数类别、可选 `#ident`，以及单定义表 + 内存管道 | M1a–M3、M5 已完成（`TC-384`、`TC-385` / `ADR-0241`；`TC-386` / `ADR-0242`；`TC-387` / `ADR-0243`；`TC-388`）；M4 由 `ADR-0244` 收口（未纳入） |
 | P28 | OS 内核与 Ring-3 Shell 工具链使能（M1–M5，详见 [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)）：`sysretq`/64 位上下文指令、链接器边界符号、`--oformat=binary` 与轻量节序、ELF64 `.symtab`/DWARF 透传、ELF64 `.a` 归档 | M1–M5 已完成（`TC-390`、`TC-391`、`TC-392`、`TC-393`、`TC-394` / `ADR-0248`） |
 | P29 | OS 内核与 Ring-3 Shell 联合交付——Tatum 侧支持与协同（M1–M3，详见 [`p29-os-kernel-shell-support.md`](./p29-os-kernel-shell-support.md)）：跨仓能力对齐与完成回执、下游消费回归护栏、工具链缺口接入协议 | M1–M3 已完成（`TC-395`、`TC-396`、`TC-397`） |
+| P30 | 工具链成熟度与 NASM/MASM 缺口收口（批次 1A–3D，详见 [`p30-toolchain-maturity-plan.md`](./p30-toolchain-maturity-plan.md)）：治理与 CI、原生 `tatum` 补全（`#struct`、浮点表达式、COMDAT）、链接脚本、PIE/`-shared`、CFI 与 `-g` 透传、数据/TLS 导入、Mach-O/OMF 归档与 `tatum-nm` 覆盖 | 已完成（`TC-455`–`TC-466`、`ADR-0276`–`ADR-0283`） |
 
 ## 2. 已完成阶段（P8）
 
@@ -386,7 +387,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 | 批次 | 范围 | 级别 | 状态 / 验收标准 |
 | --- | --- | --- | --- |
 | **M1** | 裸机 / 高半核 ELF 内核链接：`--image-base` / `--lma-base` 的位宽溢出护栏（`LK008`）、新 `--lma-base` 实现静态 ELF 的 VMA/LMA 分离（`PT_LOAD` `p_paddr = lma_base + 偏移`，`p_vaddr` 不变）、高半核 `--image-base` 回归锁定、全宿主结构端到端校验 | L2（需 ADR） | **已完成（`TC-382` / ADR-0240）**：验证并锁定高半核 `--image-base 0xFFFFFFFF80100000`；`0xFFFFFFFFFFFFF000` 回绕与 LMA 越界报 `LK008`；`--lma-base` 对非 ELF/动态/非法数值报 `LK009`；`test_link_elf` 117/117、`elf64_e2e` 全宿主结构 PASS、Debug/Release ctest -E "^web_demo_smoke$" 308/308 |
-| **M2** | 轻量链接脚本 / 自定义节名与节序（仅作展望，待消费方需求触发） | L2（需 ADR） | **未开工** —— 复核触发条件见 ADR-0240 §5 |
+| **M2** | 轻量链接脚本 / 自定义节名与节序（仅作展望，待消费方需求触发） | L2（需 ADR） | **已完成（`TC-463` / ADR-0279）**：`-T`/`--script` 声明式子集（`ENTRY`、`SECTIONS`、逐节 VMA/LMA、`AT`、`ALIGN`、表达式、`.`/符号赋值）与 `--keep-section`；`LK031`–`LK033`；单测 `test_link_script` 104 检查与 E2E `link_script_e2e` 全绿；不带新选项时既有输出逐字节不变 |
 
 ## 17. 阶段 P27：现代 `lang` 前端补全（M1a–M5）
 
@@ -422,4 +423,19 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 | **M1** | 跨仓能力对齐与完成回执：维护切片↔能力矩阵，并对已满足的请求向 `matum/.ai/inbox/` 写入回执（首个：`T-19e` 高半核 / ELF64 独立链接） | L0 | **已完成（`TC-395`）** 2026-12-18：`T-19e` 回执写入 `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md`；`p29-os-kernel-shell-support.md` §1.1 矩阵已同步；除该回执外未触碰 `matum/` 路径 |
 | **M2** | 下游消费回归护栏：按精确的 `matum` 链接形态（多 `.o`、高半核、扁平二进制、`.multiboot` 优先、边界符号、`.a` 拉取）审计 P28 e2e/单元覆盖；仅当某形态未覆盖时新增一个整合夹具 | L0/L1 | **已完成（`TC-396`）**：逐形态结论记录在 `p29-os-kernel-shell-support.md` §1.1.1；在 `tests/link/bin_e2e.py` 新增一个整合夹具（多 `.o` + 高半核 + `.multiboot` 优先 + 边界符号）；`.a`-拉取 + 扁平二进制组合为 N/A（`LK009`、ADR-0246 D2、§10 偏差）；无新 CLI；Debug/Release `ctest` 全绿 |
 | **M3** | 工具链缺口接入与待命批次协议：`matum/.ai/inbox/` 请求 → 分诊 → L1 任务卡或 L2 ADR + 任务卡 → 新 `P29-Mxx` 批次 → 回执；待命候选清单不绑定批次号 | L0 | **已完成（`TC-397`）** 2026-12-18：§3.3 复核通过——接入链完整、待命清单不携带已承诺批次号；§1/§19 + 状态 + 日志已同步；仅文档 |
+
+## 20. 阶段 P30：工具链成熟度与 NASM/MASM 缺口收口（批次 1A–3D）
+
+> 目标：围绕成熟汇编器与生产工具链，收口 `tatum` 汇编器与其周边工具链的剩余缺口。各批次范围、验证方案与逐批结果见 [`p30-toolchain-maturity-plan.md`](./p30-toolchain-maturity-plan.md)（该计划第 4 阶段保留待决策的 L3 事项）。
+
+| 批次 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **1A–1C** | 治理与 CI：`ADR-0270` 文档偏差与 GCC 15 / MSVC 零告警清理（`TC-455`）、T0 门禁 7 → 8 与 `unit_python` 分片（`TC-456`）、三平台 CI 矩阵与 sanitizer 修复及三处内存安全缺陷修复（`TC-459`、`TC-460`） | L1 | **已完成**（`TC-455`、`TC-456`、`TC-459`、`TC-460`） |
+| **2A** | 收口待定 `ADR-0261` 并交付 `ADR-0256`：自省内置、`#ident`/`#sym`、`LVAL_STR` 文档同步 | L2 | **已完成（`TC-457`）** |
+| **2B** | 原生 `#struct` 布局伪指令（`ADR-0276`） | L2 | **已完成（`TC-458`）**；`--emit-doc` 结构体字段由 `TC-467` / `ADR-0277` 跟进 |
+| **2C** | 浮点常量表达式与 COFF COMDAT 节声明（`ADR-0278`） | L2 | **已完成（`TC-462`）**；`LARGEST` 合并缺陷由 `TC-468` 修复 |
+| **3A** | 声明式链接脚本子集（`-T`/`--script`）与 `--keep-section`（`ADR-0279`，收口 P26-M2） | L2 | **已完成（`TC-463`）** |
+| **3B** | PE ASLR / DLL 导出与 ELF64 PIE / `-shared`（`ADR-0280`） | L2 | **已完成（`TC-464`）** |
+| **3C** | `.cfi_*` / `.eh_frame` 与多格式 `-g` 透传（`ADR-0282`） | L2 | **已完成（`TC-465`）** |
+| **3D** | 数据/TLS 导入、`tatum-ar` Mach-O 归档、`tatum-nm` Mach-O/OMF（`ADR-0283`） | L2 | **已完成（`TC-466`）**；关闭 FR-105 |
 
