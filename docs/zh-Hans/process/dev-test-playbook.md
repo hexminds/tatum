@@ -1,10 +1,10 @@
 ---
 title: 设计、优化、评审、开发与测试一体化流程手册
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-28
 category: process
 source_of_truth: false
 ---
@@ -21,7 +21,7 @@ flowchart LR
     S2 --> S3["3. 开发与 TDD<br/>红→绿 / --only / --fast"]
     S3 --> S4["4. 分层验证<br/>python tools/verify.py"]
     S4 --> S5["5. 代码审查<br/>不变量 / 格式 / Diff"]
-    S5 --> S6["6. 交接归档<br/>Status / Log / Sessions / INDEX"]
+    S5 --> S6["6. 交接与门禁<br/>Status/Log/Sessions/INDEX + --gates-only"]
     S6 --> S7["7. 授权提交<br/>pre-commit & commit-msg"]
     S7 --> S8["8. 授权推送<br/>tatum -> matum -> atalanta"]
 ```
@@ -82,23 +82,26 @@ flowchart LR
 
 | 档位 | 命令 | 覆盖范围 | 何时使用 |
 | --- | --- | --- | --- |
-| **T0 纯文档** | `python tools/verify.py --docs-only` | 7 项文档/镜像/用例文档/版本/索引/上下文预算门禁（无 CMake） | 仅改文档、流程或交接记录时 |
+| **T0 纯文档** | `python tools/verify.py --docs-only` | 8 项文档/镜像/用例文档/版本/索引/上下文预算/架构门禁（无 CMake） | 仅改文档、流程或交接记录时 |
+| **T0+ 门禁复验** | `python tools/verify.py --gates-only` | 同 T0 的 8 项秒级门禁，不触发 CMake/CTest | T3 通过后，Handoff 补完文档与交接记录时的最终复验 |
 | **T1 定向** | `python tools/verify.py --only <regex>` | 构建并只跑匹配 CTest（单目标构建可用 `build.py -t <target> -R <regex>`） | TDD 红/绿迭代 |
 | **T2 快测** | `python tools/verify.py --fast` | 构建 + 跳过 5 个最重套件（`nasm_syntax_matrix`、`web_demo_smoke`、`lexer_dfa_diff`、`nasm_macro_matrix`、`insn_tables_gen`） | 跨模块改动中途自测 |
-| **T3 收口** | `python tools/verify.py` | Debug 与 Release 全量构建 + 全部 CTest | 代码/数据表任务收口（单卡一次） |
+| **T3 收口** | `python tools/verify.py` | 8 项文档门禁 + Debug 与 Release 全量构建 + 全部 CTest（通过后写 `.verify_stamp.json`，代码未变自动 `[SKIP]`；加 `--force` 强制重跑） | 代码/数据表任务冻结时（单卡一次） |
 | **仅复跑** | `python tools/verify.py --no-build --only <regex>` | 跳过配置与构建，直跑 CTest | 排查单个失败用例 |
 
 > `-j <n>` 控制构建并行度（默认 6），`--test-jobs <n>` 控制 CTest 并行度（默认 16，或 `CTEST_PARALLEL_LEVEL`）。
 > `SKIP 77` 既非通过也非失败，涉及平台/依赖跳过时须显式说明。
 
-## 7. 阶段六：收口与提交
+## 7. 阶段六：两段式收口与提交
 
-1. 用 `python tools/doc_version.py --bump <file>` 为受控文档升版一次（提交前不得二次升版）。
-2. 更新 `docs/development-status.md`（≤ 24 KB）、`docs/development-log.md`、任务卡与 `.ai/sessions/SESSION-YYYYMMDD-XX.md`。
-3. 运行 `python tools/gen_ai_index.py` 重生成 `.ai/` 索引。
-4. 确认 `python tools/verify.py --docs-only` 退出码 `0`（可选提示音：`python tools/notify.py --type done`）。
-5. 仅在获明确授权后提交（`AGENTS.md` §9）；提交信息用英文 `<type>(<scope>): <anchor> <summary>`（由 `.githooks/commit-msg` 自动校验），PowerShell 下使用单引号 here-string `@'...'@` 保留反引号；严禁 `--no-verify`。
-6. **推送远程（红区）**：须获 owner 明确许可；涉及三仓联动改动时按 **`tatum → matum → atalanta`** 自底向上顺序推送，并重编 `build/release` + `build/debug` 保持下游 `doctor.py` 探针全绿。
+1. **第一段（代码冻结与唯一一次 T3）**：代码/测试/数据表冻结后，跑 **1 次** `python tools/verify.py`（跑完 8 项文档门禁 + Debug & Release CTest 并写入 `.verify_stamp.json`），记录实测数字。
+2. **第二段（Handoff 同步与秒级门禁复验，严禁重跑全量）**：
+   - 用 `python tools/doc_version.py --bump <file>` 为受控文档升版一次（提交前不得二次升版）。
+   - 更新 `docs/development-status.md`（≤ 24 KB）、`docs/development-log.md`、任务卡与 `.ai/sessions/SESSION-YYYYMMDD-XX.md`。
+   - 运行 `python tools/gen_ai_index.py` 重生成 `.ai/` 索引。
+   - 确认 `python tools/verify.py --gates-only` 退出码 `0`（代码未变时重跑 `python tools/verify.py` 也会在过完 8 项门禁后打印 `[SKIP]` 复用结果；可选提示音：`python tools/notify.py --type done`）。
+3. 仅在获明确授权后提交（`AGENTS.md` §9）；提交信息用英文 `<type>(<scope>): <anchor> <summary>`（由 `.githooks/commit-msg` 自动校验），PowerShell 下使用单引号 here-string `@'...'@` 保留反引号；严禁 `--no-verify`。
+4. **推送远程（红区）**：须获 owner 明确许可；涉及三仓联动改动时按 **`tatum → matum → atalanta`** 自底向上顺序推送，并重编 `build/release` + `build/debug` 保持下游 `doctor.py` 探针全绿。
 
 ## 8. 实战参考：TC-428 优化实测（2026-12-26，Windows Release）
 

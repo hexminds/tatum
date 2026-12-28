@@ -1047,3 +1047,18 @@
 - **Fix**: **Fixed (TC-469, 2026-12-28)** — `MachLayout.linkedit_vm_off = has_data ? data_off + data_vmsize : text_vmsize` drives the `__LINKEDIT` `vmaddr`; `linkedit_off` stays the file offset (`bind_off`, `sig_off`, `link_filesize`, file fill); overflow guard covers the new field. 64-bit and 32-bit share the path.
 - **Verification**: Unit red (2 of 132 checks: `link.vmaddr >= data.vmaddr + data.vmsize` in the `__data`+5000 B `__bss` and `__bss`-only cases) → green 132/132; `macho64_e2e` red (`__LINKEDIT vmaddr overlaps __DATA`) → green with both new `__bss` fixtures exiting 42 on macOS 11.7.11; the matum `b100.s` probe now shows `__LINKEDIT vmaddr 0x100002000 fileoff 4096` and exits 42.
 - **Lesson**: A Mach-O segment has two independent progressions across a zerofill section — virtual (`vmsize`) and file (`filesize`); a single offset variable that feeds both fields is only correct while no `__bss` exists.
+
+## BUG-075 `check_insn_tables.py` fails in temp dir because `env_config.py` is not copied (`insn_tables_gen`)
+
+- **Date**: 2026-12-28
+- **Category**: Test/tooling regression (introduced by `TC-471` / `88fa4546`).
+- **Symptom**: CTest `insn_tables_gen` fails with `ModuleNotFoundError: No module named 'env_config'` when `check_insn_tables.py` runs `gen_insn_tables.py` / `gen_cpu_tables.py` inside a temporary `tools/` copy.
+- **Root Cause**: `TC-471` added `import env_config` to `tools/gen_cpu_tables.py`, while `check_insn_tables.py` copies only generator scripts into the temp directory without `tools/env_config.py`.
+- **Status**: `Open` (logged during `TC-472` baseline verification; out of scope for `TC-472`).
+
+## BUG-076 `test_pass_cli_replace_existing` fails on Windows with `IO004` (`unit_python`)
+
+- **Date**: 2026-12-28
+- **Category**: Test/platform issue (`tests/unit_tests/__init__.py`).
+- **Symptom**: CTest `unit_python` fails in `TestGolden.test_pass_cli_replace_existing` with `tatum: error[IO004]: cannot write output file 'tests/golden/_temp_preexist_*.out'` (exit code 1).
+- **Status**: `Open` (logged during `TC-472` baseline verification; out of scope for `TC-472`).

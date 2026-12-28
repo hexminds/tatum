@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.532
+version: 0.533
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9124,3 +9124,12 @@ VMA/LMA overlap). `TC-463` (`Draft`, L2) carries the full whitelist, TDD plan an
 Owner instruction on 2026-12-28: `ADR-0279` promoted `Proposed` → `Accepted` (version 0.2)
 and `TC-463` moved `Draft` → `Confirmed`, before any implementation code. Draft round
 committed as `adb4553f`; ADR index 1.252, status 2.349; implementation is next.
+
+## 2026-12-28 · Tri-repo closeout optimization — `--gates-only` and `.verify_stamp.json` (TC-472)
+
+Added `--gates-only`, `--force`, and deterministic `.verify_stamp.json` code-fingerprint
+caching to `tools/verify.py`, ignored `/.verify_stamp.json` in `.gitignore`, and documented
+the two-phase closeout workflow in `AGENTS.md` (0.22 → 0.23), `docs/process/dev-test-playbook.md`
+(0.4 → 0.5) and `docs/zh-Hans/process/dev-test-playbook.md` (aligned 0.5). Logged two
+pre-existing Windows baseline failures (`BUG-075` `insn_tables_gen` missing `env_config.py`
+copy from `TC-471`, `BUG-076` `unit_python/test_pass_cli_replace_existing` `IO004`).

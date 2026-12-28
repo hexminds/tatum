@@ -1,10 +1,10 @@
 ---
 title: Design, Optimization, Review, Development and Testing Playbook
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-28
 category: process
 source_of_truth: false
 ---
@@ -21,7 +21,7 @@ flowchart LR
     S2 --> S3["3. Implement (TDD)<br/>Red -> Green -> --only/--fast"]
     S3 --> S4["4. Verify<br/>python tools/verify.py"]
     S4 --> S5["5. Code Review<br/>Invariants / Format / Diff"]
-    S5 --> S6["6. Handoff<br/>Status / Log / Sessions / INDEX"]
+    S5 --> S6["6. Handoff & Gates<br/>Status/Log/Sessions/INDEX + --gates-only"]
     S6 --> S7["7. Commit<br/>Auth + pre-commit & commit-msg"]
     S7 --> S8["8. Push<br/>Auth push (tatum->matum->atalanta)"]
 ```
@@ -82,23 +82,26 @@ Core principles:
 
 | Tier | Command | What it runs | When to use |
 | --- | --- | --- | --- |
-| **T0 Docs-only** | `python tools/verify.py --docs-only` | All 7 doc, mirror parity, test-doc, version, index, and context-budget gates (no CMake) | Pure doc/process/session changes |
+| **T0 Docs-only** | `python tools/verify.py --docs-only` | All 8 doc, mirror parity, test-doc, version, index, context-budget, and architecture gates (no CMake) | Pure doc/process/session changes |
+| **T0+ Gates-only** | `python tools/verify.py --gates-only` | Same 8 fast gates without triggering CMake/CTest | Post-Handoff closeout after T3 already passed (mixed code+doc workspace) |
 | **T1 Targeted** | `python tools/verify.py --only <regex>` | Builds and runs matching CTest entries (`build.py -t <target> -R <regex>` for single-target build) | TDD Red/Green loop |
 | **T2 Fast** | `python tools/verify.py --fast` | Builds + CTest excluding the 5 heaviest suites (`nasm_syntax_matrix`, `web_demo_smoke`, `lexer_dfa_diff`, `nasm_macro_matrix`, `insn_tables_gen`) | Mid-task cross-module check |
-| **T3 Closeout** | `python tools/verify.py` | Full Debug and Release builds + all registered CTest suites | Once per code/table card before closeout |
+| **T3 Closeout** | `python tools/verify.py` | 8 doc gates + full Debug and Release builds + all registered CTest suites (writes `.verify_stamp.json`; subsequent calls with unchanged code/test fingerprint print `[SKIP]`; pass `--force` to re-run) | Once per code/table card when code is frozen |
 | **Re-run only** | `python tools/verify.py --no-build --only <regex>` | Skips configure/build and runs CTest directly | Debugging a single test failure |
 
 > Use `-j <n>` for build parallelism (default 6) and `--test-jobs <n>` for CTest parallelism (default 16, or `CTEST_PARALLEL_LEVEL`).
 > Remember: `SKIP 77` is neither a pass nor a failure — verify platform/dependency skips explicitly.
 
-## 7. Stage 6 — Closeout & Commit
+## 7. Stage 6 — Two-Phase Closeout & Commit
 
-1. Bump modified controlled docs once with `python tools/doc_version.py --bump <file>` (never double-bump before commit).
-2. Update `docs/development-status.md` (<= 24 KB), `docs/development-log.md`, the task card, and `.ai/sessions/SESSION-YYYYMMDD-XX.md`.
-3. Regenerate `.ai/` indexes with `python tools/gen_ai_index.py`.
-4. Confirm `python tools/verify.py --docs-only` exits `0` (optional cue: `python tools/notify.py --type done`).
-5. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English (enforced by `.githooks/commit-msg`), using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.
-6. **Push (red zone)**: push only with explicit owner authorization; when coordinating cross-repo changes across the native stack, always push bottom-up in order **`tatum` -> `matum` -> `atalanta`** and rebuild `build/release` + `build/debug` so downstream `doctor.py` probes stay green.
+1. **Phase 1 (code freeze & single full T3)**: once code/tests/tables are frozen, run `python tools/verify.py` **once** (runs 8 doc gates + Debug & Release CTest and stamps `.verify_stamp.json`). Record the measured numbers.
+2. **Phase 2 (Handoff docs & fast gate re-check — never re-run full CTest)**:
+   - Bump modified controlled docs once with `python tools/doc_version.py --bump <file>` (never double-bump before commit).
+   - Update `docs/development-status.md` (<= 24 KB), `docs/development-log.md`, the task card, and `.ai/sessions/SESSION-YYYYMMDD-XX.md`.
+   - Regenerate `.ai/` indexes with `python tools/gen_ai_index.py`.
+   - Confirm `python tools/verify.py --gates-only` exits `0` (re-running `python tools/verify.py` with unchanged code also re-runs the 8 gates and prints `[SKIP]` via `.verify_stamp.json`; optional cue: `python tools/notify.py --type done`).
+3. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English (enforced by `.githooks/commit-msg`), using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.
+4. **Push (red zone)**: push only with explicit owner authorization; when coordinating cross-repo changes across the native stack, always push bottom-up in order **`tatum` -> `matum` -> `atalanta`** and rebuild `build/release` + `build/debug` so downstream `doctor.py` probes stay green.
 
 ## 8. Worked Reference: TC-428 Optimization Results (2026-12-26, Windows Release)
 

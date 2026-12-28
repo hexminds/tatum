@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 source_of_truth: false
 ---
 
@@ -70,7 +70,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake` + 重生成 [`docs/test-cases.md`](docs/test-cases.md) 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径 Golden + stdout/stderr/rc 契约测试 + 文档同步 |
 
-流程速查与分层测试：[`dev-test-playbook.md`](docs/process/dev-test-playbook.md)；入口 `python tools/build.py`（`-t/-R` 定向、`--fast` 快测、`-c both --test` 收口、`--docs-only` 门禁）。改了测试、生成物、配置或代码就不再是纯文档（边界见 [`testing.md`](docs/testing.md) §1.1）。
+流程速查：[`dev-test-playbook.md`](docs/process/dev-test-playbook.md)；入口 `python tools/verify.py`（`--docs-only`、`--gates-only`、`--only`、`--fast`、默认 T3、`--force`）。**两段式收口**：代码冻结后跑 **1 次** T3（写入 `.verify_stamp.json`）；Handoff 补文档后只跑 `--gates-only`（或命中指纹 `[SKIP]`），免重跑全量。改代码/测试/生成物/配置即非纯文档（[`testing.md`](docs/testing.md) §1.1）。
 
 **对拍脚本必须入库、必须随编码改动运行。** 两路并列：`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时 SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，不默认 NASM 那侧对（NASM 自身有缺陷，见 [`docs/external-tools/nasm-bugs.md`](docs/external-tools/nasm-bugs.md) BUG-015）。
 

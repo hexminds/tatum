@@ -7,22 +7,29 @@ the same environment sanitization, Ninja presets, and Visual Studio discovery
 
 Tiers:
     T0 (--docs-only):  8 doc, mirror, test-doc, version, index, budget, and architecture gates
+    T0+ (--gates-only): same 8 fast gates for post-Handoff closeout on mixed code+doc workspaces
     T1 (--only REGEX): targeted CTest run matching REGEX
     T2 (--fast):       Debug build + CTest excluding the 5 heaviest suites
-    T3 (default):      Full Debug + Release build & CTest (includes NASM/iced checks)
+    T3 (default):      8 doc gates + full Debug + Release build & CTest (stamps .verify_stamp.json)
 
 Examples:
     python tools/verify.py --docs-only
+    python tools/verify.py --gates-only
     python tools/verify.py --only test_lang_asm
     python tools/verify.py --fast
     python tools/verify.py
+    python tools/verify.py --force
 """
 
 from __future__ import annotations
 
 import argparse
-import sys
+from datetime import datetime, timezone
+import hashlib
+import json
 from pathlib import Path
+import subprocess
+import sys
 
 import env_config  # noqa: F401
 
@@ -31,6 +38,83 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import build as _build  # noqa: E402
+
+REPO_ROOT = TOOLS_DIR.parent
+STAMP_FILE = REPO_ROOT / ".verify_stamp.json"
+TIER_RANK = {"t3": 1}
+
+
+def _git_stdout(args: list[str]) -> str:
+    p = subprocess.run(
+        ["git", *args],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return p.stdout or ""
+
+
+def _is_doc_only_path(rel: str) -> bool:
+    norm = rel.replace("\\", "/").removeprefix("./")
+    return (
+        norm == ".verify_stamp.json"
+        or norm.startswith(".ai/")
+        or norm.startswith("docs/site/")
+        or norm.endswith(".md")
+    )
+
+
+def _compute_code_fingerprint() -> tuple[str, str]:
+    """Compute a deterministic SHA-256 over HEAD and all non-doc workspace changes."""
+    head = _git_stdout(["rev-parse", "HEAD"]).strip() or "UNKNOWN"
+    h = hashlib.sha256()
+    h.update(f"head={head}\nplatform={sys.platform}\n".encode("utf-8"))
+
+    changed: set[str] = set()
+    for cmd in (["diff", "--name-only", "HEAD"], ["ls-files", "--others", "--exclude-standard"]):
+        for line in _git_stdout(cmd).splitlines():
+            s = line.strip()
+            if s:
+                changed.add(s)
+
+    for rel in sorted(changed):
+        if _is_doc_only_path(rel):
+            continue
+        p = REPO_ROOT / rel
+        if p.is_file():
+            fh = hashlib.sha256(p.read_bytes()).hexdigest()
+            h.update(f"file:{rel}:{fh}\n".encode("utf-8"))
+        else:
+            h.update(f"deleted:{rel}\n".encode("utf-8"))
+
+    return h.hexdigest(), head
+
+
+def _load_stamp() -> dict | None:
+    if not STAMP_FILE.is_file():
+        return None
+    try:
+        data = json.loads(STAMP_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("version") == 1:
+            return data
+    except Exception:
+        return None
+    return None
+
+
+def _save_stamp(tier: str, fingerprint: str, head: str) -> None:
+    payload = {
+        "version": 1,
+        "tier": tier,
+        "fingerprint": fingerprint,
+        "head": head,
+        "platform": sys.platform,
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    STAMP_FILE.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -42,6 +126,11 @@ def main(argv: list[str] | None = None) -> int:
         "--docs-only",
         action="store_true",
         help="T0: run all 8 doc, mirror, index, context-budget, and architecture gates (no CMake).",
+    )
+    mode.add_argument(
+        "--gates-only",
+        action="store_true",
+        help="Run all 8 fast doc/mirror/index/budget/architecture gates only (for post-Handoff closeout).",
     )
     mode.add_argument(
         "--only",
@@ -62,6 +151,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Override configuration preset (default: debug for T1/T2, both for T3).",
     )
     parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Ignore .verify_stamp.json and force full build/CTest re-run.",
+    )
+    parser.add_argument(
         "--no-build",
         action="store_true",
         help="Skip CMake configure/build and run tests directly.",
@@ -80,10 +174,33 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.docs_only or args.gates_only:
+        return _build.main(["--docs-only"])
+
+    is_full_t3 = (not args.only) and (not args.fast) and (not args.no_build) and (args.config in ("", "both"))
+    fp = ""
+    head = ""
+    if is_full_t3:
+        rc_gates = _build.main(["--docs-only"])
+        if rc_gates != 0:
+            return rc_gates
+        fp, head = _compute_code_fingerprint()
+        if not args.force:
+            stamp = _load_stamp()
+            if (
+                stamp is not None
+                and stamp.get("fingerprint") == fp
+                and TIER_RANK.get(str(stamp.get("tier", "")), 0) >= TIER_RANK["t3"]
+            ):
+                print(
+                    f"[SKIP] Code/test fingerprint unchanged since last {stamp['tier']} pass "
+                    f"({stamp.get('timestamp', 'unknown')}, sha256={fp[:12]}); "
+                    "reusing verification result (pass --force to re-run)."
+                )
+                return 0
+
     build_argv: list[str] = []
-    if args.docs_only:
-        build_argv.append("--docs-only")
-    elif args.only:
+    if args.only:
         cfg = args.config or "debug"
         build_argv.extend(["-c", cfg, "-R", args.only])
     elif args.fast:
@@ -93,14 +210,17 @@ def main(argv: list[str] | None = None) -> int:
         cfg = args.config or "both"
         build_argv.extend(["-c", cfg, "--test"])
 
-    if args.no_build and not args.docs_only:
+    if args.no_build:
         build_argv.append("--no-build")
     if args.jobs > 0:
         build_argv.extend(["-j", str(args.jobs)])
     if args.test_jobs:
         build_argv.extend(["--test-jobs", str(args.test_jobs)])
 
-    return _build.main(build_argv)
+    rc = _build.main(build_argv)
+    if rc == 0 and is_full_t3 and fp:
+        _save_stamp("t3", fp, head)
+    return rc
 
 
 if __name__ == "__main__":

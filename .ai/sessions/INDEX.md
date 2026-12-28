@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 449 份：当前 278 份，归档 171 份。
+> 收录 450 份：当前 279 份，归档 171 份。
 
-### 2026-12（278 份）
+### 2026-12（279 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-28 | `SESSION-20261228-14` |  | [SESSION-20261228-14.md](SESSION-20261228-14.md) |
 | 2026-12-28 | `SESSION-20261228-13` | P30 Batch 3A draft — ADR-0279 linker script subset and --keep-section, TC-463 | [SESSION-20261228-13.md](SESSION-20261228-13.md) |
 | 2026-12-28 | `SESSION-20261228-12` | Session Handoff — 2026-12-28 (12): Mach-O `__LINKEDIT` overlap with zerofill `__DATA` | [SESSION-20261228-12.md](SESSION-20261228-12.md) |
 | 2026-12-28 | `SESSION-20261228-11` | TC-468 implementation — deferred COFF COMDAT merge (BUG-073, LARGEST single copy) | [SESSION-20261228-11.md](SESSION-20261228-11.md) |
