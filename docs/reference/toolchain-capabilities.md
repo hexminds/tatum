@@ -1,7 +1,7 @@
 ---
 title: Tatum Toolchain Capabilities
 doc_id: REF-TOOLCHAINS
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -108,6 +108,7 @@ The cross-linker reads relocatable objects produced by `tatum -f` and emits exec
 - `--target=kex` emits a static KEX v2 executable from AMD64 COFF objects (requires `--image-base` and `-e`).
 - `--oformat=binary` emits a flat raw image (no headers) from ELF or COFF objects only, image base `0`.
 - `-g` / `--emit-symtab` emits a symbol table for static 64-bit ELF output.
+- `-T`/`--script` selects a declarative linker-script subset (static ELF64/ELF32 or `--oformat=binary`); `--keep-section` retains a named section with `__start_<stem>`/`__stop_<stem>` boundary symbols (ADR-0279).
 
 Formats must not be mixed within one link (`LK013`), nor 16/32/64-bit objects (`LK023`). Authority: [`reference/tatum-link.md`](tatum-link.md), [`design-linker.md`](../design-linker.md).
 

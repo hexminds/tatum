@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 467 张：Confirmed 236、Done 173、Completed 57、Complete 1。
+> 收录 467 张：Confirmed 235、Done 174、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（236）
+### Confirmed（235）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -244,10 +244,9 @@
 | TC-456 | Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python | L1 | 2026-12-27 | [TC-456-t0-gate-and-unit-shards.md](TC-456-t0-gate-and-unit-shards.md) |
 | TC-457 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features | L2 | 2026-12-27 | [TC-457-adr-promotion-and-lang-doc-sync.md](TC-457-adr-promotion-and-lang-doc-sync.md) |
 | TC-459 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree | L1 | 2026-12-28 | [TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md](TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) |
-| TC-463 | Add a declarative linker script subset and --keep-section to tatum-link | L2 | 2026-12-28 | [TC-463-p30-3a-linker-script.md](TC-463-p30-3a-linker-script.md) |
 | TC-469 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present | L0 | 2026-12-28 | [TC-469-macho-bss-linkedit-overlap.md](TC-469-macho-bss-linkedit-overlap.md) |
 
-### Done（173）
+### Done（174）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -420,6 +419,7 @@
 | TC-460 | Fix the three memory-safety defects the CI sanitizer job surfaced — nobits out-of-bounds read, %undefalias use-after-free, and an over-long test fixture | L1 | 2026-12-28 | [TC-460-fix-asan-memory-safety-defects.md](TC-460-fix-asan-memory-safety-defects.md) |
 | TC-461 | Sync the P30 plan document — batch outcomes, the TC-459/TC-460 card-number collision, and the real forward card numbers | L1 | 2026-12-28 | [TC-461-p30-plan-sync-and-batch-outcomes.md](TC-461-p30-plan-sync-and-batch-outcomes.md) |
 | TC-462 | P30 Batch 2C - float constant expressions and COFF COMDAT declarations | L2 | 2026-12-28 | [TC-462-p30-2c-ergonomics-bundle.md](TC-462-p30-2c-ergonomics-bundle.md) |
+| TC-463 | Add a declarative linker script subset and --keep-section to tatum-link | L2 | 2026-12-28 | [TC-463-p30-3a-linker-script.md](TC-463-p30-3a-linker-script.md) |
 | TC-467 | Teach the --emit-doc model to document native #struct declarations | L2 | 2026-12-28 | [TC-467-struct-doc-comments.md](TC-467-struct-doc-comments.md) |
 | TC-468 | Defer COFF section merges so IMAGE_COMDAT_SELECT_LARGEST emits exactly one copy | L1 | 2026-12-28 | [TC-468-link-comdat-largest-deferred-layout.md](TC-468-link-comdat-largest-deferred-layout.md) |
 | TC-470 | Sync python min version >=3.10 from matum TC-0195 | L0 | 2026-12-28 | [TC-470-python-min-version-sync.md](TC-470-python-min-version-sync.md) |

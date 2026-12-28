@@ -57,26 +57,48 @@ static int sec_by_name(const LinkImage *img, const char *name) {
 
 static bool elf_dynamic(const LinkImage *img) { return img->n_imports > 0; }
 
-/* 按固定顺序收集要写出的节；.text 与有内容的节都保留。 */
+/* 按固定顺序收集要写出的节；.text 与有内容的节都保留。
+ * --keep-section 节按可写性分别插入 RX 组 .rodata 之后与 RW 组 .data 之后
+ * （ADR-0279 D5），不改动无 --keep-section 时的既有顺序。 */
 static size_t collect(const LinkImage *img, int *out) {
+    bool *used = (bool *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *used);
+    memset(used, 0, (img->n_secs ? img->n_secs : 1) * sizeof *used);
     size_t n = 0;
     for (size_t k = 0; k < ORDER_N; k++) {
         int idx = sec_by_name(img, k_order[k]);
-        if (idx < 0) {
-            continue;
+        if (idx >= 0 && (img->secs[idx].size > 0 || strcmp(k_order[k], ".text") == 0)) {
+            out[n++] = idx;
+            used[idx] = true;
         }
-        if (img->secs[idx].size == 0 && strcmp(k_order[k], ".text") != 0) {
-            continue;
+        if (k == 3 /* ".rodata" */ || k == RW_FIRST /* ".data" */) {
+            bool want_rw = k == RW_FIRST;
+            for (size_t j = 0; j < img->n_keep_section; j++) {
+                int kidx = sec_by_name(img, img->keep_section[j]);
+                if (kidx < 0 || used[kidx] || img->secs[kidx].size == 0) {
+                    continue;
+                }
+                bool kw = (img->secs[kidx].flags & ELF_SHF_WRITE) != 0;
+                if (kw == want_rw) {
+                    out[n++] = kidx;
+                    used[kidx] = true;
+                }
+            }
         }
-        out[n++] = idx;
     }
+    free(used);
     return n;
 }
 
-static bool is_rw_name(const char *name) {
+static bool is_rw_name(const LinkImage *img, const char *name) {
     for (size_t k = RW_FIRST; k < ORDER_N; k++) {
         if (strcmp(name, k_order[k]) == 0) {
             return true;
+        }
+    }
+    for (size_t j = 0; j < img->n_keep_section; j++) {
+        if (strcmp(img->keep_section[j], name) == 0) {
+            int idx = sec_by_name(img, name);
+            return idx >= 0 && (img->secs[idx].flags & ELF_SHF_WRITE) != 0;
         }
     }
     return false;
@@ -84,7 +106,7 @@ static bool is_rw_name(const char *name) {
 
 static bool has_rw(const LinkImage *img, const int *ord, size_t n) {
     for (size_t i = 0; i < n; i++) {
-        if (is_rw_name(img->secs[ord[i]].name) && img->secs[ord[i]].size > 0) {
+        if (is_rw_name(img, img->secs[ord[i]].name) && img->secs[ord[i]].size > 0) {
             return true;
         }
     }
@@ -111,7 +133,7 @@ static bool set_section_offsets(LinkImage *img, const int *ord, size_t n, bool r
     uint64_t end = off;
     for (size_t i = 0; i < n; i++) {
         LinkOutSection *s = &img->secs[ord[i]];
-        if (is_rw_name(s->name)) {
+        if (is_rw_name(img, s->name)) {
             continue;
         }
         uint32_t a = s->align ? s->align : 1;
@@ -129,7 +151,7 @@ static bool set_section_offsets(LinkImage *img, const int *ord, size_t n, bool r
     if (rw) {
         for (size_t i = 0; i < n; i++) {
             LinkOutSection *s = &img->secs[ord[i]];
-            if (!is_rw_name(s->name)) {
+            if (!is_rw_name(img, s->name)) {
                 continue;
             }
             uint32_t a = s->align ? s->align : 1;
@@ -224,6 +246,9 @@ static bool elf_got_prepare(LinkImage *img) {
 }
 
 bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
+    if (!link_keep_validate_stems(img)) {
+        return false;
+    }
     /* ADR-0251 D5：动态 ELF 不支持 reflect 元数据（静态链接与边界符号是其前提）。 */
     if (elf_dynamic(img) &&
         (sec_by_name(img, ".tatum.symtab") >= 0 || sec_by_name(img, ".tatum.strtab") >= 0)) {
@@ -451,7 +476,7 @@ bool link_elf_relocs_apply(LinkImage *img) {
             int64_t base = (int64_t)img->image_base;
             int64_t S;
             if (rel->target_sec >= 0) {
-                S = base + img->secs[rel->target_sec].rva;
+                S = (int64_t)link_sec_vma(img, rel->target_sec);
             } else {
                 int si = link_sym_find(img, rel->sym);
                 if (si < 0 || img->syms[si].sec == -1) {
@@ -459,11 +484,9 @@ bool link_elf_relocs_apply(LinkImage *img) {
                                  rel->sym ? rel->sym : "?");
                     return false;
                 }
-                const LinkSym *sym = &img->syms[si];
-                S = sym->sec == -2 ? (int64_t)sym->off
-                                   : base + img->secs[sym->sec].rva + (int64_t)sym->off;
+                S = (int64_t)link_sym_vma(img, &img->syms[si]);
             }
-            int64_t P = base + s->rva + rel->offset;
+            int64_t P = (int64_t)(link_sec_vma(img, (int)i) + rel->offset);
             uint8_t *field = s->data + rel->offset;
             switch (rel->kind) {
             case LINK_R_ADDR64:
@@ -925,6 +948,9 @@ fail:
 }
 
 bool link_elf_build(const LinkImage *img, SBuf *out) {
+    if (img->script_mode) {
+        return link_elf_build_script(img, out);
+    }
     if (img->emit_debug) {
         return link_elf_build_debug(img, out);
     }

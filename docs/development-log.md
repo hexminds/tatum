@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.532
+version: 0.533
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9124,3 +9124,31 @@ VMA/LMA overlap). `TC-463` (`Draft`, L2) carries the full whitelist, TDD plan an
 Owner instruction on 2026-12-28: `ADR-0279` promoted `Proposed` → `Accepted` (version 0.2)
 and `TC-463` moved `Draft` → `Confirmed`, before any implementation code. Draft round
 committed as `adb4553f`; ADR index 1.252, status 2.349; implementation is next.
+
+## 2026-12-28 · P30 Batch 3A implementation — TC-463 (linker script subset + `--keep-section`)
+
+- **Scope**: implemented `ADR-0279` in `src/link/link_script.c` (lexer/parser/AST, 64-bit
+  expression evaluator with `ALIGN`, constant-folded `ALIGN` validation, duplicate output
+  section rejection, script layout, flat-binary layout/build, `--keep-section` stem
+  validation and boundary helpers) plus hooks in `link_internal.h`, `link_image.c`,
+  `link_merge.c`, `link_elf.c`, `link_elf_out.c`, `link_bin.c`, `link_coff.c`, `link_pe.c`,
+  `link_main.c` (`-T`/`--script`, `--keep-section`, gating) and `src/diag_codes.def`
+  (`LK031`–`LK033`). `LinkOutSection` gains `vma`/`lma`; relocation and boundary resolution
+  are address-model-aware; without the new options all outputs stay byte-identical.
+- **Tests**: new `tests/unit/test_link_script.c` (104 checks, `TEST_MAIN`) and
+  `tests/link/script_e2e.py` (ELF64/ELF32 multi-segment VMA/LMA, flat binary, keep-section,
+  `LK004`/`LK008`/`LK009`/`LK010`/`LK031`/`LK032`/`LK033` negative paths); registered as
+  `test_link_script` and `link_script_e2e` in `tests/unit/CMakeLists.txt`,
+  `tests/CMakeLists.txt`, `tests/test-cases.cmake`; CTest 334 → 336.
+- **Fix**: `tests/check_insn_tables.py` `GEN_FILES` now copies `tools/env_config.py` (a
+  `TC-471` follow-on: the generator temp copy could not import `env_config`).
+- **Docs**: `design-linker.md` §24 (v0.32), `reference/tatum-link.md` (v0.3) + zh-Hans mirror,
+  generated `docs/diagnostics.md` (620 codes / 1802 call sites), generated
+  `docs/test-cases.md` (337 cases), `high-level-design.md` (v0.63), `development-status.md`
+  (v2.351), `plan/p30-toolchain-maturity-plan.md` (v0.6), `TC-463` (`Done`).
+- **Verification**: Debug/Release builds 0 warnings; `test_link_script` 104/104 and
+  `link_script_e2e` pass; `tools/verify.py --docs-only` 8/8; full Debug/Release CTest run on
+  the local macOS 11.7.11 host — only environment-limited failures remain: the four NASM
+  comparison cases need NASM 3.02 (local NASM is 2.15.05, whose COFF writer lacks symbol
+  types) and `unit_python` fails only under the sandbox's bulk-delete guard in parallel runs
+  (passes standalone, 507 cases).

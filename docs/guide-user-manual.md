@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.57
+version: 0.58
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -2425,6 +2425,8 @@ tatum-link -o app -e _start -l system app.o
 | `--image-base <addr>` | Image base; 64-bit defaults PE `0x140000000`, ELF `0x400000`, Mach-O `0x100000000`; 32-bit defaults PE `0x400000`, ELF `0x08048000`, Mach-O `0x1000`; an ELF image whose base plus image size exceeds the width reports `LK008` |
 | `--lma-base <addr>` | ELF static only: physical load address of `PT_LOAD` segments (`p_paddr = addr + segment offset`), `p_vaddr` unchanged; reports `LK009` for non-ELF output or with `-l`, `LK008` on overflow |
 | `--dynamic-linker <path>` | ELF interpreter, 64-bit default `/lib64/ld-linux-x86-64.so.2`, 32-bit default `/lib/ld-linux.so.2`; reports `LK009` for Mach-O |
+| `-T`, `--script <file>` | Declarative linker script subset (`ENTRY`, `SECTIONS`, per-section VMA/LMA, `AT`, `ALIGN`, expressions); static ELF64/ELF32 or ELF/COFF `--oformat=binary` only |
+| `--keep-section <name>` | Keep a named input section under its real name and synthesize `__start_<stem>`/`__stop_<stem>` boundary symbols; repeatable |
 
 ELF shared-library search order: `-L` directories → `/lib64` → `/usr/lib64` →
 `/lib` → `/usr/lib` for 64-bit, or `/lib/i386-linux-gnu` →

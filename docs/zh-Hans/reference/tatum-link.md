@@ -1,10 +1,10 @@
 ---
 title: tatum-link 命令手册（PE32+/PE32、ELF64/ELF32、Mach-O、OMF/MZ 链接器）
 doc_id: REF-LINK
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-28
 source_of_truth: false
 ---
 
@@ -31,6 +31,8 @@ tatum-link [options] object...
 | `--dynamic-linker <path>` | ELF 解释器路径 |
 | `--oformat <fmt>` | 输出格式；仅 `binary`（扁平原始映像） |
 | `--section-first <name>` | 把某节放最前并保留其名字（可重复，仅 binary 输出） |
+| `-T`、`--script <file>` | 声明式链接脚本（静态 ELF64/ELF32 或 ELF/COFF 输入的 `--oformat=binary`；最多一个） |
+| `--keep-section <name>` | 保留指定输入节的原名并按需合成 `__start_<stem>`/`__stop_<stem>` 边界符号（可重复） |
 | `-g`、`--emit-symtab` | 发出 `.debug_*` 节与 `.symtab`/`.strtab`（仅静态 64 位 ELF 输出） |
 | `-h`、`--help` | 打印用法并退出 0 |
 | `--version` | 打印版本并退出 0 |
@@ -83,7 +85,44 @@ tatum-link [options] object...
 - `--section-first <name>`（可重复）把指定节放最前并保留其名字；仅 binary 输出。在其他地方无效（`LK009`）。
 - `binary` 输出不接受 `-l`、`--subsystem`、`--lma-base`、`--dynamic-linker` 或 `--emit-symtab`（`LK009`）。
 
-### 3.5 `-g` / `--emit-symtab`
+### 3.5 `-T` / `--script` 与 `--keep-section`
+
+`-T <file>` 选择声明式布局子集（ADR-0279，[design-linker.md](../design-linker.md) §24）：
+
+```text
+ENTRY(_start)
+SECTIONS {
+  . = 0x400000;
+  .text 0xFFFFFFFF80001000 : { *(.text) }
+  stack_top = . + 0x2000;
+  .rodata : { *(.rodata) }
+  .data AT(0x100000) : { *(.data) }
+  .bss : { *(.bss) }
+}
+```
+
+支持：`ENTRY(sym)`、带每个输出节 VMA 的 `SECTIONS`、`AT(LMA)`、`ALIGN(N)`、
+首个匹配输入模式（`*(.text .text.* *)`）、`.`/符号赋值以及 64 位无符号表达式
+（`ALIGN`、一元 `+/-`、`* / % + - << >> & ^ |`）。
+显式 VMA 必须满足有效对齐（`LK033`）；VMA/LMA 范围不得重叠（`LK033`）；
+未被认领的输入节报 `LK032`。
+脚本符号为绝对符号（`SHN_ABS`），与强输入定义冲突报 `LK004`，`-e` 覆盖 `ENTRY`。
+静态 ELF 为每个非空输出节发出一个 `PT_LOAD`，文件偏移与 VMA 页同余；
+扁平二进制按 LMA 升序写出非 NOBITS 节，重定位与符号使用 VMA。
+
+门控：`-T` 要求静态 ELF64/ELF32 或 ELF/COFF 输入的 `--oformat=binary`，
+并拒绝 `-l`、`--dynamic-linker`、`-g`、`--lma-base`、`--section-first`、
+PE/Mach-O/OMF/KEX（`LK009`，退出码 2）。ELF 输出要求 `-e` 或 `ENTRY`（`LK009`）；
+binary 入口保持可选。
+
+`--keep-section <name>`（可重复、保持顺序）在扁平二进制或静态 ELF 输出中
+按真实名字保留指定输入节，并按需合成 `__start_<stem>` / `__stop_<stem>`
+边界符号（PROVIDE 语义；stem 去掉前导 `.`，其余非 `[A-Za-z0-9_]` 映射为 `_`，
+例如 `.drivers` → `__start_drivers`/`__stop_drivers`）。两个名字共享 stem 报 `LK032`。
+配合 `-T` 时，脚本必须把 `*(<name>)` 路由到名为 `<name>` 的输出节（`LK032`）。
+`--keep-section` 对 PE/Mach-O/OMF/KEX 与动态 ELF 被拒绝（`LK009`）。
+
+### 3.6 `-g` / `--emit-symtab`
 
 - 在输出中发出 `.debug_*` 节与 `.symtab`/`.strtab`。仅静态 64 位 ELF 输出——32 位、动态、非 ELF 或 `binary` 输出均被拒绝（`LK009`）。
 
@@ -195,6 +234,9 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 | `LK028` | 违反 `.COM` 约束（多段，或入口超过 64 KiB） |
 | `LK029` | 静态库无法打开或不是有效归档 |
 | `LK030` | 静态库成员与目标格式不匹配 |
+| `LK031` | 链接脚本无法打开或存在语法错误（报告路径与行号） |
+| `LK032` | 链接脚本语义错误（缺失/重复命令、重复输出节、非法表达式/`ALIGN`、未认领输入、混用 PROGBITS/NOBITS、keep-section 路由或 stem 冲突） |
+| `LK033` | 链接脚本布局冲突（显式 VMA 未对齐、VMA/LMA 重叠、`. =` 回退） |
 
 ## 6. 已知限制
 
@@ -203,6 +245,7 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 - PE：无按序号导入，无延迟加载；Mach-O：无惰性绑定，无链式 fixup，无 arm64。
 - 16 位 OMF：无远公共符号，无 4 GByte 段，无 DOS 扩展器输出；32 位 OMF：无 `LOC=11` 48 位指针，32 位模块中无 16 位节。
 - ELF/Mach-O 动态链接**只导入函数**；数据与 TLS 符号导入报告 `LK017`。
+- `-T` 仅支持 ADR-0279 子集：无 `MEMORY`、`PROVIDE`、`KEEP()`、`SORT`、`ASSERT`、`ADDR`/`SIZEOF`、输入符号表达式、GOT/PLT 重定位或动态输出。
 - `--subsystem windows` GUI 设置只改变头部；不提供 WinMain 入口或任何 CRT 启动。
 
 ## 7. 参考

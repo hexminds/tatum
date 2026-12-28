@@ -1771,6 +1771,12 @@ source_of_truth: false
 - **测试条件**：tests/unit/test_ar_lib.c 直接编译 src/ar 下的非 main 源文件，输入为手工构造的 OMF 与归档字节，不依赖外部工具
 - **可能出现的测试结果**：通过：全部检查通过；失败：归档字段、成员偏移、符号索引、长名解析或诊断码与期望不符，多为归档写出或 OMF 扫描回归
 
+### test_link_script
+
+- **测试目的**：验证 tatum-link 链接脚本解析、表达式求值、布局与 --keep-section（TC-463 / ADR-0279）：注释/数字/模式/赋值语法与 LK031、缺失或重复 ENTRY/SECTIONS、重复输出节、非法 ALIGN、除零与未定义符号 LK032、显式 VMA 对齐与 VMA/LMA 重叠 LK033、32 位溢出 LK008、脚本赋值与强符号冲突 LK004、--keep-section 词干净化与边界符号解析及词干冲突 LK032、脚本平二进制按 LMA 排布
+- **测试条件**：tests/unit/test_link_script.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的节与脚本文本，不依赖外部工具
+- **可能出现的测试结果**：通过：全部检查通过；失败：解析、表达式、VMA/LMA、符号或诊断码与期望不符，多为脚本布局回归
+
 ### test_link_pe
 
 - **测试目的**：验证 tatum-link 的 PE32+ 布局与写出（TC-308 / P25-M3）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；构造带导出表的假 DLL 验证导入解析、IAT 槽、FF 25 跳转桩与 REL32 重定位；覆盖单条与多条 RUNTIME_FUNCTION 的 SEH .pdata/.xdata（Exception Directory 覆盖全部条目、ADDR32NB 逐字段回填）以及独立 static COFF 库 + short-import 库的双库混合解析
@@ -1898,6 +1904,12 @@ source_of_truth: false
 - **测试目的**：tatum-link 平二进制输出端到端（TC-392 / ADR-0246）：用 tatum -f elf64 现场汇编两模块夹具并 --oformat=binary 链接，逐字节核对 .text/.rodata/.data 布局顺序与绝对重定位回填（低半核 0x100000 与高半核 0xFFFFFFFF80100000）、.bss 省略与两次链接逐字节一致；--section-first .multiboot 把 magic 0xE85250D6 顶到文件偏移 0；另含 P29-M2 / TC-396 合并护栏——多 .o + 高半核 + --section-first .multiboot + 边界符号 _end 与跨模块 _start 回填的唯一组合逐字节锁定；负例覆盖 -l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF（LK009 退出码 2）、缺失 --section-first 节（LK009 退出码 1）与无 --oformat=binary 时误用 --section-first（LK009 退出码 2）
 - **测试条件**：tests/link/bin_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden，不设运行断言
 - **可能出现的测试结果**：通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：镜像字节、节顺序、重定位回填、.bss 省略或诊断码与期望不符
+
+### link_script_e2e
+
+- **测试目的**：链接脚本与 --keep-section 端到端（TC-463 / ADR-0279）：用 tatum -f elf64/elf32/win64 现场汇编夹具并链接，逐字节核对高半 VMA 低 LMA 的每节 PT_LOAD、页同余文件偏移、节头顺序、入口与 VMA 重定位、ELF32 脚本、平二进制 AT() 空隙与 VMA 重定位、--keep-section 原名保留与 __start_/__stop_ 边界符号、两次链接一致及负例 LK031/LK032/LK033/LK008/LK009/LK010/LK004
+- **测试条件**：tests/link/script_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden 与诊断码断言，不设运行断言
+- **可能出现的测试结果**：通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：ELF/二进制布局、重定位回填、边界符号或诊断码与期望不符
 
 ### link_coff_comdat_e2e
 

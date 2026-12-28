@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -669,3 +669,70 @@ layout. W+X input sections, unresolved symbols, absolute relocations and dynamic
 libraries are rejected. The output uses KEX v2 with the custom ABI, static and
 NX stack flags, no PIE or relocation directories, and a CRC-32/IEEE header
 checksum. The Atalanta KEX specification defines the disk fields.
+
+## 24. Declarative linker script and `--keep-section` (ADR-0279 / TC-463)
+
+`src/link/link_script.c` implements a self-contained script subset selected by
+`-T <file>` / `--script <file>` plus the repeatable `--keep-section <name>`.
+Without either option, every existing output is byte-identical.
+
+### 24.1 Grammar and expression evaluation
+
+```text
+script      := ( "ENTRY" "(" name ")" | "SECTIONS" "{" stmt* "}" )*
+stmt        := ( "." | name ) "=" expr ";" | name attr* ":" "{" item* "}"
+attr        := expr | "AT" "(" expr ")" | "ALIGN" "(" expr ")"
+item        := "*" "(" pattern+ ")" | assignment
+pattern     := name | prefix "*" | "*"
+expr        := uint64 arithmetic over literals, earlier script symbols, ".",
+               "ALIGN" "(" expr ")", unary +/-, * / % + - << >> & ^ |
+```
+
+Lexical rules: ASCII whitespace, non-nested `/* ... */`, decimal or `0x` hex,
+names `[A-Za-z_.][A-Za-z0-9_.]*`, case-sensitive keywords `ENTRY`/`SECTIONS`/
+`AT`/`ALIGN`. Errors report the script path and 1-based line: `LK031` for
+unreadable/syntax errors, `LK032` for semantic errors (missing/duplicate
+`ENTRY`/`SECTIONS`, duplicate output section, undefined symbol, division by
+zero, invalid `ALIGN`, unclaimed input, mixed PROGBITS/NOBITS, keep-section
+routing or stem collision), `LK033` for layout conflicts (misaligned explicit
+VMA, VMA/LMA overlap, backwards `. =` inside an output section). `LK008` guards
+address-width overflow, `LK004` script vs strong symbol conflict, `LK009`
+option gating, `LK010` undefined entry.
+
+### 24.2 Input routing and address model
+
+`-T` is parsed before inputs are loaded; `link_script_precreate` creates output
+sections in script order. `link_script_route` applies the first matching
+pattern in script order, else folds canonically into a same-named script output
+section; every non-empty output section after loading must belong to the script
+(`LK032`). `link_script_claim` merges flags/alignment and rejects mixed
+PROGBITS/NOBITS inputs. Effective alignment `A` = max(claimed input alignments,
+`ALIGN(N)`, 1); VMA is explicit or `align_up(cursor, A)`; LMA = `AT(expr)` or
+VMA. `LinkOutSection` gains `uint64_t vma, lma`, and `link_sec_vma` /
+`link_sec_lma` / `link_sym_vma` make `link_elf_relocs_apply`, `link_relocs_apply`
+and `link_synth_resolve` address-model-aware while leaving non-script paths
+unchanged.
+
+### 24.3 Output contracts
+
+- **Static ELF64/ELF32**: `link_elf_build_script` emits one `PT_LOAD` per
+  non-empty output section in script order (`p_vaddr = VMA`, `p_paddr = LMA`,
+  `p_align = 0x1000`, NOBITS `p_filesz = 0`), followed by `PT_GNU_STACK`.
+  File offsets are page-congruent with VMA (`align_up(cursor, max(A, 0x1000))`
+  when `A > 0x1000`, else `align_up(cursor, 0x1000) + (VMA & 0xFFF)`).
+  Section headers follow script order plus `.shstrtab`; `e_entry = entry VMA`.
+- **Flat binary**: `link_script_bin_build` writes non-NOBITS sections by
+  ascending LMA at `LMA - min_lma`, zero-filling gaps; NOBITS contributes no
+  bytes. Relocations and symbols use VMA.
+- **`--keep-section` without `-T`**: readers preserve the real name via
+  `link_sec_keep_name`; binary places kept sections after canonical `.bss` in
+  CLI order, static ELF places non-writable kept sections after `.rodata` and
+  writable after `.data` inside the existing `PT_LOAD` groups. Boundary symbols
+  `__start_<stem>` / `__stop_<stem>` use PROVIDE semantics with stem = name
+  minus leading `.` and non-`[A-Za-z0-9_]` mapped to `_`; collision → `LK032`.
+
+Gating: `-T` requires static ELF64/ELF32 or `--oformat=binary` with ELF/COFF
+inputs, and rejects `-l`, `--dynamic-linker`, `-g`, `--lma-base`,
+`--section-first`, PE/Mach-O/OMF/KEX; ELF output requires `-e` or `ENTRY`
+(`LK009`). `-e` overrides `ENTRY`. Unit `test_link_script` and E2E
+`link_script_e2e` cover parser, layout, ELF/binary bytes and negative paths.

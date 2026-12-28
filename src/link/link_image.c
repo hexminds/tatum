@@ -84,6 +84,11 @@ void link_image_free(LinkImage *img) {
         free(img->section_first[i]);
     }
     free(img->section_first);
+    for (size_t i = 0; i < img->n_keep_section; i++) {
+        free(img->keep_section[i]);
+    }
+    free(img->keep_section);
+    link_script_free(img->script);
     for (size_t i = 0; i < img->n_dbg_syms; i++) {
         free(img->dbg_syms[i].name);
     }
@@ -174,7 +179,7 @@ bool link_section_append(LinkImage *img, int sec, const void *data, size_t len, 
 
 /* ADR-0245 D1: reserved names of linker-synthesised boundary symbols;
  * ADR-0251 D3 adds the four reflect metadata boundary names. */
-static bool link_synth_name(const char *name) {
+static bool link_synth_name(const LinkImage *img, const char *name) {
     static const char *const names[] = {
         "__image_start",      "__text_start",
         "__text_end",         "__rodata_start",
@@ -190,7 +195,8 @@ static bool link_synth_name(const char *name) {
             return true;
         }
     }
-    return false;
+    /* --keep-section boundary symbols (ADR-0279 D5). */
+    return link_keep_boundary_name(img, name);
 }
 
 int link_sym_find(const LinkImage *img, const char *name) {
@@ -252,7 +258,7 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
     s->bind = bind;
     s->strong = strong;
     /* 未定义引用先登记为边界候选；无引用的名字不会被解析。 */
-    s->synth = sec == -1 && link_synth_name(name);
+    s->synth = sec == -1 && link_synth_name(img, name);
     return (int)img->n_syms++;
 }
 

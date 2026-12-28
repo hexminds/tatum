@@ -1,7 +1,7 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -136,6 +136,7 @@ Addresses the primary product-level gap between `tatum`'s assembler and its surr
   - `-T <script>` supporting a clean, self-contained layout subset for kernels and firmware: `ENTRY(sym)`, `SECTIONS { .out [VMA] [AT(LMA)] [ALIGN(N)] : { *(.in) } }`, location counter `.` symbol assignments, and `--keep-section` (closing `ADR-0246` D5).
   - Applies to ELF64, ELF32, and `--oformat=binary`.
 - **Verification**: Multi-segment VMA/LMA bare-metal kernel link tests, overlap/overflow diagnostics, `elf64_e2e` and `bin_e2e` regression.
+- **Outcome (`TC-463`, 2026-12-28)**: delivered — `src/link/link_script.c` adds the ADR-0279 parser/evaluator/layout, `-T`/`--script` and `--keep-section` are wired into `tatum-link`, `LK031`–`LK033` are registered, and `LinkOutSection` carries per-section 64-bit VMA/LMA with address-model-aware relocation and boundary resolution. Unit `test_link_script` (104 checks) and E2E `link_script_e2e` (ELF64/ELF32 multi-segment VMA/LMA, flat binary, keep-section, all negative paths) are green; existing outputs are byte-identical without the new options. `check_insn_tables.py` was also repaired to copy `env_config.py` (a `TC-471` follow-on).
 
 ### Batch 3B (`TC-464`, L2, new ADR TBD): PIE / ASLR & Shared Libraries (`-shared`)
 - **Slice 1 (PE/Windows)**:

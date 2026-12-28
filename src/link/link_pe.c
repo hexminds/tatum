@@ -172,7 +172,7 @@ bool link_relocs_apply(LinkImage *img) {
             if (rel->kind == LINK_R_SECTION || rel->kind == LINK_R_SECREL) {
                 int ts = rel->target_sec;
                 if (ts >= 0) {
-                    S = base + img->secs[ts].rva;
+                    S = (int64_t)link_sec_vma(img, ts);
                 } else {
                     int si = link_sym_find(img, rel->sym);
                     if (si < 0 || img->syms[si].sec < 0) {
@@ -182,11 +182,11 @@ bool link_relocs_apply(LinkImage *img) {
                     }
                     const LinkSym *sym = &img->syms[si];
                     target_off = sym->off;
-                    S = base + img->secs[sym->sec].rva + sym->off;
+                    S = (int64_t)link_sym_vma(img, sym);
                 }
             } else if (!rel->sym && rel->target_sec >= 0 && (size_t)rel->target_sec < img->n_secs) {
                 /* OMF 段内目标：addend 已含目标节内偏移（ADR-0225 D5）。 */
-                S = base + img->secs[rel->target_sec].rva;
+                S = (int64_t)link_sec_vma(img, rel->target_sec);
             } else {
                 int si = link_sym_find(img, rel->sym);
                 if (si < 0 || img->syms[si].sec == -1) {
@@ -196,10 +196,9 @@ bool link_relocs_apply(LinkImage *img) {
                 }
                 const LinkSym *sym = &img->syms[si];
                 target_off = sym->off;
-                S = sym->sec == -2 ? (int64_t)sym->off
-                                   : base + img->secs[sym->sec].rva + (int64_t)sym->off;
+                S = (int64_t)link_sym_vma(img, sym);
             }
-            int64_t P = base + s->rva + rel->offset;
+            int64_t P = (int64_t)(link_sec_vma(img, (int)i) + rel->offset);
             uint8_t *field = s->data + rel->offset;
             switch (rel->kind) {
             case LINK_R_ADDR64: {
