@@ -1,11 +1,12 @@
 ---
 id: TC-186
 title: AVX-512 浮点补口（vinsert/vextract 通道族、vfixupimmps/pd、标量 vrcp14/vrsqrt14）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0130
 ---
 

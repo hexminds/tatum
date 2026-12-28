@@ -2,9 +2,10 @@
 card_id: TC-312
 title: 16 位 OMF 目标文件与 DOS MZ/COM 链接
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-10
 confirmed: 2026-12-11
 related_adr: [ADR-0223, ADR-0219]
 related_task: ADR-0219 D5 第 5 阶段

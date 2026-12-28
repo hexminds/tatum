@@ -2,9 +2,10 @@
 card_id: TC-390
 title: P28-M1 — register `sysretq` and audit 64-bit FPU/XSAVE context instructions
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-17
 confirmed: 2026-12-17
 related_adr: [ADR-0001, ADR-0021, ADR-0031]
 related_task: [P28-M1]

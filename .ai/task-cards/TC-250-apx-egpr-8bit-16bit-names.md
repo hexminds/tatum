@@ -2,9 +2,10 @@
 card_id: TC-250
 title: P21 批次十五：8/16 位 EGPR 名字（r16w–r31w、r16b–r31b）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0188, ADR-0187, ADR-0177, ADR-0172, ADR-0020, ADR-0023]
 related_task: [P21 §16]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

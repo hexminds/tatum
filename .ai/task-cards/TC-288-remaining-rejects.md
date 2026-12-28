@@ -2,9 +2,10 @@
 card_id: TC-288
 title: 剩余 reject 收口（XOP 长形式/VEX-256/标量三操作数/32 位系统）
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: -（复用既有编码种类；SSE 形式新增 `N64` 旗标）
 related_task: 形式级缺口审计（TC-283）§10 剩余 reject

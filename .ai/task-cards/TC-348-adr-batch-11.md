@@ -2,9 +2,10 @@
 title: Translate ADR 0100-0109 to English
 card_id: TC-348
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-13
+completed: 2026-12-13
 confirmed: 2026-12-13
 ---
 

@@ -2,9 +2,10 @@
 card_id: TC-105
 title: 传统前端一条命令走完宏替换与汇编，-E 单出展开结果
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-22
+completed: 2026-11-22
 related_adr: [ADR-0071, ADR-0070, ADR-0063, ADR-0064, ADR-0039]
 related_task: [TC-104, TC-103]
 related_inv: [INV-01, INV-07]

@@ -2,9 +2,10 @@
 card_id: TC-387
 title: "P27-M3: lang operand parameter categories (`reg`/`mem`/`imm`) and compile-time predicates (`is_reg`/`is_mem`/`is_imm`)"
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-17
 confirmed: 2026-12-17
 related_adr: [ADR-0243, ADR-0029, ADR-0035, ADR-0037, ADR-0038, ADR-0056, ADR-0242]
 related_task: [P27-M3]

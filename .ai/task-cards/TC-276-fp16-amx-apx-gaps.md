@@ -2,9 +2,10 @@
 card_id: TC-276
 title: 补齐 FP16/4FMAPS/4VNNIW、AMX 转置/复数与 APX JMPABS
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: ADR-0201（kind 13 / 新 ISA 键）
 related_task: 指令覆盖普查 2026-12（TC-273…TC-279）

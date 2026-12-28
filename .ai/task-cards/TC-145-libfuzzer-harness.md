@@ -2,9 +2,10 @@
 card_id: TC-145
 title: 覆盖率引导 fuzz：libFuzzer 进程内 harness
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0105]
 related_task: [TC-072, TC-085, TC-086, TC-099]
 related_inv: [INV-05]

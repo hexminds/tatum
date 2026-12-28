@@ -2,9 +2,10 @@
 card_id: TC-290
 title: 补 7 条形式审计残留缺口（APX ND 别名 + MSR imm32）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: [ADR-0204, ADR-0205]
 related_task: 形式级缺口审计（TC-283）§11 的最新分类修正

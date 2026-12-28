@@ -2,9 +2,10 @@
 card_id: TC-402
 title: Emit opt-in label-range metadata sections and boundary symbols
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-19
+completed: 2026-12-19
 confirmed: 2026-12-19
 related_adr: [ADR-0251]
 related_task: []

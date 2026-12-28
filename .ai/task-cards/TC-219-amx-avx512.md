@@ -2,9 +2,10 @@
 card_id: TC-219
 title: P20 第四十批：Intel AMX-AVX512（6 个助记符 / 12 个形式）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 related_adr: [ADR-0161]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-03, INV-04]

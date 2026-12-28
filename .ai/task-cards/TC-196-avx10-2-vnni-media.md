@@ -1,11 +1,12 @@
 ---
 id: TC-196
 title: P20 第十九批：AVX10.2 整数 VNNI 与媒体指令
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0139
 ---
 

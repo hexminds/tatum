@@ -2,9 +2,10 @@
 card_id: TC-140
 title: ELF .debug_aranges 消费者兼容性修复
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0102, ADR-0099]
 related_task: [T8]
 related_inv: [INV-01, INV-08]

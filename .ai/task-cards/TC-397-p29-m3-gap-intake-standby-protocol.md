@@ -2,9 +2,10 @@
 card_id: TC-397
 title: P29-M3 — toolchain-gap intake & standby batch protocol close-out (L0, docs only)
 level: L0
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-18
+completed: 2026-12-18
 confirmed: 2026-12-18
 related_adr: []
 related_task: [P29-M3]

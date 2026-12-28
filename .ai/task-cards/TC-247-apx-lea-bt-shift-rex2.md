@@ -2,9 +2,10 @@
 card_id: TC-247
 title: P21 批次十二：lea 与 shld/shrd/bt 族的 REX2 扩面
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0185, ADR-0184, ADR-0183, ADR-0182, ADR-0177]
 related_task: [P21 §13]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

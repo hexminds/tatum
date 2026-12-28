@@ -2,9 +2,10 @@
 card_id: TC-304
 title: 网页演示器无头冒烟接入 CTest
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 confirmed: 2026-12-10
 related_adr: -（测试自动化，不改语言行为与公共 CLI 契约）
 related_task: development-status 的「唯一真人工项：网站演示器」

@@ -1,11 +1,12 @@
 ---
 id: TC-192
 title: P20 第十五批：AVX512-FP16 标量转换
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0135
 ---
 

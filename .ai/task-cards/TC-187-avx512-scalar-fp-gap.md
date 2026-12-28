@@ -1,11 +1,12 @@
 ---
 id: TC-187
 title: AVX-512 标量浮点补口（vfixupimmss/sd、vfpclassss/sd、vgetmantss/sd）与 vrcp28sd/vrsqrt28sd 元组修正
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0131
 ---
 

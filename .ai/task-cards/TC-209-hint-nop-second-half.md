@@ -1,11 +1,12 @@
 ---
 id: TC-209
 title: P20 第三十一批：HINT_NOP 保留 NOP 族收尾（hint_nop0 与 hint_nop44～hint_nop63）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0152
 ---
 

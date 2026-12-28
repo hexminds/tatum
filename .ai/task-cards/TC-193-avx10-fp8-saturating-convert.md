@@ -1,11 +1,12 @@
 ---
 id: TC-193
 title: P20 第十六批：AVX10.1/10.2 FP16/FP8 转换扩展
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0136
 ---
 

@@ -2,9 +2,10 @@
 title: Translate ADR 0130-0139 to English
 card_id: TC-351
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-14
+completed: 2026-12-14
 confirmed: 2026-12-14
 ---
 

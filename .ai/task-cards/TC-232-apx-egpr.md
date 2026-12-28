@@ -2,9 +2,10 @@
 card_id: TC-232
 title: P20 第四十七批（批次三）：APX EGPR R16–R31 接入
 level: L3
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0172, ADR-0170, ADR-0171]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-02, INV-03]

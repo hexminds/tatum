@@ -2,9 +2,10 @@
 card_id: TC-393
 title: P28-M4 — tatum-link ELF64 .symtab/.strtab emission and DWARF .debug_* passthrough
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-18
 related_adr: [ADR-0247, ADR-0220, ADR-0245, ADR-0246]
 related_task: [P28-M4]
 related_inv: [INV-01, INV-04, INV-07]

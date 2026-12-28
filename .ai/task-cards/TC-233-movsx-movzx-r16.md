@@ -2,9 +2,10 @@
 card_id: TC-233
 title: P20 第四十八批：movsx / movzx 的 r16 目的形式
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0173, ADR-0115, ADR-0054, ADR-0122, ADR-0167]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

@@ -2,9 +2,10 @@
 card_id: TC-280
 title: 实现 AMD FMA4 无数字助记符（VEX /is4）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: ADR-0197
 related_task: 指令覆盖普查 2026-12（TC-273…TC-280）

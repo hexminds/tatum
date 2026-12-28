@@ -2,9 +2,10 @@
 card_id: TC-141
 title: win COFF 符号表与 CodeView 消费者兼容性修复
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0102, ADR-0101]
 related_task: [T8]
 related_inv: [INV-01, INV-05, INV-08]

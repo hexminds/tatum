@@ -2,7 +2,7 @@
 card_id: TC-375
 title: Replace CRT tmpfile() with tatum_tmpfile() using GetTempPathA on Windows
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

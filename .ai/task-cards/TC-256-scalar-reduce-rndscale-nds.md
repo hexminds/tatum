@@ -2,9 +2,10 @@
 card_id: TC-256
 title: 标量 `vreduce*`/`vrndscale*` 改为三操作数 NDS，并收口标量 `vgetmant*`/`vgetexpsh` 的省略中位
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0193, ADR-0192, ADR-0140, ADR-0131, ADR-0074]
 related_task: [P8 AVX-512]
 related_inv: [INV-01, INV-03, INV-04]

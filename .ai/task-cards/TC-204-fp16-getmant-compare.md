@@ -1,11 +1,12 @@
 ---
 id: TC-204
 title: P20 第二十六批：AVX-512 FP16 收尾补码（getmant / compare）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0147
 ---
 

@@ -2,9 +2,10 @@
 card_id: TC-306
 title: --syntax masm 基础兼容批
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 confirmed: 2026-12-10
 related_adr: [ADR-0217]
 related_task: 用户要求「增加 --syntax masm 兼容实现」

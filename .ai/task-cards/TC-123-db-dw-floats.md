@@ -2,9 +2,10 @@
 card_id: TC-123
 title: NASM db/dw 的 8/16 位浮点字面量
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-24
 related_adr: [ADR-0087, ADR-0074, ADR-0068]
 related_task: [TC-122]
 related_inv: [INV-01]

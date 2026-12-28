@@ -1,11 +1,12 @@
 ---
 id: TC-217
 title: P20 第三十八批：Intel AMX（tmm 寄存器与 7 个子族）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0159
 ---
 

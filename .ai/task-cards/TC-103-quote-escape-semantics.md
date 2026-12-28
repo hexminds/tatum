@@ -2,9 +2,10 @@
 card_id: TC-103
 title: 引号转义语义对齐 NASM（单/双不转义、反引号转义）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-22
+completed: 2026-11-22
 related_adr: [ADR-0069, ADR-0031, ADR-0051, ADR-0068]
 related_task: [TC-101, TC-102]
 related_inv: [INV-01]

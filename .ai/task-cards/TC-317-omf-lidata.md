@@ -2,9 +2,10 @@
 card_id: TC-317
 title: 16 位 OMF LIDATA 读写
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-10
 confirmed: 2026-12-11
 related_adr: [ADR-0223]
 related_task: TC-316

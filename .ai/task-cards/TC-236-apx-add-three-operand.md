@@ -2,9 +2,10 @@
 card_id: TC-236
 title: APX 批次二：add 的三操作数 ND 形式（role=4/5 与 NOOPT）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0175]
 related_task: [P21 §2]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

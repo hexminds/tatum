@@ -2,7 +2,7 @@
 card_id: TC-366
 title: MASM Stage 4 HLL control flow, OPTION switches, and ML64 SEH
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

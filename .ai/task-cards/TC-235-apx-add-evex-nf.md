@@ -2,9 +2,10 @@
 card_id: TC-235
 title: APX 首批：add 的 EVEX 两操作数形式与 {evex}/{nf} 装饰符
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0174]
 related_task: [P21 §1]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

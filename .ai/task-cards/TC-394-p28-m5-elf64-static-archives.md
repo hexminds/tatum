@@ -2,9 +2,10 @@
 card_id: TC-394
 title: P28-M5 — ELF64 .a static archives in tatum-ar and on-demand pulling in tatum-link
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-18
+completed: 2026-12-18
 related_adr: [ADR-0248, ADR-0226, ADR-0227, ADR-0238, ADR-0223]
 related_task: [P28-M5]
 related_inv: [INV-01, INV-07]

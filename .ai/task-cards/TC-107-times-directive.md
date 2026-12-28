@@ -2,9 +2,10 @@
 card_id: TC-107
 title: 引入 times 伪指令与 $$ 段首偏移，让布局按当前位置反算重复次数
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-22
+completed: 2026-11-22
 related_adr: [ADR-0073, ADR-0065, ADR-0068, ADR-0039, ADR-0027]
 related_task: [TC-101, TC-102]
 related_inv: [INV-01]

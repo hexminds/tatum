@@ -2,9 +2,10 @@
 card_id: TC-160
 title: 扩展执行引擎到 32/64 位整数并实现 G 连续执行
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-11-29
 related_adr: [ADR-0112]
 related_task: [P18]
 related_inv: [INV-01, INV-05, INV-06, INV-07, INV-08]

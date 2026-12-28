@@ -2,9 +2,10 @@
 card_id: TC-302
 title: 补 push imm 的显式操作数尺寸（word/dword/qword）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 confirmed: 2026-12-10
 related_adr: [ADR-0214]
 related_task: ADR-0181 D6 / ADR-0213 §6 的 push imm 0x66 缺口

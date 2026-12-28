@@ -2,9 +2,10 @@
 card_id: TC-132
 title: 预处理器可切换流式读入与可配置缓冲区
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-25
+completed: 2026-11-25
 related_adr: [ADR-0096, ADR-0071, ADR-0074, ADR-0095]
 related_task: [TC-131]
 related_inv: [INV-01]

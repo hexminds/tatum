@@ -2,9 +2,10 @@
 card_id: TC-102
 title: 收窄点两族与 --number-overflow 两档
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-22
+completed: 2026-11-22
 related_adr: [ADR-0068, ADR-0031, ADR-0051, ADR-0057, ADR-0061]
 related_task: [TC-101]
 related_inv: [INV-01]

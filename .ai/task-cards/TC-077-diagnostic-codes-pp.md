@@ -2,9 +2,10 @@
 card_id: TC-077
 title: 诊断码推进第五批：PP 前缀清零（预处理器 109 处）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0056]
 related_task: [TC-073, TC-074, TC-075, TC-076 延续]
 related_inv: [INV-06]

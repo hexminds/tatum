@@ -2,7 +2,7 @@
 card_id: TC-377
 title: P24-M8 rom8086 16-bit regression and Phase P24 Windows close-out
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

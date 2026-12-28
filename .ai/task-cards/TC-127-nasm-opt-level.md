@@ -2,9 +2,10 @@
 card_id: TC-127
 title: NASM -O 优化级别开关
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-24
 related_adr: [ADR-0091, ADR-0074, ADR-0054]
 related_task: [TC-126]
 related_inv: [INV-01]

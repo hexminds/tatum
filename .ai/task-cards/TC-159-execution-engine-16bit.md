@@ -2,9 +2,10 @@
 card_id: TC-159
 title: 实现 16 位整数执行引擎与 tatum-dbg 单步/寄存器命令
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-11-29
 related_adr: [ADR-0112, ADR-0052, ADR-0058]
 related_task: [P18]
 related_inv: [INV-01, INV-05, INV-06, INV-07, INV-08]

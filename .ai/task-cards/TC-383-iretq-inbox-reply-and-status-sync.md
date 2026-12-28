@@ -2,7 +2,7 @@
 card_id: TC-383
 title: Reply to matum iretq inbox request and sync stale status/doc numbers
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-17
 confirmed: 2026-12-17

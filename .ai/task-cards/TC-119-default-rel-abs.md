@@ -2,9 +2,10 @@
 card_id: TC-119
 title: NASM `default rel|abs` 全局寻址默认值
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-23
+completed: 2026-11-23
 related_adr: [ADR-0083, ADR-0074, ADR-0048, ADR-0078]
 related_task: [TC-108]
 related_inv: [INV-01]

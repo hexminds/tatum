@@ -2,9 +2,10 @@
 card_id: TC-234
 title: BUG-049：APX map4 四形式补 NM（禁掩码与广播）
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: []
 related_task: [P20 §12]
 related_inv: [INV-01, INV-02, INV-03]

@@ -2,9 +2,10 @@
 card_id: TC-396
 title: P29-M2 — downstream consumption regression guard (one consolidated bare-metal link fixture)
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-18
+completed: 2026-12-18
 confirmed: 2026-12-18
 related_adr: [ADR-0240, ADR-0245, ADR-0246]
 related_task: [P29-M2]

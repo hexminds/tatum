@@ -2,9 +2,10 @@
 card_id: TC-178
 title: tools 目录物理整理
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 related_adr: []
 related_task: [文档框架补强]
 related_inv: [INV-01]

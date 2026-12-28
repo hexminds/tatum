@@ -2,9 +2,10 @@
 card_id: TC-069
 title: 宽度唯一的内存操作数放开显式标注（setcc 与 fldcw/fnstcw）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-20
+completed: 2026-11-20
 related_adr: [ADR-0054]
 related_task: [P8]
 related_inv: [INV-01]

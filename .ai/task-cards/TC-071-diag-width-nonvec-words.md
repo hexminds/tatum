@@ -2,9 +2,10 @@
 card_id: TC-071
 title: 通用寄存器类型词的宽度冲突诊断订正
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-20
+completed: 2026-11-21
 related_adr: [ADR-0054]
 related_task: [P12]
 related_inv: [INV-01]

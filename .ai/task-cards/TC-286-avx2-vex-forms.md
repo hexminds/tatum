@@ -2,9 +2,10 @@
 card_id: TC-286
 title: 补 AVX2 VEX 变量移位与修正 VEX 源内存宽度
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: -（复用既有 `vx,vx,vx/mvx` 与 `xmm/m*` 类型词）
 related_task: 形式级缺口审计（TC-283）承接

@@ -1,11 +1,12 @@
 ---
 id: TC-203
 title: P20 第二十五批：AVX-512 FP16 遗留非转换（第二批）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0146
 ---
 

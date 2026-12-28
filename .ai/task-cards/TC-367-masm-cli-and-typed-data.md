@@ -2,7 +2,7 @@
 card_id: TC-367
 title: MASM CLI object-format gate and typed data directives
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

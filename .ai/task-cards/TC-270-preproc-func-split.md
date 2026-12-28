@@ -2,9 +2,10 @@
 card_id: TC-270
 title: 把 preproc_string.c 的预处理器函数族拆成独立编译单元
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 confirmed: 2026-12-02
 related_adr: []
 related_task: [P22 可维护性]

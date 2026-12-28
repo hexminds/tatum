@@ -2,9 +2,10 @@
 card_id: TC-275
 title: 补齐 AVX-512 通用族（VPCMP/VPTEST/VPERM/BLEND/最值/广播）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: ADR-0200（承接 ADR-0129 的 AVX-512 元组机制与 ADR-0167/0191 的别名层）
 related_task: 指令覆盖普查 2026-12（TC-273…TC-279）

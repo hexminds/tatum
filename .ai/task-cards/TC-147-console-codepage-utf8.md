@@ -2,9 +2,10 @@
 card_id: TC-147
 title: Windows 控制台代码页对齐 UTF-8（修 BUG-026 中文乱码）
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: []
 related_task: []
 related_inv: [INV-01, INV-08]

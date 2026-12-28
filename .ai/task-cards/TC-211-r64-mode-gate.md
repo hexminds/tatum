@@ -1,11 +1,12 @@
 ---
 id: TC-211
 title: 修复 bits 32/16 下 64 位通用寄存器被 VEX/XOP 形式接受
-status: Confirmed
+status: Done
 level: L0
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: -
 ---
 

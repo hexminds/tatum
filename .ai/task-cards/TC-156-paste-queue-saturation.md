@@ -2,9 +2,10 @@
 card_id: TC-156
 title: 粘贴队列饱和时整行丢弃并显式告知
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-11-29
 related_adr: [ADR-0111]
 related_task: [P17]
 related_inv: [INV-01]

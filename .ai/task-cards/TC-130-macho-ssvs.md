@@ -2,9 +2,10 @@
 card_id: TC-130
 title: Mach-O %pragma macho subsections_via_symbols 与跳转短形择优
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-25
+completed: 2026-11-25
 related_adr: [ADR-0094, ADR-0074, ADR-0078, ADR-0091, ADR-0071]
 related_task: [TC-127, TC-129]
 related_inv: [INV-01]

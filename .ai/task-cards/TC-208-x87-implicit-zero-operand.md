@@ -1,11 +1,12 @@
 ---
 id: TC-208
 title: P20 第三十批：x87 零操作数隐式形式
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0151
 ---
 

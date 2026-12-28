@@ -2,9 +2,10 @@
 card_id: TC-258
 title: 反汇编对 EVEX 128/256 位强制形式输出 {evex}
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0195, ADR-0053, ADR-0174, ADR-0194]
 related_task: [P12 反汇编器]
 related_inv: [INV-01, INV-03, INV-04, INV-08]

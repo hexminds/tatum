@@ -2,9 +2,10 @@
 card_id: TC-272
 title: 把 lang_asm_encode.c 的内存编码与地址前缀拆成独立编译单元
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 confirmed: 2026-12-02
 related_adr: [ADR-0023]
 related_task: [P22 可维护性]

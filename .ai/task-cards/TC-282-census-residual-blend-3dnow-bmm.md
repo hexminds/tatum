@@ -2,9 +2,10 @@
 card_id: TC-282
 title: 补齐普查残余的 VEX blend/is4、3DNow、x87 与 AVX512BMM
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: -（复用 ADR-0197 的 VEX `/is4` 与既有 3DNOW/X87/FIXED/EVEX 规格）
 related_task: 指令覆盖普查 2026-12 残余（TC-273…TC-282）

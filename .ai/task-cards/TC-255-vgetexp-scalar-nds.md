@@ -2,9 +2,10 @@
 card_id: TC-255
 title: 标量 `vgetexpss`/`vgetexpsd` 改为 SDM 的三操作数 NDS
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0192, ADR-0146, ADR-0048]
 related_task: [P8 AVX-512]
 related_inv: [INV-01, INV-03, INV-04]

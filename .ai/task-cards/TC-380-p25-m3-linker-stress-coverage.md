@@ -2,7 +2,7 @@
 card_id: TC-380
 title: "P25-M3 linker stress & edge-case coverage (L0)"
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-17
 confirmed: 2026-12-17

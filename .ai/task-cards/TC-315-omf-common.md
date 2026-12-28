@@ -2,9 +2,10 @@
 card_id: TC-315
 title: 16 位 OMF COMDEF 公共符号
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-10
 confirmed: 2026-12-11
 related_adr: [ADR-0223]
 related_task: TC-314

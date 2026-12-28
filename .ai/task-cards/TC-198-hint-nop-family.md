@@ -1,11 +1,12 @@
 ---
 id: TC-198
 title: P20 第二十一批：HINT_NOP 保留多字节 NOP 族
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0141
 ---
 

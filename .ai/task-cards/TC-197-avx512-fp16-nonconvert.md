@@ -1,11 +1,12 @@
 ---
 id: TC-197
 title: P20 第二十批：AVX-512 FP16 遗留非转换指令
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0140
 ---
 

@@ -2,9 +2,10 @@
 card_id: TC-083
 title: 交互前端 tatum-dbg 的诊断打码（DB001–DB008，ADR-0058）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0058, ADR-0056, ADR-0052]
 related_task: [TC-082, TC-081]
 related_inv: [INV-06, INV-07]

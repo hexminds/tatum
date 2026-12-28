@@ -2,7 +2,7 @@
 card_id: TC-378
 title: Add iretw, iretd, and iretq instruction forms to insns.dat
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-16
 confirmed: 2026-12-16

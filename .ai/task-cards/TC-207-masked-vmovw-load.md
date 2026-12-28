@@ -1,11 +1,12 @@
 ---
 id: TC-207
 title: P20 第二十九批：掩码 VMOVW 加载形式
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0150
 ---
 

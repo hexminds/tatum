@@ -1,11 +1,12 @@
 ---
 id: TC-213
 title: P20 第三十四批：XOP 比较族（VPCOM）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0155
 ---
 

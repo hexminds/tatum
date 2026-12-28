@@ -2,9 +2,10 @@
 card_id: TC-229
 title: P20 第四十六批：URDMSR/UWRMSR 与 AVX512BMM VBITREV
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-02
 related_adr: [ADR-0169]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-02, INV-03]

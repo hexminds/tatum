@@ -2,7 +2,7 @@
 card_id: TC-372
 title: P23-M3 emit PE32+ Exception Directory for .pdata/.xdata SEH and fix SECTION reloc
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

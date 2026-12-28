@@ -2,9 +2,10 @@
 card_id: TC-308
 title: tatum-link 首批：Windows PE32+ 链接器
 level: L3
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 confirmed: 2026-12-10
 related_adr: [ADR-0219, ADR-0045, ADR-0056]
 related_task: ADR-0219 D5 第 1 阶段（用户 2026-12-10 选定首批 Windows PE64）

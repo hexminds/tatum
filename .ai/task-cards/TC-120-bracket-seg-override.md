@@ -2,9 +2,10 @@
 card_id: TC-120
 title: NASM 方括号内段超越 `[es:di]`
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-24
 related_adr: [ADR-0084, ADR-0074, ADR-0009, ADR-0031]
 related_task: [TC-119]
 related_inv: [INV-01]

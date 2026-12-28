@@ -2,9 +2,10 @@
 card_id: TC-180
 title: 新人入门手册与 30 天 tutorial
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 related_adr: []
 related_task: [文档框架补强]
 related_inv: [INV-01]

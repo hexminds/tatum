@@ -2,9 +2,10 @@
 card_id: TC-274
 title: 补齐 x87 无操作数、MOVNTPS/PD 与 VEX 化的旧 SSE
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-03
 confirmed: 2026-12-02
 related_adr: -（复用既有 SSE/x87/VEX 编码规格，见 design-insn-tables.md）
 related_task: 指令覆盖普查 2026-12（TC-273…TC-279）

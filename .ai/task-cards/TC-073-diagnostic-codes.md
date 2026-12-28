@@ -2,9 +2,10 @@
 card_id: TC-073
 title: 诊断分级与稳定错误码（机制 + CLI/IO 全量打码）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0056]
 related_task: [TC-071 延续 / 诊断质量持续项]
 related_inv: [INV-06, INV-07]

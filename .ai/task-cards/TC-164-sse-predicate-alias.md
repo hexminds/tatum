@@ -1,11 +1,12 @@
 ---
 id: TC-164
 title: SSE 谓词比较助记符别名
-status: Confirmed
+status: Done
 level: L2
 phase: P19
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0116
 ---
 

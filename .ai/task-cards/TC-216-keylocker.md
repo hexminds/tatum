@@ -1,11 +1,12 @@
 ---
 id: TC-216
 title: P20 第三十七批：Intel Key Locker（kl/aeskle/widekl）
-status: Complete
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0158
 ---
 

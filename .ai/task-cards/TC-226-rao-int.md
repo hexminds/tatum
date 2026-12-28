@@ -2,9 +2,10 @@
 card_id: TC-226
 title: P20 第四十三批：Intel RAO-INT 指令族
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 related_adr: [ADR-0166]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-03, INV-04]

@@ -2,9 +2,10 @@
 card_id: TC-223
 title: ASM86 V2.0 兼容档与 1982 PCBIOS 逐字节验收
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 related_adr: [ADR-0163]
 related_task: [BIO-5150]
 related_inv: [INV-01, INV-03, INV-04, INV-08]

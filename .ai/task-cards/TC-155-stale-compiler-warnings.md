@@ -2,9 +2,10 @@
 card_id: TC-155
 title: 清理两条陈旧编译警告（C4090 / C4456）
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-11-29
 related_adr: []
 related_task: []
 related_inv: [INV-01]

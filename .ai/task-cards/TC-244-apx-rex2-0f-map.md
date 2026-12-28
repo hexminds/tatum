@@ -2,9 +2,10 @@
 card_id: TC-244
 title: P21 批次九：REX2 的 M0=1 0F 映射与 test/imul/mul/div/idiv、mov cr/dr 扩面
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0182, ADR-0180, ADR-0177, ADR-0181, ADR-0172]
 related_task: [P21 §12]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

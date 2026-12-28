@@ -2,9 +2,10 @@
 card_id: TC-136
 title: 汇编前端 ELF32/ELF64 的 -g DWARF 调试信息（T8 第一阶段）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-26
+completed: 2026-11-26
 related_adr: [ADR-0099]
 related_task: [T8]
 related_inv: [INV-01, INV-02, INV-05, INV-07, INV-08]

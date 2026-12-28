@@ -2,7 +2,7 @@
 card_id: TC-379
 title: Complete MASM typed-PTR member access (type PTR mem).field
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-17
 confirmed: 2026-12-17

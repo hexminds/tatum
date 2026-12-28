@@ -2,9 +2,10 @@
 card_id: TC-322
 title: tatum-ar 增量操作（r 合并 / d 删除）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0227]
 related_task: TC-321

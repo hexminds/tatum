@@ -1,11 +1,12 @@
 ---
 id: TC-171
 title: VEX 遗留移动与 MXCSR 状态族（10 个助记符）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0123
 ---
 

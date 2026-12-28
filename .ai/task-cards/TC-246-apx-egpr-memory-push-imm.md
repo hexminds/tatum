@@ -2,9 +2,10 @@
 card_id: TC-246
 title: P21 批次十一：EGPR 内存基址/变址与 push 立即数
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0184, ADR-0183, ADR-0177, ADR-0172, ADR-0181, ADR-0182]
 related_task: [P21 §12]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

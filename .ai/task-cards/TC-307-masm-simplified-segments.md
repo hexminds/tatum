@@ -2,9 +2,10 @@
 card_id: TC-307
 title: --syntax masm 简化段模型（tiny/small）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 confirmed: 2026-12-10
 related_adr: [ADR-0218, ADR-0217]
 related_task: 用户在 TC-306 后选择下一批「简化段模型」

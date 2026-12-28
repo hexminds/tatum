@@ -2,9 +2,10 @@
 card_id: TC-285
 title: 补 x87 显式操作数与 XOP 省略源形式
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: -（复用既有 `st`/`st0` 类型词、`X87.*+st` 与 XOP 编码规格）
 related_task: 形式级缺口审计（TC-283）承接

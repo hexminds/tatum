@@ -1,11 +1,12 @@
 ---
 id: TC-210
 title: P20 第三十二批：XOP 编码种类地基与 TBM/LWP 指令族
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0153
 ---
 

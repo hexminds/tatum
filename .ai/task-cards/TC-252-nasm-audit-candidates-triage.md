@@ -2,9 +2,10 @@
 card_id: TC-252
 title: P20 批次：指令覆盖审计剩余 10 条候选定性
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0115, ADR-0074]
 related_task: [P20 收口]
 related_inv: [INV-01]

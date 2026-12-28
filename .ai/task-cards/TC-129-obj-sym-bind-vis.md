@@ -2,9 +2,10 @@
 card_id: TC-129
 title: 对象格式符号 bind/visibility 与 Mach-O private_extern
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-25
 related_adr: [ADR-0093, ADR-0074, ADR-0089, ADR-0046]
 related_task: [TC-125]
 related_inv: [INV-01]

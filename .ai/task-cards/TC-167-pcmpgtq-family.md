@@ -1,11 +1,12 @@
 ---
 id: TC-167
 title: pcmpgtq 全族（SSE4.2 与 VEX）补码
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0119
 ---
 

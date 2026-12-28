@@ -1,11 +1,12 @@
 ---
 id: TC-215
 title: P20 第三十六批：TBM 的 BEXTR 立即数形式（XOP +id）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0157
 ---
 

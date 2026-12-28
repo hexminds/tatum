@@ -2,9 +2,10 @@
 task_id: TC-357
 title: ADR English translation batch 20 (0190-0199)
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-14
+completed: 2026-12-14
 related_adr: ADR-0234
 ---
 

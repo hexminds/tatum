@@ -2,9 +2,10 @@
 card_id: TC-183
 title: 社区平台配置：私密漏洞报告与 Issue 模板
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 related_adr: []
 related_task: [文档框架补强]
 related_inv: [INV-01]

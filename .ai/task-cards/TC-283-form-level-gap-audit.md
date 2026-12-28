@@ -2,9 +2,10 @@
 card_id: TC-283
 title: 形式级缺口审计（NASM 每个操作数签名 vs tatum）
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: -（只读审计，不改产品代码）
 related_task: 指令覆盖普查 2026-12 后的形式级复核

@@ -2,7 +2,7 @@
 card_id: TC-369
 title: Fix use-after-free in resolve_dll() when -L matches <dir>/<name>.dll
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

@@ -2,9 +2,10 @@
 card_id: TC-126
 title: NASM ELF wrt ..gotpc
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-24
 related_adr: [ADR-0090, ADR-0074, ADR-0048, ADR-0054]
 related_task: [TC-125]
 related_inv: [INV-01]

@@ -1,11 +1,12 @@
 ---
 id: TC-174
 title: 操作数即地址的三条指令（umonitor、movdir64b、enqcmd/enqcmds）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0126
 ---
 

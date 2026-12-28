@@ -2,9 +2,10 @@
 card_id: TC-137
 title: 警告分级：-W/-w 选项族与 warning→error 提升（T8 收尾）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-26
+completed: 2026-11-26
 related_adr: [ADR-0100]
 related_task: [T8]
 related_inv: [INV-01, INV-05, INV-06, INV-08]

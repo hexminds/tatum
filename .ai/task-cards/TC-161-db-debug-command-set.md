@@ -2,9 +2,10 @@
 card_id: TC-161
 title: tatum-dbg 调试命令集扩展（E/P/F 与 D 数据源统一）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-11-29
 related_adr: [ADR-0113]
 related_task: [P18]
 related_inv: [INV-01, INV-06, INV-07]

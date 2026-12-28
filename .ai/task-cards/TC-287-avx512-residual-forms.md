@@ -2,9 +2,10 @@
 card_id: TC-287
 title: 补 AVX-512 残余形式（变量移位/SM4/vcmpph/宽度前缀）
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: -（复用既有 EVEX 编码与 `vzx`/`m32`/`T16` 机制）
 related_task: 形式级缺口审计（TC-283）承接

@@ -2,9 +2,10 @@
 card_id: TC-231
 title: P20 第四十七批（批次二）：APX PUSH/POP 的 REX2 两形式
 level: L3
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0171, ADR-0170]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-02, INV-03]

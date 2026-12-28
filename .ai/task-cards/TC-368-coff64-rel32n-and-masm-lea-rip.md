@@ -2,7 +2,7 @@
 card_id: TC-368
 title: Fix COFF64 REL32_1..5 for trailing immediates and MASM win64 bare-symbol RIP-relative
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

@@ -2,9 +2,10 @@
 card_id: TC-143
 title: tatum-dbg raw-mode 行编辑器与实时语法高亮
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0104]
 related_task: [TC-142]
 related_inv: [INV-05, INV-07]

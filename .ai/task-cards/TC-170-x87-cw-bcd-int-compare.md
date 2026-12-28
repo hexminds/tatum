@@ -1,11 +1,12 @@
 ---
 id: TC-170
 title: x87 控制字与 BCD/整数比较族（含 WAIT 前缀序与 m80 类型词）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0122
 ---
 

@@ -2,9 +2,10 @@
 card_id: TC-407
 title: Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-20
+completed: 2026-12-20
 confirmed: 2026-12-20
 related_adr: [ADR-0255]
 related_task: []

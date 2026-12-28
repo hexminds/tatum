@@ -2,9 +2,10 @@
 card_id: TC-291
 title: 补 24 条显式写出隐式操作数的形式（blendv/mwait 族）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: [ADR-0206]
 related_task: 形式级缺口审计（TC-283）§11 的 24 条「非目标」

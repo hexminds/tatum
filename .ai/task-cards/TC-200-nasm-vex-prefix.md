@@ -1,11 +1,12 @@
 ---
 id: TC-200
 title: P20 前置任务：NASM {vex} 语句前缀
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0143
 ---
 

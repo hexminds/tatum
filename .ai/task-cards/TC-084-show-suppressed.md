@@ -2,9 +2,10 @@
 card_id: TC-084
 title: --show-suppressed 抑制统计（CL020，ADR-0059）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0059, ADR-0057, ADR-0056]
 related_task: [TC-081, TC-083]
 related_inv: [INV-06, INV-07]

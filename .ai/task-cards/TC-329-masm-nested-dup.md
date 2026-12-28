@@ -2,9 +2,10 @@
 card_id: TC-329
 title: MASM 嵌套 DUP（`n DUP(m DUP(...))`）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0231, ADR-0217]
 related_inv: [INV-01, INV-06]

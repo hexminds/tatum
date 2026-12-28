@@ -2,9 +2,10 @@
 card_id: TC-182
 title: 社区说明文档：行为准则、支持、安全与入口
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 related_adr: []
 related_task: [文档框架补强]
 related_inv: [INV-01]

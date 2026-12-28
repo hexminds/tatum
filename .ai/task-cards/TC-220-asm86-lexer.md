@@ -2,9 +2,10 @@
 card_id: TC-220
 title: ASM86 方言词法（--syntax asm86）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 related_adr: [ADR-0162]
 related_task: [BIO-5150]
 related_inv: [INV-01, INV-06, INV-07]

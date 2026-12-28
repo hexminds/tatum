@@ -2,9 +2,10 @@
 card_id: TC-070
 title: 反汇编对长立即数形式输出 strict，恢复往返
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-20
+completed: 2026-11-20
 related_adr: [ADR-0054]
 related_task: [P12]
 related_inv: [INV-01]

@@ -2,9 +2,10 @@
 card_id: TC-389
 title: P27-M4 closure — `#ident(...)` hygienic identifier synthesis not included (decision-only ADR)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-17
 confirmed: 2026-12-17
 related_adr: [ADR-0244, ADR-0049]
 related_task: [P27-M4]

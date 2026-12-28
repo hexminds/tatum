@@ -2,9 +2,10 @@
 card_id: TC-241
 title: P21 批次六：一元与移位整数提升的 EVEX 形式
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0179, ADR-0174, ADR-0175, ADR-0176, ADR-0178]
 related_task: [P21 批次六]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

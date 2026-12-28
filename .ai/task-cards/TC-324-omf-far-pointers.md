@@ -2,9 +2,10 @@
 card_id: TC-324
 title: OMF 远指针重定位 LOC=11 / LOC=3
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0229]
 related_task: TC-320

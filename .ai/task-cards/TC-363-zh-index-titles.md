@@ -2,9 +2,10 @@
 task_id: TC-363
 title: Restore Chinese titles in the zh-Hans ADR index
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-15
+completed: 2026-12-15
 related_adr: ADR-0234
 ---
 

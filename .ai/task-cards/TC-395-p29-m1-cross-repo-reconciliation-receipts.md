@@ -2,9 +2,10 @@
 card_id: TC-395
 title: P29-M1 — cross-repo reconciliation and completion receipts (matum T-19e and the T-20–T-22 toolchain matrix)
 level: L0
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-18
+completed: 2026-12-18
 confirmed: 2026-12-18
 related_adr: [ADR-0240, ADR-0245, ADR-0246, ADR-0247]
 related_task: [P29-M1]

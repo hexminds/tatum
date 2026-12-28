@@ -2,9 +2,10 @@
 card_id: TC-158
 title: 界定 tatum-dbg 机器码执行引擎的候选范围（仅方案，待 L3 批准）
 level: L3
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-12-15
 related_adr: [ADR-0112]
 related_task: [P17 后续候选]
 related_inv: [INV-01, INV-08]

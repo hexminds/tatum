@@ -2,9 +2,10 @@
 card_id: TC-281
 title: 实现 DT/DO 的 80/128 位浮点初值
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: ADR-0199（新立；ADR-0198 D5 补记）
 related_task: TC-279 后续（ADR-0198 D5 登记的缺口）

@@ -2,9 +2,10 @@
 card_id: TC-251
 title: P21 批次十六：bt 族没有 EVEX/NF 形状（关闭留白）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0189, ADR-0185, ADR-0183, ADR-0187, ADR-0177]
 related_task: [P21 §17]
 related_inv: [INV-01, INV-03]

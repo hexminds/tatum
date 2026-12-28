@@ -1,11 +1,12 @@
 ---
 id: TC-168
 title: 内存操作数缺显式尺寸时的诊断优先级
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0120
 ---
 

@@ -2,9 +2,10 @@
 card_id: TC-082
 title: 反汇编诊断（DS001–DS005，reason 上报 + 聚合，ADR-0058）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0058, ADR-0056, ADR-0057, ADR-0053]
 related_task: [TC-081, TC-066]
 related_inv: [INV-06, INV-07]

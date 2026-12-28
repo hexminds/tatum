@@ -2,9 +2,10 @@
 card_id: TC-135
 title: vpclmulqdq 的 EVEX 512 位形式补登
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-26
+completed: 2026-11-26
 related_adr: []
 related_task: [P16]
 related_inv: [INV-01, INV-02, INV-06]

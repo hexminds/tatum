@@ -2,9 +2,10 @@
 card_id: TC-273
 title: NASM 方言未实现助记符不再静默输出 0 字节
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-03
 confirmed: 2026-12-02
 related_adr: -
 related_task: 指令覆盖普查 2026-12（TC-273…TC-279）

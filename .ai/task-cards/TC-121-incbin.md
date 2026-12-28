@@ -2,9 +2,10 @@
 card_id: TC-121
 title: NASM incbin 读入外部二进制文件
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-24
 related_adr: [ADR-0085, ADR-0074, ADR-0078, ADR-0069]
 related_task: [TC-120]
 related_inv: [INV-01]

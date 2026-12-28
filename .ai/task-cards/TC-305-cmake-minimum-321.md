@@ -2,9 +2,10 @@
 card_id: TC-305
 title: 最低 CMake 版本改为 3.21，CMakePresets 改为 schema 版本 3
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 updated: 2026-12-27
 confirmed: 2026-12-10
 related_adr: [ADR-0216, ADR-0275]

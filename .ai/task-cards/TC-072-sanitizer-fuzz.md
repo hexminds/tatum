@@ -2,9 +2,10 @@
 card_id: TC-072
 title: ASan 构建配置与变异 fuzz 冒烟入口
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0055]
 related_task: [持续项 / RISK-08]
 related_inv: [INV-07]

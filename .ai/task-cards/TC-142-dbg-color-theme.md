@@ -2,9 +2,10 @@
 card_id: TC-142
 title: tatum / tatum-dbg 终端配色与可配置主题
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0103]
 related_task: []
 related_inv: [INV-05, INV-07]

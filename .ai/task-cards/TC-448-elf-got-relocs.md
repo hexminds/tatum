@@ -1,11 +1,12 @@
 ---
 task_id: TC-448
 title: "ADR-0270 Slice D: ELF64 GOT-family relocations and .got synthesis"
-status: Confirmed
+status: Done
 owner: funnyddq
 change_level: L2
 adr: ADR-0270
 created: 2026-12-27
+completed: 2026-12-27
 ---
 
 # TC-448 — ADR-0270 Slice D: ELF64 GOT-family relocations and `.got` synthesis

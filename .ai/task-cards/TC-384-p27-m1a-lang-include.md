@@ -2,7 +2,7 @@
 card_id: TC-384
 title: "P27-M1a: lang frontend `#include`, multi-file source attribution, and `-M` dependency output"
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-17
 confirmed: 2026-12-17

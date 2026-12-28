@@ -2,9 +2,10 @@
 card_id: TC-323
 title: 宪章能力表现状校准与反汇编非目标修正
 level: L3
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0228]
 related_task: TC-322

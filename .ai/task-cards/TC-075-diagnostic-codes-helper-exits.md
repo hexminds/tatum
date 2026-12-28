@@ -2,9 +2,10 @@
 card_id: TC-075
 title: 诊断码推进第三批：三个格式化辅助出口（fail / exec_fail / perr）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0056]
 related_task: [TC-073, TC-074 延续]
 related_inv: [INV-06]

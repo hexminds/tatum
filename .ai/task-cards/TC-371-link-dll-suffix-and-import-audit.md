@@ -2,7 +2,7 @@
 card_id: TC-371
 title: P23-M2 audit and fix bare -l <name>.dll search in PE/COFF linking
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

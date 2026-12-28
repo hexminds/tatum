@@ -2,7 +2,7 @@
 card_id: TC-382
 title: Bare-metal ELF kernel linking — address overflow guard and `--lma-base` VMA/LMA split
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-17
 confirmed: 2026-12-17

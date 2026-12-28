@@ -2,9 +2,10 @@
 card_id: TC-263
 title: 按解码/渲染拆分 lang_disasm.c
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 confirmed: 2026-12-02
 related_adr: []
 related_task: [P22 可维护性]

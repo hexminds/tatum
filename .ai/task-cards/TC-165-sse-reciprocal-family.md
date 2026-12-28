@@ -1,11 +1,12 @@
 ---
 id: TC-165
 title: SSE/VEX 近似倒数与倒数平方根补码
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0117
 ---
 

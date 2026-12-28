@@ -2,9 +2,10 @@
 card_id: TC-230
 title: P20 第四十七批（首批）：APX PUSH2/POP2 的 EVEX map4 四形式
 level: L3
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0170]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-02, INV-03]

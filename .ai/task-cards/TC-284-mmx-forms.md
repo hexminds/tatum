@@ -2,9 +2,10 @@
 card_id: TC-284
 title: 补齐 SSSE3/SSE2 指令的 MMX 形式
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: -（复用既有 `mm,mm/m64` 类型词与 SSE NP 编码规格）
 related_task: 形式级缺口审计（TC-283）承接

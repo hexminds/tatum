@@ -2,9 +2,10 @@
 card_id: TC-131
 title: 诊断位置的源映射（修 BUG-025：lang 阶段的行号/文件归属）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-25
+completed: 2026-11-25
 related_adr: [ADR-0095, ADR-0063, ADR-0064, ADR-0071, ADR-0072]
 related_task: [TC-114, TC-108]
 related_inv: [INV-01]

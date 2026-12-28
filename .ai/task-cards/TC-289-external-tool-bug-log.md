@@ -2,9 +2,10 @@
 card_id: TC-289
 title: 外部工具缺陷台账移入 docs/external-tools
 level: L3
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-03
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: ADR-0203
 related_inv: INV-01

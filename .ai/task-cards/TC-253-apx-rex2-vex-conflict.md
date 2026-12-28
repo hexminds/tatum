@@ -2,9 +2,10 @@
 card_id: TC-253
 title: P21 批次十七：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 冲突诊断收口
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0190, ADR-0177, ADR-0143, ADR-0174]
 related_task: [P21 APX]
 related_inv: [INV-01, INV-06]

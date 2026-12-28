@@ -2,9 +2,10 @@
 card_id: TC-277
 title: 系统/虚拟化/厂商扩展：先定支持范围再补码
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-03
 confirmed: 2026-12-03
 related_adr: ADR-0202（支持范围与非目标）
 related_task: 指令覆盖普查 2026-12（TC-273…TC-279）

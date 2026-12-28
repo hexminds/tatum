@@ -2,9 +2,10 @@
 card_id: TC-388
 title: P27-M5 infrastructure optimizations — single-definition tables, in-memory SBuf preproc→lang pipeline, expansion statement cap
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-17
 confirmed: 2026-12-17
 related_adr: [ADR-0095, ADR-0097, ADR-0037, ADR-0038, ADR-0029, ADR-0003, ADR-0056]
 related_task: [P27-M5]

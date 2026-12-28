@@ -2,9 +2,10 @@
 card_id: TC-122
 title: NASM -f bin 下接受无类型 global/extern
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-24
 related_adr: [ADR-0086, ADR-0074, ADR-0033]
 related_task: [TC-121]
 related_inv: [INV-01]

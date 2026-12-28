@@ -2,9 +2,10 @@
 card_id: TC-386
 title: "P27-M2: lang `#macro` expansion-chain pool and traceback propagation into asm diagnostics, listings, and `-g` line tables"
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-17
 confirmed: 2026-12-17
 related_adr: [ADR-0242, ADR-0063, ADR-0064, ADR-0098, ADR-0106, ADR-0241]
 related_task: [P27-M2]

@@ -1,11 +1,12 @@
 ---
 task_id: TC-447
 title: "ADR-0270 Slice C: COFF COMDAT selection rules"
-status: Confirmed
+status: Done
 owner: funnyddq
 change_level: L2
 adr: ADR-0270
 created: 2026-12-27
+completed: 2026-12-27
 ---
 
 # TC-447 — ADR-0270 Slice C: COFF COMDAT selection rules

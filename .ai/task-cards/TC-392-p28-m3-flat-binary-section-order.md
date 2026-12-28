@@ -2,9 +2,10 @@
 card_id: TC-392
 title: P28-M3 — tatum-link flat binary output and light section ordering
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-17
 related_adr: [ADR-0246, ADR-0240, ADR-0245, ADR-0220, ADR-0222]
 related_task: [P28-M3]
 related_inv: [INV-01, INV-04, INV-07]

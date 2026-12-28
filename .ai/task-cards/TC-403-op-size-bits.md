@@ -2,9 +2,10 @@
 card_id: TC-403
 title: Return operand widths in bits from op_size
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-19
+completed: 2026-12-19
 confirmed: 2026-12-19
 related_adr: [ADR-0250]
 related_task: []

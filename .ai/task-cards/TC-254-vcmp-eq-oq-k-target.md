@@ -2,9 +2,10 @@
 card_id: TC-254
 title: `vcmpeq_oq*` 的 k 目标形式（关闭 ADR-0118 D3 接受缺口）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0191, ADR-0118, ADR-0074]
 related_task: [P21 NASM]
 related_inv: [INV-01, INV-06]

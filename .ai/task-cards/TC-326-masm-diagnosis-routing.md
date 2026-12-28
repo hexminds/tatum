@@ -2,9 +2,10 @@
 card_id: TC-326
 title: MASM 诊断归口：.FARDATA? 与语句头保留字
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0231, ADR-0217, ADR-0218]
 related_inv: [INV-01, INV-06]

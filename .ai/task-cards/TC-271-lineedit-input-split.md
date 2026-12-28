@@ -2,9 +2,10 @@
 card_id: TC-271
 title: 把 lineedit.c 的按键解析与平台层拆成独立编译单元
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 confirmed: 2026-12-02
 related_adr: [ADR-0104, ADR-0108]
 related_task: [P22 可维护性]

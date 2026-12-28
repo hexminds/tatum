@@ -2,9 +2,10 @@
 card_id: TC-175
 title: 文档角色模型、流程术语与新人上手
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 related_adr: [ADR-0128]
 related_task: [文档框架补强]
 related_inv: [INV-01]

@@ -2,9 +2,10 @@
 card_id: TC-106
 title: 默认前端改为汇编流水线，无 -o 时按输入名派生
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-22
+completed: 2026-11-22
 related_adr: [ADR-0072, ADR-0071, ADR-0070, ADR-0006, ADR-0039]
 related_task: [TC-105, TC-104]
 related_inv: [INV-01, INV-07]

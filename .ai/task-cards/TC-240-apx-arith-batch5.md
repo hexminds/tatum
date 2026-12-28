@@ -2,9 +2,10 @@
 card_id: TC-240
 title: P21 批次五：`arith` 其余成员的 EVEX 形式与 REX2 扩面
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0178, ADR-0174, ADR-0175, ADR-0176, ADR-0177]
 related_task: [P21 批次五]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

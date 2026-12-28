@@ -1,11 +1,12 @@
 ---
 id: TC-169
 title: PCLMULQDQ 别名族（8 个名字）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0121
 ---
 

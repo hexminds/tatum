@@ -2,9 +2,10 @@
 card_id: TC-321
 title: OMF 归档工具 tatum-ar
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0226]
 related_task: TC-320

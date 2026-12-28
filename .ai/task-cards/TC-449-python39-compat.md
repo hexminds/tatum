@@ -2,9 +2,10 @@
 card_id: TC-449
 title: Make Python scripts compatible with Python 3.9 by replacing write_text(newline=)
 level: L0
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: []
 related_task: []

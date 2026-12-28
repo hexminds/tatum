@@ -2,9 +2,10 @@
 card_id: TC-134
 title: 宏体诊断补宏定义处附注
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-25
+completed: 2026-11-25
 related_adr: [ADR-0098, ADR-0095, ADR-0063, ADR-0064, ADR-0097]
 related_task: [TC-131, TC-133]
 related_inv: [INV-01]

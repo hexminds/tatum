@@ -2,9 +2,10 @@
 card_id: TC-139
 title: -g 调试信息第二阶段：win32/win64 的 CodeView 8
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0101, ADR-0099]
 related_task: [T8]
 related_inv: [INV-01, INV-05, INV-08]

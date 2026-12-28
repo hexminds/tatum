@@ -1,11 +1,12 @@
 ---
 id: TC-162
 title: tatum-dbg 条件断点与内存观察点
-status: Completed
+status: Done
 level: L2
 phase: P18
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-11-29
 adr: ADR-0114
 ---
 

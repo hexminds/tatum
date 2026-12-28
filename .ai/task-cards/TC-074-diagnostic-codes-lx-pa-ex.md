@@ -2,9 +2,10 @@
 card_id: TC-074
 title: 诊断码推进第二批：LX / PA / EX 直接调用点
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0056]
 related_task: [TC-073 延续]
 related_inv: [INV-06]

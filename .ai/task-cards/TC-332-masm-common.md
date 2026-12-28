@@ -2,9 +2,10 @@
 card_id: TC-332
 title: MASM COMM 公共变量（未初始化存储）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-12
+completed: 2026-12-12
 related_adr: [ADR-0231]
 related_task: [B4]
 related_inv: [INV-01, INV-06, INV-08]

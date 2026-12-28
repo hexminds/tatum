@@ -2,9 +2,10 @@
 card_id: TC-237
 title: APX 批次三：add 的立即数形状（EVEX map4 的 ibs/iz）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0176]
 related_task: [P21 §2]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

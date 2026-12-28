@@ -2,9 +2,10 @@
 title: Translate ADR 0060-0069 to English
 card_id: TC-344
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-13
+completed: 2026-12-13
 confirmed: 2026-12-13
 ---
 

@@ -2,9 +2,10 @@
 card_id: TC-118
 title: `-f bin` 多节按 NASM 对齐拼接
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-23
+completed: 2026-11-23
 related_adr: [ADR-0082, ADR-0074, ADR-0054, ADR-0060]
 related_task: [TC-109]
 related_inv: [INV-01]

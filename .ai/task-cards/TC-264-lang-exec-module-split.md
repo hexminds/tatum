@@ -2,9 +2,10 @@
 card_id: TC-264
 title: 按值/表达式/宏/语句拆分 lang_exec.c
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 confirmed: 2026-12-02
 related_adr: []
 related_task: [P22 可维护性]

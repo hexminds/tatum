@@ -2,9 +2,10 @@
 card_id: TC-385
 title: "P27-M1b: lang `#import` isolated compile-time namespaces, `::` scope token, and declaration-only guardrail"
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-17
+completed: 2026-12-17
 confirmed: 2026-12-17
 related_adr: [ADR-0241, ADR-0037, ADR-0038]
 related_task: [P27-M1b]

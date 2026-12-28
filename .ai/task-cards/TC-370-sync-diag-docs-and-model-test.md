@@ -2,7 +2,7 @@
 card_id: TC-370
 title: Regenerate docs/diagnostics.md and update obsolete .model compact rejection test
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

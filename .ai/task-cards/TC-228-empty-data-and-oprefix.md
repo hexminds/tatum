@@ -2,9 +2,10 @@
 card_id: TC-228
 title: P20 第四十五批：空数据声明、空 org 与独立 o16/o32 前缀
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 related_adr: [ADR-0168]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-06]

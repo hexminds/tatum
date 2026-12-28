@@ -1,11 +1,12 @@
 ---
 task_id: TC-445
 title: "ADR-0270 Slice A: COFF short-import ordinal imports and Hint propagation"
-status: Confirmed
+status: Done
 owner: funnyddq
 change_level: L2
 adr: ADR-0270
 created: 2026-12-27
+completed: 2026-12-27
 ---
 
 # TC-445 — ADR-0270 Slice A: COFF short-import ordinal imports and Hint propagation

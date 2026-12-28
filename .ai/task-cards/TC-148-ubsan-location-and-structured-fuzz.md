@@ -2,9 +2,10 @@
 card_id: TC-148
 title: UBSan 源码行定位与 libFuzzer 结构化变异
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: [ADR-0107]
 related_task: [TC-099, TC-145]
 related_inv: [INV-05, INV-01]

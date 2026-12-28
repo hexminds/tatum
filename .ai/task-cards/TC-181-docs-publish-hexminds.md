@@ -2,9 +2,10 @@
 card_id: TC-181
 title: 文档中心统一发布到 hexminds.com
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 related_adr: []
 related_task: [文档框架补强]
 related_inv: [INV-07]

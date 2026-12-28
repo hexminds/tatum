@@ -1,11 +1,12 @@
 ---
 id: TC-205
 title: P20 第二十七批：AVX10.2 饱和转换与 AVX-512F 无符号转换补码
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0148
 ---
 

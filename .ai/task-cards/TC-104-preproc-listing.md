@@ -2,9 +2,10 @@
 card_id: TC-104
 title: 传统前端支持 -l，输出预处理清单
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-22
+completed: 2026-11-22
 related_adr: [ADR-0070, ADR-0064, ADR-0060]
 related_task: [TC-091, TC-096]
 related_inv: [INV-01, INV-07]

@@ -1,11 +1,12 @@
 ---
 id: TC-166
 title: vcmp 谓词别名全族（解析式别名入口）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0118
 ---
 

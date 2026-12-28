@@ -2,9 +2,10 @@
 task_id: TC-362
 title: ADR English translation batch 25 (0068, 0127) and program closure
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-15
+completed: 2026-12-15
 related_adr: ADR-0234
 ---
 

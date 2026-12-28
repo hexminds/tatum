@@ -2,9 +2,10 @@
 card_id: TC-117
 title: 标准宏包（`%use`、能力谓词与六个内嵌包）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-23
+completed: 2026-11-23
 related_adr: [ADR-0081, ADR-0074, ADR-0078, ADR-0080]
 related_task: [TC-110, TC-114, TC-116]
 related_inv: [INV-01]

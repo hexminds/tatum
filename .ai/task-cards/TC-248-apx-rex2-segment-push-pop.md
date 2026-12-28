@@ -2,9 +2,10 @@
 card_id: TC-248
 title: P21 批次十三：push/pop 段寄存器（fs/gs）的 REX2 支持
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0186, ADR-0185, ADR-0182, ADR-0181, ADR-0177, ADR-0017]
 related_task: [P21 §14]
 related_inv: [INV-01, INV-02, INV-03, INV-04]

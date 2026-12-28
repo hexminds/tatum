@@ -2,9 +2,10 @@
 card_id: TC-311
 title: tatum-link 第 4 阶段：PE32 / ELF32 / Mach-O 32 链接
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 confirmed: 2026-12-10
 related_adr: [ADR-0222, ADR-0219]
 related_task: ADR-0219 D5 第 4 阶段

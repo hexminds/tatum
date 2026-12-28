@@ -2,7 +2,7 @@
 card_id: TC-376
 title: P24-M6 COFF64 COMDAT selection and large-frame SEH unwind codes
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

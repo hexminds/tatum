@@ -2,9 +2,10 @@
 card_id: TC-144
 title: Tab 制表位宽度可配置与助记符默认配色修订
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0103]
 related_task: [TC-142, TC-143]
 related_inv: [INV-05]

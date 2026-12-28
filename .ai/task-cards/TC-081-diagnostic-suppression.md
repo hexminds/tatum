@@ -2,9 +2,10 @@
 card_id: TC-081
 title: 按码抑制诊断（--suppress / 配置项 / TATUM_SUPPRESS，ADR-0057）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0057, ADR-0056]
 related_task: [TC-080]
 related_inv: [INV-06]

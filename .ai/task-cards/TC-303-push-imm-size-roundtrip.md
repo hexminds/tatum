@@ -2,9 +2,10 @@
 card_id: TC-303
 title: push imm 的操作数尺寸表达与反汇编往返
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
+completed: 2026-12-10
 confirmed: 2026-12-10
 related_adr: [ADR-0215]
 related_task: ADR-0214 D5 / ADR-0181 D6 的 push imm 往返缺口

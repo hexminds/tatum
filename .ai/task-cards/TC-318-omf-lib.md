@@ -2,9 +2,10 @@
 card_id: TC-318
 title: 16 位 OMF Microsoft Library 按需拉取
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0223]
 related_task: TC-317

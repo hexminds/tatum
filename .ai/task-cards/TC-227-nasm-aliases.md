@@ -2,9 +2,10 @@
 card_id: TC-227
 title: P20 第四十四批：NASM 别名与 movsxd r32 补口
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 related_adr: [ADR-0167]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-03, INV-04]

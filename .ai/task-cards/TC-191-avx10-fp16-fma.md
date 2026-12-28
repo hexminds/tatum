@@ -1,11 +1,12 @@
 ---
 id: TC-191
 title: P20 第十四批：AVX512-FP16 FMA 族
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0134
 ---
 

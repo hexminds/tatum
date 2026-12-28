@@ -2,9 +2,10 @@
 card_id: TC-320
 title: 32 位 OMF 读入与 PE32 链接
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0225]
 related_task: TC-319

@@ -2,9 +2,10 @@
 card_id: TC-068
 title: `8C` 的内存形式收回 `m16`（BUG-023 修复）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-20
+completed: 2026-11-20
 related_adr: [ADR-0018, ADR-0054]
 related_task: [P8]
 related_inv: [INV-01]

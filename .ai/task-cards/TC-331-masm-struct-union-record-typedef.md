@@ -2,7 +2,7 @@
 card_id: TC-331
 title: MASM STRUCT/STRUC/UNION/RECORD/TYPEDEF 类型与结构
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-11
 confirmed: 2026-12-11

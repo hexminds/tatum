@@ -1,11 +1,12 @@
 ---
 task_id: TC-446
 title: "ADR-0270 Slice B: ELF32 .a static archives in tatum-ar and tatum-link"
-status: Confirmed
+status: Done
 owner: funnyddq
 change_level: L2
 adr: ADR-0270
 created: 2026-12-27
+completed: 2026-12-27
 ---
 
 # TC-446 — ADR-0270 Slice B: ELF32 `.a` static archives in `tatum-ar` and `tatum-link`

@@ -2,9 +2,10 @@
 card_id: TC-325
 title: OMF 32 位段基址重定位 LOC=13
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-11
+completed: 2026-12-11
 confirmed: 2026-12-11
 related_adr: [ADR-0230]
 related_task: TC-324

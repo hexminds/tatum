@@ -2,9 +2,10 @@
 card_id: TC-257
 title: 补齐 VPCLMULQDQ 的 EVEX 128/256 位形式
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0194, ADR-0121, ADR-0074]
 related_task: [P20 AVX-512]
 related_inv: [INV-01, INV-03, INV-04]

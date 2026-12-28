@@ -2,9 +2,10 @@
 card_id: TC-146
 title: 清单（-l）展开链调用点、循环序号与 nobits 占用
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-27
+completed: 2026-11-27
 related_adr: [ADR-0106]
 related_task: [TC-091, TC-093, TC-094]
 related_inv: [INV-05]

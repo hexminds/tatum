@@ -2,9 +2,10 @@
 card_id: TC-151
 title: 清理词法 DFA 计划的四条 deferred minors
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: []
 related_task: [docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md §实施记录]
 related_inv: [INV-01, INV-05]

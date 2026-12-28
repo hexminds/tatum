@@ -2,9 +2,10 @@
 card_id: TC-076
 title: 诊断码推进第四批：SY / OB 两个前缀清零
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-21
+completed: 2026-11-21
 related_adr: [ADR-0056]
 related_task: [TC-073, TC-074, TC-075 延续]
 related_inv: [INV-06]

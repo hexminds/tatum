@@ -1,11 +1,12 @@
 ---
 id: TC-201
 title: P20 第二十三批：AVX-VNNI VEX 族
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0144
 ---
 

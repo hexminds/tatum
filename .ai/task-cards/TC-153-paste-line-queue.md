@@ -2,9 +2,10 @@
 card_id: TC-153
 title: 粘贴按行排队：多行粘贴切分为逐行提交
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: [ADR-0109]
 related_task: [P17]
 related_inv: [INV-01]

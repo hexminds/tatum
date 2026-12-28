@@ -2,7 +2,7 @@
 card_id: TC-330
 title: MASM DF/DT/DO/DY/DZ 宽度与浮点字面量
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-11
 confirmed: 2026-12-11

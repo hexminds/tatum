@@ -2,9 +2,10 @@
 card_id: TC-154
 title: 粘贴排队行显示行首位置提示（1/3）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: [ADR-0110]
 related_task: [P17]
 related_inv: [INV-01]

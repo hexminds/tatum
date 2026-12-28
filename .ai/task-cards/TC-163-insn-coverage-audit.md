@@ -1,11 +1,12 @@
 ---
 id: TC-163
 title: 指令覆盖审计的判据、脚本与报告
-status: Confirmed
+status: Done
 level: L2
 phase: P19
 owner: funnyddq
 created: 2026-11-29
+completed: 2026-11-30
 adr: ADR-0115
 ---
 

@@ -2,7 +2,7 @@
 card_id: TC-365
 title: MASM B6 segment models, startup directives, and object output
 level: L3
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

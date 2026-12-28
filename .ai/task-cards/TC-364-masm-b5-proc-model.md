@@ -2,7 +2,7 @@
 card_id: TC-364
 title: MASM B5 procedure model (PROC params, LOCAL, USES, PROTO, INVOKE)
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

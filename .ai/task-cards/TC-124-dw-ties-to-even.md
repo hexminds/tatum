@@ -2,9 +2,10 @@
 card_id: TC-124
 title: db/dw 浮点舍入改为 round-half-even
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-24
+completed: 2026-11-24
 related_adr: [ADR-0088, ADR-0087, ADR-0074]
 related_task: [TC-123]
 related_inv: [INV-01]

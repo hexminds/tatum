@@ -2,9 +2,10 @@
 card_id: TC-133
 title: 让词法诊断（LX…）报源坐标
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-25
+completed: 2026-11-25
 related_adr: [ADR-0097, ADR-0095, ADR-0063, ADR-0064]
 related_task: [TC-131]
 related_inv: [INV-01]

@@ -2,9 +2,10 @@
 card_id: TC-400
 title: Add Tier A assembly-time operand and target introspection builtins
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-19
+completed: 2026-12-19
 confirmed: 2026-12-19
 related_adr: [ADR-0250]
 related_task: []

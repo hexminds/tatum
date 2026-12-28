@@ -2,9 +2,10 @@
 card_id: TC-238
 title: 会话启动上下文瘦身：status 压降、context-map、会话归档与体积门禁
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: []
 related_task: [维护性事项 / P0+P1 上下文优化]
 related_inv: [INV-01, INV-02]

@@ -2,9 +2,10 @@
 card_id: TC-224
 title: P20 第四十一批：AVX-512 EVEX 尾差（6 行扩宽 + 4 行新增）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 related_adr: [ADR-0164]
 related_task: [P20 §12]
 related_inv: [INV-01, INV-03, INV-04]

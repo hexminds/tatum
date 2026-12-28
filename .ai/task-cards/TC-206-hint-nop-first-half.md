@@ -1,11 +1,12 @@
 ---
 id: TC-206
 title: P20 第二十八批：HINT_NOP 保留 NOP 族补口（hint_nop1～hint_nop20）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0149
 ---
 

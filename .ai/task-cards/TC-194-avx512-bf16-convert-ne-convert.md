@@ -1,11 +1,12 @@
 ---
 id: TC-194
 title: P20 第十七批：AVX512-BF16 转换与 AVX-NE-CONVERT
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0137
 ---
 

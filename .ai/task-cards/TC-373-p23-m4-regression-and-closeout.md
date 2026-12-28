@@ -2,7 +2,7 @@
 card_id: TC-373
 title: P23-M4 regression unit test, test-cases doc sync, and close Phase P23
 level: L0
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

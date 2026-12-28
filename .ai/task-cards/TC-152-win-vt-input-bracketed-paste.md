@@ -2,9 +2,10 @@
 card_id: TC-152
 title: Windows raw 输入改用 VT 字节流以支持括号粘贴（BUG-028）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: [ADR-0108]
 related_task: [BUG-028 / TC-143 / TC-150]
 related_inv: [INV-01, INV-05]

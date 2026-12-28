@@ -2,9 +2,10 @@
 card_id: TC-150
 title: 修复折行重绘时旧行残影（BUG-027）
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: [ADR-0104]
 related_task: [BUG-027 / TC-143]
 related_inv: [INV-01, INV-05]

@@ -2,9 +2,10 @@
 card_id: TC-149
 title: 修复 clang-cl fuzz 树链接并验证结构化变异
 level: L1
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-28
+completed: 2026-11-28
 related_adr: [ADR-0105, ADR-0107]
 related_task: [TC-145, TC-148]
 related_inv: [INV-05]

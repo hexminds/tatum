@@ -2,7 +2,7 @@
 card_id: TC-374
 title: P24-M5 COFF .lib static archives and import libraries (tatum-link & tatum-ar)
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-12-15
 confirmed: 2026-12-15

@@ -1,11 +1,12 @@
 ---
 id: TC-199
 title: P20 第二十二批：XSAVE64 遗留与 MOVRS/PREFETCHI 访存小族
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-11-30
+completed: 2026-11-30
 adr: ADR-0142
 ---
 

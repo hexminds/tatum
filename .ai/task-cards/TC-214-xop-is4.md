@@ -1,11 +1,12 @@
 ---
 id: TC-214
 title: P20 第三十五批：XOP /is4 四操作数族（VPCMOV/VPPERM/VPMAC）
-status: Confirmed
+status: Done
 level: L2
 phase: P20
 owner: funnyddq
 created: 2026-12-01
+completed: 2026-12-01
 adr: ADR-0156
 ---
 

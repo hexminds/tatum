@@ -2,9 +2,10 @@
 card_id: TC-249
 title: P21 批次十四：32 位 EGPR 地址（r16d–r31d 与 0x67）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-02
+completed: 2026-12-02
 related_adr: [ADR-0187, ADR-0186, ADR-0185, ADR-0184, ADR-0023, ADR-0177]
 related_task: [P21 §15]
 related_inv: [INV-01, INV-02, INV-03, INV-04]
