@@ -635,3 +635,9 @@
 - **`ExecCpu.gpr[]` 只有 16 个槽位（AX..DI + R8..R15），而 `EXEC_R8..EXEC_R15` 枚举值是 14..21**：`exec.h` 的 `exec_reg_index` 编号空间把 CS..FLAGS 排在 8..13，测试里写 `g_cpu.gpr[EXEC_R11]` 会越界写（Debug 下直接崩溃且无 FAIL 输出）；R8–R15 在 `gpr` 中固定为 `gpr[8..15]`，测试直接用常量下标或经 `exec_reg_set`。出处：TC-478 Slice B 实施轮（`tests/unit/test_exec.c`）。
 
 - **`exec_step` 的写回调只在 `old_byte != new_byte` 时投递**：测试用写回调验证 `inject_irq`/`set_state` 重入时，若目标内存与待写值相同（如 EAX=0 写已为 0 的地址、压栈返回 IP 的低/高字节含 0），回调不会触发，相关 `reentrant_*_rc` 保持 0 而被误判为未拒绝；夹具需保证写入值每个字节都非零/与旧值不同，并显式断言回调次数。出处：TC-478 Slice C/D 实施轮（`tests/unit/test_tatum_embed.c`）。
+
+- **IVT 帧投递的写回调按「首次触达顺序」而非地址升序到达**：`ivt_deliver` 依次写 FLAGS（`SP-2`）、CS（`SP-4`）、IP（`SP-6`），所以回调地址顺序是 `SP-2, SP-1, SP-4, SP-5, SP-6, SP-7`；且压栈的 IP/CS 常含 0x00 字节，若栈槽原值为 0，这些字节因 `old == new` 被抑制（6 字节只剩 4 次回调）。要断言 6 字节帧，先把栈槽填 `0xFF` 再断言回调次数与顺序。出处：TC-479 Slice C 实施轮（`tests/unit/test_exec.c`、`tests/unit/test_tatum_embed.c`）。
+
+- **16 位移位计数按 5 位掩码（`& 0x1F`），CL=16 并不等于 0**：`shl ax, cl` 在 CL=16 时执行 16 次移位（结果 0、CF=原 bit0），掩码为 0 的无操作要测 CL=32（或 `imm8` 为 32）；64 位操作数才用 6 位掩码。设计卡示例若写「CL=16 掩码为 0」按 SDM/ADR 规则修正测试取值。出处：TC-479 Slice A 实施轮（`tests/unit/test_exec.c`）。
+
+- **`EXEC_ERR_FAULT` 是唯一提交状态的非常规结果**：`exec_step_core` 的 `done:` 对它单独走 `commit_step_writes` 并清 `step_err`/`step_data_bytes`/`step_port_accesses` 后直接返回，不递增 `insn_count`/`cycle_count`，也不回滚；只有段式 16 位模式的两处 profile 门控 `#UD` 会进入该路径，其它非 OK 结果仍必须 `memcmp` 全零变化。出处：TC-479 Slice C 实施轮（`src/exec.c`、`docs/design-execution-engine.md` §2.7）。

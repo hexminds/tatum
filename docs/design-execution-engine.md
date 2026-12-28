@@ -1,7 +1,7 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.12
+version: 0.13
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -27,13 +27,15 @@ TC-477 (ADR-0284) adds the Phase 2 embedding features on the same engine: `ExecC
 
 TC-478 (ADR-0285) adds the Phase 3 embedding features on the same engine: host port I/O hooks (`IN`/`OUT` imm8 and `DX` forms), host trap overrides for `INT n`/`INT3`/64-bit `SYSCALL`, real-mode IVT delivery for `INT`/`INT3`/`IRET` with `STI`/`CLI`, single-vector interrupt injection (`exec_inject_irq`), deterministic `insn_count`/`cycle_count`, halted enforcement in all modes, and an architectural state snapshot (`TatumEmbedCpuState` get/set) (§2.3–§2.6, §6.4).
 
+TC-479 (ADR-0286) adds the Phase 4 embedding features on the same engine: integer ALU completion (`AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`, `SHL`/`SHR`/`SAR`, `LEA`, group-1 immediates), `PUSHF`/`POPF`, `INTO`, segment-register `MOV`/`PUSH`/`POP`, and real-mode `#UD` delivery through IVT vector 6 with the new `EXEC_ERR_FAULT` result (§2.7, §6.5).
+
 ### 1.2 Explicit non-goals
 
 | Not doing | Reason |
 | --- | --- |
 | JIT / calling host CPU execution | ADR-0112 §3: cross-platform determinism (INV-08) cannot be guaranteed |
 | Vector instructions (MMX/SSE/AVX/VEX/EVEX) | ADR-0112 §2 item 4: phased rollout, integers first |
-| System I/O, interrupts, protected mode, paging | No device model: port I/O and traps are host callbacks only (`NULL` rejects the step); Phase 3 adds real-mode IVT delivery (`INT`/`INT3`/`IRET`), `STI`/`CLI`, single-vector IRQ injection and 64-bit `SYSCALL` host traps in `tatum_embed` (ADR-0285, §2.3–§2.4). Vectored `#UD`, PIC/APIC, protected mode and paging remain out of scope |
+| System I/O, interrupts, protected mode, paging | No device model: port I/O and traps are host callbacks only (`NULL` rejects the step); Phase 3 adds real-mode IVT delivery (`INT`/`INT3`/`IRET`), `STI`/`CLI`, single-vector IRQ injection and 64-bit `SYSCALL` host traps in `tatum_embed` (ADR-0285, §2.3–§2.4); Phase 4 adds real-mode `#UD` delivery through IVT vector 6 (ADR-0286, §2.7). PIC/APIC, protected mode and paging remain out of scope |
 | Full 32/64-bit address space | `tatum-dbg` images are still only 64 KiB (memory access wraps with low 16 bits); `tatum_embed` can configure a flat `mem_size >= 64 KiB` (default `0x110000`, covering VGA `0xA0000`/`0xB8000`) with strict bounds instead of wrapping (ADR-0281, §2.1); registers retain full width |
 | Segmented address translation (default) | Default model stays DOS DEBUG-style flat (CS=DS=ES=SS=0, linear address = offset). Opt-in 16-bit real-mode `seg << 4` translation with A20 is available through `tatum_embed` (ADR-0284, §2.2); protected-mode descriptors/selectors/paging and 32/64-bit segment bases (FS/GS) remain out of scope |
 | Floating point / x87 | Same as above, outside the integer subset |
@@ -95,6 +97,14 @@ Add a separate module `src/exec.{h,c}`:
 - `struct_size` follows the config convention: `0` means the current size; a smaller non-zero size reads/writes only that many leading bytes (missing trailing fields read as zero for `set_state` and are not written by `get_state`); larger than `sizeof` is rejected with `-1`.
 - `tatum_embed_cpu_set_state` validates `bits == handle bits` and `halted` in `{0, 1}`, masks `ip` to the mode width, copies `gpr`/`seg` raw, and rejects calls during a step/callback (`in_step`) with `-1` and no state change. Memory, profile, segmented mode, A20, callbacks and `initial_sp` are host-owned and untouched by `get_state`/`set_state`; reset preserves callbacks and zeroes counters.
 
+### 2.7 Phase 4 instruction semantics (TC-479 / ADR-0286)
+
+- **Integer ALU completion**: `AND`/`OR`/`XOR` (`08..0D`, `20..25`, `30..35`), `TEST` (`84/85`, `A8/A9`, `F6 /0 /1`, `F7 /0 /1`), `NOT` (`F6 /2`, `F7 /2`), `NEG` (`F6 /3`, `F7 /3`), `SHL`/`SHR`/`SAR` (`C0/C1`, `D0/D1`, `D2/D3` with `/4`, `/5`, `/7`), `LEA` (`8D /r`) and group-1 immediates (`80 /0 /1 /4..7`, `81`, `83`). Logic/test flags clear `CF`/`OF`, derive `SF`/`ZF`/`PF` from the result and leave `AF` unchanged; `NOT` leaves all flags unchanged; `NEG` uses the `SUB 0 - operand` flags with `CF = (operand != 0)`. Shift counts are masked to 5 bits (6 for 64-bit operands); a zero count leaves value and flags untouched (the destination is still accessed), `CF` is the last bit shifted out, `SF`/`ZF`/`PF` follow the result, `AF` is unchanged, and `OF` updates only for count 1 (`SHL`: `MSB(result) ^ CF`; `SHR`: `MSB(original)`; `SAR`: 0). Counts at or above the operand size follow the same per-bit simulation (`SHL`/`SHR` result 0, `SAR` sign fill). `LEA` writes the effective address computed by `decode_modrm` at `md.width` and adds no data bytes. `ADC`/`SBB`, rotates (`/0..3`, `/6`), `F6/F7 /4..7` and the `LEA` register form return `EXEC_ERR_UNSUPPORTED` with zero state change.
+- **`PUSHF`/`POPF`** (`9C`/`9D`): stack slot is `md.stack_w` (2 in 16-bit mode or with `66`, 4 in 32-bit, 8 in 64-bit); `PUSHF` pushes the 16-bit `FLAGS` zero-extended; `POPF` writes the popped low 16 bits into `FLAGS` (all 16 modeled bits including `IF`/`TF`/`DF`, no privilege checks) and advances `SP` by the slot width. Cycle = `1 + slot`.
+- **`INTO`** (`CE`): `OF=0` is a one-byte no-op; in 64-bit mode the opcode is invalid (`EXEC_ERR_UNSUPPORTED`, zero state change); with `OF=1` it behaves like `INT 4` through the shared `int_deliver` helper (trap hook first with `EXEC_TRAP_INT` vector 4, else segmented 16-bit IVT frame with the next `IP`, else unsupported).
+- **Segment registers**: `8C /r` (`MOV r/m16, Sreg`) and `8E /r` (`MOV Sreg, r/m16`) always use a 16-bit operand regardless of `66`/`REX.W`; `8C` accepts reg 0..3, `8E` accepts ES/SS/DS (reg 1 CS load is unsupported), and FS/GS/reserved reg fields return `EXEC_ERR_UNSUPPORTED`. `PUSH ES/CS/SS/DS` (`06/0E/16/1E`) and `POP ES/SS/DS` (`07/17/1F`) exist in 16/32-bit modes only (64-bit returns `EXEC_ERR_UNSUPPORTED`); they push/pop the 16-bit segment value zero-extended to `md.stack_w`, and loading `SS` does not model the one-instruction interrupt shadow. FS/GS forms remain out of scope.
+- **Real-mode `#UD` delivery** (`EXEC_ERR_FAULT = 8`, `TATUM_EMBED_EXEC_FAULT`): both `#UD` sites (the mode-baseline profile gate and the `CPUID` `i486` gate) route through `raise_ud(c, snap_ip, &new_ip)`. In segmented 16-bit mode the fault is delivered through IVT vector 6 (`FLAGS`/`CS`/faulting instruction start `snap_ip` pushed on the `SS` stack, `IF`/`TF` cleared, `IP`/`CS` loaded from `IVT[6]`), ignoring `IF` and never consulting the trap hook; the step returns `EXEC_ERR_FAULT`, commits the 6 frame bytes to the write callbacks (first-touch order) and leaves `insn_count`/`cycle_count` unchanged. Flat and 32/64-bit modes keep `EXEC_ERR_UD` with zero state change. Stack bounds failure returns `EXEC_ERR_MEM_RANGE` with full rollback and zero callbacks; off-whitelist opcodes and invalid forms never deliver.
+
 ## 3. Register model
 
 `ExecCpu` stores general-purpose registers internally at 64-bit width, and read/write width is determined by `bits`:
@@ -117,6 +127,10 @@ Per SDM Vol.1 §3.4.3 and each instruction page's Flags Affected section:
 - `ADD` / `SUB` / `CMP`: compute CF (unsigned carry/borrow), OF (signed overflow), SF (result's top bit), ZF (all zero), PF (even number of 1 bits in the low 8 bits), AF (low-nibble carry/borrow) by width.
 - `INC` / `DEC`: change OF/SF/ZF/AF/PF, **not CF**.
 - `MOV` / `PUSH` / `POP` / `JMP` / `Jcc` / `CALL` / `RET` / `NOP` / `HLT`: no flag changes.
+- `AND` / `OR` / `XOR` / `TEST`: `CF=0`, `OF=0`, `SF`/`ZF`/`PF` from the result; `AF` is undefined in the SDM and stays unchanged.
+- `NOT`: no flag changes. `NEG`: flags as `SUB 0 - operand`, `CF = (operand != 0)`.
+- `SHL` / `SHR` / `SAR`: `CF` = last bit shifted out, `SF`/`ZF`/`PF` from the result, `AF` unchanged; `OF` only for count 1 (`SHL`: `MSB(result) ^ CF`, `SHR`: `MSB(original)`, `SAR`: 0); masked count 0 leaves value and flags unchanged (SDM Vol.2 `SAL`/`SAR`/`SHL`/`SHR` pages).
+- `LEA`, `PUSHF`, segment-register `MOV`/`PUSH`/`POP`, `INTO` with `OF=0`: no flag changes; `POPF` restores all 16 bits from the stack; `INTO` with `OF=1` clears `IF`/`TF` on IVT delivery like `INT`.
 - `Jcc` uses the above flags per the condition table on SDM's `Jcc` page; `JCXZ` is not in this batch.
 
 ## 5. Single-step semantics
@@ -147,7 +161,16 @@ The opcode column is cross-checked bidirectionally against the Opcode tables of 
 | `JMP rel8` / `rel16` | `EB cb` / `E9 cw` | signed relative displacement | unchanged |
 | `Jcc rel8` | `70..7F cb` | JO/NO/JB/JAE/JZ/JNZ/JBE/JA/JS/JNS/JP/JNP/JL/JGE/JLE/JG | unchanged |
 | `CALL rel16` / `RET` | `E8 cw` / `C3` | 16-bit stack | unchanged |
-| `PUSH` / `POP` r16 | `50+r` / `58+r` | segment-register forms not in this batch | unchanged |
+| `PUSH` / `POP` r16 | `50+r` / `58+r` | segment-register forms in §6.5 | unchanged |
+| `AND` / `OR` / `XOR` / `TEST` | `08..0D`, `20..25`, `30..35`, `84/85`, `A8/A9`, `F6 /0 /1`, `F7 /0 /1` | r/m↔r, accumulator and r/m immediates | per §4 |
+| `NOT` / `NEG` | `F6 /2` · `F7 /2`; `F6 /3` · `F7 /3` | group 3 | unchanged / per §4 |
+| `SHL` / `SHR` / `SAR` | `C0/C1`, `D0/D1`, `D2/D3` | `/4`, `/5`, `/7` only; count mask 5 bits (6 for 64-bit) | per §4 |
+| `LEA r, m` | `8D /r` | memory form only (`mod != 11`) | unchanged |
+| Group-1 `ADD`/`OR`/`AND`/`SUB`/`XOR`/`CMP` r/m, imm | `80 /0 /1 /4..7`, `81`, `83` | `/2` ADC and `/3` SBB unsupported | per §4 |
+| `PUSHF` / `POPF` | `9C` / `9D` | stack slot 2/4/8 bytes (§2.7) | unchanged / all 16 bits from stack |
+| `INTO` | `CE` | 16/32-bit; vector 4 on `OF=1` | per §4 (INT frame) |
+| `MOV r/m16, Sreg` · `MOV Sreg, r/m16` | `8C` / `8E` | ES/CS/SS/DS; `8E` CS load unsupported | unchanged |
+| `PUSH` / `POP` Sreg | `06/0E/16/1E` / `07/17/1F` | 16/32-bit only; FS/GS out of scope | unchanged |
 | `IN` / `OUT` `AL`\|`AX`\|`EAX`, `imm8` | `E4`–`E7` | host port hook; width 1/2/4 (§2.3) | unchanged |
 | `IN` / `OUT` `AL`\|`AX`\|`EAX`, `DX` | `EC`–`EF` | host port hook; port = low 16 bits of `DX` | unchanged |
 | `INT imm8` / `INT3` | `CD ib` / `CC` | host trap or real-mode IVT frame (segmented 16-bit) | IF/TF cleared on IVT delivery |
@@ -182,12 +205,20 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 - Opcodes and semantics follow SDM Vol.2 pages `IN`, `OUT`, `INT n`, `INT3`, `IRET`, `STI`, `CLI`, `SYSCALL`: `IN`/`OUT` port width is 8/16/32 (no 64-bit form; `REX.W` ignored), `INT`/`INT3` push `FLAGS`/`CS`/`IP` and clear `IF`/`TF` (SDM Vol.1 §6.4), `IRET` restores all 16 flag bits, `SYSCALL` is 64-bit only.
 - `IN`/`OUT` exist since 8086 and the trap/flag instructions are baseline per mode; no new `CpuDef` feature key or profile gate is added, and `#UD` profile gating is unchanged (never consults the trap hook).
 
+### 6.5 Phase 4 instructions (TC-479 / ADR-0286)
+
+- Opcodes and semantics follow SDM Vol.2 pages `AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`/`SAL`/`SAR`/`SHL`/`SHR`/`LEA`/`PUSHF`/`POPF`/`INTO`/`MOV`/`PUSH`/`POP`: every form is baseline for all modes, so no new `CpuDef` feature key is added.
+- Group-1 `80/81/83` accepts `/0` ADD, `/1` OR, `/4` AND, `/5` SUB, `/6` XOR and `/7` CMP; `ADC` (`/2`) and `SBB` (`/3`) remain unsupported with zero state change. `81` uses a 16-bit immediate at 16-bit width and a 32-bit immediate sign-extended to 64 bits in 64-bit mode; `83` sign-extends its `imm8` and masks to the operand width so flag carry/borrow stays width-correct.
+- Shift/rotate opcodes accept only `/4` SHL, `/5` SHR and `/7` SAR; rotates (`/0..3`), `/6`, and `F6/F7` extensions `/4..7` return `EXEC_ERR_UNSUPPORTED` with zero state change. `LEA` (`8D`) rejects `mod=11` with `EXEC_ERR_UNSUPPORTED`.
+- Segment-register instructions map ModRM/opcode numbering (`0=ES, 1=CS, 2=SS, 3=DS`) onto `ExecCpu.seg[]` (`CS=0, DS=1, ES=2, SS=3`); `8C`/`8E` force a 16-bit operand, `8E` rejects reg 1 (CS load) and both reject FS/GS/reserved reg fields; `PUSH`/`POP` Sreg exist in 16/32-bit modes only and `0F A0` (`PUSH FS`) stays unsupported.
+- Real-mode `#UD` delivery: in segmented 16-bit mode `raise_ud` delivers vector 6 with the faulting instruction start (`snap_ip`, before any prefixes) as the pushed `IP`; the delivered frame is committed and returned as `EXEC_ERR_FAULT` (`8`), while flat/32/64-bit modes keep `EXEC_ERR_UD`. Bounds failure rolls back as `EXEC_ERR_MEM_RANGE`; `#UD` never consults the trap hook.
+
 ## 7. Unsupported instructions and diagnostic conventions
 
 - Add `DB012` (error): `T` encounters an off-whitelist instruction, truncated instruction, unsupported prefix or out-of-bounds memory access; during TC-159 it is also used for non-16-bit widths. The message distinguishes the cause.
 - Add `DB013` (error): `G` continuous execution exceeds the step cap (1,000,000 instructions) — prevents an infinite loop from hanging the interactive debugger; stopping at a breakpoint or HLT does not count as failure.
 - On failure `IP` is unchanged, registers (including flags) and memory unchanged; one diagnostic is printed and control returns to command mode.
-- `ExecResult` appends `EXEC_ERR_MEM_RANGE = 5` after the existing values `0..4` (ADR-0281); `exec_result_message(EXEC_ERR_MEM_RANGE)` returns `memory access outside configured flat memory`. `EXEC_ERR_UD = 6` is appended after it (ADR-0284); `exec_result_message(EXEC_ERR_UD)` returns `undefined instruction for configured CPU profile`. `EXEC_ERR_IRQ_MASKED = 7` is appended by ADR-0285; `exec_result_message(EXEC_ERR_IRQ_MASKED)` returns `interrupt masked by IF=0`. The embedding API returns these codes verbatim as `TATUM_EMBED_EXEC_*`.
+- `ExecResult` appends `EXEC_ERR_MEM_RANGE = 5` after the existing values `0..4` (ADR-0281); `exec_result_message(EXEC_ERR_MEM_RANGE)` returns `memory access outside configured flat memory`. `EXEC_ERR_UD = 6` is appended after it (ADR-0284); `exec_result_message(EXEC_ERR_UD)` returns `undefined instruction for configured CPU profile`. `EXEC_ERR_IRQ_MASKED = 7` is appended by ADR-0285; `exec_result_message(EXEC_ERR_IRQ_MASKED)` returns `interrupt masked by IF=0`. `EXEC_ERR_FAULT = 8` is appended by ADR-0286; `exec_result_message(EXEC_ERR_FAULT)` returns `instruction fault delivered through real-mode IVT`; it is the only non-`EXEC_OK` result that commits state (the delivered frame, §2.7). The embedding API returns these codes verbatim as `TATUM_EMBED_EXEC_*`.
 - `U` still displays the same bytes per the disassembler's conventions (possibly a valid x86 instruction); the two are not contradictory: `U` answers "what instruction is this", `T` answers "can this engine execute it".
 
 ## 8. tatum-dbg command contract
@@ -235,6 +266,7 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 | C unit test `test_tatum_embed` | Embedding API assembly/disassembly wrapper, configurable flat memory (VGA `0xB8000`, bounds rollback) and commit-only coalesced write callbacks | ADR-0281 contract + CLI byte comparison + SDM-derived state |
 | C unit tests `test_exec` / `test_tatum_embed` | CPU profile gate/`EXEC_ERR_UD` rollback, `CPUID` leaves per profile, segmented real-mode defaults/overrides/A20, public anatomy spans | ADR-0284 D2–D5 + SDM Vol.2 `CPUID`/ModRM tables + `tools/cpus.dat` closures |
 | C unit tests `test_exec` / `test_tatum_embed` | Port I/O hooks and width/rejection, trap override and IVT frame/`IRET`/`STI`/`CLI`/`SYSCALL`, `inject_irq` masked/wake/rollback, halted in all modes, deterministic counters, state snapshot and `struct_size` prefixes | ADR-0285 D2–D5 + SDM Vol.1 §6.4 / Vol.2 instruction pages + manual derivation |
+| C unit tests `test_exec` / `test_tatum_embed` | Integer ALU completion (`AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`, shifts, `LEA`, group-1), `PUSHF`/`POPF`, `INTO`, segment `MOV`/`PUSH`/`POP`, real-mode `#UD` delivery and `EXEC_ERR_FAULT` | ADR-0286 D1–D4 + SDM Vol.2 instruction pages + NASM 3.02 byte checks + manual derivation |
 | Python black-box `unit_tests_dbg.py` | Existing `R`/`T` cases, `G` to HLT, breakpoints and DB013 step cap | Line-by-line stdout + stderr code + rc |
 | Regression | Debug/Release full CTest, all `tatum` goldens, diagnostic-code gate | Zero change |
 
@@ -247,4 +279,5 @@ New tests must go red first then green; `tests/test-cases.cmake` and generated d
 3. **TC-475 (landed)**: `exec_init_mem` configurable flat memory, bounds/rollback and commit-only write callbacks for the headless embedding API (ADR-0281, §2.1).
 4. **TC-477 (landed)**: encoding anatomy, CPU profile gating/`CPUID`, segmented real mode and A20 (ADR-0284, §2.2, §6.3).
 5. **TC-478 (landed)**: embedding Phase 3 — port I/O hooks, trap overrides, real-mode IVT frame/`IRET`/`STI`/`CLI`/`SYSCALL`, `inject_irq`, deterministic counters, halted in all modes and state snapshot (ADR-0285, §2.3–§2.6, §6.4).
-6. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.
+6. **TC-479 (landed)**: embedding Phase 4 — integer ALU completion, `PUSHF`/`POPF`, `INTO`, segment-register instructions and real-mode `#UD` delivery (ADR-0286, §2.7, §6.5).
+7. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.

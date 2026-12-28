@@ -2,7 +2,7 @@
 card_id: TC-479
 title: Headless C11 embedding API Phase 4 (real-mode #UD delivery, flag/segment instructions and integer ALU completion)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -246,27 +246,31 @@ Normative decisions are `ADR-0286` D1–D5.
 
 ## Acceptance
 
-- [ ] `ADR-0286` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0286` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_arch_docs.py` passes; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-Phase-4 paths verified; `int 0x21` flat-mode
+- [x] Byte-identical outputs for existing non-Phase-4 paths verified; `int 0x21` flat-mode
       `DB012` behavior unchanged
-- [ ] Controlled docs bumped once each (`design-execution-engine.md` §1.2 non-goal amendment and
+- [x] Controlled docs bumped once each (`design-execution-engine.md` §1.2 non-goal amendment and
       §10 plan, `high-level-design.md`); zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-479`, `handoff-practices.md` updated or explicitly "none"
+- [x] Card `Done`, session cites `TC-479`, `handoff-practices.md` updated or explicitly "none"
 - [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
 
 ## Documents to Sync
 
-- [ ] `docs/design-execution-engine.md` (`+0.1`): §1.2 non-goals amendment, §2 new §2.7 Phase 4
-      semantics, §4 flag semantics additions, §6 whitelist table + §6.5 Phase 4, §7 result code
-      `EXEC_ERR_FAULT`, §9 verification row, §10 phased plan item and "Not planned" renumber
-- [ ] `docs/high-level-design.md` (`+0.1`): `tatum_embed` Phase 4 surface and result code
-- [ ] `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0286-*.md` + `docs/adr/README.md` (promotion round only)
-- [ ] zh-Hans mirrors of the bumped docs synced or baseline-registered
+- [x] `docs/design-execution-engine.md` (`+0.1`, 0.12 -> 0.13): §1.2 non-goals amendment, §2 new
+      §2.7 Phase 4 semantics, §4 flag semantics additions, §6 whitelist table + §6.5 Phase 4, §7
+      result code `EXEC_ERR_FAULT`, §9 verification row, §10 phased plan item and "Not planned"
+      renumber
+- [x] `docs/high-level-design.md` (`+0.1`, 0.69 -> 0.70): `tatum_embed` Phase 4 surface and
+      result code
+- [x] `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0286-*.md` + `docs/adr/README.md` (promotion round only — already promoted in the
+      previous session; no change in this round)
+- [x] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md` 0.13,
+      `docs/zh-Hans/high-level-design.md` 0.70)
 
 ## Actual Changes / Deviations (fill in when done)
 
@@ -278,3 +282,28 @@ Normative decisions are `ADR-0286` D1–D5.
   `%include`/`incbin` callbacks deferred (ADR-0286 D1/§5).
 - 2026-12-29 confirmation round: owner accepted `ADR-0286` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`); implementation may start.
+- 2026-12-29 implementation round (Slice A–C, red-then-green per slice):
+  - Slice A red: `python tools/verify.py --only "test_exec"` -> `135 of 1026 checks failed`
+    (three new test functions: `phase4_alu_logic_test_not_neg`, `phase4_alu_shifts`,
+    `phase4_alu_lea_and_group1`); green after adding `logic_flags`, `shift_flags` and the new
+    whitelist arms -> `1026 checks passed`.
+  - Slice B red: `122 of 1197 checks failed` (`phase4_flags_into_and_segments`); green after
+    adding `int_deliver`, `seg_slot` and the `9C/9D/CE/8C/8E/06/0E/16/1E/07/17/1F` arms ->
+    `1197 checks passed`.
+  - Slice C red: compile failed on undeclared `EXEC_ERR_FAULT` (6 sites in `test_exec.c`) and
+    `TATUM_EMBED_EXEC_FAULT` (4 sites in `test_tatum_embed.c`); green after `raise_ud`, the
+    `done:` `EXEC_ERR_FAULT` commit branch, result message, header macro and embed static
+    assert -> `test_exec` 1267 checks, `test_tatum_embed` 677 checks.
+  - Deviations:
+    1. Card test plan said `shl ax, cl` with `CL=16` is "masked 0"; the SDM/ADR 5-bit count
+       mask keeps 16 (16 & 0x1F == 16). Tests use `CL=32` for the masked-zero no-op and keep
+       `CL=16` as a count == operand-size deterministic-extension case (result 0, CF = original
+       bit 0).
+    2. `#UD` write callbacks report 6 bytes only when the 6 stack bytes all change (commit
+       suppresses `old == new` bytes); tests prefill the stack slot with `0xFF`. Callback order
+       is first-touch (`SP-2` FLAGS, `SP-4` CS, `SP-6` IP), not ascending address.
+    3. `INTO` segmented test uses a zero-returning trap callback to pin that the hook is
+       consulted before IVT delivery; `#UD` delivery tests pin that the hook is not consulted.
+    4. `test_tatum_embed` public examples use raw NASM-verified encodings rather than
+       `tatum_embed_assemble`, keeping the runtime contract isolated from assembly.
+    5. No changes to `docs/adr/0286-*.md` / `docs/adr/README.md` (already `Accepted`/indexed).
