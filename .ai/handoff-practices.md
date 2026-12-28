@@ -641,3 +641,5 @@
 - **16 位移位计数按 5 位掩码（`& 0x1F`），CL=16 并不等于 0**：`shl ax, cl` 在 CL=16 时执行 16 次移位（结果 0、CF=原 bit0），掩码为 0 的无操作要测 CL=32（或 `imm8` 为 32）；64 位操作数才用 6 位掩码。设计卡示例若写「CL=16 掩码为 0」按 SDM/ADR 规则修正测试取值。出处：TC-479 Slice A 实施轮（`tests/unit/test_exec.c`）。
 
 - **`EXEC_ERR_FAULT` 是唯一提交状态的非常规结果**：`exec_step_core` 的 `done:` 对它单独走 `commit_step_writes` 并清 `step_err`/`step_data_bytes`/`step_port_accesses` 后直接返回，不递增 `insn_count`/`cycle_count`，也不回滚；只有段式 16 位模式的两处 profile 门控 `#UD` 会进入该路径，其它非 OK 结果仍必须 `memcmp` 全零变化。出处：TC-479 Slice C 实施轮（`src/exec.c`、`docs/design-execution-engine.md` §2.7）。
+
+- **`EXEC_STEP_WRITE_CAP` 只有 256 字节，经典 `rep stosw` 清 80×25 VGA 文本缓冲要写 4,000 字节**：给 Phase 5 设计 string/REP 指令时若沿用旧容量，`mem_put` 会在第 257 字节触发容量守卫并整步回滚，真实模式 VGA 演示无法执行；ADR-0287 D4 因此把上限提到 4096（`ExecCpu` 内部增长约 60 KiB，`TatumEmbedCpu` 仍不透明、公共 ABI 不变），超出 4,096 字节的单指令仍按既有 `EXEC_ERR_UNSUPPORTED` 回滚。出处：SESSION-20261229-16（ADR-0287 起草轮）。

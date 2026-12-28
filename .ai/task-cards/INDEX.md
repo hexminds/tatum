@@ -2,9 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 478 张：Done 478。
+> 收录 479 张：Confirmed 1、Done 478。
 
 ## By Status
+
+### Confirmed（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-480 | Headless C11 embedding API Phase 5 (real-mode arithmetic, rotates, string/REP and loop completion with #DE delivery) | L2 | 2026-12-29 | [TC-480-headless-c11-embedding-api-phase5.md](TC-480-headless-c11-embedding-api-phase5.md) |
 
 ### Done（478）
 
