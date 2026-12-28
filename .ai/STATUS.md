@@ -5,14 +5,16 @@
 
 ## Overview
 
-- **Task cards**: 472 (Done 471, Draft 1)
-- **Sessions**: 458 (latest: [SESSION-20261228-22](sessions/SESSION-20261228-22.md))
+- **Task cards**: 472 (Confirmed 1, Done 471)
+- **Sessions**: 459 (latest: [SESSION-20261229-01](sessions/SESSION-20261229-01.md))
 - **ADRs**: 281
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-None.
+| Card | Status | Level | Title |
+| --- | --- | --- | --- |
+| [TC-464](task-cards/TC-464-p30-3b-pie-aslr-shared.md) | Confirmed | L2 | P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link |
 
 ## Recent 5 Task Cards
 
@@ -28,8 +30,8 @@ None.
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-01](sessions/SESSION-20261229-01.md) | P30 Batch 3B acceptance — ADR-0280 Accepted, TC-464 Confirmed (docs-only round) |
 | 2026-12-28 | [SESSION-20261228-22](sessions/SESSION-20261228-22.md) | Full task-card status audit — 283 delivered cards reconciled to Done, board now has zero Active car… |
 | 2026-12-28 | [SESSION-20261228-21](sessions/SESSION-20261228-21.md) | Bookkeeping close-out — reconcile delivered-but-Confirmed cards, verify BUG-076/077, send TC-475 co… |
 | 2026-12-28 | [SESSION-20261228-20](sessions/SESSION-20261228-20.md) | TC-475 Headless C11 embedding API Phase 1 — finish implementation, docs sync, full T3 green |
 | 2026-12-28 | [SESSION-20261228-19](sessions/SESSION-20261228-19.md) | Triage tatum-playground C11 embedding handoff — ADR-0281 Proposed and TC-475 Draft |
-| 2026-12-28 | [SESSION-20261228-18](sessions/SESSION-20261228-18.md) |  |

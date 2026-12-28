@@ -1,10 +1,10 @@
 ---
 title: "P30 Batch 3B: PE base relocations / DLL exports and ELF64 PIE / -shared in tatum-link (L2)"
 adr_id: ADR-0280
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 source_of_truth: false
 ---
 
@@ -42,6 +42,11 @@ Baseline in the tree on 2026-12-28:
 
 This ADR decides the CLI contract, the PE `.reloc` / `.edata` layout, the ELF64 `ET_DYN`
 layout and dynamic relocation policy, diagnostics, and compatibility boundaries.
+
+This ADR was drafted as `Proposed` (`version: 0.1`) with `TC-464` (`Draft`) on 2026-12-28
+with no implementation code, then promoted `Proposed` → `Accepted` (`version: 0.2`) and
+`TC-464` confirmed (`Draft` → `Confirmed`) by owner instruction on 2026-12-29, before any
+implementation code.
 
 ## 2. Decision
 
@@ -224,4 +229,4 @@ Re-evaluate this decision when any of the following holds:
   `src/link/link_internal.h` (`LinkImage`, `LinkRelocKind`).
 - PE/COFF specification (base relocation block format, export directory layout) and System V
   AMD64 ABI (`ET_DYN`, `DT_RELA`, `R_X86_64_RELATIVE`, `R_X86_64_64`, `R_X86_64_GLOB_DAT`).
-- Task card: `TC-464` (Draft).
+- Task card: `TC-464` (Confirmed).

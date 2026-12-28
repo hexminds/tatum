@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 458 份：当前 287 份，归档 171 份。
+> 收录 459 份：当前 288 份，归档 171 份。
 
-### 2026-12（287 份）
+### 2026-12（288 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-01` | P30 Batch 3B acceptance — ADR-0280 Accepted, TC-464 Confirmed (docs-only round) | [SESSION-20261229-01.md](SESSION-20261229-01.md) |
 | 2026-12-28 | `SESSION-20261228-22` | Full task-card status audit — 283 delivered cards reconciled to Done, board now has zero Active car… | [SESSION-20261228-22.md](SESSION-20261228-22.md) |
 | 2026-12-28 | `SESSION-20261228-21` | Bookkeeping close-out — reconcile delivered-but-Confirmed cards, verify BUG-076/077, send TC-475 co… | [SESSION-20261228-21.md](SESSION-20261228-21.md) |
 | 2026-12-28 | `SESSION-20261228-20` | TC-475 Headless C11 embedding API Phase 1 — finish implementation, docs sync, full T3 green | [SESSION-20261228-20.md](SESSION-20261228-20.md) |

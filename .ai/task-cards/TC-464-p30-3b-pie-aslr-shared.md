@@ -2,7 +2,7 @@
 card_id: TC-464
 title: P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link
 level: L2
-status: Draft
+status: Confirmed
 owner: funnyddq
 created: 2026-12-28
 related_adr: [ADR-0280]
@@ -170,4 +170,5 @@ ADR and a `Confirmed` card before coding.
 
 ## Actual Changes / Deviations (fill in when done)
 
-- Not started: awaiting `ADR-0280` `Accepted` and card `Confirmed`.
+- Not started: `ADR-0280` promoted `Proposed` → `Accepted` and card `Draft` → `Confirmed` on owner
+  instruction 2026-12-29; implementation pending.

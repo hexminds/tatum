@@ -2,9 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 472 张：Done 471、Draft 1。
+> 收录 472 张：Confirmed 1、Done 471。
 
 ## By Status
+
+### Confirmed（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-464 | P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link | L2 | 2026-12-28 | [TC-464-p30-3b-pie-aslr-shared.md](TC-464-p30-3b-pie-aslr-shared.md) |
 
 ### Done（471）
 
@@ -481,9 +487,3 @@
 | TC-473 | Eliminate redundant full test runs via --gates-only and .verify_stamp.json cache | L1 | 2026-12-28 | [TC-473-verify-gates-only-and-stamp-cache.md](TC-473-verify-gates-only-and-stamp-cache.md) |
 | TC-474 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md | L1 | 2026-12-28 | [TC-474-auto-status-board.md](TC-474-auto-status-board.md) |
 | TC-475 | Headless C11 embedding API Phase 1 (tatum_embed target, in-memory asm/disasm, flat-memory ExecCpu and write tracking) | L2 | 2026-12-28 | [TC-475-headless-c11-embedding-api-phase1.md](TC-475-headless-c11-embedding-api-phase1.md) |
-
-### Draft（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-464 | P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link | L2 | 2026-12-28 | [TC-464-p30-3b-pie-aslr-shared.md](TC-464-p30-3b-pie-aslr-shared.md) |

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.534
+version: 0.535
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9159,3 +9159,10 @@ committed as `adb4553f`; ADR index 1.252, status 2.349; implementation is next.
 - `src/lang_obj_macho.c` `macho_write()` now patches a per-section byte copy of 4-byte PC-relative `SIGNED`/`BRANCH` fields to `rel->addend + 4 = field - tail` (tail == 0 leaves existing bytes unchanged), with `OB002` range/bounds guard; macho64 and macho32 share the path. `docs/design-object-files.md` §8.3/§9.1 updated (v0.36); `docs/diagnostics.md` regenerated (1803/1803 call sites, 620 codes).
 - Red: `test_lang_obj` 3/936 checks failed (field 0 vs -1/-4/-4), `macho64_e2e` failed (`PC32 field 0, want -1`). Green: `test_lang_obj` 936/936, `macho64_e2e` 4 new fixtures (object field -1/-4/-4/0; macOS exit codes 211/114/7/210 = `(1235, 101234, 7, 1234) & 0xFF`), full Debug/Release CTest 336/336 with NASM 3.02 baseline. `BUG-075` registered; receipt written to `matum/.ai/inbox/`; inbox item deleted.
 - Commits earlier in the day: `323dd0ee` (TC-463, owner-authorized), `5499e908` (ADR-0280 Proposed + TC-464 Draft, owner-authorized). TC-472 left uncommitted pending authorization.
+
+## 2026-12-29 · P30 Batch 3B acceptance — ADR-0280 Accepted, TC-464 Confirmed
+
+- Owner instruction on 2026-12-29: `ADR-0280` (P30 Batch 3B: PE ASLR / DLL exports and
+  ELF64 PIE / `-shared` in `tatum-link`, L2) promoted `Proposed` → `Accepted` (`version:
+  0.2`) and `TC-464` moved `Draft` → `Confirmed`, before any implementation code. ADR
+  index 1.256, status 2.353; implementation is next.

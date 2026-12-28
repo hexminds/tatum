@@ -605,3 +605,5 @@
 - **提交标题出现卡号不等于交付，交付提交也可能不写卡号**：建卡/收口 docs 提交同样会带卡号；反之 TC-263..TC-269 的拆分提交只写范围（`TC-262～TC-266`）、`aeb7dd0b` 一个提交同时交付 TC-445..448。判定必须多源（卡内证据段 + 验收框 + `development-log.md` + 仓库产物），找不到锚点时用交付内容特征词（如 `lang_disasm_decode`、`vpsllvq`）在 `git log` 反查后再取日期。`git log --format='%h %ad %s' --date=short` 的列序是「哈希 日期 主题」，正则别把日期写在哈希前。出处：SESSION-20261228-22。
 
 - **PowerShell 批量重写卡文件的坑（行尾与尾部空行）**：`Set-Content -Encoding utf8NoBOM` 会写出 CRLF，`.gitattributes`（`eol=lf`）会告警；改用 `[System.IO.File]::ReadAllText` → `-split "`\n"` → `[System.IO.File]::WriteAllText(path, text, [System.Text.UTF8Encoding]::new($false))`，且**不要无条件在末尾补 `\n`**（会给原本无尾换行的文件多出一个空行，diff 从 +450 变 +664）。改完用 `git diff --numstat` 逐文件核对应为 `2 1` 或 `1 1`。出处：SESSION-20261228-22。
+
+- **`docs/development-status.md` 已逼近 24 KB 上限（约 24,553 / 24,576 字节）**：任何新行只要增加超过约 20 字节就会让 `check_context_budget` 判红（该门禁把「里程碑状态快照（按需查）」限在 24 KB）。给 status 加内容时同时压缩旧文案或把已交付历史细节移入 `development-log.md`，不要改 `tools/check_context_budget.py` 的上限；改完用 `[System.Text.Encoding]::UTF8.GetByteCount` 量实际字节数。出处：SESSION-20261229-01（ADR-0280 / TC-464 接受轮）。
