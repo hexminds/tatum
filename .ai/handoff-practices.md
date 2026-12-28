@@ -673,3 +673,15 @@
 - **引擎全局约定：64 位模式下的 32 位目的写入保留高 32 位**：`reg_set`/`op_set` 只按 `width_mask(4)` 改写低 32 位（`tests/unit/test_exec.c:2450` 注释 "upper bits kept"），与真实 x86 的零扩展不同。新增指令（如 Phase 7 的 `CMOVcc`/`BSF`/`BSR`/`SHLD`/`SHRD`/`BSWAP`/`XADD`/`CMPXCHG`）直接沿用该约定，不要在某一相里悄悄改成零扩展。出处：TC-482 / ADR-0289 起草轮。
 
 - **`0F` 新指令臂必须放在 16 位拒绝之前**：`src/exec.c:2531-2534` 的 `if (md.bits == 16) { r = EXEC_ERR_UNSUPPORTED; goto done; }` 位于 `CPUID`/`IMUL`/`MOVZX`/`MOVSX`/`SYSCALL` 之后、`Jcc rel32` 之前；Phase 6 的 5 个新 `0F` 形式靠加在它前面才在 16 位模式解码。Phase 7 的 `SETcc`/`CMOVcc`/`BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`/`XADD`/`CMPXCHG`/`BSWAP` 同理，且 `GATE_FEAT` 放在第二个操作码字节取指之后、`DECODE_RM()` 之前。出处：TC-482 / ADR-0289 起草轮。
+
+- **`pentium` 配置的实际特性闭包含 `i686`（经由 `cx8` 父级链），修正上文「pentium 不含 i686」的说法**：`tools/cpus.dat:190` 的 `pentium` 行列出 `i586,x87,cx8`，而 `cx8` 的父级是 `i686`，生成表 `src/lang_cpu_tables.c:36` 的掩码为 `0x2BF`（含 bit5 = `i686`），所以执行器与汇编器在 `pentium` 配置下都放行 `CMOVcc`。写「i586 无 i686」门控用例前先查 `src/lang_cpu_tables.c` 里该模型的掩码，或改用纯 `i586,x87` 的 `k5`（掩码 `0x9F`）作边界；要改 `cpus.dat` 属数据修正，另行建卡。出处：TC-482 Slice 门控实施轮。
+
+- **`SHLD`/`SHRD` 的 imm8 与 CL 操作码是两对，极易记混**：`0F A4` = `SHLD imm8`、`0F A5` = `SHLD CL`、`0F AC` = `SHRD imm8`、`0F AD` = `SHRD CL`。写 16 位 `shrd ax, bx, 17` 时汇编结果是 `0F AC D8 11`（imm8），不是 `0F AD`；`0F AD D8` 只表示 CL 形式。出处：TC-482 Slice B 实施轮（tatum 实测字节核对）。
+
+- **内存 `XADD`/`CMPXCHG` 的周期计数包含读与写的数据字节**：`step_data_bytes` 同时累加 `rm_get` 与 `rm_put` 的宽度，所以 `xadd [bx], cx`（16 位）周期为 `1 + 2 + 2 = 5`、`xadd [ebx], ecx`（32 位）为 `1 + 4 + 4 = 9`；`cmpxchg` 相等为 `1 + 2w`，不等（无写入）为 `1 + w`。写测试期望时先按是否触发写回算数据字节，不要按「一次访问」记。出处：TC-482 Slice C 实施轮（`tests/unit/test_exec.c`）。
+
+- **32/64 位内存操作数测试不要照搬 16 位 ModRM 字节**：16 位的 `rm=4` 是 `[SI]`（无 SIB），同一 ModRM 字节 `0F 45 0C` 在 32 位模式下表示 `[ESP]` 并要求再取 1 字节 SIB，测试会得到 `EXEC_ERR_TRUNCATED` 而非预期执行；32 位 `[ESI]` 要写 `0F 45 0E`。出处：TC-482 门控测试实施轮。
+
+- **测试里把 `ExecCpu.flags` 设为 `0xFFFF` 后断言「只剩算术位」会失败**：`add_flags_carry`/`sub_flags_carry` 只改 `CF/PF/AF/ZF/SF/OF`，`IF`/`TF`/`DF`/保留位保持原值（`0xFFFF` 执行 `add` 后得 `0xF72E` 而非仅 `PF`）。期望要么从 0 起设标志，要么显式按 `0xFFFF & ~(六个算术位) | 期望位` 计算。出处：TC-482 Slice C 实施轮。
+
+- **`0F 90` 等 Phase 7 操作码不再是「白名单外」负例字节**：`tests/unit/test_exec.c` 的 `failure_keeps_state` 原用 `{0x0F, 0x90}` 测未支持指令，`SETcc` 落地后它变成缺 ModRM 的 `EXEC_ERR_TRUNCATED`；负例夹具改用仍不在白名单的 `{0x0F, 0x0B}`（UD2）。后续每落地一批 `0F` 指令都要扫一遍旧负例字节。出处：TC-482 Slice A 实施轮。

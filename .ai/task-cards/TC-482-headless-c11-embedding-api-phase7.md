@@ -2,7 +2,7 @@
 card_id: TC-482
 title: Headless C11 embedding API Phase 7 (386/486/686 bit-manipulation, conditional and exchange integer groups with per-instruction CPU profile gating)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -236,26 +236,26 @@ Normative decisions are `ADR-0289` D1–D6.
 
 ## Acceptance
 
-- [ ] `ADR-0289` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0289` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_arch_docs.py` passes; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-Phase-7 paths verified
-- [ ] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.10/§4/§6.8/§9/§10,
+- [x] Byte-identical outputs for existing non-Phase-7 paths verified
+- [x] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.10/§4/§6.8/§9/§10,
       `high-level-design.md`); zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-482`, `handoff-practices.md` updated or explicitly "none"
+- [x] Card `Done`, session cites `TC-482`, `handoff-practices.md` updated or explicitly "none"
 - [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
 
 ## Documents to Sync
 
-- [ ] `docs/design-execution-engine.md` (`+0.1`, 0.15 -> 0.16): §1.1 Phase 7 paragraph, §2.10
+- [x] `docs/design-execution-engine.md` (`+0.1`, 0.15 -> 0.16): §1.1 Phase 7 paragraph, §2.10
       Phase 7 semantics, §4 flag rules, §6 whitelist rows + §6.8 Phase 7, §9 verification row,
       §10 phased plan item 9 and "Not planned" renumber
-- [ ] `docs/high-level-design.md` (`+0.1`, 0.72 -> 0.73): `tatum_embed` Phase 7 surface
-- [ ] `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0289-*.md` + `docs/adr/README.md` (promotion round only)
-- [ ] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
+- [x] `docs/high-level-design.md` (`+0.1`, 0.72 -> 0.73): `tatum_embed` Phase 7 surface
+- [x] `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0289-*.md` + `docs/adr/README.md` (promotion round only; already `Accepted` 0.2)
+- [x] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
       `docs/zh-Hans/high-level-design.md`)
 
 ## Actual Changes / Deviations (fill in when done)
@@ -268,3 +268,25 @@ Normative decisions are `ADR-0289` D1–D6.
   adjust and protected mode deferred (ADR-0289 D1/§5).
 - 2026-12-29 confirmation round: owner accepted `ADR-0289` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`) via "确认"; implementation may start.
+- 2026-12-29 implementation round (session `SESSION-20261229-21`):
+  - Red per slice: Slice A `phase7_conditions` -> `550 of 3043 checks failed`; Slice B
+    `phase7_bitops` -> `129 of 3207 checks failed`; Slice C `phase7_exchange` -> `85 of 3313
+    checks failed`; then green after the corresponding arms in `src/exec.c` (all Phase 7 arms
+    placed in `case 0x0F` before the 16-bit rejection; `shld_shrd_flags` helper added next to
+    the existing flag helpers).
+  - `phase7_profile_gating` and `cpu_phase7_bitops_public_contract` added after Slice C green
+    (card ordering: "then"); both green on first run.
+  - Existing `failure_keeps_state` fixture used `{0x0F, 0x90}` as an off-whitelist opcode; since
+    `0F 90` is now `SETcc`, the fixture bytes were changed to `{0x0F, 0x0B}` (UD2) to keep
+    exercising the off-whitelist failure path.
+  - `tools/cpus.dat` `pentium` profile lists `cx8` whose parent is `i686`, so its feature
+    closure contains `i686` and `CMOVcc` is allowed there (consistent with assembler
+    `cpu_has`); the i586-only boundary is exercised with `k5`. No `cpus.dat` change.
+  - Test expectation fixes during green: 64-bit `48 0F 94 C0` is 4 bytes (`IP = 0x104`);
+    memory `XADD`/`CMPXCHG` cycle counts include read+write data bytes (9 for 32-bit XADD,
+    5 for 32-bit CMPXCHG mismatch); 32-bit CMPXCHG mismatch `AF=1`; 32-bit CMOVcc memory
+    source encoding uses `0F 45 0E` (no SIB).
+  - Phase 7 cases live inside the existing `test_exec` / `test_tatum_embed` CTest entries; no
+    new CTest case IDs were added (`tests/unit/CMakeLists.txt` untouched).
+  - `docs/zh-Hans/high-level-design.md` has no build-layers bullet; only the embed bullet and
+    version were synced.
