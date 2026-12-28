@@ -2,9 +2,10 @@
 card_id: TC-469
 title: Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present
 level: L0
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-28
+completed: 2026-12-28
 related_fr: []
 related_adr: []
 related_task: [matum TC-0187 inbox handoff]

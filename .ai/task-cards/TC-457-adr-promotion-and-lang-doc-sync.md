@@ -2,9 +2,10 @@
 card_id: TC-457
 title: Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-28
 related_fr: []
 related_adr: [ADR-0244, ADR-0256, ADR-0261]
 related_task: [P30 Batch 2A]

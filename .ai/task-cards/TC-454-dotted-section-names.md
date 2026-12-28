@@ -2,9 +2,10 @@
 card_id: TC-454
 title: Support internal dots in tatum/masm section names
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: [ADR-0274]
 related_task: []

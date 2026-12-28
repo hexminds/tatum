@@ -2,9 +2,10 @@
 card_id: TC-450
 title: Eliminate all AppleClang 11 compilation warnings across C sources and unit tests
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: []
 related_task: []

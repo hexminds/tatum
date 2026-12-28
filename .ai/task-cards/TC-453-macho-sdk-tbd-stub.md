@@ -2,9 +2,10 @@
 card_id: TC-453
 title: Resolve macOS system libraries from SDK .tbd text stubs
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: [ADR-0273]
 related_task: []

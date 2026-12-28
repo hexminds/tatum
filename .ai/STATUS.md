@@ -5,25 +5,25 @@
 
 ## Overview
 
-- **Task cards**: 472 (Confirmed 235, Done 178, Completed 57, Complete 1, Draft 1)
-- **Sessions**: 456 (latest: [SESSION-20261228-20](sessions/SESSION-20261228-20.md))
+- **Task cards**: 472 (Confirmed 225, Done 188, Completed 57, Complete 1, Draft 1)
+- **Sessions**: 457 (latest: [SESSION-20261228-21](sessions/SESSION-20261228-21.md))
 - **ADRs**: 281
-- **Open bugs**: 2 (BUG-076, BUG-077)
+- **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
 | Card | Status | Level | Title |
 | --- | --- | --- | --- |
-| [TC-469](task-cards/TC-469-macho-bss-linkedit-overlap.md) | Confirmed | L0 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present |
-| [TC-459](task-cards/TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) | Confirmed | L1 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree |
-| [TC-457](task-cards/TC-457-adr-promotion-and-lang-doc-sync.md) | Confirmed | L2 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features |
-| [TC-456](task-cards/TC-456-t0-gate-and-unit-shards.md) | Confirmed | L1 | Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python |
-| [TC-455](task-cards/TC-455-doc-drift-gcc15-warnings.md) | Confirmed | L1 | Clear ADR-0270 doc drift in design-linker.md and remove the GCC 15 warning set |
-| [TC-454](task-cards/TC-454-dotted-section-names.md) | Confirmed | L2 | Support internal dots in tatum/masm section names |
-| [TC-453](task-cards/TC-453-macho-sdk-tbd-stub.md) | Confirmed | L2 | Resolve macOS system libraries from SDK .tbd text stubs |
-| [TC-452](task-cards/TC-452-static-macho-dyld-info.md) | Confirmed | L2 | Emit empty LC_DYLD_INFO_ONLY in static MH_EXECUTE images for macOS dyld |
-| [TC-451](task-cards/TC-451-macho-seg-fileoff.md) | Confirmed | L2 | Align Mach-O LC_SEGMENT[_64].fileoff to maximum section alignment |
-| [TC-450](task-cards/TC-450-appleclang-zero-warnings.md) | Confirmed | L1 | Eliminate all AppleClang 11 compilation warnings across C sources and unit tests |
+| [TC-449](task-cards/TC-449-python39-compat.md) | Confirmed | L0 | Make Python scripts compatible with Python 3.9 by replacing write_text(newline=) |
+| [TC-448](task-cards/TC-448-elf-got-relocs.md) | Confirmed | - | ADR-0270 Slice D: ELF64 GOT-family relocations and .got synthesis |
+| [TC-447](task-cards/TC-447-coff-comdat-selection.md) | Confirmed | - | ADR-0270 Slice C: COFF COMDAT selection rules |
+| [TC-446](task-cards/TC-446-elf32-static-archives.md) | Confirmed | - | ADR-0270 Slice B: ELF32 .a static archives in tatum-ar and tatum-link |
+| [TC-445](task-cards/TC-445-coff-ordinal-imports.md) | Confirmed | - | ADR-0270 Slice A: COFF short-import ordinal imports and Hint propagation |
+| [TC-407](task-cards/TC-407-lang-introspection-symbol-meta-and-section-attrs.md) | Confirmed | L2 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes |
+| [TC-403](task-cards/TC-403-op-size-bits.md) | Confirmed | L2 | Return operand widths in bits from op_size |
+| [TC-402](task-cards/TC-402-runtime-introspection-metadata-sections.md) | Confirmed | L2 | Emit opt-in label-range metadata sections and boundary symbols |
+| [TC-401](task-cards/TC-401-assembly-time-layout-introspection-and-static-assert.md) | Confirmed | L2 | Add Tier B/C introspection and zero-byte layout assertions |
+| [TC-400](task-cards/TC-400-assembly-time-operand-and-target-introspection.md) | Confirmed | L2 | Add Tier A assembly-time operand and target introspection builtins |
 
 ## Recent 5 Task Cards
 
@@ -39,8 +39,8 @@
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-28 | [SESSION-20261228-21](sessions/SESSION-20261228-21.md) | Bookkeeping close-out — reconcile delivered-but-Confirmed cards, verify BUG-076/077, send TC-475 co… |
 | 2026-12-28 | [SESSION-20261228-20](sessions/SESSION-20261228-20.md) | TC-475 Headless C11 embedding API Phase 1 — finish implementation, docs sync, full T3 green |
 | 2026-12-28 | [SESSION-20261228-19](sessions/SESSION-20261228-19.md) | Triage tatum-playground C11 embedding handoff — ADR-0281 Proposed and TC-475 Draft |
 | 2026-12-28 | [SESSION-20261228-18](sessions/SESSION-20261228-18.md) |  |
 | 2026-12-28 | [SESSION-20261228-17](sessions/SESSION-20261228-17.md) |  |
-| 2026-12-28 | [SESSION-20261228-16](sessions/SESSION-20261228-16.md) | TC-472 (BUG-075) — Mach-O PC32 implicit addend writeback for trailing immediates |

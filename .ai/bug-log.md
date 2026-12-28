@@ -1065,11 +1065,11 @@
 - **Date**: 2026-12-28
 - **Category**: Test/tooling regression (introduced by `TC-471` / `88fa4546`).
 - **Symptom**: CTest `insn_tables_gen` fails with `ModuleNotFoundError: No module named 'env_config'` when `check_insn_tables.py` runs `gen_insn_tables.py` / `gen_cpu_tables.py` inside a temporary `tools/` copy.
-- **Status**: `Open` (logged during `TC-473` baseline verification; check if resolved by upstream `e96740f0`).
+- **Status**: `Closed` (verified 2026-12-28, SESSION-20261228-21). Not reproducible on the clean `master` tree (`55690a58`): CTest `insn_tables_gen` passes (`python tools/verify.py --only "insn_tables_gen|unit_python"`, Debug, VS2026/14.52). The TC-473 baseline ran on a tree with uncommitted `tools/` changes, so the temporary `tools/` copy could lag `env_config.py`; no product or script change is needed. Note: upstream `e96740f0` is the BUG-075 Mach-O fix and is unrelated to this failure mode.
 
 ## BUG-077 `test_pass_cli_replace_existing` fails on Windows with `IO004` (`unit_python`)
 
 - **Date**: 2026-12-28
 - **Category**: Test/platform issue (`tests/unit_tests/__init__.py`).
 - **Symptom**: CTest `unit_python` fails in `TestGolden.test_pass_cli_replace_existing` with `tatum: error[IO004]: cannot write output file 'tests/golden/_temp_preexist_*.out'` (exit code 1).
-- **Status**: `Open` (logged during `TC-473` baseline verification; out of scope for `TC-473`).
+- **Status**: `Closed` (verified 2026-12-28, SESSION-20261228-21). Matches the transient parallel-CTest `IO004` already characterized in `.ai/handoff-practices.md` (re-run the case solo before suspecting product code; solo re-run passed). The clean-tree TC-475 T3 run passed full Debug/Release 337/337 including this case, and the targeted `unit_python` run on `55690a58` Debug passes. No product-code defect; no code change.

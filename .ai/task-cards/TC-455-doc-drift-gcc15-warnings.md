@@ -2,9 +2,10 @@
 card_id: TC-455
 title: Clear ADR-0270 doc drift in design-linker.md and remove the GCC 15 warning set
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: [ADR-0270, ADR-0262]
 related_task: [P30 Batch 1A]

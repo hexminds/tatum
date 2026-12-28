@@ -2,9 +2,10 @@
 card_id: TC-459
 title: Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-28
+completed: 2026-12-28
 related_fr: []
 related_adr: [ADR-0268, ADR-0055]
 related_task: [P30 Batch 1C]

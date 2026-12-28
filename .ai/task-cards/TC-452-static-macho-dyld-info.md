@@ -2,9 +2,10 @@
 card_id: TC-452
 title: Emit empty LC_DYLD_INFO_ONLY in static MH_EXECUTE images for macOS dyld
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: [ADR-0272]
 related_task: []

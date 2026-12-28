@@ -2,9 +2,10 @@
 card_id: TC-451
 title: Align Mach-O LC_SEGMENT[_64].fileoff to maximum section alignment
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: [ADR-0271]
 related_task: []

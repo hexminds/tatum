@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 472 张：Confirmed 235、Done 178、Completed 57、Complete 1、Draft 1。
+> 收录 472 张：Confirmed 225、Done 188、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
-### Confirmed（235）
+### Confirmed（225）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -235,18 +235,8 @@
 | TC-447 | ADR-0270 Slice C: COFF COMDAT selection rules | - | 2026-12-27 | [TC-447-coff-comdat-selection.md](TC-447-coff-comdat-selection.md) |
 | TC-448 | ADR-0270 Slice D: ELF64 GOT-family relocations and .got synthesis | - | 2026-12-27 | [TC-448-elf-got-relocs.md](TC-448-elf-got-relocs.md) |
 | TC-449 | Make Python scripts compatible with Python 3.9 by replacing write_text(newline=) | L0 | 2026-12-27 | [TC-449-python39-compat.md](TC-449-python39-compat.md) |
-| TC-450 | Eliminate all AppleClang 11 compilation warnings across C sources and unit tests | L1 | 2026-12-27 | [TC-450-appleclang-zero-warnings.md](TC-450-appleclang-zero-warnings.md) |
-| TC-451 | Align Mach-O LC_SEGMENT[_64].fileoff to maximum section alignment | L2 | 2026-12-27 | [TC-451-macho-seg-fileoff.md](TC-451-macho-seg-fileoff.md) |
-| TC-452 | Emit empty LC_DYLD_INFO_ONLY in static MH_EXECUTE images for macOS dyld | L2 | 2026-12-27 | [TC-452-static-macho-dyld-info.md](TC-452-static-macho-dyld-info.md) |
-| TC-453 | Resolve macOS system libraries from SDK .tbd text stubs | L2 | 2026-12-27 | [TC-453-macho-sdk-tbd-stub.md](TC-453-macho-sdk-tbd-stub.md) |
-| TC-454 | Support internal dots in tatum/masm section names | L2 | 2026-12-27 | [TC-454-dotted-section-names.md](TC-454-dotted-section-names.md) |
-| TC-455 | Clear ADR-0270 doc drift in design-linker.md and remove the GCC 15 warning set | L1 | 2026-12-27 | [TC-455-doc-drift-gcc15-warnings.md](TC-455-doc-drift-gcc15-warnings.md) |
-| TC-456 | Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python | L1 | 2026-12-27 | [TC-456-t0-gate-and-unit-shards.md](TC-456-t0-gate-and-unit-shards.md) |
-| TC-457 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features | L2 | 2026-12-27 | [TC-457-adr-promotion-and-lang-doc-sync.md](TC-457-adr-promotion-and-lang-doc-sync.md) |
-| TC-459 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree | L1 | 2026-12-28 | [TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md](TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) |
-| TC-469 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present | L0 | 2026-12-28 | [TC-469-macho-bss-linkedit-overlap.md](TC-469-macho-bss-linkedit-overlap.md) |
 
-### Done（178）
+### Done（188）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -415,13 +405,23 @@
 | TC-442 | Decouple tatum_preproc from tatum_asm by extracting top-level pipeline orchestration | L1 | 2026-12-27 | [TC-442-decouple-preproc-from-asm.md](TC-442-decouple-preproc-from-asm.md) |
 | TC-443 | Split oversized functions body_substitute, enc_insn_db, and emit_insn_form along existing seams | L1 | 2026-12-27 | [TC-443-split-oversized-functions.md](TC-443-split-oversized-functions.md) |
 | TC-444 | Version TatumOptions with struct_size ABI guard and grouped sub-structs (ADR-0269) | L2 | 2026-12-27 | [TC-444-tatum-options-abi-versioning.md](TC-444-tatum-options-abi-versioning.md) |
+| TC-450 | Eliminate all AppleClang 11 compilation warnings across C sources and unit tests | L1 | 2026-12-27 | [TC-450-appleclang-zero-warnings.md](TC-450-appleclang-zero-warnings.md) |
+| TC-451 | Align Mach-O LC_SEGMENT[_64].fileoff to maximum section alignment | L2 | 2026-12-27 | [TC-451-macho-seg-fileoff.md](TC-451-macho-seg-fileoff.md) |
+| TC-452 | Emit empty LC_DYLD_INFO_ONLY in static MH_EXECUTE images for macOS dyld | L2 | 2026-12-27 | [TC-452-static-macho-dyld-info.md](TC-452-static-macho-dyld-info.md) |
+| TC-453 | Resolve macOS system libraries from SDK .tbd text stubs | L2 | 2026-12-27 | [TC-453-macho-sdk-tbd-stub.md](TC-453-macho-sdk-tbd-stub.md) |
+| TC-454 | Support internal dots in tatum/masm section names | L2 | 2026-12-27 | [TC-454-dotted-section-names.md](TC-454-dotted-section-names.md) |
+| TC-455 | Clear ADR-0270 doc drift in design-linker.md and remove the GCC 15 warning set | L1 | 2026-12-27 | [TC-455-doc-drift-gcc15-warnings.md](TC-455-doc-drift-gcc15-warnings.md) |
+| TC-456 | Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python | L1 | 2026-12-27 | [TC-456-t0-gate-and-unit-shards.md](TC-456-t0-gate-and-unit-shards.md) |
+| TC-457 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features | L2 | 2026-12-27 | [TC-457-adr-promotion-and-lang-doc-sync.md](TC-457-adr-promotion-and-lang-doc-sync.md) |
 | TC-458 | Deliver the native `#struct` layout directive — field offset constants, size/alignment, packing and nesting | L2 | 2026-12-28 | [TC-458-native-struct-layout-directive.md](TC-458-native-struct-layout-directive.md) |
+| TC-459 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree | L1 | 2026-12-28 | [TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md](TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) |
 | TC-460 | Fix the three memory-safety defects the CI sanitizer job surfaced — nobits out-of-bounds read, %undefalias use-after-free, and an over-long test fixture | L1 | 2026-12-28 | [TC-460-fix-asan-memory-safety-defects.md](TC-460-fix-asan-memory-safety-defects.md) |
 | TC-461 | Sync the P30 plan document — batch outcomes, the TC-459/TC-460 card-number collision, and the real forward card numbers | L1 | 2026-12-28 | [TC-461-p30-plan-sync-and-batch-outcomes.md](TC-461-p30-plan-sync-and-batch-outcomes.md) |
 | TC-462 | P30 Batch 2C - float constant expressions and COFF COMDAT declarations | L2 | 2026-12-28 | [TC-462-p30-2c-ergonomics-bundle.md](TC-462-p30-2c-ergonomics-bundle.md) |
 | TC-463 | Add a declarative linker script subset and --keep-section to tatum-link | L2 | 2026-12-28 | [TC-463-p30-3a-linker-script.md](TC-463-p30-3a-linker-script.md) |
 | TC-467 | Teach the --emit-doc model to document native #struct declarations | L2 | 2026-12-28 | [TC-467-struct-doc-comments.md](TC-467-struct-doc-comments.md) |
 | TC-468 | Defer COFF section merges so IMAGE_COMDAT_SELECT_LARGEST emits exactly one copy | L1 | 2026-12-28 | [TC-468-link-comdat-largest-deferred-layout.md](TC-468-link-comdat-largest-deferred-layout.md) |
+| TC-469 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present | L0 | 2026-12-28 | [TC-469-macho-bss-linkedit-overlap.md](TC-469-macho-bss-linkedit-overlap.md) |
 | TC-470 | Sync python min version >=3.10 from matum TC-0195 | L0 | 2026-12-28 | [TC-470-python-min-version-sync.md](TC-470-python-min-version-sync.md) |
 | TC-471 | Enforce python>=3.10 startup gate in all tools entry points (sync matum ab8387f) | L1 | 2026-12-28 | [TC-471-enforce-python-startup-gate.md](TC-471-enforce-python-startup-gate.md) |
 | TC-472 | Fix Mach-O PC32 addend writeback for RIP-relative operands with trailing immediates | L0 | 2026-12-28 | [TC-472-macho-pc32-addend-tail.md](TC-472-macho-pc32-addend-tail.md) |

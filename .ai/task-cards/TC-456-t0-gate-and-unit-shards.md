@@ -2,9 +2,10 @@
 card_id: TC-456
 title: Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-27
+completed: 2026-12-27
 related_fr: []
 related_adr: []
 related_task: [P30 Batch 1B]
