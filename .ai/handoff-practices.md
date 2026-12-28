@@ -663,3 +663,13 @@
 - **`tatum_embed` 的写回调只对「值确实改变」的字节触发**：公开层在提交单步写日志时比较新旧字节，相同值不发事件。因此对全零内存执行 16 位 `PUSHA`（8 个 2 字节槽 = 16 字节）只产生 9 次回调（8 个低字节 + 原始 `SP` 的 2 个字节）。写公开层测试期望时先按值变化过滤，不要照搬 `test_exec` 的写字节总数。出处：TC-481 Slice C 实施轮（`tests/unit/test_tatum_embed.c`）。
 
 - **`setup_seg(0x10100, ...)` 的 16 位初始 `IP` 是 `0x0100` 而不是 0**：`exec_init_mem` 把 `org` 低 16 位写入 `ip`；段式测试里 `CS=0x1000` 配合 `org=0x10100` 时，指令后 `ip` 期望应为 `0x0102`（不是 2），中断帧里的故障 `IP` 也是 `0x0100`。出处：TC-481 Slice A 实施轮（`tests/unit/test_exec.c`）。
+
+- **`bswap` 只有 32/64 位形式，16 位操作数尺寸应拒收**：`tools/insns.dat:2141-2142` 只有 `gpr32`/`gpr64` 行；`bits 16` 下 `bswap eax` 编为 `66 0f c8`（`md.width == 4`），而 `bswap ax` 在 `bits 16` 与 `bits 32` 下都被 tatum/NASM 拒绝（`AS105: operand 1 of 'bswap' must be a 32-bit general register`）。执行器对 `md.width == 2` 的 `0F C8+rd` 返回 `EXEC_ERR_UNSUPPORTED`，不要做成 32 位交换。出处：TC-482 / ADR-0289 起草轮。
+
+- **`BT`/`BTS`/`BTR`/`BTC` 的内存寄存器位偏移是位串寻址，不是取模**：内存操作数 + 寄存器位偏移时，字地址位移 = 有符号偏移算术右移 `log2(操作数位数)`（16/32/64 位分别为 4/5/6）再乘 `md.width`，位索引才是 `off & (位数-1)`（如 32 位下 `ECX = -1` 读 `EA-4` 的 bit 31）；只有寄存器目的操作数与立即数形式才把位索引直接取模。实现时复制解码后的 `ModRM` 只改 `addr` 并保留 `seg`，再走 `rm_get`/`rm_put`。出处：TC-482 / ADR-0289 起草轮（SDM Vol.1 §3.1.2.5）。
+
+- **`CMOVcc` 的汇编期门控键是 `i686` 而非 `i586`**：`tools/insns.dat:2885` 把 `$cmovcc` 标为 `i686`；`tools/cpus.dat:190-191` 的 `pentium`（`i586`）不含 `i686`，`pentium-pro` 才含。按 `--cpu pentium` 演示时 `CMOVcc` 应 `#UD`，`--cpu pentium-pro` 才放行。出处：TC-482 / ADR-0289 起草轮。
+
+- **引擎全局约定：64 位模式下的 32 位目的写入保留高 32 位**：`reg_set`/`op_set` 只按 `width_mask(4)` 改写低 32 位（`tests/unit/test_exec.c:2450` 注释 "upper bits kept"），与真实 x86 的零扩展不同。新增指令（如 Phase 7 的 `CMOVcc`/`BSF`/`BSR`/`SHLD`/`SHRD`/`BSWAP`/`XADD`/`CMPXCHG`）直接沿用该约定，不要在某一相里悄悄改成零扩展。出处：TC-482 / ADR-0289 起草轮。
+
+- **`0F` 新指令臂必须放在 16 位拒绝之前**：`src/exec.c:2531-2534` 的 `if (md.bits == 16) { r = EXEC_ERR_UNSUPPORTED; goto done; }` 位于 `CPUID`/`IMUL`/`MOVZX`/`MOVSX`/`SYSCALL` 之后、`Jcc rel32` 之前；Phase 6 的 5 个新 `0F` 形式靠加在它前面才在 16 位模式解码。Phase 7 的 `SETcc`/`CMOVcc`/`BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`/`XADD`/`CMPXCHG`/`BSWAP` 同理，且 `GATE_FEAT` 放在第二个操作码字节取指之后、`DECODE_RM()` 之前。出处：TC-482 / ADR-0289 起草轮。

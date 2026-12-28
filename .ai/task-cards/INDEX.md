@@ -2,9 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 480 张：Done 480。
+> 收录 481 张：Confirmed 1、Done 480。
 
 ## By Status
+
+### Confirmed（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-482 | Headless C11 embedding API Phase 7 (386/486/686 bit-manipulation, conditional and exchange integer groups with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-482-headless-c11-embedding-api-phase7.md](TC-482-headless-c11-embedding-api-phase7.md) |
 
 ### Done（480）
 
