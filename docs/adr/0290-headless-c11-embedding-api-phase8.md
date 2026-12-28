@@ -1,8 +1,8 @@
 ---
 title: "Headless C11 embedding API Phase 8: LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED (L2)"
 adr_id: ADR-0290
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
 source_of_truth: false
@@ -10,7 +10,7 @@ source_of_truth: false
 
 # ADR-0290 Headless C11 Embedding API Phase 8: LOCK-Prefixed Atomic Forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED (L2)
 
-- **Status**: Proposed (2026-12-29; drafted with `TC-483` as `Draft`, no implementation code)
+- **Status**: Accepted (2026-12-29; owner approved via "确认")
 - **Date**: 2026-12-29
 - **Scope**: Execution-engine whitelist and semantics for the `LOCK` (`F0`) prefix on the lockable
   memory forms already in the whitelist, `CMPXCHG8B`/`CMPXCHG16B` (`0F C7 /1`) and
@@ -51,6 +51,11 @@ This ADR decides the Phase 8 instruction scope, their execution semantics (inclu
 hardware-undefined or host-dependent cases, which get deterministic engine conventions), their
 profile gating and the `0F C7` group dispatch, while keeping earlier phases' behavior unchanged
 on paths not listed here.
+
+This ADR was drafted as `Proposed` (`version: 0.1`) with `TC-483` (`Draft`) on 2026-12-29 with
+no implementation code, then promoted `Proposed` -> `Accepted` (`version: 0.2`) and `TC-483`
+confirmed (`Draft` -> `Confirmed`) by owner instruction on 2026-12-29, before any
+implementation code.
 
 ## 2. Decision
 

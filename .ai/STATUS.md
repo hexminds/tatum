@@ -5,20 +5,22 @@
 
 ## Overview
 
-- **Task cards**: 482 (Done 481, Draft 1)
+- **Task cards**: 482 (Confirmed 1, Done 481)
 - **Sessions**: 480 (latest: [SESSION-20261229-22](sessions/SESSION-20261229-22.md))
 - **ADRs**: 290
 - **Open bugs**: 1 (BUG-078)
 
 ## Active Task Cards
 
-None.
+| Card | Status | Level | Title |
+| --- | --- | --- | --- |
+| [TC-483](task-cards/TC-483-headless-c11-embedding-api-phase8.md) | Confirmed | L2 | Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating) |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
-| [TC-483](task-cards/TC-483-headless-c11-embedding-api-phase8.md) | Draft | L2 | 2026-12-29 | Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating) |
+| [TC-483](task-cards/TC-483-headless-c11-embedding-api-phase8.md) | Confirmed | L2 | 2026-12-29 | Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating) |
 | [TC-482](task-cards/TC-482-headless-c11-embedding-api-phase7.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 7 (386/486/686 bit-manipulation, conditional and exchange integer groups with per-instruction CPU profile gating) |
 | [TC-481](task-cards/TC-481-headless-c11-embedding-api-phase6.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) |
 | [TC-480](task-cards/TC-480-headless-c11-embedding-api-phase5.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 5 (real-mode arithmetic, rotates, string/REP and loop completion with #DE delivery) |

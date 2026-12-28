@@ -2,9 +2,10 @@
 card_id: TC-483
 title: Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating)
 level: L2
-status: Draft
+status: Confirmed
 owner: funnyddq
 created: 2026-12-29
+confirmed: 2026-12-29
 related_adr: [ADR-0290]
 related_task: [tatum-playground M3 real-mode system demo and built-in examples on the real WASM engine]
 related_inv: [INV-01, INV-02, INV-05, INV-06, INV-07, INV-08]
@@ -50,8 +51,8 @@ legacy groups (`FS`/`GS`, far `CALL`/`JMP`/`RETF`, `INS`/`OUTS`, `67`, BCD adjus
 - Specification: `AGENTS.md` §3 INV-01/02/05/06/07/08; `docs/charter.md` §3 Non-goals.
 - Design: `docs/design-execution-engine.md` §1.1, §2.10, §4, §5–§7, §9, §10;
   `docs/high-level-design.md` §1 (`tatum_embed`).
-- ADR: `ADR-0290` (`Proposed` 2026-12-29; this card `Draft`; implementation waits for
-  `Accepted` + `Confirmed`).
+- ADR: `ADR-0290` (`Accepted` 2026-12-29, version 0.2; this card `Confirmed`; implementation may
+  start).
 - Prior ADRs: `ADR-0289` §5 review triggers, D2 rule 4/D5; `ADR-0288` D4; `ADR-0287` D1/D5;
   `ADR-0286` D4; `ADR-0284` D3; `ADR-0281` D1/D5/D6; `ADR-0112`.
 - Assembly-time gating keys mirrored by ADR-0290 D5: `tools/insns.dat:1715-1722`
@@ -292,3 +293,5 @@ Normative decisions are `ADR-0290` D1–D6.
   legacy-SSE `66` prefix emission inverted for `rdrand`/`rdseed`/`movbe` and other
   `SSE.66`/`SSE.NP` rows) confirmed during scoping with NASM 3.02, logged in `.ai/bug-log.md`,
   out of Phase 8 scope.
+- 2026-12-29 confirmation round: owner accepted `ADR-0290` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
+  and confirmed this card (`Draft` -> `Confirmed`) via "确认"; implementation may start.
