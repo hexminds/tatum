@@ -1,10 +1,10 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: true
 ---
@@ -135,6 +135,7 @@ The expression evaluator is upgraded to produce "constant value + symbol referen
 - String tables are not deduplicated in the initial version, simply appended.
 - Symbol table grouping (clarification of "user symbols in appearance order"): NULL → SECTION symbols for each section → user LOCAL symbols in appearance order → user GLOBAL symbols in appearance order. sh_info = index of the first GLOBAL symbol (ELF requires LOCAL symbols contiguous first, same as NASM).
 - `.rela.<name>` is emitted only when that section has relocation entries (same as NASM); "immediately after the corresponding section" in the section layout sequence means relative order.
+- **TLS sections (ADR-0283 D4/D5, ELF64 only)**: `.tdata` and `.tbss` are created with `SHF_ALLOC | SHF_WRITE | SHF_TLS` (`0x403`); `.tdata` is PROGBITS with 8-byte default alignment, `.tbss` is NOBITS with 8-byte default alignment. Symbols defined in a `SHF_TLS` section get `LANG_SYM_TLS` (`STT_TLS`, value 6) as their symbol type. `wrt ..tpoff` emits `R_X86_64_TPOFF32` (value 23) as a 4-byte non-PC relocation with the symbol value as addend; width or PC-relative misuse reports `AS256`, and any object format other than ELF64 (including ELF32) reports `AS020`.
 
 ## 6. Test plan and CLI
 
@@ -416,10 +417,10 @@ provides member bytes to `link_elf_load_mem` without writing temporary files.
 Each member is rendered independently in archive order, with a member header.
 The CLI header and error rules are specified in `design-frontends.md` §3.
 
-- **Scope**: `tatum-nm` lists ELF64/ELF32 relocatable objects and GNU/SVR4 archives to stdout. The `-S`/`-g`/`-u`/`-n` flags apply to each member. COFF/Mach-O/OMF inputs remain outside this scope. `src/nm/nm_elf.c` reuses `link_elf_load_file` and `link_elf_load_mem` with `emit_debug = true` to register `.symtab` names and `st_size` for rendering.
-- **Type letters** (ADR-0262 §D4): the binding × section-class mapping derives GNU `nm`-compatible letters — `T`/`t` text, `D`/`d` data, `B`/`b` bss, `R`/`r` read-only data, `A`/`a` absolute, `U` undefined, `W` weak function (weak `.text`), `V` weak object (weak `.data`/`.bss`/`.rodata`), `?` for any unsupported section. Local binding lowers the letter, global keeps it uppercase, weak selects `W`/`V` by section class; undefined (`sec == -1`) is always `U`, absolute (`sec == -2`) is `A`/`a`.
+- **Scope**: `tatum-nm` lists ELF64/ELF32 relocatable objects, standalone COFF/Mach-O/OMF objects, and archives of those formats to stdout. The `-S`/`-g`/`-u`/`-n` flags apply to each member. `src/nm/nm_elf.c` reuses `link_elf_load_file` and `link_elf_load_mem` with `emit_debug = true` to register `.symtab` names and `st_size` for rendering; Mach-O and OMF readers are described in §13.2.
+- **Type letters** (ADR-0262 §D4): the binding × section-class mapping derives GNU `nm`-compatible letters — `T`/`t` text, `D`/`d` data, `B`/`b` bss, `R`/`r` read-only data, `A`/`a` absolute, `U` undefined, `W` weak function (weak `.text`), `V` weak object (weak `.data`/`.bss`/`.rodata`), `?` for any unsupported section. Local binding lowers the letter, global keeps it uppercase, weak selects `W`/`V` by section class; undefined (`sec == -1`) is always `U`, absolute (`sec == -2`) is `A`/`a`. ELF `.tdata` maps to `D`/`d` and `.tbss` to `B`/`b` (ADR-0283 D8).
 - **Output layout**: `<address> [<size>] <type> <name>`, one symbol per line; the size column appears only with `-S`. Address and size are zero-padded hexadecimal, 16 digits for ELF64 and 8 for ELF32. Undefined symbols print a space-aligned blank address and omit the size column under `-S`; defined symbols print `st_size` as the size (zero for tatum-emitted objects). `-g` keeps only global/weak symbols, `-u` keeps only undefined symbols. Default order is by name (byte-wise `strcmp`); `-n` orders by ascending address with undefined symbols last.
-- **Diagnostics and exit codes** (INV-07): the listing goes to stdout (binary mode on Windows so `\n` is not rewritten to `\r\n`), diagnostics go to stderr with the `NM` prefix — `NM001` usage/option errors (exit 2), `NM002` cannot open input, `NM003` not an ELF object, `NM004` unsupported ELF class (exit 1). Exit code `0` on success, `1` on a runtime/unsupported-file error, `2` on a usage error.
+- **Diagnostics and exit codes** (INV-07): the listing goes to stdout (binary mode on Windows so `\n` is not rewritten to `\r\n`), diagnostics go to stderr with the `NM` prefix — `NM001` usage/option errors (exit 2), `NM002` cannot open input, `NM003` invalid x86 ELF, COFF, Mach-O or OMF relocatable object, `NM004` unsupported architecture or file type (exit 1). Exit code `0` on success, `1` on a runtime/unsupported-file error, `2` on a usage error.
 - **Verification**: `tests/nm/nm_e2e.py` assembles `tests/nm/fixtures/nm_basic.asm` in place with `tatum -f elf64` and byte-compares the `tatum-nm` output for the default/`-n`/`-g`/`-u`/`-S` modes, plus the nonzero-exit paths (missing file, non-ELF input).
 
 ### 13.1 Standalone COFF objects (ADR-0265 / TC-426)
@@ -431,3 +432,28 @@ and storage classes. It shares the output filters and sorting with the ELF
 reader. Common symbols use `C`, and undefined weak externals use `w`.
 COFF sizes without an explicit value print zero under `-S`. COFF libraries,
 import objects and bigobj remain outside this scope.
+
+### 13.2 Mach-O, OMF and archive dispatch (ADR-0283 D8 / TC-466)
+
+- **Mach-O (`src/nm/nm_macho.c`)**: reads little-endian 64-bit (`0xFEEDFACF`) and 32-bit
+  (`0xFEEDFACE`) `MH_OBJECT` x86 files. Symbol value is `n_value`; section symbols map by
+  section flags/segment: `__TEXT,__text` or instruction sections → `T`/`t`, `__data` → `D`/`d`,
+  `__bss`/`S_ZEROFILL` → `B`/`b`, `__const` and other read-only sections → `R`/`r`, `N_ABS` →
+  `A`/`a`. `N_UNDF` with value 0 → `U`, non-zero → `C`; weak definitions (`N_EXT | N_WEAK_DEF`)
+  → `W`/`V`, other unsupported kinds → `?`. Debug (`N_STAB`) entries are skipped. Address width
+  is 16 hex digits for 64-bit and 8 for 32-bit; `-S` prints size 0. Fat/universal, big-endian,
+  non-x86 and non-`MH_OBJECT` inputs report `NM004`; malformed tables report `NM003`.
+- **OMF (`src/nm/nm_omf.c`)**: parses `THEADR` (must be first), `LNAMES`, `SEGDEF`/`SEGDEF32`,
+  `PUBDEF`/`PUBDEF32`, `EXTDEF`, `COMDEF`, `MODEND` and validates record framing/checksums.
+  `PUBDEF` letters follow segment class/name: `CODE` → `T`, `BSS`/`STACK` → `B`, `CONST` and
+  other read-only classes → `R`, otherwise `D`; address is the segment-relative offset.
+  `EXTDEF` → `U`. `COMDEF` (`dtype 0x61`) → `C` with address `len * align`. Width is 4 hex
+  digits for pure 16-bit modules and 8 when any 32-bit segment (`acbp` P bit) exists; `-S`
+  prints size 0. Malformed OMF reports `NM003`.
+- **Archive dispatch (`src/nm/nm_archive.c`)**: standalone files and archive members are
+  dispatched by content magic rather than filename: ELF (`7F ELF`), COFF (`0x014C`/`0x8664`),
+  Mach-O little-endian (`0xFEEDFACF`/`0xFEEDFACE`), and OMF (first record byte `0x80`). Archive
+  output prints `member:` or `path:member:` headers; GNU/SVR4, Microsoft and Darwin/BSD archives
+  are read through `ar_lib.c`.
+- **Verification**: `tests/nm/nm_e2e.py` covers ELF `.tdata`/`.tbss` letters, Mach-O 64/32 and
+  OMF 16/32 listings and filters, `NM003`/`NM004` negatives, and archive dispatch via `tatum-ar`.

@@ -2462,7 +2462,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME ar_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227，TC-374 / ADR-0238，ADR-0254）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；另覆盖 tatum -f win64 生成 COFF64 对象打入 .lib 并由 tatum-link -l 拉取运行（Windows 宿主），以及 OMF 与 COFF 混放报 AR008 且不改写原归档；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；q/s 段（ADR-0254）验证 q 追加与同名/命令行内重名报 AR005、s 篡改索引后重建为规范字节、s 保持空 Microsoft/GNU 归档布局；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008；ELF64 段（ADR-0248）验证 tatum -f elf64 对象打包为 GNU/SVR4 归档、单 `/` 符号索引、t/x/d、可复现性、tatum-link -L -l 按需拉取与直接链接逐字节相同、缺符号 LK005、成员损坏 LK030 与 ELF/OMF 混放 AR008"
+    PURPOSE "tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227，TC-374 / ADR-0238，ADR-0254）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；另覆盖 tatum -f win64 生成 COFF64 对象打入 .lib 并由 tatum-link -l 拉取运行（Windows 宿主），以及 OMF 与 COFF 混放报 AR008 且不改写原归档；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；q/s 段（ADR-0254）验证 q 追加与同名/命令行内重名报 AR005、s 篡改索引后重建为规范字节、s 保持空 Microsoft/GNU 归档布局；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008；ELF64 段（ADR-0248）验证 tatum -f elf64 对象打包为 GNU/SVR4 归档、单 `/` 符号索引、t/x/d、可复现性、tatum-link -L -l 按需拉取与直接链接逐字节相同、缺符号 LK005、成员损坏 LK030 与 ELF/OMF 混放 AR008；Darwin/BSD Mach-O 段（TC-466 / ADR-0283 Slice C）验证 tatum -f macho64/macho32 对象打包为 BSD 归档：全局头与 60 字节成员头（time/uid/gid/mode 固定 0）、8 字节成员对齐与换行填充、`__.SYMDEF SORTED` 索引的 ranlib 项（strx 与成员头偏移）按符号名排序、字符串表长度与 NUL 结尾字符串、t/x 隐藏索引与还原字节、同批再打包逐字节一致、长成员名 `#1/<len>` 前置名字字节、s 重建规范索引、d 删除重建索引、删空保留 Darwin 布局并可再次 r 合并、q 追加、32 位 Mach-O 成员、外部 `#1/` 索引与 NUL 填充名字读取、Mach-O 与 ELF 混放 AR008 且不改写原归档、畸形 Mach-O 报 AR002"
     CONDITIONS "tests/link/ar_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar；所有宿主做结构与字节比较，不设运行断言"
     RESULTS "通过：退出码 0，归档结构、t/x、长名、可复现性、合并/替换/删除与链接结果均相符；失败：字典偏移、符号顺序、成员名、成员顺序、链接回填或诊断码与期望不符"
 )
@@ -2505,6 +2505,22 @@ tatum_case_descr(
     PURPOSE "PE ASLR / DLL 导出与 ELF64 PIE / -shared 端到端（TC-464 / ADR-0280）：用 tatum -f win64/win32/elf64 现场汇编夹具并链接，核对 ELF64 -shared 的 ET_DYN/导出 .dynsym（st_value 为基址相对 VMA、st_shndx 映射输出节）/R_X86_64_64 与 RELATIVE/.rela.dyn/DT_SONAME/DT_RELA*、--export 过滤与 --soname 覆盖、-pie 的 e_entry/DF_1_PIE/无 PT_INTERP/仅导入 .dynsym、PE DLL 的 IMAGE_FILE_DLL 与 RELOCS_STRIPPED、.edata 的导出目录与 EAT/ENPT/EORDT、按名排序、序数基与间隙、.reloc 的 DIR64/HIGHLOW 块、数据目录 0/5、PE 两次链接一致，以及负例 LK035/LK034/LK010/LK009；Windows 宿主另加载 DLL 调用导出，Linux 宿主运行静态 PIE"
     CONDITIONS "tests/link/reloc_export_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构断言在所有宿主运行，DLL 加载仅 Windows 宿主、静态 PIE 执行仅 Linux 宿主"
     RESULTS "通过：退出码 0，结构断言与负例诊断码/退出码一致，宿主加载/运行通过；失败：头字段、导出目录、重定位表或诊断码与期望不符"
+)
+
+tatum_case_descr(
+    NAME data_import_e2e
+    GROUP "检查脚本"
+    PURPOSE "数据导入端到端（TC-466 / ADR-0283 Slice A）：用 tatum -f elf64/elf32/win64/macho64 现场汇编夹具并链接，核对 PE 的 __imp_<name> 解析到 .idata IAT 槽且不追加 .text 桩（.data 指针等于 IAT 槽 VA、导入名去掉 __imp_ 前缀、无匹配导出报 LK005）、ELF64 的 STT_OBJECT 导入经 .got 槽与 .rela.dyn 的 R_X86_64_GLOB_DAT（槽在文件中为 0、r_offset 为槽 VA、r_info 指向导入 dynsym 索引、GOTPCREL 位移指向槽 VA、dynsym 为 STT_OBJECT）、Mach-O 的 data 导出生成 __DATA,__got 8 字节指针槽与 POINTER 绑定且无 __stubs、PC32 指向槽 VA；负例覆盖 ELF64 直接引用数据符号 LK017、TLS 导入 LK017、ELF32 数据导入 LK017、Mach-O TLS 导出 LK017；Windows 宿主运行 PE 数据导入、Linux 宿主运行 ELF64 数据导入"
+    CONDITIONS "tests/link/data_import_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构断言在所有宿主运行，PE 运行仅 Windows 宿主、ELF64 运行仅 Linux 宿主"
+    RESULTS "通过：退出码 0，各格式数据导入结构断言与负例诊断码符合；失败：IAT 槽、GLOB_DAT、__got 槽、重定位回填或诊断码与期望不符"
+)
+
+tatum_case_descr(
+    NAME tls_local_exec_e2e
+    GROUP "检查脚本"
+    PURPOSE "ELF64 本地执行 TLS 端到端（TC-466 / ADR-0283 Slice B）：用 tatum --syntax nasm -f elf64 现场汇编含 .tdata（8 字节）与 .tbss（16 字节）的夹具，核对目标文件两节均带 SHF_TLS（0x403）、符号为 STT_TLS、.rela.text 含两条 R_X86_64_TPOFF32（23）；链接后的 ELF64 含 PT_TLS（p_vaddr 等于 .tdata VMA、p_filesz=8、p_memsz=24、p_align=8），fs: 绝对寻址字段的 TPOFF32 值为 -24 与 -16；负例覆盖 64 位字段 AS256、ELF32/win64/macho64/omf 的 AS020、非 TLS 目标 LK008、-shared 的 LK035；Linux 宿主运行静态可执行并校验 fs: 相对读取结果（49），有 GNU ld 时交叉核对 PT_TLS 与 TPOFF32 字节"
+    CONDITIONS "tests/link/tls_local_exec_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构断言在所有宿主运行，运行与 GNU ld 交叉核对仅 Linux 宿主"
+    RESULTS "通过：退出码 0，目标文件/可执行文件的 TLS 标志、重定位值、PT_TLS 与负例诊断码符合；失败：任一字段、TPOFF32 数值或诊断码与期望不符"
 )
 
 tatum_case_descr(
@@ -2728,7 +2744,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME nm_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）"
-    CONDITIONS "tests/nm/nm_e2e.py --tatum <构建目录>/tatum --nm <构建目录>/tatum-nm；夹具由 tatum 现场汇编到临时目录，无外部依赖，所有宿主同口径"
-    RESULTS "通过：退出码 0，五种模式的符号顺序、类型字母、地址/大小宽度与缺失输入退出码/诊断均符合；失败：符号顺序、类型映射、字段宽度、旗标过滤或退出码与期望不符"
+    PURPOSE "tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）；TC-466 / ADR-0283 Slice D 段覆盖 ELF64 `.tdata`/`.tbss` 映射为 D/B、Mach-O 64/32（节字母 T/D/B/R、n_value 地址、宽度 16/8、-S 大小 0、-g/-u/-n 过滤，非 x86 或非 MH_OBJECT 报 NM004、截断报 NM003）、OMF 16/32（PUBDEF 为 T/D/B/R、EXTDEF 为 U、宽度 4/8、-S 大小 0、畸形报 NM003），以及 GNU/COFF、Darwin/BSD Mach-O 与 OMF 归档成员按内容魔数分派并输出 `member:`/`path:member:` 头"
+    CONDITIONS "tests/nm/nm_e2e.py --tatum <构建目录>/tatum --nm <构建目录>/tatum-nm；归档分派段另用同目录 tatum-ar 现场打包；夹具由 tatum 现场汇编到临时目录，无外部依赖，所有宿主同口径"
+    RESULTS "通过：退出码 0，五种模式的符号顺序、类型字母、地址/大小宽度、ELF/Mach-O/OMF 符号表与归档分派及缺失输入退出码/诊断均符合；失败：符号顺序、类型映射、字段宽度、旗标过滤、归档成员分派或退出码与期望不符"
 )

@@ -32,10 +32,18 @@ typedef struct {
 void nm_print_symbols(NmSym *syms, size_t count, unsigned width, const NmOpts *opts,
                       const char *header);
 bool nm_coff_list(const char *path, const NmOpts *opts);
+bool nm_coff_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,
+                      const char *header);
 
 /* 载入并打印 path 的符号表；成功返回 true。 */
 bool nm_elf_list(const char *path, const NmOpts *opts);
 bool nm_elf_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,
+                     const char *header);
+bool nm_macho_list(const char *path, const NmOpts *opts);
+bool nm_macho_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,
+                       const char *header);
+bool nm_omf_list(const char *path, const NmOpts *opts);
+bool nm_omf_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,
                      const char *header);
 bool nm_list_file(const char *path, const NmOpts *opts, bool multiple);
 

@@ -470,18 +470,32 @@ bool link_macho_fixup(LinkImage *img) {
     if (img->n_imports == 0) {
         return true;
     }
+    bool have_stub = false;
+    for (size_t i = 0; i < img->n_imports; i++) {
+        if (!img->imports[i].data) {
+            have_stub = true;
+            break;
+        }
+    }
     int stubs = sec_by_name(img, ".stubs");
     int got = sec_by_name(img, ".got");
-    if (stubs < 0 || got < 0) {
+    if (got < 0 || (have_stub && stubs < 0)) {
         diag_error_c("LK022", "tatum-link", 0, "missing __stubs/__got");
         return false;
     }
-    LinkOutSection *st = &img->secs[stubs];
+    LinkOutSection *st = stubs >= 0 ? &img->secs[stubs] : NULL;
     LinkOutSection *gt = &img->secs[got];
     bool is32 = img->bits == 32;
     size_t slot = is32 ? 4 : 8;
     for (size_t i = 0; i < img->n_imports; i++) {
         LinkImport *imp = &img->imports[i];
+        if (imp->data) {
+            if ((uint64_t)imp->iat_off + slot > gt->size) {
+                diag_error_c("LK022", "tatum-link", 0, "import slot is outside its section");
+                return false;
+            }
+            continue;
+        }
         if ((uint64_t)imp->thunk_off + 6 > st->size || (uint64_t)imp->iat_off + slot > gt->size ||
             !st->data) {
             diag_error_c("LK022", "tatum-link", 0, "import slot is outside its section");

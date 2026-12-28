@@ -32,7 +32,8 @@ static char coff_section_type(uint32_t flags) {
     return (flags & 0x40u) ? 'R' : '?';
 }
 
-static bool coff_list_mem(const char *path, const uint8_t *data, size_t len, const NmOpts *opts) {
+static bool coff_list_mem(const char *path, const uint8_t *data, size_t len, const NmOpts *opts,
+                          const char *header) {
     NmSym *syms = NULL;
     char (*names)[9] = NULL;
     bool ok = false;
@@ -49,7 +50,7 @@ static bool coff_list_mem(const char *path, const uint8_t *data, size_t len, con
         goto malformed;
     }
     if (!count && !symoff) {
-        nm_print_symbols(NULL, 0, machine == 0x8664 ? 16 : 8, opts, NULL);
+        nm_print_symbols(NULL, 0, machine == 0x8664 ? 16 : 8, opts, header);
         return true;
     }
     if (symoff < 20 + (size_t)sections * 40 || symoff > len || count > (len - symoff) / 18) {
@@ -116,12 +117,12 @@ static bool coff_list_mem(const char *path, const uint8_t *data, size_t len, con
         }
         i += 1u + aux;
     }
-    nm_print_symbols(syms, n, machine == 0x8664 ? 16 : 8, opts, NULL);
+    nm_print_symbols(syms, n, machine == 0x8664 ? 16 : 8, opts, header);
     ok = true;
     goto done;
 
 malformed:
-    diag_error_c("NM003", path, 0, "invalid COFF object");
+    diag_error_c("NM003", path, 0, "Invalid x86 ELF, COFF, Mach-O or OMF relocatable object");
 done:
     free(names);
     free(syms);
@@ -149,10 +150,15 @@ bool nm_coff_list(const char *path, const NmOpts *opts) {
     fclose(file);
     bool ok = false;
     if (read_ok) {
-        ok = coff_list_mem(path, data, len, opts);
+        ok = coff_list_mem(path, data, len, opts, NULL);
     } else {
         diag_error_c("NM003", path, 0, "cannot read COFF object");
     }
     free(data);
     return ok;
+}
+
+bool nm_coff_list_mem(const char *name, const uint8_t *data, size_t len, const NmOpts *opts,
+                      const char *header) {
+    return coff_list_mem(name, data, len, opts, header);
 }

@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.132
+version: 1.133
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: true
 ---
@@ -1288,6 +1288,14 @@ dq 0x1234
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；不支持在表达式中对浮点值做算术。
 - elf64 目标文件（P9）限制：跨节标签差、extern 参与的差、`sym1 + sym2`、非 mov 指令立即数引用符号、基址/变址寄存器 + 符号位移、nobits 节内数据伪指令与指令（`resb`/`align` 除外，报 `cannot emit data in nobits section '<name>'`）均报错；`float`/`double` 与指令 imm8 含符号引用报错；不生成 GOT/PLT 节，符号 `st_size` 恒 0（`type` 只标类型不算大小），字符串表不去重；无 common/TLS。相关设计见 [`docs/design-object-files.md`](design-object-files.md)。
 - win64 / macho64 目标文件沿用上一条的全部限制，另加各自的信号：COFF 无 8/16 位重定位；Mach-O 无 8/16 位重定位、无 32 位绝对寻址，且节名（`__` 前缀 + 原名）超过 15 字符报错。
+
+### 9.7 TLS 节与 `wrt ..tpoff`（ADR-0283 D4/D5）
+
+- ELF64 目标输出中，`.tdata` 与 `.tbss` 默认带 `SHF_ALLOC | SHF_WRITE | SHF_TLS`（`0x403`），
+  默认对齐 8；`.tbss` 为 `nobits`。定义在这两个节中的符号类型为 `STT_TLS`（`LANG_SYM_TLS`）。
+- 在 `--syntax=nasm` 且 ELF64 目标输出下，`expr wrt ..tpoff` 生成 `R_X86_64_TPOFF32`（4 字节
+  非 PC 字段，加数为符号值），用于本地执行线程局部寻址，如 `mov eax, [fs:sym wrt ..tpoff]`；
+  宽度或 PC 相对误用报 `AS256`，非 ELF64 格式（含 ELF32）报 `AS020`。
 
 ## 10. 与现有实现的差异
 

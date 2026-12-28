@@ -72,6 +72,7 @@ bool ar_member_scan(const char *path, ArMember *member, ArKind *kind) {
         return bad_coff(path, "empty object file");
     }
     ArKind detected = AR_KIND_NONE;
+    uint32_t mo_magic = member->len >= 4 ? objfmt_rd32(member->data) : 0;
     if (member->data[0] == 0x80) {
         detected = AR_KIND_OMF;
     } else if (member->len >= 4 && memcmp(member->data,
@@ -79,15 +80,17 @@ bool ar_member_scan(const char *path, ArMember *member, ArKind *kind) {
                                           "ELF",
                                           4) == 0) {
         detected = AR_KIND_ELF;
+    } else if (mo_magic == 0xFEEDFACFu || mo_magic == 0xFEEDFACEu) {
+        detected = AR_KIND_MACHO;
     } else if (member->len >= 20 &&
                (objfmt_rd16(member->data) == 0x8664u || objfmt_rd16(member->data) == 0x014Cu)) {
         detected = AR_KIND_COFF;
     } else {
-        return bad_coff(path, "input is neither OMF, COFF nor ELF64 object");
+        return bad_coff(path, "input is not an OMF, COFF, ELF or Mach-O object");
     }
     if (kind && *kind != AR_KIND_NONE && *kind != detected) {
         diag_error_c("AR008", path ? path : "tatum-ar", 0,
-                     "cannot mix OMF, COFF and ELF64 members in one archive");
+                     "cannot mix OMF, COFF, ELF and Mach-O members in one archive");
         return false;
     }
     if (kind) {
@@ -98,6 +101,9 @@ bool ar_member_scan(const char *path, ArMember *member, ArKind *kind) {
     }
     if (detected == AR_KIND_ELF) {
         return ar_elf_scan(path, member);
+    }
+    if (detected == AR_KIND_MACHO) {
+        return ar_macho_scan(path, member);
     }
     return ar_coff_scan(path, member);
 }

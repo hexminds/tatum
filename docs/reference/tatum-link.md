@@ -1,7 +1,7 @@
 ---
 title: tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
 doc_id: REF-LINK
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -59,6 +59,10 @@ tatum-link [options] object...
 | `omf` (32-bit) | PE32 | `0x400000` |
 
 Formats must not be mixed within one link (`LK013`), nor 16/32/64-bit objects mixed (`LK023`). `--oformat=binary` accepts only ELF and COFF objects and sets the image base to `0`.
+
+Dynamic data and TLS imports (ADR-0283 D1–D3): PE resolves `__imp_<name>` to the IAT slot VA without a `.text` jump stub; ELF64 imports an `OBJECT` symbol when every reference is `GOTPCREL` (zeroed `.got` slot + `R_X86_64_GLOB_DAT` in `.rela.dyn`, no `.plt` stub); Mach-O imports `OBJECT` exports through an 8-byte `__got` pointer slot with an eager `POINTER` bind and no `__stubs` entry. TLS imports and direct ELF data references report `LK017`.
+
+ELF64 local-exec TLS (ADR-0283 D4/D5): `.tdata`/`.tbss` inputs keep `SHF_TLS`/`STT_TLS`, the linker emits `PT_TLS` and resolves `R_X86_64_TPOFF32` (`wrt ..tpoff`); `-shared`/`-pie` rejects local-exec TLS with `LK035`.
 
 ## 3. Options in detail
 
@@ -164,8 +168,8 @@ OMF/KEX and dynamic ELF (`LK009`).
   ELF; `-pie`/`--soname` for PE; `--def` without PE `-shared`; `--export`
   without PE/ELF64 `-shared`; `-shared` on ELF32; `--lma-base`/`--section-first`
   with `-shared`/`-pie`/`--reloc`; `--soname` without `-shared`/`-pie`.
-- Unsupported relocations in `-shared`/`-pie` report `LK035`; undefined
-  entries/exports report `LK010`.
+- Unsupported relocations in `-shared`/`-pie` report `LK035` (including local-exec
+  TLS `R_X86_64_TPOFF32`); undefined entries/exports report `LK010`.
 
 ## 4. Examples
 
@@ -279,7 +283,7 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 | `LK032` | Linker script semantic error (missing/duplicate commands, duplicate output section, bad expression/`ALIGN`, unclaimed input, mixed PROGBITS/NOBITS, keep-section routing or stem collision) |
 | `LK033` | Linker script layout conflict (misaligned explicit VMA, VMA/LMA overlap, backwards `. =`) |
 | `LK034` | Invalid export definition (`.def` syntax, invalid/duplicate export name or ordinal, forwarded export, conflicting `--export`/`--def` target, invalid `--soname`) |
-| `LK035` | Relocation type cannot be expressed as a dynamic relocation in `-shared`/`-pie` output |
+| `LK035` | Relocation type cannot be expressed as a dynamic relocation in `-shared`/`-pie` output (including local-exec TLS) |
 
 ## 6. Known limitations
 
@@ -287,7 +291,7 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 - No debug info beyond `-g` (`.symtab`/`.strtab` + `.debug_*` on static ELF64/ELF32, `.debug$S`/`.debug$T` on static PE32+/PE32; Mach-O `-g` is deferred), no `.eh_frame_hdr`/personality/LSDA and no PE unwind generated from `.cfi_*` (PE unwind stays on the MASM `PROC FRAME` path), no incremental linking. ELF `.eh_frame` inputs from `.cfi_*` are merged (duplicate CIEs deduplicated, FDE pointers rewritten) and land in the RX load. ASLR is opt-in (`--reloc` / PE `-shared`); ELF64 `-shared`/`-pie` emit no `DT_HASH`/`DT_GNU_HASH`, no version scripts or visibility attributes, and no forwarded PE exports (`LK034`).
 - PE: no ordinal imports, no delay loading; Mach-O: no lazy binding, no chained fixups, no arm64.
 - 16-bit OMF: no far commons, no 4 GByte segments, no DOS-extender output; 32-bit OMF: no `LOC=11` 48-bit pointers, no 16-bit sections in 32-bit modules.
-- ELF/Mach-O dynamic linking imports **functions only**; data and TLS symbol imports report `LK017`.
+- ELF/Mach-O dynamic linking imports functions, plus data imports under the rules above (`__imp_` on PE, GOT-only on ELF64, `__got` on Mach-O); TLS symbol imports always report `LK017`, and ELF32 data imports report `LK017`. ELF64 TLS is local-exec static only; dynamic/initial-exec/TLV TLS is out of scope, and `tatum-link` does not pull Mach-O archive members.
 - `-T` supports only the ADR-0279 subset: no `MEMORY`, `PROVIDE`, `KEEP()`, `SORT`, `ASSERT`, `ADDR`/`SIZEOF`, input-symbol expressions, GOT/PLT relocations or dynamic output.
 - The `--subsystem windows` GUI setting changes the header only; it does not provide a WinMain entry or any CRT startup.
 

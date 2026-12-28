@@ -43,7 +43,8 @@ typedef enum {
                       * （OMF，ADR-0230） */
     LINK_R_GOTPCREL, /* ELF64 GOTPCREL/GOTPCRELX/REX_GOTPCRELX (ADR-0270 Slice D) */
     LINK_R_GOTPC32,  /* ELF64 GOTPC32: GOT + A - P */
-    LINK_R_GOTOFF64  /* ELF64 GOTOFF64: S + A - GOT */
+    LINK_R_GOTOFF64, /* ELF64 GOTOFF64: S + A - GOT */
+    LINK_R_TPOFF32   /* ELF64 local-exec TLS: (S + A) - TLS block end (ADR-0283 D6) */
 } LinkRelocKind;
 
 /* OMF FIXUPP 的 frame（ADR-0223 D9）：target 取目标自身的 frame（组内
@@ -105,6 +106,8 @@ typedef struct {
     char *name; /* 导入函数名；按序号导入时为 NULL */
     uint32_t hint;
     bool by_ordinal;       /* true = 按序号导入（hint 存 16 位 ordinal） */
+    bool data;             /* data import: no code thunk, symbol is the data slot (ADR-0283) */
+    int sym_idx;           /* PE __imp_ data import target LinkSym index, -1 otherwise */
     uint32_t thunk_off;    /* .text 内的桩偏移 */
     uint32_t ilt_off;      /* .idata 内的 ILT 槽偏移 */
     uint32_t iat_off;      /* .idata 内的 IAT 槽偏移 */

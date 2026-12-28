@@ -623,3 +623,9 @@
 - **共享内部结构体（如 `LinkImage`）加字段后若只增量构建了单个目标，其它测试二进制是旧布局**：本次只 `python tools/build.py -t tatum-link` 后跑 ctest，6 个 link 单元测试失败/崩（rc=3 或 SEGFAULT），`python tools/build.py` 还显示 `ninja: no work to do`；`Remove-Item -Recurse -Force build\debug` 后重建，15/15 全绿。判据与处理同 TC-475 清理构建树条目：改共享内部结构体后一律清树重建再信测试结果。出处：SESSION-20261229-03（TC-464）。
 
 - **给 `src/link/` 新增编译单元后，除了 `src/CMakeLists.txt`，还要同步 `tests/unit/CMakeLists.txt` 的 `TATUM_LINK_TEST_SOURCES`**：链接器单元测试直接把 `src/link/*.c` 编进每个 `test_link_*` 可执行文件；只加进 `tatum-link` 目标时，`link_elf_out.c` 引用新符号（如 `link_ehframe_merge`）会让所有 `test_link_*` 在链接阶段报 `LNK2019`/`undefined reference`，而 `tatum-link.exe` 本身构建成功。判据：构建日志里只有 `tests/unit/test_link_*.exe` 失败且报新符号未定义。出处：SESSION-20261229-05（TC-465 的 `link_ehframe.c`）。
+
+- **`nm_print_symbols` 会原地压缩调用方的 `NmSym` 数组，调用方不能事后按 `syms[i].name` 逐个释放**：`-u`/`-g` 过滤把命中的项前移覆盖前面的槽位后，数组尾部仍保留旧指针，调用方若再遍历 `syms[i].name` 释放就会重复释放（OMF 读取器用 `str_dup_n` 分配名字，实测 `tatum-nm -u` 在 Debug 构建下退出码 3、stdout 因缓冲丢失为空，stderr 出现与程序无关的噪声，根因是 MSVC 调试堆 abort）。判据：默认模式正常、只有过滤模式崩溃且符号名由读取器自己分配；修复方式是把分配的名字登记到独立的 `owned` 指针数组统一释放。出处：TC-466 Slice D（`src/nm/nm_omf.c`）。
+
+- **`docs/syntax-v0.1.md` §9.3 内不要给非 CPU/ISA 标识符加反引号**：`doc_cpu_names` 门禁把 `### 9.3` 到下一个 `###` 之间所有反引号单记号当 cpu/isa 名比对 `tools/cpus.dat`，新写的 `SHF_TLS`/`STT_TLS`/`R_X86_64_TPOFF32`/`AS256`/`AS020`/`0x403` 等会直接判红；除了把词加入 `tests/check_doc_cpu_names.py` 的 `NOT_NAMES`（该文件可能不在任务卡白名单内），也可以在该节内用无反引号写法避免误判。出处：TC-466（§9.3 TLS 条目）。
+
+- **BSD `__.SYMDEF SORTED` 没有尾部偏移数组**：标准 FreeBSD/LLVM 布局是 `u32 ranlib 字节数` → 按符号名排序的 `(strx u32, member_header_off u32)` 项 → `u32 字符串表字节数` → NUL 结尾字符串；ADR 文字里的「member-header offset array terminated by 0」应理解为 ranlib 项自带成员头偏移，而不是在末尾再写一个 0。`tatum-ar` 读写均按标准布局，并用真实 BSD 归档/LLVM ArchiveWriter 行为核对。出处：TC-466 Slice C。

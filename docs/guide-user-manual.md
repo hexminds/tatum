@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.60
+version: 0.61
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -2485,8 +2485,9 @@ ELF shared-library search order: `-L` directories → `/lib64` → `/usr/lib64` 
 `/usr/lib` for 32-bit; candidate names include `lib<name>.so` and
 `.so.6`/`.so.1` variants, filtered by target ELF class with
 non-ELF files (such as linker scripts) skipped. Dynamic linking uses eager
-binding and imports functions only; data and TLS symbols report `LK017`, and
-GOT-family relocations report `LK016`.
+binding; functions and GOT-only ELF64 data imports are supported, while direct
+data references and TLS symbols report `LK017`, and GOT-family relocations report
+`LK016`.
 
 Mach-O dylib search: `-l system` (or `System`/`libSystem`) resolves to
 `/usr/lib/libSystem.B.dylib`; if that path is not a file on disk (macOS 11+),
@@ -2494,12 +2495,23 @@ Mach-O dylib search: `-l system` (or `System`/`libSystem`) resolves to
 Command Line Tools/Xcode SDKs, or a `-L` directory, and reads exports from that
 TAPI text stub (the recorded load name stays `/usr/lib/libSystem.B.dylib`). Other
 names search `-L` first, then `/usr/lib`, `/usr/local/lib` and
-`/System/Library/Frameworks`. Dynamic linking uses eager binding and imports
-functions only; data and TLS symbols report `LK017`; both forms write
+`/System/Library/Frameworks`. Dynamic linking uses eager binding; functions and
+`OBJECT` data exports are supported (`__got` pointer slot, no `__stubs`), while
+TLS symbols report `LK017`; both forms write
 `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION`, an empty
 `LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` set and an ad-hoc signature (a
 static image also records `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib` so macOS
 `dyld` accepts `LC_MAIN`).
+
+Data imports and local-exec TLS: PE `__imp_<name>` resolves to the IAT slot VA
+without a `.text` thunk; ELF64 imports an `OBJECT` symbol only when every
+reference is `GOTPCREL` (zeroed `.got` slot + `R_X86_64_GLOB_DAT` in `.rela.dyn`);
+Mach-O imports `OBJECT` exports through `__got`. ELF64 local-exec TLS uses
+`.tdata`/`.tbss` (marked `SHF_TLS`/`STT_TLS`) and `expr wrt ..tpoff`
+(`R_X86_64_TPOFF32`), emitting `PT_TLS`; `-shared`/`-pie` rejects it with
+`LK035`. `tatum-ar` also packs Mach-O 64/32 objects into Darwin/BSD archives
+(`__.SYMDEF SORTED` index, `#1/<len>` long names), and `tatum-nm` lists ELF,
+COFF, Mach-O and OMF objects plus their archives, dispatching by content magic.
 
 Exit codes: `0` success, `1` link error, `2` usage error; diagnostics use the
 `LK` prefix and go to stderr. CRT, copy

@@ -49,6 +49,7 @@ enum {
     LANG_R_X86_64_32S = 11,
     LANG_R_X86_64_16 = 12,
     LANG_R_X86_64_8 = 14,
+    LANG_R_X86_64_TPOFF32 = 23, /* ADR-0283 D5: wrt ..tpoff, ELF64 only */
     LANG_R_X86_64_GOTOFF64 = 25,
     LANG_R_X86_64_GOTPC32 = 26,
     LANG_R_X86_64_GOT64 = 27,
@@ -111,6 +112,7 @@ typedef enum {
     LANG_SYM_NOTYPE = 0,
     LANG_SYM_OBJECT = 1,
     LANG_SYM_FUNC = 2,
+    LANG_SYM_TLS = 6,   /* STT_TLS，ADR-0283 D5 */
     LANG_SYM_IFUNC = 10 /* STT_GNU_IFUNC，ADR-0093 */
 } LangSymType;
 
@@ -261,6 +263,7 @@ enum {
     ELF64_SHF_WRITE = 0x1,
     ELF64_SHF_ALLOC = 0x2,
     ELF64_SHF_EXECINSTR = 0x4,
+    ELF64_SHF_TLS = 0x400, /* ADR-0283 D5: .tdata/.tbss */
     ELF64_STB_LOCAL = 0,
     ELF64_STB_GLOBAL = 1,
     ELF64_STB_WEAK = 2,

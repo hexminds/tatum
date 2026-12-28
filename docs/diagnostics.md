@@ -35,8 +35,8 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 1857 |
-| 已打码调用点 | 1857 |
+| 诊断调用点总数 | 1882 |
+| 已打码调用点 | 1882 |
 | 覆盖率 | 100.0% |
 | 已登记码 | 623 |
 | 阶段前缀 | 15 / 15 |
@@ -693,7 +693,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `LK014` | error | ELF 的 -l 库找不到（动态库与静态归档均无）或不是合法的 ELF 动态库 |
 | `LK015` | error | 已加载的 ELF 动态库里找不到所需的导出符号 |
 | `LK016` | error | 不支持的 ELF 重定位类型（GOT 系列等） |
-| `LK017` | error | 不支持数据或 TLS 符号导入（动态链接只导入函数） |
+| `LK017` | error | 不支持的导入符号（数据导入仅限 ELF64 GOTPCREL/PE __imp_/Mach-O data；TLS 不可导入） |
 | `LK018` | error | 目标文件不是合法的 Mach-O 64/32 x86 MH_OBJECT（头、加载命令、节表或符号表损坏也计入） |
 | `LK019` | error | Mach-O 动态库打不开或不是合法的 Mach-O 64 x86-64 动态库 |
 | `LK020` | error | 已加载的 Mach-O 动态库里找不到所需的导出符号 |
@@ -711,20 +711,20 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `LK032` | error | 链接脚本语义错误（ENTRY/SECTIONS 重复或缺失、输出节重复、表达式未定义符号或除零、ALIGN 非法、输入节未被脚本规则覆盖、PROGBITS 与 NOBITS 混用、--keep-section 名称未放入同名输出节或边界符号词干冲突） |
 | `LK033` | error | 链接脚本布局冲突（显式 VMA 未对齐、VMA 或 LMA 区间重叠、节内 `. =` 回退） |
 | `LK034` | error | 导出定义无效（.def 语法错误、导出名或序号非法或重复、转发导出、--export/--def 目标冲突或 --soname 非法） |
-| `LK035` | error | -shared/-pie 输出中不支持的重定位类型（无法表达为动态重定位） |
+| `LK035` | error | -shared/-pie 输出中不支持的重定位类型（无法表达为动态重定位，含 -shared 中的本地执行 TLS 重定位） |
 
 ### AR — 归档工具 tatum-ar
 
 | 码 | 级别 | 含义 |
 | --- | --- | --- |
 | `AR001` | error | tatum-ar 命令行选项或子命令非法 |
-| `AR002` | error | 输入目标文件打不开或不是合法 OMF/COFF/ELF64 目标文件 |
+| `AR002` | error | 输入目标文件打不开或不是合法 OMF/COFF/ELF64/Mach-O 目标文件 |
 | `AR003` | error | 归档文件打不开或写入失败 |
 | `AR004` | error | 归档文件打不开或不是合法归档（全局头、成员头或长名表损坏） |
 | `AR005` | error | 同一归档内出现重复的成员名 |
 | `AR006` | error | 同一归档内出现跨成员的重复公共符号 |
 | `AR007` | error | 成员名不是安全的文件名或提取文件写入失败 |
-| `AR008` | error | 归档中找不到指定的成员，或同一归档混放了不同格式的成员 |
+| `AR008` | error | 归档中找不到指定的成员，或同一归档混放了不同格式（OMF/COFF/ELF64/Mach-O）的成员 |
 
 ### DC — 文档注释
 
@@ -740,5 +740,5 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | --- | --- | --- |
 | `NM001` | error | tatum-nm 命令行选项非法 |
 | `NM002` | error | 输入文件打不开或读取失败 |
-| `NM003` | error | Invalid x86 ELF or COFF relocatable object |
-| `NM004` | error | 不支持的架构（非 x86 或非重定位目标） |
+| `NM003` | error | Invalid x86 ELF, COFF, Mach-O or OMF relocatable object |
+| `NM004` | error | 不支持的架构或文件类型（非 x86 或非重定位目标，含 Mach-O） |

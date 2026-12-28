@@ -1,10 +1,10 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.20
+version: 0.35
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: true
 ---
@@ -527,3 +527,26 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   `.`/`..` 与含路径分隔符的成员名（`AR007`）；指定成员不存在报 `AR008`。
 - 不做：`u`/`q`/`s`（归档时间字段固定 `0`，没有 mtime 可比较）、
   COFF/ELF/Mach-O 成员、跨成员重复公共符号。
+
+## 27. P30 Batch 3D：数据/TLS 导入与 Mach-O/OMF 工具（ADR-0283 / TC-466）
+
+本批新增数据导入、ELF64 本地执行 TLS、Darwin 归档与 Mach-O/OMF 符号列印。不引入新诊断码；
+`LK017`、`LK035`、`AR002`、`AR008`、`NM003`、`NM004` 原地扩写描述与文案。
+
+- **数据导入（D1/D2/D3）**：PE `__imp_<name>` 解析为 IAT 槽 VA，不生成 `.text` 桩；ELF64 `OBJECT`
+  导入要求全部引用为 `GOTPCREL`，使用清零 `.got` 槽与 `.rela.dyn` 中的 `R_X86_64_GLOB_DAT`；
+  Mach-O `OBJECT` 导入使用 8 字节 `__got` 指针槽与立即 `POINTER` 绑定，不生成 `__stubs` 项。
+  TLS 导入在各格式均报 `LK017`，ELF32 数据导入报 `LK017`。
+- **ELF64 本地执行 TLS（D4/D5）**：`.tdata`/`.tbss` 为 `SHF_TLS` 节，符号为 `STT_TLS`；
+  `wrt ..tpoff` 生成 `R_X86_64_TPOFF32`（宽 4、非 PC、仅 ELF64；宽度/PC 错误为 `AS256`，
+  含 ELF32 的其他格式为 `AS020`）。链接器把 `.tdata`/`.tbss` 排在 RW `PT_LOAD` 的 `.bss` 前，
+  生成 `PT_TLS`，并按 `(S + A) − 块起始 VMA − align_up(p_memsz, p_align)` 计算；`-shared`
+  报 `LK035`，非 TLS 目标或溢出报 `LK008`。
+- **Mach-O 归档（D6/D7）**：`tatum-ar` 读写 BSD/Darwin 归档，含 `__.SYMDEF SORTED` 索引、
+  `#1/<len>` 长名、8 字节对齐与确定性头字段；字节布局见 §18。
+- **`tatum-nm`（D8）**：新增 Mach-O 64/32 与 OMF 16/32 读取器、ELF `.tdata`/`.tbss` 字母
+  （`D`/`B`），以及独立文件与归档成员按内容魔数的分派（ELF、COFF、Mach-O、OMF），归档头为
+  `member:`/`path:member:`；损坏或不支持输入报 `NM003`/`NM004`。
+- **验证**：`data_import_e2e`、`tls_local_exec_e2e`、扩展的 `ar_e2e` 与 `nm_e2e`，以及单元测试
+  `test_link_pe`、`test_link_elf_dyn`、`test_link_macho_dyn`。不含数据导入、TLS 或 Mach-O/OMF
+  输入的既有输出保持逐字节不变。

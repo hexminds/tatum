@@ -195,14 +195,12 @@ comparison/nasm-syntax-linebreak-evidence-2026-11.md
 comparison/README.md
 context-map.md
 design-assembler-passes.md
-design-linker.md
 development-log.md
 development-plan.md
 development-status.md
 glossary.md
 guide-add-instruction.md
 guide-onboarding.md
-high-level-design.md
 index.md
 onboarding/codebase-tour.md
 onboarding/README.md
@@ -220,4 +218,3 @@ roles.md
 security-privacy.md
 testing.md
 design-frontends.md
-design-object-files.md

@@ -141,12 +141,57 @@ def archive_record(name, data):
     return header.encode("ascii") + data + (b"\n" if len(data) & 1 else b"")
 
 
-def expect(rows, with_size=False):
+def expect_w(rows, width, with_size=False):
     out = []
     for addr, typ, name in rows:
-        size = ("%0*x" % (WIDTH, 0)) if with_size and addr is not None else None
-        out.append(line(addr, typ, name, size))
+        a = addr if addr is not None else " " * width
+        if a != " " * width:
+            a = "%0*x" % (width, int(a, 16))
+        size = ("%0*x" % (width, 0)) if with_size and addr is not None else None
+        if size is not None:
+            out.append("%s %s %s %s" % (a, size, typ, name))
+        else:
+            out.append("%s %s %s" % (a, typ, name))
     return "\n".join(out) + "\n"
+
+
+def expect(rows, with_size=False):
+    return expect_w(rows, WIDTH, with_size)
+
+
+def _macho_fmt(rows, width):
+    if width == 16:
+        return rows
+    return [(a[8:] if a is not None else None, t, n) for a, t, n in rows]
+
+
+def macho_expected(width):
+    """nm_basic 在 Mach-O 目标文件上的预期（n_value 为节布局地址）。"""
+    return _macho_fmt([
+        ("0000000000000028", "b", "bss_buf"),
+        ("0000000000000020", "B", "exported_bss"),
+        ("0000000000000008", "D", "exported_data"),
+        ("0000000000000000", "T", "exported_func"),
+        ("0000000000000018", "R", "exported_ro"),
+        ("0000000000000001", "t", "hidden_helper"),
+        ("0000000000000010", "d", "local_data"),
+        ("000000000000001a", "r", "ro_const"),
+        (None, "U", "unresolved"),
+    ], width)
+
+
+def macho_expected_n(width):
+    return _macho_fmt([
+        ("0000000000000000", "T", "exported_func"),
+        ("0000000000000001", "t", "hidden_helper"),
+        ("0000000000000008", "D", "exported_data"),
+        ("0000000000000010", "d", "local_data"),
+        ("0000000000000018", "R", "exported_ro"),
+        ("000000000000001a", "r", "ro_const"),
+        ("0000000000000020", "B", "exported_bss"),
+        ("0000000000000028", "b", "bss_buf"),
+        (None, "U", "unresolved"),
+    ], width)
 
 
 def check_nm_link_set(root):
@@ -292,6 +337,156 @@ def main():
         p = run([args.nm, str(broken)])
         if p.returncode != 1 or not p.stderr:
             print("nm_e2e: malformed archive must fail")
+            return 1
+
+        # ---- ELF .tdata/.tbss → D/B（ADR-0283 D8） ----
+        tls_src = tmp / "tls_nm.asm"
+        tls_src.write_text(
+            "bits 64\nglobal tls_data\nglobal tls_bss\nsection .tdata\n"
+            "tls_data:\n    dq 1\nsection .tbss\ntls_bss:\n    resq 1\n",
+            encoding="utf-8")
+        tls_obj = tmp / "tls_nm.o"
+        p = run([args.tatum, "-f", "elf64", "-o", str(tls_obj), str(tls_src)])
+        if p.returncode:
+            print("nm_e2e: TLS fixture assembly failed\n%s" % p.stderr)
+            return 1
+        want = expect_w([("0000000000000000", "B", "tls_bss"),
+                         ("0000000000000000", "D", "tls_data")], 16)
+        p = run([args.nm, str(tls_obj)])
+        if p.returncode or p.stderr or p.stdout != want:
+            print("nm_e2e: ELF TLS letters mismatch\n--- want ---\n%s--- got ---\n%s%s"
+                  % (want, p.stdout, p.stderr))
+            return 1
+
+        # ---- Mach-O 64/32 符号表（ADR-0283 D8） ----
+        for fmt, width in (("macho64", 16), ("macho32", 8)):
+            src = tmp / (fmt + "_nm.asm")
+            src.write_text(asm.read_text(encoding="utf-8").replace(
+                "bits 64", "bits %d" % (64 if width == 16 else 32)), encoding="utf-8")
+            mo = tmp / (fmt + "_nm.o")
+            p = run([args.tatum, "-f", fmt, "-o", str(mo), str(src)])
+            if p.returncode:
+                print("nm_e2e: %s assembly failed\n%s" % (fmt, p.stderr))
+                return 1
+            rows = macho_expected(width)
+            checks = [
+                ("default", [], expect_w(rows, width)),
+                ("-S", ["-S"], expect_w(rows, width, with_size=True)),
+                ("-g", ["-g"], expect_w([r for r in rows if r[1].isupper()], width)),
+                ("-u", ["-u"], expect_w([(None, "U", "unresolved")], width)),
+                ("-n", ["-n"], expect_w(macho_expected_n(width), width)),
+            ]
+            for label, flags, want in checks:
+                p = run([args.nm] + flags + [str(mo)])
+                if p.returncode or p.stderr or p.stdout != want:
+                    print("nm_e2e: %s %s mismatch\n--- want ---\n%s--- got ---\n%s%s"
+                          % (fmt, label, want, p.stdout, p.stderr))
+                    return 1
+
+        # 非 x86 / 非 MH_OBJECT → NM004；截断 → NM003。
+        mo_bad_cpu = bytearray((tmp / "macho64_nm.o").read_bytes())
+        struct.pack_into("<I", mo_bad_cpu, 4, 0x0100000C)  # ARM64
+        (tmp / "bad_cpu.o").write_bytes(bytes(mo_bad_cpu))
+        mo_bad_type = bytearray((tmp / "macho64_nm.o").read_bytes())
+        struct.pack_into("<I", mo_bad_type, 12, 2)  # MH_EXECUTE
+        (tmp / "bad_type.o").write_bytes(bytes(mo_bad_type))
+        for path, code in ((tmp / "bad_cpu.o", "NM004"), (tmp / "bad_type.o", "NM004")):
+            p = run([args.nm, str(path)])
+            if p.returncode != 1 or code not in p.stderr or p.stdout:
+                print("nm_e2e: Mach-O %s expected, got rc=%d err=%s"
+                      % (code, p.returncode, p.stderr))
+                return 1
+        (tmp / "bad_macho.o").write_bytes(struct.pack("<I", 0xFEEDFACF) + b"\0" * 4)
+        p = run([args.nm, str(tmp / "bad_macho.o")])
+        if p.returncode != 1 or "NM003" not in p.stderr:
+            print("nm_e2e: truncated Mach-O must report NM003")
+            return 1
+
+        # ---- OMF 16/32 符号表（ADR-0283 D8） ----
+        omf_rows_16 = [
+            ("0000", "B", "bss_sym"),
+            ("0000", "T", "code_sym"),
+            ("0000", "D", "data_sym"),
+            (None, "U", "ext_sym"),
+        ]
+        for bits, width in ((16, 4), (32, 8)):
+            src = tmp / ("omf%d.asm" % bits)
+            src.write_text(
+                "bits %d\nglobal code_sym\nglobal data_sym\nglobal bss_sym\n"
+                "extern ext_sym\nsection .text\ncode_sym:\n    ret\n"
+                "section .data\ndata_sym:\n    dw 1\n"
+                "section .bss\nbss_sym:\n    resw 2\n" % bits, encoding="utf-8")
+            obj_omf = tmp / ("omf%d.obj" % bits)
+            p = run([args.tatum, "-f", "omf", "-o", str(obj_omf), str(src)])
+            if p.returncode:
+                print("nm_e2e: OMF%d assembly failed\n%s" % (bits, p.stderr))
+                return 1
+            rows = [(("%0*x" % (width, int(a, 16)) if a is not None else None), t, n)
+                    for a, t, n in omf_rows_16]
+            for flags, with_size in (([], False), (["-S"], True), (["-u"], False),
+                                     (["-g"], False), (["-n"], False)):
+                if "-u" in flags:
+                    sel = [(None, "U", "ext_sym")]
+                else:
+                    sel = rows
+                    if "-n" in flags:
+                        sel = sorted(rows, key=lambda r: (r[0] is None, r[0] or "", r[2]))
+                want = expect_w(sel, width, with_size=with_size)
+                p = run([args.nm] + flags + [str(obj_omf)])
+                if p.returncode or p.stderr or p.stdout != want:
+                    print("nm_e2e: OMF%d %s mismatch\n--- want ---\n%s--- got ---\n%s%s"
+                          % (bits, flags, want, p.stdout, p.stderr))
+                    return 1
+        (tmp / "bad_omf.obj").write_bytes(b"\x80\x01")
+        p = run([args.nm, str(tmp / "bad_omf.obj")])
+        if p.returncode != 1 or "NM003" not in p.stderr:
+            print("nm_e2e: malformed OMF must report NM003")
+            return 1
+
+        # ---- 归档成员按内容分派：Mach-O / OMF / COFF（ADR-0283 D8） ----
+        def ar_pack(out_path, members):
+            cmd = [str(Path(args.nm).with_name("tatum-ar.exe" if sys.platform == "win32"
+                                               else "tatum-ar")), "r", str(out_path)]
+            cmd += [str(m) for m in members]
+            pp = run(cmd)
+            assert pp.returncode == 0, "tatum-ar failed: %s" % pp.stderr
+
+        mo_ar = tmp / "nm_macho.a"
+        ar_pack(mo_ar, [tmp / "macho64_nm.o"])
+        want = "macho64_nm.o:\n" + expect_w(macho_expected(16), 16)
+        p = run([args.nm, str(mo_ar)])
+        if p.returncode or p.stderr or p.stdout != want:
+            print("nm_e2e: Mach-O archive listing mismatch\n--- want ---\n%s--- got ---\n%s%s"
+                  % (want, p.stdout, p.stderr))
+            return 1
+        p = run([args.nm, str(mo_ar), str(tls_obj)])
+        want = ("%s:macho64_nm.o:\n" % mo_ar) + expect_w(macho_expected(16), 16) + \
+               expect_w([("0000000000000000", "B", "tls_bss"),
+                         ("0000000000000000", "D", "tls_data")], 16)
+        if p.returncode or p.stderr or p.stdout != want:
+            print("nm_e2e: Mach-O archive multi-input header mismatch\n%s%s"
+                  % (p.stdout, p.stderr))
+            return 1
+
+        omf_ar = tmp / "nm_omf.a"
+        ar_pack(omf_ar, [tmp / "omf16.obj"])
+        want = "omf16.obj:\n" + expect_w(
+            [("0000", "B", "bss_sym"), ("0000", "T", "code_sym"),
+             ("0000", "D", "data_sym"), (None, "U", "ext_sym")], 4)
+        p = run([args.nm, str(omf_ar)])
+        if p.returncode or p.stderr or p.stdout != want:
+            print("nm_e2e: OMF archive listing mismatch\n--- want ---\n%s--- got ---\n%s%s"
+                  % (want, p.stdout, p.stderr))
+            return 1
+
+        coff_ar = tmp / "nm_coff.a"
+        ar_pack(coff_ar, [tmp / "win64.obj"])
+        want = "win64.obj:\n" + expect_w(
+            [(a, t, n) for a, t, n in DEFAULT], 16)
+        p = run([args.nm, str(coff_ar)])
+        if p.returncode or p.stderr or p.stdout != want:
+            print("nm_e2e: COFF archive listing mismatch\n--- want ---\n%s--- got ---\n%s%s"
+                  % (want, p.stdout, p.stderr))
             return 1
 
         # 运行期错误：不存在的输入 → 退出码 1，stderr 非空。

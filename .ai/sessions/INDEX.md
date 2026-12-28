@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 464 份：当前 293 份，归档 171 份。
+> 收录 465 份：当前 294 份，归档 171 份。
 
-### 2026-12（293 份）
+### 2026-12（294 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-07` | TC-466 implementation — P30 Batch 3D data/TLS imports and Mach-O/OMF tools | [SESSION-20261229-07.md](SESSION-20261229-07.md) |
 | 2026-12-29 | `SESSION-20261229-06` | P30 Batch 3D scoping — ADR-0283 draft + TC-466 card | [SESSION-20261229-06.md](SESSION-20261229-06.md) |
 | 2026-12-29 | `SESSION-20261229-05` | TC-465 implementation close-out — CFI .eh_frame and multi-format -g debug passthrough | [SESSION-20261229-05.md](SESSION-20261229-05.md) |
 | 2026-12-29 | `SESSION-20261229-04` | TC-464 close-out (commit) and Batch 3C scoping — ADR-0282 draft + TC-465 card | [SESSION-20261229-04.md](SESSION-20261229-04.md) |

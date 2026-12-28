@@ -224,11 +224,52 @@ static void test_data_import(void) {
     Diag *prev = diag_bind(&d);
     CHECK(link_macho_lib_load_mem("libSystem.B.dylib", dyl, dlen, &lib));
 
+    /* ADR-0283 D4: an OBJECT export gets a __got pointer slot, no __stubs. */
     LinkImage img;
     make_image(&img, "_value", false);
-    CHECK(!link_macho_imports_resolve(&img, &lib, 1));
+    CHECK(link_macho_imports_resolve(&img, &lib, 1));
+    CHECK_I64(cap.errors, 0);
+    int got = sec_of(&img, ".got");
+    CHECK(got >= 0);
+    CHECK(sec_of(&img, ".stubs") < 0);
+    CHECK_I64(img.secs[got].size, 8);
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.imports[0].data);
+    int vs = link_sym_find(&img, "_value");
+    CHECK(vs >= 0 && img.syms[vs].sec == got && img.syms[vs].off == 0);
+
+    CHECK(link_macho_layout(&img, "_start"));
+    CHECK(link_macho_fixup(&img));
+    CHECK(link_macho_relocs_apply(&img));
+    CHECK_I64(cap.errors, 0);
+    CHECK(img.bind_size > 0 && img.bind_data);
+    CHECK_I64(img.bind_data[0], 0x11);
+    CHECK_I64(img.bind_data[1], 0x40);
+    CHECK(memcmp(img.bind_data + 2, "_value", 6) == 0);
+    CHECK_I64(img.bind_data[2 + 7], 0x51); /* POINTER */
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_macho_build(&img, &out));
+    sbuf_free(&out);
+    link_image_free(&img);
+
+    /* TLS export (type 3) stays LK017. */
+    static const char tbd[] =
+        "--- !tapi-tbd\n"
+        "tbd-version: 4\n"
+        "targets: [ x86_64-macos ]\n"
+        "install-name: '/usr/lib/libSystem.B.dylib'\n"
+        "exports:\n"
+        "  - targets: [ x86_64-macos ]\n"
+        "    thread-local: [ _tls_slot ]\n";
+    LinkMachLib tlib;
+    CHECK(link_macho_lib_load_mem("libSystem.B.tbd", (const uint8_t *)tbd, strlen(tbd),
+                                  &tlib));
+    make_image(&img, "_tls_slot", true);
+    CHECK(!link_macho_imports_resolve(&img, &tlib, 1));
     CHECK_STR(cap.last_code, "LK017");
     link_image_free(&img);
+    link_macho_lib_free(&tlib);
     link_macho_lib_free(&lib);
     diag_unbind(prev);
 }
@@ -315,10 +356,18 @@ static void test_tbd_v4_and_data(void) {
     CHECK(link_macho_lib_has(&lib, "_errno", &type));
     CHECK_I64(type, 1);
     CHECK(link_macho_lib_has(&lib, "_tls_slot", &type));
-    CHECK_I64(type, 1);
+    CHECK_I64(type, 3);
 
+    /* ADR-0283 D4: data export accepted; TLS export stays LK017. */
     LinkImage img;
     make_image(&img, "_errno", true);
+    CHECK(link_macho_imports_resolve(&img, &lib, 1));
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.imports[0].data);
+    link_image_free(&img);
+
+    make_image(&img, "_tls_slot", true);
     CHECK(!link_macho_imports_resolve(&img, &lib, 1));
     CHECK_STR(cap.last_code, "LK017");
     link_image_free(&img);

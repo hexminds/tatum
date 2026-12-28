@@ -498,11 +498,115 @@ static void test_dynamic_output32(void) {
     diag_unbind(prev);
 }
 
+/* ADR-0283 D3: an STT_OBJECT export referenced only through GOTPCREL becomes
+ * a .got slot filled by R_X86_64_GLOB_DAT; the slot stays zero in the file. */
+static void test_data_import_got(void) {
+    uint8_t buf[2048];
+    const DSym syms[] = {
+        {"data_sym", 1, 1, 1}, {"tls_sym", 1, 6, 1}, {"puts", 1, 2, 1}};
+    size_t len = build_etdyn(buf, syms, 3);
+    LinkElfLib lib;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    CHECK(link_elf_lib_load_mem("libfake.so", buf, len, &lib));
+
+    LinkImage img;
+    link_image_init(&img, 0x400000);
+    img.bits = 64;
+    int text = link_section_find_or_add(&img, ".text", 6, 16, false);
+    uint8_t code[16] = {0x48, 0x8b, 0x05, 0, 0, 0, 0, 0xC3};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "_start", text, 0, 1, true) >= 0);
+    make_used(&img, "data_sym");
+    CHECK(link_reloc_add(&img, text, LINK_R_GOTPCREL, 3, -4, "data_sym", -1));
+
+    CHECK(link_elf_imports_resolve(&img, &lib, 1));
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.imports[0].data);
+    CHECK(sec_index(&img, ".plt") < 0);
+    CHECK(link_elf_layout(&img, "_start", "/lib64/ld-linux-x86-64.so.2"));
+    CHECK(link_elf_fixup(&img));
+    CHECK(link_elf_relocs_apply(&img));
+    CHECK_I64(cap.errors, 0);
+
+    int got = sec_index(&img, ".got");
+    int rela = sec_index(&img, ".rela.dyn");
+    int dynsym = sec_index(&img, ".dynsym");
+    CHECK(got >= 0 && rela >= 0 && dynsym >= 0);
+    CHECK_I64(img.n_got_entries, 1);
+    uint32_t slot_off = img.got_entries[0].slot_off;
+    CHECK(link_rd64(img.secs[got].data + slot_off) == 0);
+    CHECK_I64(img.secs[rela].size, 24);
+    const uint8_t *re = img.secs[rela].data;
+    CHECK(link_rd64(re + 0) == 0x400000ull + img.secs[got].rva + slot_off);
+    CHECK(link_rd64(re + 8) == (((uint64_t)1 << 32) | 6));
+    CHECK(link_rd64(re + 16) == 0);
+    int32_t disp = (int32_t)link_rd32(img.secs[text].data + 3);
+    /* addend -4: RIP-relative field convention (P = address of the field). */
+    int64_t want = (int64_t)(0x400000ull + img.secs[got].rva + slot_off) -
+                   (int64_t)(0x400000ull + img.secs[text].rva + 3) - 4;
+    CHECK_I64(disp, want);
+    CHECK_I64(img.secs[dynsym].data[24 + 4], 0x11); /* STB_GLOBAL | STT_OBJECT */
+
+    SBuf a, b;
+    sbuf_init(&a);
+    sbuf_init(&b);
+    CHECK(link_elf_build(&img, &a));
+    CHECK(link_elf_build(&img, &b));
+    CHECK(a.len == b.len && memcmp(a.data, b.data, a.len) == 0);
+    sbuf_free(&a);
+    sbuf_free(&b);
+    link_image_free(&img);
+
+    /* Direct (non-GOT) reference to an imported data symbol -> LK017. */
+    link_image_init(&img, 0x400000);
+    img.bits = 64;
+    text = link_section_find_or_add(&img, ".text", 6, 16, false);
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "_start", text, 0, 1, true) >= 0);
+    make_used(&img, "data_sym");
+    CHECK(link_reloc_add(&img, text, LINK_R_PC32, 3, -4, "data_sym", -1));
+    CHECK(!link_elf_imports_resolve(&img, &lib, 1));
+    CHECK_STR(cap.last_code, "LK017");
+    link_image_free(&img);
+
+    /* TLS import stays LK017. */
+    link_image_init(&img, 0x400000);
+    img.bits = 64;
+    text = link_section_find_or_add(&img, ".text", 6, 16, false);
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "_start", text, 0, 1, true) >= 0);
+    make_used(&img, "tls_sym");
+    CHECK(link_reloc_add(&img, text, LINK_R_GOTPCREL, 3, -4, "tls_sym", -1));
+    CHECK(!link_elf_imports_resolve(&img, &lib, 1));
+    CHECK_STR(cap.last_code, "LK017");
+    link_image_free(&img);
+
+    /* ELF32 data import stays LK017. */
+    link_image_init(&img, 0x08048000);
+    img.bits = 32;
+    text = link_section_find_or_add(&img, ".text", 6, 16, false);
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "_start", text, 0, 1, true) >= 0);
+    make_used(&img, "data_sym");
+    CHECK(link_reloc_add(&img, text, LINK_R_GOTPCREL, 3, -4, "data_sym", -1));
+    CHECK(!link_elf_imports_resolve(&img, &lib, 1));
+    CHECK_STR(cap.last_code, "LK017");
+    link_image_free(&img);
+
+    link_elf_lib_free(&lib);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_lib_load();
     test_dynamic_output();
     test_resolve_errors();
     test_dynamic_output32();
+    test_data_import_got();
 }
 
 TEST_MAIN()

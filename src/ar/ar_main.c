@@ -183,6 +183,9 @@ static bool load_archive(const char *archive, bool must_exist, ArMember **items,
     if (ok && *kind == AR_KIND_NONE && a.gnu) {
         *kind = AR_KIND_ELF; /* 空 GNU 归档重建时保持 GNU 布局 */
     }
+    if (ok && *kind == AR_KIND_NONE && a.bsd) {
+        *kind = AR_KIND_MACHO; /* 空 Darwin/BSD 归档重建时保持 BSD 布局 */
+    }
     ar_archive_free(&a);
     return ok;
 }

@@ -221,6 +221,26 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(reloc_export_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # Data import end-to-end (TC-466 / ADR-0283 Slice A): PE __imp_ IAT slots,
+    # ELF64 GOT + GLOB_DAT and Mach-O __got pointer slots; structural checks on
+    # every host, PE run on Windows, ELF64 run on Linux.
+    add_test(NAME data_import_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/data_import_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(data_import_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # ELF64 local-exec TLS end-to-end (TC-466 / ADR-0283 Slice B): SHF_TLS and
+    # STT_TLS emission, wrt ..tpoff / R_X86_64_TPOFF32, PT_TLS and TPOFF32
+    # values, AS256/AS020/LK008/LK035 negatives.
+    add_test(NAME tls_local_exec_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/tls_local_exec_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(tls_local_exec_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # ELF .eh_frame 端到端（TC-465 / ADR-0282 Slice A）：tatum -f elf64/elf32
     # 汇编带 .cfi_* 的两个对象，tatum-link 合并后解析产物——CIE 去重为一条、
     # FDE 的 CIE 指针可解析、initial_location/address_range 对齐 .text 真实

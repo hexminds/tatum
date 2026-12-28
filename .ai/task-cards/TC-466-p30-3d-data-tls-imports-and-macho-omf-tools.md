@@ -2,7 +2,7 @@
 card_id: TC-466
 title: P30 Batch 3D — data/TLS imports and Mach-O/OMF binary tool coverage
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -244,30 +244,32 @@ Normative decisions are `ADR-0283` D1-D11.
 
 ## Acceptance
 
-- [ ] `ADR-0283` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release ctest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release ctest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0283` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release ctest
+- [x] `python tools/verify.py --force`: gates, Debug and Release ctest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `gen_diag_codes.py --check` and `check_arch_docs.py` pass; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-TLS/non-`__imp_`/non-Mach-O-OMF paths verified
-- [ ] Controlled docs bumped once each; zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-466`, `handoff-practices.md` updated or explicitly "none"
-- [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
+- [x] Byte-identical outputs for existing non-TLS/non-`__imp_`/non-Mach-O-OMF paths verified
+- [x] Controlled docs bumped once each; zh-Hans mirrors synced or baseline-registered
+- [x] Card `Done`, session cites `TC-466`, `handoff-practices.md` updated or explicitly "none"
+- [ ] Commit(s) only with owner authorization (`AGENTS.md` §9) — implementation done, commit
+      pending owner authorization
 
 ## Documents to Sync
 
-- [ ] `docs/design-linker.md` (`+0.1`): §1 scope, §5 PE imports, §11-§12 ELF data import/TLS,
+- [x] `docs/design-linker.md` (`+0.1`): §1 scope, §5 PE imports, §11-§12 ELF data import/TLS,
       §14 Mach-O data import, §18/§22 archives, new §27 Batch 3D summary
-- [ ] `docs/design-object-files.md` (`+0.1`): TLS object contract, OMF/Mach-O symbol views,
+- [x] `docs/design-object-files.md` (`+0.1`): TLS object contract, OMF/Mach-O symbol views,
       `tatum-nm` extension in §13
-- [ ] `docs/high-level-design.md` (`+0.1`): `src/ar/ar_macho.c`, `src/nm/nm_macho.c`,
+- [x] `docs/high-level-design.md` (`+0.1`): `src/ar/ar_macho.c`, `src/nm/nm_macho.c`,
       `src/nm/nm_omf.c`
-- [ ] `docs/syntax-v0.1.md` (`+0.1` + zh-Hans): `.tdata`/`.tbss` TLS marking, `wrt ..tpoff`
-- [ ] `docs/reference/tatum-link.md`, `docs/reference/tatum-ar.md`,
+- [x] `docs/syntax-v0.1.md` (`+0.1` + zh-Hans): `.tdata`/`.tbss` TLS marking, `wrt ..tpoff`
+- [x] `docs/reference/tatum-link.md`, `docs/reference/tatum-ar.md`,
       `docs/reference/tatum-nm.md` (`+0.1` + zh-Hans each)
-- [ ] `docs/guide-user-manual.md` (`+0.1` + zh-Hans)
-- [ ] `docs/diagnostics.md`, `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0283-*.md` + `docs/adr/README.md` (promotion commit only)
+- [x] `docs/guide-user-manual.md` (`+0.1` + zh-Hans)
+- [x] `docs/diagnostics.md`, `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0283-*.md` + `docs/adr/README.md` (promotion commit only — already `Accepted`
+      from the confirmation round; no status edit needed in this round)
 
 ## Actual Changes / Deviations (fill in when done)
 
@@ -275,3 +277,54 @@ Normative decisions are `ADR-0283` D1-D11.
   `docs/plan/p30-toolchain-maturity-plan.md` §5 Batch 3D; no implementation code.
 - 2026-12-29 confirmation round: owner accepted `ADR-0283` (`Proposed` -> `Accepted`, 0.1 ->
   0.2) and confirmed this card (`Draft` -> `Confirmed`); implementation may start.
+- 2026-12-29 implementation round (Slices A-D, TDD red-before-green per slice):
+  - Slice A (data imports): `src/link/link_internal.h` (`LinkImport.data`/`sym_idx`,
+    `LINK_R_TPOFF32`), `link_import.c` (`link_add_import_data`, `__imp_` resolution, no thunk),
+    `link_elf_dyn.c` (GOT-only `OBJECT` import rule, `n_func` sizing, data-only `.dynamic`
+    sizing), `link_elf_out.c` (`GLOB_DAT` in `.rela.dyn`, dynsym type 0x11, imported-data slot
+    skip), `link_macho_dyn.c` (`OBJECT`→`__got`, TAPI `thread-local:` type 3, TLS section
+    classifier), `link_macho_out.c` (data-only fixup without stubs).
+  - Slice B (ELF64 local-exec TLS): `src/lang_obj.h` (`LANG_SYM_TLS=6`,
+    `LANG_R_X86_64_TPOFF32=23`, `ELF64_SHF_TLS=0x400`), `lang_asm_symbol.c` (`.tdata`/`.tbss`
+    attributes), `lang_asm_output.c` (`STT_TLS`), `lang_asm_eval.c` (`wrt ..tpoff`, AS256/AS020),
+    `link_elf.c` (TLS section/symbol/reloc mapping), `link_elf_out.c` (`PT_TLS`, `.tdata`/`.tbss`
+    ordering before `.bss`, `TPOFF32` formula, LK035/LK017/LK008).
+  - Slice C (Darwin archives): `src/ar/ar_macho.c` (new), `ar_internal.h`, `ar_coff.c`
+    (magic dispatch, widened AR002/AR008), `ar_lib.c` (BSD writer/parser, `__.SYMDEF SORTED`,
+    `#1/<len>` names, 8-byte alignment, flavor preservation), `ar_main.c` (empty Darwin flavor),
+    `src/CMakeLists.txt`, `tests/unit/CMakeLists.txt`.
+  - Slice D (`tatum-nm`): `src/nm/nm_macho.c` (new), `nm_omf.c` (new), `nm_internal.h`,
+    `nm_coff.c` (header parameter, widened NM003), `nm_elf.c` (`.tdata`→D, `.tbss`→B, widened
+    NM003), `nm_archive.c` (content-magic dispatch for standalone files and members), `src/CMakeLists.txt`.
+  - Diagnostics: `src/diag_codes.def` (LK017/LK035/AR002/AR008/NM003/NM004 descriptions/messages
+    widened), regenerated `src/diag_codes_table.h` and `docs/diagnostics.md`.
+  - Tests: new `tests/link/data_import_e2e.py`, `tests/link/tls_local_exec_e2e.py`; extended
+    `tests/link/ar_e2e.py`, `tests/nm/nm_e2e.py`, `tests/unit/test_link_pe.c`,
+    `test_link_elf_dyn.c`, `test_link_macho_dyn.c`; `tests/CMakeLists.txt`,
+    `tests/test-cases.cmake`, regenerated `docs/test-cases.md` (345 cases).
+  - Docs: `docs/design-linker.md` 0.34→0.35, `docs/design-object-files.md` 0.36→0.37,
+    `docs/high-level-design.md` 0.66→0.67, `docs/syntax-v0.1.md` 1.132→1.133,
+    `docs/reference/tatum-link.md` 0.5→0.6, `docs/reference/tatum-ar.md` 0.1→0.2,
+    `docs/reference/tatum-nm.md` 0.3→0.4, `docs/guide-user-manual.md` 0.60→0.61, all with
+    `docs/zh-Hans/` mirrors synced; removed three now-aligned entries from
+    `tests/zh_hans_mirror_baseline.txt`.
+  - Deviations:
+    1. `docs/design-frontends.md` (not in the whitelist) still lists the `wrt` specials
+       without `..tpoff`; left untouched per the whitelist and recorded for a follow-up doc sync.
+    2. BSD `__.SYMDEF SORTED` layout follows the standard FreeBSD/LLVM layout
+       (`u32 ranlib_bytes`, `(strx u32, member_header_off u32)` entries sorted by name,
+       `u32 strtab_bytes`, NUL-terminated strings); the ADR phrase "member-header offset array
+       terminated by 0" is interpreted as the ranlib entries carrying member-header offsets
+       (no trailing zero offset array).
+    3. `src/diag_codes_table.h` is a generated companion of `src/diag_codes.def` and was
+       regenerated by `tests/gen_diag_codes.py`.
+    4. Linux/macOS runtime assertions in the new e2e scripts are structural on this Windows
+       host (Linux runtime branch skipped unless the host can execute ELF).
+    5. `docs/syntax-v0.1.md` §9.3 must not backtick non-CPU identifiers (the `doc_cpu_names`
+       gate treats every backticked token there as a CPU/ISA name); the new TLS bullet writes
+       SHF_TLS/STT_TLS/R_X86_64_TPOFF32/AS256/AS020/0x403 without backticks.
+  - Verification: red per slice (A compile failure for missing `LinkImport` fields; B
+    `tls_local_exec_e2e` failed on pre-change build with AS020; C `ar_e2e` Mach-O block failed
+    pre-change; D `nm_e2e` failed pre-change with ELF TLS letters `?`), then green; targeted
+    `verify.py --only` passes; full `python tools/verify.py` Debug 344/344 and Release 344/344
+    passed (2 host-conditional skips), all docs gates OK.

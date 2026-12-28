@@ -23,12 +23,14 @@ enum {
     ELF_SHF_WRITE = 0x1,
     ELF_SHF_ALLOC = 0x2,
     ELF_SHF_EXECINSTR = 0x4,
+    ELF_SHF_TLS = 0x400,
     ELF_STB_LOCAL = 0,
     ELF_STB_GLOBAL = 1,
     ELF_STB_WEAK = 2,
     ELF_STT_OBJECT = 1,
     ELF_STT_FUNC = 2,
     ELF_STT_SECTION = 3,
+    ELF_STT_TLS = 6,
     ELF_SHN_UNDEF = 0,
     ELF_SHN_ABS = 0xFFF1,
     ELF_SHN_COMMON = 0xFFF2
@@ -44,6 +46,7 @@ enum {
     ELF_R_X86_64_32S = 11,
     ELF_R_X86_64_16 = 12,
     ELF_R_X86_64_8 = 14,
+    ELF_R_X86_64_TPOFF32 = 23,
     ELF_R_X86_64_GOTOFF64 = 25,
     ELF_R_X86_64_GOTPC32 = 26,
     ELF_R_X86_64_GOT64 = 27,
@@ -101,6 +104,8 @@ static void sym_set_type(LinkImage *img, int idx, unsigned elf_type) {
         img->syms[idx].type = 1;
     } else if (elf_type == ELF_STT_FUNC) {
         img->syms[idx].type = 2;
+    } else if (elf_type == ELF_STT_TLS) {
+        img->syms[idx].type = ELF_STT_TLS; /* ADR-0283 D5: STT_TLS */
     }
 }
 
@@ -142,6 +147,10 @@ static bool reloc_kind(uint32_t type, LinkRelocKind *kind, size_t *width) {
         return true;
     case ELF_R_X86_64_GOTPC32:
         *kind = LINK_R_GOTPC32;
+        *width = 4;
+        return true;
+    case ELF_R_X86_64_TPOFF32:
+        *kind = LINK_R_TPOFF32;
         *width = 4;
         return true;
     case ELF_R_X86_64_GOTOFF64:
@@ -654,6 +663,10 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len, LinkIm
         }
         bool bss = type == ELF_SHT_NOBITS;
         const char *canon = elf_canon(sh);
+        /* ADR-0283 D6: keep SHF_TLS inputs as .tdata/.tbss instead of folding. */
+        if (sh_flags(sh) & ELF_SHF_TLS) {
+            canon = bss ? ".tbss" : ".tdata";
+        }
         const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
         int out = -1;
         if (img->script_mode) {

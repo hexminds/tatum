@@ -144,6 +144,59 @@ def build_simple_archive(members):
     return bytes(out)
 
 
+def parse_bsd_archive(data):
+    """解析规范 Darwin/BSD 归档，返回 (index, [(name, data, hdr_off)])。"""
+    assert data[:8] == b"!<arch>\n", "缺少归档全局头"
+    pos = 8
+    index = None
+    members = []
+    while pos < len(data):
+        assert pos % 8 == 0, "成员头偏移未按 8 字节对齐：%d" % pos
+        assert pos + 60 <= len(data), "成员头越过文件尾"
+        h = data[pos:pos + 60]
+        assert h[58:60] == b"`\n", "成员头结束符不符"
+        for a, b, what in ((16, 28, "time"), (28, 34, "uid"), (34, 40, "gid"),
+                           (40, 48, "mode")):
+            assert h[a:b].decode("ascii").strip() == "0", "%s 字段应为 0" % what
+        name = _name(h[:16])
+        size = int(h[48:58].decode("ascii").strip())
+        body = data[pos + 60:pos + 60 + size]
+        assert len(body) == size, "成员数据越过文件尾"
+        if name.startswith("#1/"):
+            nlen = int(name[3:])
+            assert nlen <= size, "#1/ 名称长度越界"
+            raw_name = body[:nlen].split(b"\0", 1)[0]
+            real = raw_name.decode("ascii")
+            body = body[nlen:]
+        else:
+            real = name
+        if real == "__.SYMDEF SORTED":
+            assert pos == 8, "符号索引必须是第一个成员"
+            rl_size = struct.unpack_from("<I", body, 0)[0]
+            assert rl_size % 8 == 0 and 4 + rl_size <= len(body)
+            entries = []
+            for k in range(0, rl_size, 8):
+                strx, off = struct.unpack_from("<II", body, 4 + k)
+                entries.append((strx, off))
+            spos = 4 + rl_size
+            st_size = struct.unpack_from("<I", body, spos)[0]
+            st = body[spos + 4:spos + 4 + st_size]
+            assert len(st) == st_size, "符号字符串表截断"
+            names = []
+            for strx, off in entries:
+                assert strx < len(st), "strx 越界"
+                names.append(st[strx:st.index(b"\0", strx)].decode("ascii"))
+            index = {"entries": entries, "names": names, "strtab": st}
+        else:
+            members.append((real, body, pos))
+        end = pos + 60 + size
+        pad = (8 - (end % 8)) % 8
+        assert data[end:end + pad] == b"\n" * pad, "成员填充应为换行"
+        pos = end + pad
+    assert pos == len(data), "归档尾部有多余字节"
+    return index, members
+
+
 def expect_error(p, code, rc=1):
     assert p.returncode == rc, "期望退出码 %d，实际 %d：\n%s\n%s" % (
         rc, p.returncode, p.stdout, p.stderr)
@@ -694,6 +747,153 @@ def main():
                 assert p_lk.returncode == 0, p_lk.stderr
                 p_run = run([str(c_exe)])
                 assert p_run.returncode == 42, p_run.returncode
+
+            # Darwin/BSD Mach-O 归档（TC-466 / ADR-0283 Slice C）。
+            def asm_mo(name, text, fmt):
+                src = tmp / (name + ".asm")
+                src.write_text(text, encoding="utf-8")
+                obj = tmp / (name + ".o")
+                p = run([args.tatum, "-f", fmt, "-o", str(obj), str(src)])
+                assert p.returncode == 0, "Mach-O 汇编失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                return obj
+
+            mo_a = asm_mo("mo_a", "bits 64\nglobal _foo\nsection .text\n"
+                                   "_foo:\n    mov eax, 1\n    ret\n", "macho64")
+            mo_b = asm_mo("mo_b", "bits 64\nglobal _bar\nsection .text\n"
+                                   "_bar:\n    mov eax, 2\n    ret\n", "macho64")
+            mo_lib = tmp / "macho.a"
+            p = ar(args.ar, ["r", mo_lib, mo_a, mo_b])
+            assert p.returncode == 0, "Mach-O 归档失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            mdata = mo_lib.read_bytes()
+            mindex, mmembers = parse_bsd_archive(mdata)
+            assert mindex is not None, "缺少 __.SYMDEF SORTED 索引成员"
+            assert [m[0] for m in mmembers] == ["mo_a.o", "mo_b.o"], mmembers
+            assert mindex["names"] == ["_bar", "_foo"], mindex["names"]
+            assert [e[1] for e in mindex["entries"]] == \
+                [mmembers[1][2], mmembers[0][2]], "ranlib 偏移应指向成员头"
+            assert mindex["strtab"] == b"_bar\0_foo\0", mindex["strtab"]
+            p = ar(args.ar, ["t", mo_lib])
+            assert p.stdout == "mo_a.o\nmo_b.o\n", repr(p.stdout)
+            mdir = tmp / "machox"
+            mdir.mkdir()
+            p = ar(args.ar, ["x", mo_lib], cwd=mdir)
+            assert p.returncode == 0, p.stderr
+            assert (mdir / "mo_a.o").read_bytes() == mo_a.read_bytes()
+            assert (mdir / "mo_b.o").read_bytes() == mo_b.read_bytes()
+            # 可复现：同批输入再打包逐字节相同。
+            p = ar(args.ar, ["r", tmp / "macho_again.a", mo_a, mo_b])
+            assert p.returncode == 0
+            assert (tmp / "macho_again.a").read_bytes() == mdata
+
+            # 长成员名走 #1/<len>，名字字节前置在成员数据前。
+            mo_long_src = asm_mo("mo_long_src",
+                                 "bits 64\nglobal _longsym\nsection .text\n"
+                                 "_longsym:\n    ret\n", "macho64")
+            mo_long = tmp / "very_long_macho_member_name.o"
+            mo_long.write_bytes(mo_long_src.read_bytes())
+            ml_lib = tmp / "macho_long.a"
+            p = ar(args.ar, ["r", ml_lib, mo_a, mo_long])
+            assert p.returncode == 0, p.stderr
+            ml_data = ml_lib.read_bytes()
+            _, ml_members = parse_bsd_archive(ml_data)
+            assert [m[0] for m in ml_members] == \
+                ["mo_a.o", "very_long_macho_member_name.o"], ml_members
+            assert ml_data.find(b"#1/29") >= 0, "长名应使用 #1/<len>"
+            assert ml_members[1][1] == mo_long.read_bytes()
+            p = ar(args.ar, ["t", ml_lib])
+            assert p.stdout == "mo_a.o\nvery_long_macho_member_name.o\n", \
+                repr(p.stdout)
+
+            # s：篡改索引后重建为规范字节。
+            m_offs = mindex["entries"][0][1]
+            tampered = bytearray(mdata)
+            tampered[8 + 60 + 4:8 + 60 + 4 + 8] = b"\x00" * 8
+            ms_repair = tmp / "macho_s.a"
+            ms_repair.write_bytes(bytes(tampered))
+            p = ar(args.ar, ["s", ms_repair])
+            assert p.returncode == 0, "Mach-O s 失败：\n%s" % p.stderr
+            assert ms_repair.read_bytes() == mdata, "s 应重建规范 Mach-O 归档"
+
+            # d：删除成员并重建索引。
+            p = ar(args.ar, ["d", mo_lib, "mo_b.o"])
+            assert p.returncode == 0, p.stderr
+            dindex, dmembers = parse_bsd_archive(mo_lib.read_bytes())
+            assert [m[0] for m in dmembers] == ["mo_a.o"]
+            assert dindex["names"] == ["_foo"], dindex["names"]
+            p = ar(args.ar, ["t", mo_lib])
+            assert p.stdout == "mo_a.o\n", repr(p.stdout)
+
+            # 删空后保留 Darwin 布局，仍可再次 r 合并。
+            p = ar(args.ar, ["d", mo_lib, "mo_a.o"])
+            assert p.returncode == 0, p.stderr
+            eindex, emembers = parse_bsd_archive(mo_lib.read_bytes())
+            assert emembers == [] and eindex["names"] == []
+            assert mo_lib.read_bytes().find(b"__.SYMDEF SORTED") >= 0
+            p = ar(args.ar, ["r", mo_lib, mo_a, mo_b])
+            assert p.returncode == 0, p.stderr
+            assert mo_lib.read_bytes() == mdata, "空 Darwin 归档重建应保持布局"
+
+            # q：追加到末尾。
+            mq_lib = tmp / "macho_q.a"
+            p = ar(args.ar, ["q", mq_lib, mo_a])
+            assert p.returncode == 0, p.stderr
+            p = ar(args.ar, ["q", mq_lib, mo_b])
+            assert p.returncode == 0, p.stderr
+            assert mq_lib.read_bytes() == mdata
+
+            # 32 位 Mach-O 成员与 64 位同容器。
+            mo32 = asm_mo("mo32", "bits 32\nglobal _baz\nsection .text\n"
+                                   "_baz:\n    ret\n", "macho32")
+            m32_lib = tmp / "macho32.a"
+            p = ar(args.ar, ["r", m32_lib, mo32])
+            assert p.returncode == 0, p.stderr
+            i32, mem32 = parse_bsd_archive(m32_lib.read_bytes())
+            assert [m[0] for m in mem32] == ["mo32.o"]
+            assert i32["names"] == ["_baz"], i32["names"]
+            p = ar(args.ar, ["t", m32_lib])
+            assert p.stdout == "mo32.o\n", repr(p.stdout)
+
+            # 外部 BSD 工具写法：#1/ 索引成员与 NUL 填充的名字也能读。
+            ext_data = bytearray(b"!<arch>\n")
+            idx_name = b"__.SYMDEF SORTED"
+            idx_body = idx_name + struct.pack("<II", 0, 0)
+            ext_data += (("#1/16").ljust(16) + "0".ljust(12) + "0".ljust(6) +
+                         "0".ljust(6) + "0".ljust(8) +
+                         str(len(idx_body)).ljust(10) + "`\n").encode("ascii")
+            ext_data += idx_body
+            ext_data += b"\n" * ((8 - (len(ext_data) % 8)) % 8)
+            payload = mo_a.read_bytes()
+            ext_name = b"ext.o\0\0\0"
+            ext_body = ext_name + payload
+            ext_data += (("#1/8").ljust(16) + "0".ljust(12) + "0".ljust(6) +
+                         "0".ljust(6) + "0".ljust(8) +
+                         str(len(ext_body)).ljust(10) + "`\n").encode("ascii")
+            ext_data += ext_body
+            ext_data += b"\n" * ((8 - (len(ext_data) % 8)) % 8)
+            ext_lib = tmp / "ext_macho.a"
+            ext_lib.write_bytes(bytes(ext_data))
+            p = ar(args.ar, ["t", ext_lib])
+            assert p.returncode == 0 and p.stdout == "ext.o\n", \
+                (p.stdout, p.stderr)
+            edir2 = tmp / "extx"
+            edir2.mkdir()
+            p = ar(args.ar, ["x", ext_lib], cwd=edir2)
+            assert p.returncode == 0, p.stderr
+            assert (edir2 / "ext.o").read_bytes() == payload
+
+            # 混放与畸形：AR008 / AR002。
+            p = ar(args.ar, ["r", tmp / "macho_mix.a", mo_a])
+            assert p.returncode == 0
+            before_m = (tmp / "macho_mix.a").read_bytes()
+            expect_error(ar(args.ar, ["r", tmp / "macho_mix.a", e_liba_obj]),
+                         "AR008")
+            assert (tmp / "macho_mix.a").read_bytes() == before_m
+            bad_mo = tmp / "bad_macho.o"
+            bad_mo.write_bytes(struct.pack("<I", 0xFEEDFACF) + b"\0" * 4)
+            expect_error(ar(args.ar, ["r", tmp / "bad_macho.a", bad_mo]),
+                         "AR002")
 
         print("ar_e2e: PASS")
         return 0

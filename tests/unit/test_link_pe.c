@@ -266,6 +266,108 @@ static void test_pe32(void) {
     diag_unbind(prev);
 }
 
+/* ADR-0283 D2: an undefined __imp_<name> matching a DLL export resolves to
+ * the .idata IAT slot with no .text thunk and the import recorded as <name>. */
+typedef struct {
+    char last_code[8];
+} PeCapture;
+
+static void pe_capture_sink(void *user, int level, const char *code, const char *file, int line,
+                            int col, const char *message) {
+    PeCapture *c = (PeCapture *)user;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)message;
+    if (level > 0) {
+        snprintf(c->last_code, sizeof c->last_code, "%s", code ? code : "");
+    }
+}
+
+static int sec_named(const LinkImage *img, const char *name) {
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if (strcmp(img->secs[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static void test_imp_data_import(void) {
+    uint8_t dllbuf[0x600];
+    size_t dlllen = build_dll(dllbuf, false);
+    LinkDll dll;
+    CHECK(link_dll_load_mem("fake.dll", dllbuf, dlllen, &dll));
+
+    LinkImage img;
+    PeCapture cap = {{0}};
+    Diag d;
+    diag_init(&d, pe_capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x140000000ull);
+    img.bits = 64;
+
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t ret = 0xC3;
+    CHECK(link_section_append(&img, text, &ret, 1, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    int data = link_section_find_or_add(&img, ".data", 0xC0000040u, 8, false);
+    uint8_t zero8[8] = {0};
+    CHECK(link_section_append(&img, data, zero8, sizeof zero8, 8));
+    int imp = link_sym_add(&img, "__imp_Exit", -1, 0, 1, false);
+    CHECK(imp >= 0);
+    img.syms[imp].used = true;
+    CHECK(link_reloc_add(&img, data, LINK_R_ADDR64, 0, 0, "__imp_Exit", -1));
+
+    CHECK(link_imports_resolve(&img, &dll, 1));
+    CHECK_I64(cap.last_code[0], 0);
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.imports[0].data);
+    CHECK_STR(img.imports[0].name, "Exit");
+    CHECK_I64(img.secs[text].size, 1); /* no 6-byte thunk appended */
+    int idata = sec_named(&img, ".idata");
+    CHECK(idata >= 0);
+    CHECK_I64(img.syms[imp].sec, idata);
+    CHECK_I64(img.syms[imp].off, img.imports[0].iat_off);
+
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_import_fixup(&img));
+    CHECK(link_relocs_apply(&img));
+    CHECK_I64(cap.last_code[0], 0);
+    uint64_t slot_va = 0x140000000ull + img.secs[idata].rva + img.imports[0].iat_off;
+    CHECK(link_rd64(img.secs[data].data) == slot_va);
+    CHECK_I64(img.secs[text].size, 1);
+    /* The IAT slot holds the hint/name RVA (not the symbol VA). */
+    CHECK(link_rd64(img.secs[idata].data + img.imports[0].iat_off) ==
+          (uint64_t)(img.secs[idata].rva + img.imports[0].hintname_off));
+    CHECK_STR((const char *)img.secs[idata].data + img.imports[0].hintname_off + 2, "Exit");
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    sbuf_free(&out);
+    link_image_free(&img);
+
+    /* __imp_ with no matching export stays LK005. */
+    link_image_init(&img, 0x140000000ull);
+    img.bits = 64;
+    text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    CHECK(link_section_append(&img, text, &ret, 1, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    data = link_section_find_or_add(&img, ".data", 0xC0000040u, 8, false);
+    CHECK(link_section_append(&img, data, zero8, sizeof zero8, 8));
+    int bad = link_sym_add(&img, "__imp_Nope", -1, 0, 1, false);
+    CHECK(bad >= 0);
+    img.syms[bad].used = true;
+    CHECK(link_reloc_add(&img, data, LINK_R_ADDR64, 0, 0, "__imp_Nope", -1));
+    CHECK(!link_imports_resolve(&img, &dll, 1));
+    CHECK_STR(cap.last_code, "LK005");
+    link_image_free(&img);
+
+    link_dll_free(&dll);
+    diag_unbind(prev);
+}
+
 static void test_pdata_seh(void) {
     Diag d;
     diag_init(&d, noop_sink, NULL);
@@ -780,6 +882,7 @@ static void test_coff_ordinal_import_pe32(void) {
 static void run_tests(void) {
     test_plain_pe();
     test_import();
+    test_imp_data_import();
     test_pe32();
     test_pdata_seh();
     test_pdata_multi();

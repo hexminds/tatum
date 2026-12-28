@@ -345,14 +345,7 @@ static bool import_layout(LinkImage *img) {
     return true;
 }
 
-bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const char *export_name) {
-    int text = link_section_find_or_add(img, ".text", 0x60000020u, 16, false);
-    uint32_t thunk = link_align_up((uint32_t)img->secs[text].size, 16);
-    const uint8_t stub[6] = {0xFF, 0x25, 0, 0, 0, 0};
-    if (!link_section_append(img, text, stub, sizeof stub, 16)) {
-        diag_error_c("LK008", "tatum-link", 0, "cannot grow .text");
-        return false;
-    }
+static LinkImport *import_new(LinkImage *img, const char *dll_name, const char *name) {
     if (img->n_imports == img->cap_imports) {
         size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
         img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
@@ -362,12 +355,34 @@ bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const cha
     LinkImport *imp = &img->imports[img->n_imports++];
     memset(imp, 0, sizeof *imp);
     imp->dll = str_dup(dll_name);
-    imp->name = str_dup(export_name ? export_name : s->name);
+    imp->name = str_dup(name ? name : "");
+    imp->sym_idx = -1;
+    return imp;
+}
+
+bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const char *export_name) {
+    int text = link_section_find_or_add(img, ".text", 0x60000020u, 16, false);
+    uint32_t thunk = link_align_up((uint32_t)img->secs[text].size, 16);
+    const uint8_t stub[6] = {0xFF, 0x25, 0, 0, 0, 0};
+    if (!link_section_append(img, text, stub, sizeof stub, 16)) {
+        diag_error_c("LK008", "tatum-link", 0, "cannot grow .text");
+        return false;
+    }
+    LinkImport *imp = import_new(img, dll_name, export_name ? export_name : s->name);
     imp->hint = 0;
     imp->by_ordinal = false;
     imp->thunk_off = thunk;
     s->sec = text;
     s->off = thunk;
+    return true;
+}
+
+/* ADR-0283 D2: __imp_<name> resolves to the .idata IAT slot, no code thunk. */
+static bool link_add_import_data(LinkImage *img, LinkSym *s, const char *dll_name,
+                                 const char *export_name) {
+    LinkImport *imp = import_new(img, dll_name, export_name);
+    imp->data = true;
+    imp->sym_idx = (int)(s - img->syms);
     return true;
 }
 
@@ -389,9 +404,11 @@ bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls) {
         if (s->sec != -1 || !s->used || (s->synth && img->coff)) {
             continue; /* PE 边界符号由布局后解析，不参与导入（ADR-0245） */
         }
+        bool imp_prefix = strncmp(s->name, "__imp_", 6) == 0;
+        const char *lookup = imp_prefix ? s->name + 6 : s->name;
         LinkDll *hit = NULL;
         for (size_t d = 0; d < n_dlls; d++) {
-            if (link_dll_has(&dlls[d], s->name)) {
+            if (link_dll_has(&dlls[d], lookup)) {
                 hit = &dlls[d];
                 break;
             }
@@ -400,11 +417,31 @@ bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls) {
             diag_error_c("LK005", "tatum-link", 0, "undefined symbol '%s'", s->name);
             return false;
         }
-        if (!link_add_import(img, s, hit->name, s->name)) {
+        bool ok = imp_prefix ? link_add_import_data(img, s, hit->name, lookup)
+                             : link_add_import(img, s, hit->name, s->name);
+        if (!ok) {
             return false;
         }
     }
-    return import_layout(img);
+    if (!import_layout(img)) {
+        return false;
+    }
+    /* ADR-0283 D2: __imp_ data symbols take the .idata IAT slot address. */
+    int idata = -1;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if (strcmp(img->secs[i].name, ".idata") == 0) {
+            idata = (int)i;
+            break;
+        }
+    }
+    for (size_t i = 0; i < img->n_imports; i++) {
+        const LinkImport *imp = &img->imports[i];
+        if (imp->data && imp->sym_idx >= 0 && (size_t)imp->sym_idx < img->n_syms && idata >= 0) {
+            img->syms[imp->sym_idx].sec = idata;
+            img->syms[imp->sym_idx].off = imp->iat_off;
+        }
+    }
+    return true;
 }
 
 bool link_import_fixup(LinkImage *img) {
@@ -462,6 +499,9 @@ bool link_import_fixup(LinkImage *img) {
             }
         }
 
+        if (imp->data) {
+            continue; /* no .text thunk for data imports (ADR-0283 D2) */
+        }
         uint64_t iat_va = img->image_base + ids->rva + imp->iat_off;
         if ((size_t)imp->thunk_off + 6 > ts->size) {
             diag_error_c("LK008", "tatum-link", 0, "import thunk is out of range");

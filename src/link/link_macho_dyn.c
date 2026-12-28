@@ -149,8 +149,8 @@ static bool macho32_lib_load(const char *name, const uint8_t *data, size_t len, 
         return false;
     }
 
-    bool *code = (bool *)tatum_xmalloc((total_sections ? total_sections : 1) * sizeof *code);
-    memset(code, 0, (total_sections ? total_sections : 1) * sizeof *code);
+    int *kind = (int *)tatum_xmalloc((total_sections ? total_sections : 1) * sizeof *kind);
+    memset(kind, 0, (total_sections ? total_sections : 1) * sizeof *kind);
     size_t si = 0;
     off = MACHO_HEADER_LEN_32;
     for (uint32_t c = 0; c < ncmds; c++) {
@@ -173,7 +173,8 @@ static bool macho32_lib_load(const char *name, const uint8_t *data, size_t len, 
                     (strcmp(seg, "__TEXT") == 0 &&
                      (strcmp(sect, "__text") == 0 || strcmp(sect, "__stubs") == 0 ||
                       strcmp(sect, "__stub_helper") == 0));
-                code[si] = is_code;
+                uint32_t stype = flags & 0xFFu;
+                kind[si] = is_code ? 2 : (stype >= 0x11 && stype <= 0x15) ? 3 : 1;
             }
         }
         off += cmdsize;
@@ -199,19 +200,19 @@ static bool macho32_lib_load(const char *name, const uint8_t *data, size_t len, 
         if (!sname || !sname[0]) {
             continue;
         }
-        int kind;
+        int k;
         if (type == MACHO_N_INDR) {
-            kind = 2;
+            k = 2;
         } else if (type == MACHO_N_ABS) {
-            kind = 1;
+            k = 1;
         } else if (type == MACHO_N_SECT) {
-            kind = (nsect >= 1 && nsect <= total_sections && code[nsect - 1]) ? 2 : 1;
+            k = (nsect >= 1 && nsect <= total_sections) ? kind[nsect - 1] : 1;
         } else {
             continue;
         }
-        lib_add_export(out, sname, kind);
+        lib_add_export(out, sname, k);
     }
-    free(code);
+    free(kind);
     return true;
 }
 
@@ -235,9 +236,12 @@ static bool tbd_array_key(const char *key, size_t klen, int *kind) {
         *kind = 2;
         return true;
     }
-    if ((klen == 4 && memcmp(key, "data", 4) == 0) ||
-        (klen == 12 && memcmp(key, "thread-local", 12) == 0)) {
+    if (klen == 4 && memcmp(key, "data", 4) == 0) {
         *kind = 1;
+        return true;
+    }
+    if (klen == 12 && memcmp(key, "thread-local", 12) == 0) {
+        *kind = 3; /* TLS: stays LK017 (ADR-0283 D4) */
         return true;
     }
     return false;
@@ -439,9 +443,9 @@ bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len, 
         return false;
     }
 
-    /* 节号 → 是否代码节。节号是加载命令里节出现的顺序（1 基）。 */
-    bool *code = (bool *)tatum_xmalloc((total_sections ? total_sections : 1) * sizeof *code);
-    memset(code, 0, (total_sections ? total_sections : 1) * sizeof *code);
+    /* 节号 → 导出种类（1 数据、2 函数、3 TLS）。节号按加载命令出现顺序（1 基）。 */
+    int *kind = (int *)tatum_xmalloc((total_sections ? total_sections : 1) * sizeof *kind);
+    memset(kind, 0, (total_sections ? total_sections : 1) * sizeof *kind);
     size_t si = 0;
     off = 32;
     for (uint32_t c = 0; c < ncmds; c++) {
@@ -464,7 +468,8 @@ bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len, 
                     (strcmp(seg, "__TEXT") == 0 &&
                      (strcmp(sect, "__text") == 0 || strcmp(sect, "__stubs") == 0 ||
                       strcmp(sect, "__stub_helper") == 0));
-                code[si] = is_code;
+                uint32_t stype = flags & 0xFFu;
+                kind[si] = is_code ? 2 : (stype >= 0x11 && stype <= 0x15) ? 3 : 1;
             }
         }
         off += cmdsize;
@@ -490,19 +495,19 @@ bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len, 
         if (!sname || !sname[0]) {
             continue;
         }
-        int kind;
+        int k;
         if (type == MACHO_N_INDR) {
-            kind = 2; /* reexport 桩：按函数处理（ADR-0221 D3 的 libSystem） */
+            k = 2; /* reexport 桩：按函数处理（ADR-0221 D3 的 libSystem） */
         } else if (type == MACHO_N_ABS) {
-            kind = 1;
+            k = 1;
         } else if (type == MACHO_N_SECT) {
-            kind = (nsect >= 1 && nsect <= total_sections && code[nsect - 1]) ? 2 : 1;
+            k = (nsect >= 1 && nsect <= total_sections) ? kind[nsect - 1] : 1;
         } else {
             continue;
         }
-        lib_add_export(out, sname, kind);
+        lib_add_export(out, sname, k);
     }
-    free(code);
+    free(kind);
     return true;
 }
 
@@ -576,9 +581,25 @@ bool link_macho_lib_has(const LinkMachLib *lib, const char *sym, int *type) {
     return false;
 }
 
+static LinkImport *macho_import_new(LinkImage *img, const char *dll, const char *name) {
+    if (img->n_imports == img->cap_imports) {
+        size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
+        img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
+        memset(img->imports + img->cap_imports, 0, (cap - img->cap_imports) * sizeof *img->imports);
+        img->cap_imports = cap;
+    }
+    LinkImport *imp = &img->imports[img->n_imports++];
+    memset(imp, 0, sizeof *imp);
+    imp->dll = str_dup(dll);
+    imp->name = str_dup(name);
+    imp->sym_idx = -1;
+    return imp;
+}
+
 bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs, size_t n_libs) {
     int stubs = -1;
     int got = -1;
+    size_t slot = img->bits == 32 ? 4 : 8;
     for (size_t i = 0; i < img->n_syms; i++) {
         LinkSym *s = &img->syms[i];
         if (s->sec != -1 || !s->used) {
@@ -599,21 +620,35 @@ bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs, size_t n_libs
                          s->name);
             return false;
         }
-        if (type == 1 || type == 3) {
-            diag_error_c("LK017", libs[hit].name, 0, "data or TLS symbol '%s' cannot be imported",
-                         s->name);
+        if (type == 3) {
+            diag_error_c("LK017", libs[hit].name, 0, "TLS symbol '%s' cannot be imported", s->name);
             return false;
+        }
+        if (got < 0) {
+            got = link_section_find_or_add(img, ".got", 0, (uint32_t)slot, false);
+            if (got < 0) {
+                return false;
+            }
+        }
+        if (type == 1) {
+            /* ADR-0283 D4: __got non-lazy pointer slot, no __stubs entry. */
+            uint32_t slot_off = link_align_up((uint32_t)img->secs[got].size, (uint32_t)slot);
+            if (!link_section_append(img, got, NULL, slot, (uint32_t)slot)) {
+                diag_error_c("LK022", "tatum-link", 0, "cannot grow __got");
+                return false;
+            }
+            LinkImport *imp = macho_import_new(img, libs[hit].name, s->name);
+            imp->data = true;
+            imp->thunk_off = 0;
+            imp->iat_off = slot_off;
+            s->sec = got;
+            s->off = slot_off;
+            link_image_add_needed(img, libs[hit].name);
+            continue;
         }
         if (stubs < 0) {
             stubs = link_section_find_or_add(img, ".stubs", 0, 2, false);
             if (stubs < 0) {
-                return false;
-            }
-        }
-        size_t slot = img->bits == 32 ? 4 : 8;
-        if (got < 0) {
-            got = link_section_find_or_add(img, ".got", 0, (uint32_t)slot, false);
-            if (got < 0) {
                 return false;
             }
         }
@@ -628,20 +663,9 @@ bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs, size_t n_libs
             diag_error_c("LK022", "tatum-link", 0, "cannot grow __got");
             return false;
         }
-        if (img->n_imports == img->cap_imports) {
-            size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
-            img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
-            memset(img->imports + img->cap_imports, 0,
-                   (cap - img->cap_imports) * sizeof *img->imports);
-            img->cap_imports = cap;
-        }
-        LinkImport *imp = &img->imports[img->n_imports];
-        memset(imp, 0, sizeof *imp);
-        imp->dll = str_dup(libs[hit].name);
-        imp->name = str_dup(s->name);
+        LinkImport *imp = macho_import_new(img, libs[hit].name, s->name);
         imp->thunk_off = thunk;
         imp->iat_off = slot_off;
-        img->n_imports++;
         s->sec = stubs;
         s->off = thunk;
         link_image_add_needed(img, libs[hit].name);

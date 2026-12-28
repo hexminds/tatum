@@ -19,6 +19,10 @@ const char *ref_access_text(RefAccess acc) {
     }
 }
 
+/* ADR-0283 D5: `..tpoff` is a tatum extension (NASM 3.02 has no local-exec
+ * special). Its kind stays local to this translation unit. */
+enum { WRT_KIND_TPOFF = 5 };
+
 static int wrt_kind(const char *special) {
     if (strcmp(special, "..gotpc") == 0) {
         return WRT_KIND_GOTPC;
@@ -35,14 +39,26 @@ static int wrt_kind(const char *special) {
     if (strcmp(special, "..sym") == 0) {
         return WRT_KIND_SYM;
     }
+    if (strcmp(special, "..tpoff") == 0) {
+        return WRT_KIND_TPOFF;
+    }
     return WRT_KIND_NONE;
 }
 
 static bool nasm_wrt_check(Asm *a, const char *special, int line, int col) {
-    if (wrt_kind(special) == WRT_KIND_NONE) {
+    int wk = wrt_kind(special);
+    if (wk == WRT_KIND_NONE) {
         diag_error_c_at("AS256", a->file, line, col, "unsupported 'wrt' special symbol '%s'",
                         special);
         return false;
+    }
+    if (wk == WRT_KIND_TPOFF) {
+        if (a->format != LANG_FMT_ELF64) {
+            diag_error_c_at("AS020", a->file, line, col,
+                            "'wrt ..tpoff' is only available in elf64 output");
+            return false;
+        }
+        return true;
     }
     if (a->format != LANG_FMT_ELF32 && a->format != LANG_FMT_ELF64) {
         diag_error_c_at("AS256", a->file, line, col, "'wrt %s' requires elf32 or elf64 output",
@@ -178,6 +194,26 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width, bool signed_disp
         if (!elf32) {
             *field = 0; /* RELA */
         }
+        return true;
+    case WRT_KIND_TPOFF:
+        /* ADR-0283 D5: ELF64 local-exec TLS offset, 32-bit non-PC field. */
+        if (a->format != LANG_FMT_ELF64) {
+            diag_error_c_at("AS020", a->file, line, col,
+                            "'wrt ..tpoff' is only available in elf64 output");
+            return false;
+        }
+        if (pc) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..tpoff' requires a non-PC-relative field");
+            return false;
+        }
+        if (width != 4) {
+            diag_error_c_at("AS256", a->file, line, col, "'wrt ..tpoff' requires a 32-bit field");
+            return false;
+        }
+        *type = LANG_R_X86_64_TPOFF32;
+        *field = 0; /* RELA */
+        *addend = value;
         return true;
     default:
         diag_error_c_at("AS256", a->file, line, col, "unsupported 'wrt' special symbol '%s'",
@@ -1442,6 +1478,16 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
         }
         diag_error_c_at("AS256", a->file, line, col,
                         "'wrt ..gotpc' is only available in elf32/elf64");
+        return false;
+    }
+
+    /* ADR-0283 D5: `wrt ..tpoff` (TPOFF32) is ELF64-only. */
+    if (type == LANG_R_X86_64_TPOFF32) {
+        if (a->format == LANG_FMT_ELF64) {
+            return true;
+        }
+        diag_error_c_at("AS020", a->file, line, col,
+                        "'wrt ..tpoff' is only available in elf64 output");
         return false;
     }
 

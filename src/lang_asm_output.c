@@ -1183,6 +1183,11 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
             size_t si =
                 lang_obj_add_sym(obj, rec->name, rec->section, rec->offset, rec->global, false);
             obj->syms[si].sym_type = rec->sym_type;
+            /* ADR-0283 D5: symbols defined in a TLS section are STT_TLS. */
+            if (rec->section >= 0 && rec->section < (int)a->n_secs &&
+                (a->secs[rec->section].flags & ELF64_SHF_TLS) != 0) {
+                obj->syms[si].sym_type = LANG_SYM_TLS;
+            }
             /* 默认 bind 已由 lang_obj_add_sym 按 global 派生；只有 weak 这类
              * 显式非 LOCAL 声明才覆盖（ADR-0093 D4）。 */
             if (rec->bind != LANG_BIND_LOCAL) {

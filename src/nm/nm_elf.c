@@ -29,10 +29,10 @@ static char nm_type_for(const LinkImage *img, const LinkDbgSym *s) {
     const char *name = img->secs[s->sec].name;
     if (strcmp(name, ".text") == 0) {
         base = 'T';
-    } else if (strcmp(name, ".data") == 0) {
-        base = 'D';
-    } else if (strcmp(name, ".bss") == 0) {
-        base = 'B';
+    } else if (strcmp(name, ".data") == 0 || strcmp(name, ".tdata") == 0) {
+        base = 'D'; /* ADR-0283 D8: .tdata → D/d */
+    } else if (strcmp(name, ".bss") == 0 || strcmp(name, ".tbss") == 0) {
+        base = 'B'; /* ADR-0283 D8: .tbss → B/b */
     } else if (strcmp(name, ".rodata") == 0) {
         base = 'R';
     } else {
@@ -113,7 +113,7 @@ bool nm_elf_list_mem(const char *name, const uint8_t *data, size_t len, const Nm
                           "\x7f"
                           "ELF",
                           4) != 0) {
-        diag_error_c("NM003", name, 0, "not an ELF object file");
+        diag_error_c("NM003", name, 0, "Invalid x86 ELF, COFF, Mach-O or OMF relocatable object");
         return false;
     }
     if (data[4] != ELFCLASS64 && data[4] != ELFCLASS32) {
@@ -143,7 +143,7 @@ bool nm_elf_list(const char *path, const NmOpts *opts) {
     fclose(f);
 
     if (rd < 5 || hdr[0] != 0x7F || hdr[1] != 'E' || hdr[2] != 'L' || hdr[3] != 'F') {
-        diag_error_c("NM003", path, 0, "not an ELF object file");
+        diag_error_c("NM003", path, 0, "Invalid x86 ELF, COFF, Mach-O or OMF relocatable object");
         return false;
     }
     if (hdr[4] != ELFCLASS64 && hdr[4] != ELFCLASS32) {

@@ -1,7 +1,7 @@
 ---
 title: tatum-link 命令手册（PE32+/PE32、ELF64/ELF32、Mach-O、OMF/MZ 链接器）
 doc_id: REF-LINK
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -59,6 +59,10 @@ tatum-link [options] object...
 | `omf`（32 位） | PE32 | `0x400000` |
 
 一次链接内不得混用格式（`LK013`），也不得混用 16/32/64 位对象（`LK023`）。`--oformat=binary` 只接受 ELF 与 COFF 对象，并把映像基址设为 `0`。
+
+动态数据与 TLS 导入（ADR-0283 D1–D3）：PE 把 `__imp_<name>` 解析为 IAT 槽 VA，不生成 `.text` 跳转桩；ELF64 仅当全部引用为 `GOTPCREL` 时导入 `OBJECT` 符号（清零 `.got` 槽 + `.rela.dyn` 中的 `R_X86_64_GLOB_DAT`，不生成 `.plt` 桩）；Mach-O 通过 8 字节 `__got` 指针槽与立即 `POINTER` 绑定导入 `OBJECT` 导出，不生成 `__stubs` 项。TLS 导入与直接 ELF 数据引用报 `LK017`。
+
+ELF64 本地执行 TLS（ADR-0283 D4/D5）：`.tdata`/`.tbss` 输入保留 `SHF_TLS`/`STT_TLS`，链接器生成 `PT_TLS` 并解析 `R_X86_64_TPOFF32`（`wrt ..tpoff`）；`-shared`/`-pie` 以 `LK035` 拒绝本地执行 TLS。
 
 ## 3. 选项详解
 
@@ -239,7 +243,7 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 | `LK014` | ELF `-l` 库未找到（既非共享对象也非静态归档）或不是有效 ELF 共享对象 |
 | `LK015` | 在已加载的 ELF 共享库中未找到所需导出 |
 | `LK016` | 不支持的 ELF 重定位类型（GOT 家族等） |
-| `LK017` | 数据/TLS 符号导入（动态链接只导入函数） |
+| `LK017` | 不支持的导入符号（数据导入仅限 ELF64 GOTPCREL/PE `__imp_`/Mach-O data；TLS 不可导入） |
 | `LK018` | 对象不是有效的 Mach-O 64/32 x86 `MH_OBJECT` |
 | `LK019` | Mach-O dylib 无法打开或不是有效 Mach-O 64 x86-64 dylib |
 | `LK020` | 在已加载的 Mach-O dylib 中未找到所需导出 |
@@ -257,7 +261,7 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 | `LK032` | 链接脚本语义错误（缺失/重复命令、重复输出节、非法表达式/`ALIGN`、未认领输入、混用 PROGBITS/NOBITS、keep-section 路由或 stem 冲突） |
 | `LK033` | 链接脚本布局冲突（显式 VMA 未对齐、VMA/LMA 重叠、`. =` 回退） |
 | `LK034` | 导出定义无效（`.def` 语法错误、导出名或序号非法或重复、转发导出、`--export`/`--def` 目标冲突、`--soname` 非法） |
-| `LK035` | `-shared`/`-pie` 输出中无法表达为动态重定位的重定位类型 |
+| `LK035` | `-shared`/`-pie` 输出中无法表达为动态重定位的重定位类型（含 `-shared` 中的本地执行 TLS 重定位） |
 
 ## 6. 已知限制
 
@@ -265,7 +269,7 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 - 除 `-g` 之外无调试信息（静态 ELF64/ELF32 为 `.symtab`/`.strtab` + `.debug_*`，静态 PE32+/PE32 为 `.debug$S`/`.debug$T`；Mach-O `-g` 延后），无 `.eh_frame_hdr`/personality/LSDA，也不从 `.cfi_*` 生成 PE 展开（PE 展开仍走 MASM `PROC FRAME` 路径），无增量链接。来自 `.cfi_*` 的 ELF `.eh_frame` 输入会被合并（重复 CIE 去重、重写 FDE 指针）并落入 RX 段。ASLR 为可选（`--reloc` / PE `-shared`）；ELF64 `-shared`/`-pie` 不发出 `DT_HASH`/`DT_GNU_HASH`，无版本脚本或可见性属性，也不支持转发 PE 导出（`LK034`）。
 - PE：无按序号导入，无延迟加载；Mach-O：无惰性绑定，无链式 fixup，无 arm64。
 - 16 位 OMF：无远公共符号，无 4 GByte 段，无 DOS 扩展器输出；32 位 OMF：无 `LOC=11` 48 位指针，32 位模块中无 16 位节。
-- ELF/Mach-O 动态链接**只导入函数**；数据与 TLS 符号导入报告 `LK017`。
+- ELF/Mach-O 动态链接导入函数，并按上述规则导入数据（PE `__imp_`、ELF64 仅 GOT、Mach-O `__got`）；TLS 符号导入总是报 `LK017`，ELF32 数据导入报 `LK017`。ELF64 TLS 仅支持静态本地执行；动态/initial-exec/TLV TLS 不在范围内，且 `tatum-link` 不拉取 Mach-O 归档成员。
 - `-T` 仅支持 ADR-0279 子集：无 `MEMORY`、`PROVIDE`、`KEEP()`、`SORT`、`ASSERT`、`ADDR`/`SIZEOF`、输入符号表达式、GOT/PLT 重定位或动态输出。
 - `--subsystem windows` GUI 设置只改变头部；不提供 WinMain 入口或任何 CRT 启动。
 

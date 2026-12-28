@@ -32,6 +32,7 @@ typedef enum {
     AR_KIND_OMF = 1,
     AR_KIND_COFF = 2,
     AR_KIND_ELF = 3,
+    AR_KIND_MACHO = 4, /* Darwin/BSD archive (ADR-0283 D7) */
 } ArKind;
 
 /* OMF 记录框架校验，并把 PUBDEF/COMDEF 的符号名追加到 member->syms。
@@ -43,6 +44,10 @@ bool ar_coff_scan(const char *path, ArMember *member);
 
 /* ELF64 ET_REL 目标文件校验，并把已定义的全局/弱符号追加到 member->syms。 */
 bool ar_elf_scan(const char *path, ArMember *member);
+
+/* Thin little-endian Mach-O 32/64 MH_OBJECT validation and defined external
+ * symbol collection (ADR-0283 D7). */
+bool ar_macho_scan(const char *path, ArMember *member);
 
 /* 自动识别 OMF / COFF 并扫描符号；若 *kind 非 NONE 且与本次类型不一致则报 AR008。 */
 bool ar_member_scan(const char *path, ArMember *member, ArKind *kind);
@@ -74,6 +79,7 @@ typedef struct {
     ArEntry *entries;
     size_t n_entries, cap_entries;
     bool gnu; /* 单个 `/` 链接成员：GNU/SVR4 布局（ADR-0248 D3） */
+    bool bsd; /* Darwin/BSD 布局（__.SYMDEF 索引与 #1/ 长名，ADR-0283 D7） */
 } ArArchive;
 
 bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchive *out);

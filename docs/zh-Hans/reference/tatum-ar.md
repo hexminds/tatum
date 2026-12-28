@@ -1,10 +1,10 @@
 ---
-title: tatum-ar 命令手册（OMF/COFF/ELF64 归档器）
+title: tatum-ar 命令手册（OMF/COFF/ELF64/Mach-O 归档器）
 doc_id: REF-AR
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-29
 source_of_truth: false
 ---
 
@@ -41,9 +41,10 @@ tatum-ar --version
 - 全局头部为 `!<arch>\n`，其后是 60 字节成员头部，每个以反引号 + LF 结尾，数据用 `\n` 填充到偶数长度。
 - OMF 与 COFF 归档使用 Microsoft 布局：两个链接器成员（大端符号表 `/`、小端符号表 `/`）、可选的长名表（`//`），然后是普通成员。
 - ELF64 归档使用 GNU/SVR4 单索引布局。
+- Mach-O 64/32 `MH_OBJECT` x86 成员使用 Darwin/BSD 布局（ADR-0283 D6/D7）：首个 `__.SYMDEF SORTED` 索引成员（`t`/`x` 隐藏），含按符号名排序的 ranlib 项 `(strx u32, member_header_off u32)`、字符串表长度与 NUL 结尾字符串；成员头 8 字节对齐并用 `\n` 填充；16 字符及以下成员名内联，更长名字用 `#1/<len>` 并把名字字节前置到成员数据。清空的 Darwin 归档保留索引成员。
 - 时间、uid、gid 与 mode 始终写为 `0`，从不写系统时间——归档逐字节可复现（INV-08）。
-- 成员名是输入路径的 basename；15 个字符及以下的名字原样写入，更长的写入 `//` 长名表，形式为 `/<十进制偏移>`。
-- 一个归档持有一种 flavor；flavor 从成员推断，并由 `r`/`q`/`s` 保留（包括被清空的 GNU 归档仍是 GNU）。
+- 成员名是输入路径的 basename；对 OMF/COFF/ELF64，15 个字符及以下的名字原样写入，更长的写入 `//` 长名表，形式为 `/<十进制偏移>`。
+- 一个归档持有一种 flavor；flavor 从成员推断，并由 `r`/`q`/`s` 保留（包括被清空的 GNU 或 Darwin 归档仍保持其 flavor）。混入 OMF/COFF/ELF64/Mach-O 不同格式报 `AR008`；损坏的 Mach-O 成员报 `AR002`。
 
 ## 3. 子命令细节
 
@@ -145,12 +146,12 @@ tatum-link -o foo.com -e start -l libtest.lib main.o   # link, pulling members o
 | `AR005` | 一条命令内成员名重复，或 `q` 与已有成员冲突 |
 | `AR006` | 跨成员重复的公共符号 |
 | `AR007` | 成员名不是安全文件名，或解包文件无法写出 |
-| `AR008` | 指定成员不存在（由 `d` 与 `x` 使用），或归档混入不同格式的成员 |
+| `AR008` | 指定成员不存在（由 `d` 与 `x` 使用），或归档混入不同格式（OMF/COFF/ELF64/Mach-O）的成员 |
 
 ## 7. 已知限制
 
 - 无 `u`（基于 mtime 的更新）：归档时间戳为可复现性固定为 `0`，因此无可比较之物（ADR-0227 §3）。
-- 一个归档持有一种 flavor；不支持在单个归档中混入 OMF/COFF/ELF64 成员（flavor 被推断并保留）。
+- 一个归档持有一种 flavor；不支持在单个归档中混入 OMF/COFF/ELF64/Mach-O 成员（flavor 被推断并保留）。`tatum-link` 不拉取 Mach-O 归档成员。
 - `q` 总是重建索引；GNU 的「追加而不建索引」快路径被刻意省略。
 - 符号索引覆盖**定义**（OMF 的 `PUBDEF`/`COMDEF`）；`EXTDEF` 引用不被索引。
 - 成员名是输入 basename——来自不同目录的同名输入会冲突（`AR005`）。

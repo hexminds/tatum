@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -18,8 +18,9 @@ source_of_truth: true
 - Inputs: COFF AMD64 (`0x8664`) or I386 (`0x014C`), ELF64/ELF32 little-endian x86 ET_REL, Mach-O 64/32 little-endian x86 MH_OBJECT, or 16/32-bit OMF (32-bit in §17); these formats must not be mixed within one link (`LK013`), nor may 16/32/64-bit objects be mixed (`LK023`).
 - Outputs: PE32+/PE32 console or GUI programs, fixed-base ELF64/ELF32 ET_EXEC, fixed-base Mach-O 64/32 MH_EXECUTE, or DOS MZ EXE / `.COM` (from 16-bit OMF input), PE32 (from 32-bit OMF input).
 - PE dynamic linking: resolve undefined symbol names against the export table of the DLL named by `-l <dll>`, generate ILT/IAT and `FF 25` jump stubs; forwarded exports (`DLL.Function`) are resolved by the system loader — the linker only checks that the forward string exists. MSVC COFF import libraries (`.lib` short-format `IMPORT_OBJECT_HEADER` members) are read for by-name and by-ordinal imports (ADR-0270 Slice A).
-- ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`, bound eagerly; only functions are imported (data and TLS symbols report `LK017`).
-- Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`, or to the SDK TAPI text stub `libSystem.B.tbd` when that dylib is not on disk (macOS 11+, ADR-0273); undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
+- ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`, bound eagerly; ELF64 data imports are accepted when every reference is `GOTPCREL` (a zeroed `.got` slot plus `R_X86_64_GLOB_DAT` in `.rela.dyn`, no `.plt` stub); direct data references, TLS imports and ELF32 data imports report `LK017` (ADR-0283 D1).
+- ELF64 local-exec TLS: `.tdata`/`.tbss` inputs keep `SHF_TLS` and `STT_TLS`, the linker emits `PT_TLS` and resolves `R_X86_64_TPOFF32` (`wrt ..tpoff`) relative to the thread pointer; `-shared` rejects local-exec TLS with `LK035` and imported TLS reports `LK017` (ADR-0283 D4/D5).
+- Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`, or to the SDK TAPI text stub `libSystem.B.tbd` when that dylib is not on disk (macOS 11+, ADR-0273); undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; `OBJECT` exports get an 8-byte `__got` pointer slot with an eager `POINTER` bind and no `__stubs` entry; TLS imports report `LK017` (ADR-0283 D3).
 - Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
 - Not doing: debug-info passthrough beyond the `-g` paths of §21/§26 (Mach-O `-g` deferred, ADR-0282 D8), PE CFI-to-UNWIND_INFO mapping, `.eh_frame_hdr`/personality/LSDA (ADR-0282 D5/D11), incremental linking, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads. ASLR is opt-in (§25); PE exception/unwind tables come from the MASM `PROC FRAME` path.
 
@@ -120,6 +121,7 @@ read MH_OBJECT (possibly multiple; merge four section kinds by segname/sectname 
 - `.idata` order: import descriptor → ILT per group → IAT per group → hint/name →
   DLL name. ILT/IAT slots store the **RVA** of hint/name; descriptor fields also store RVAs.
 - Import directory size = `(number of DLL groups + 1) * 20`; the IAT directory covers all IAT arrays.
+- Data imports (`__imp_<name>`, ADR-0283 D1): the symbol resolves to the IAT slot VA in `.idata`; no `.text` jump stub is generated, the import name recorded is `<name>` (the `__imp_` prefix is stripped), and ILT/IAT hint/name entries are still written. Unresolved names still report `LK005`.
 
 ## 6. Relocations
 
@@ -267,7 +269,21 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   candidate names are the original name, `lib<name>.so`, `lib<name>.so.6`, `lib<name>.so.1`,
   skipping non-ELF files (e.g. linker scripts). `SONAME` takes precedence for `DT_NEEDED`.
 - Export lookup linearly scans `SHT_DYNSYM` by name; when there is no section header, `PT_DYNAMIC` +
-  `DT_HASH`/`DT_GNU_HASH` determine the symbol count. Only `FUNC`/`NOTYPE`/`IFUNC` are imported.
+  `DT_HASH`/`DT_GNU_HASH` determine the symbol count. `FUNC`/`NOTYPE`/`IFUNC` are imported as functions;
+  ELF64 `OBJECT` exports are imported as data only when every reference to the symbol is `GOTPCREL`
+  (at least one reference required), otherwise `LK017`. Data imports get a zeroed `.got` slot,
+  `STT_OBJECT` dynsym entries, and `R_X86_64_GLOB_DAT` relocations (`r_offset` = slot VA,
+  `r_info` = import dynsym index, `r_addend` = 0) appended to `.rela.dyn`; data-only links size
+  `.dynamic` for `DT_NEEDED` plus `DT_NULL` and skip empty `.plt`/`.got.plt`/`.rela.plt` sections.
+  Data imports are ELF64-only; ELF32 data and all TLS imports report `LK017`.
+- Local-exec TLS (`ADR-0283 D4/D5`): the ELF64 reader maps `SHF_TLS` inputs to `.tdata`
+  (PROGBITS) or `.tbss` (NOBITS), keeps `STT_TLS` symbols, and the writer orders `.tdata`/`.tbss`
+  before `.bss` in the RW `PT_LOAD`. When any TLS section exists the writer emits `PT_TLS` with
+  `p_vaddr` = block start VMA, `p_filesz` = `.tdata` size, `p_memsz` = block end − start,
+  `p_align` = max alignment. `R_X86_64_TPOFF32` computes
+  `(S + A) − (block_start_vma) − align_up(p_memsz, p_align)`; `-shared`/`-pie` output reports
+  `LK035`, non-TLS relocation targets or overflow report `LK008`, and imported TLS symbols report
+  `LK017`. Outputs without TLS sections remain byte-identical.
 
 ## 12. ELF64 relocations
 
@@ -276,6 +292,7 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   `16`/`8`: truncated after unsigned/signed range checks.
 - `PLT32` for imported functions points to the `.plt` stub after symbol resolution, so it uses
   the same formula as ordinary PC32; calls to exported functions do not go through the GOT.
+- `R_X86_64_TPOFF32` (`wrt ..tpoff`, width 4): `(S + A) − (tls_block_start_vma) − align_up(p_memsz, p_align)`, checked as int32; only ELF64 non-shared output supports it (ADR-0283 D4/D5).
 - Overflow and out-of-bounds writes report `LK008`; undefined symbols report `LK005` during import resolution.
 - No `.symtab` is emitted by default; the section header table and `.shstrtab` are at the end of the
   file and not in any segment. Opt-in `-g`/`--emit-symtab` adds `.symtab`/`.strtab` and `.debug_*`
@@ -327,9 +344,11 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   `N_ABS` as data. A TAPI text stub (`--- !tapi-tbd`) instead fills the same export
   table: `install-name:` is the recorded name, `symbols:`/`weak-symbols:` are functions,
   `data:`/`thread-local:` are data (ADR-0273); a stub yielding no symbols reports `LK019`.
-  Only functions are imported; data and TLS report `LK017`.
-- Each import gets a 6-byte `FF 25 <disp32>` stub in `__TEXT,__stubs`, pointing to an 8-byte slot in
-  `__DATA,__got`; eager-bind opcodes in order are
+  Functions are imported through `__stubs`; `OBJECT` data exports get an 8-byte `__got` pointer slot
+  with an eager `POINTER` bind and no `__stubs` entry, and the symbol address is the slot VA; TLS
+  imports report `LK017` (ADR-0283 D3). TAPI `thread-local:` symbols are classified as TLS (not data).
+- Each function import gets a 6-byte `FF 25 <disp32>` stub in `__TEXT,__stubs`, pointing to an 8-byte slot in
+  `__DATA,__got`; data imports use only the slot. Eager-bind opcodes in order are
   `SET_DYLIB_ORDINAL_IMM`, `SET_SYMBOL_TRAILING_FLAGS_IMM`,
   `SET_TYPE_IMM(POINTER)`, `SET_SEGMENT_AND_OFFSET_ULEB`, `DO_BIND`,
   `DONE`; no lazy/weak bind or export trie.
@@ -550,8 +569,17 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   pulling members. Existing members also go through this validation during merge and delete.
 - `x` writes only the basename, rejecting empty names, `.`/`..` and member names containing path separators
   (`AR007`); a named member not found reports `AR008`.
-- Not doing: `u`/`q`/`s` (archive time fields are fixed at `0`, so there is no mtime to compare),
-  Mach-O members, cross-member duplicate common symbols (ELF64/ELF32 members are covered in §22).
+- Darwin/BSD Mach-O archives (ADR-0283 D6/D7): `tatum-ar` accepts Mach-O 64/32 `MH_OBJECT` x86
+  members and writes BSD layout — `!<arch>\n`, 60-byte member headers with time/uid/gid/mode `0`,
+  short names (≤ 16 bytes) inline or long names as `#1/<len>` with the name bytes prepended to the
+  member data, members 8-byte aligned with `\n` padding, and a leading `__.SYMDEF SORTED` index
+  member (hidden from `t`/`x`) holding sorted ranlib entries `(strx u32, member_header_off u32)`,
+  a string-table length and NUL-terminated names. An empty Darwin archive keeps the index member;
+  `r`/`q`/`s`/`d`/`t`/`x` preserve or rebuild the flavor, and the parser also reads external BSD
+  archives. Mixing Mach-O with other flavors reports `AR008`; malformed Mach-O reports `AR002`.
+  `tatum-link` does not pull Mach-O archive members (out of scope).
+- Not doing: `u` (archive time fields are fixed at `0`, so there is no mtime to compare),
+  cross-member duplicate common symbols (ELF64/ELF32 members are covered in §22).
 
 ## 19. Linker-synthesized boundary symbols (TC-391 / ADR-0245)
 
@@ -664,7 +692,9 @@ and the mix message lists all three kinds.
   `LK030`; loaded members go through `link_elf_load_mem`. Order: input objects, archive pull,
   dynamic imports, layout/fixup/relocs/write.
 - **Limitations**: no `/SYM64/`, no archives above 4 GiB, duplicate public
-  symbols across members stay `AR006`, and `-g` with any `-l` stays `LK009`.
+  symbols across members stay `AR006`, and `-g` with any `-l` stays `LK009`. Mach-O BSD archives
+  (produced and read by `tatum-ar`, §18) are not pulled by `tatum-link`; archive flavor mixing
+  across OMF/COFF/ELF/Mach-O reports `AR008`.
 
 ## 23. Static KEX output (ADR-0264 / TC-425)
 
@@ -874,3 +904,31 @@ byte-identical (ADR-0282 D10).
   `eh_frame_e2e` (CIE dedup, FDE pointers/addresses/ranges, malformed input), plus
   `debug_passthrough_e2e` (ELF32 `.symtab`/`.debug_*`, PE `.debug$S`/`.debug$T` and negative
   `LK009` paths). `docs/diagnostics.md` and `docs/test-cases.md` are regenerated.
+
+## 27. P30 Batch 3D: data/TLS imports and Mach-O/OMF tools (ADR-0283 / TC-466)
+
+This batch adds data imports, ELF64 local-exec TLS, Darwin archives and Mach-O/OMF symbol
+listing. It introduces no new diagnostic codes; `LK017`, `LK035`, `AR002`, `AR008`, `NM003` and
+`NM004` descriptions/messages are widened in place.
+
+- **Data imports (D1/D2/D3)**: PE `__imp_<name>` resolves to the IAT slot VA without a `.text`
+  thunk; ELF64 `OBJECT` imports require all references to be `GOTPCREL` and use a zeroed `.got`
+  slot plus `R_X86_64_GLOB_DAT` in `.rela.dyn`; Mach-O `OBJECT` imports use an 8-byte `__got`
+  pointer slot with an eager `POINTER` bind and no `__stubs` entry. TLS imports report `LK017`
+  everywhere, and ELF32 data imports report `LK017`.
+- **ELF64 local-exec TLS (D4/D5)**: `.tdata`/`.tbss` are `SHF_TLS` sections with `STT_TLS`
+  symbols; `wrt ..tpoff` emits `R_X86_64_TPOFF32` (width 4, non-PC, ELF64-only; width/PC errors
+  are `AS256`, other formats including ELF32 are `AS020`). The linker keeps `.tdata`/`.tbss`
+  before `.bss` in the RW `PT_LOAD`, emits `PT_TLS`, and computes
+  `(S + A) − block_start_vma − align_up(p_memsz, p_align)`; `-shared` reports `LK035`, non-TLS
+  targets or overflow report `LK008`.
+- **Mach-O archives (D6/D7)**: `tatum-ar` writes and reads BSD/Darwin archives with
+  `__.SYMDEF SORTED`, `#1/<len>` long names, 8-byte alignment and deterministic headers; see
+  §18 for the byte layout.
+- **`tatum-nm` (D8)**: Mach-O 64/32 and OMF 16/32 readers, ELF `.tdata`/`.tbss` letters
+  (`D`/`B`), and content-magic dispatch for standalone files and archive members (ELF, COFF,
+  Mach-O, OMF) with `member:`/`path:member:` headers; malformed or unsupported inputs report
+  `NM003`/`NM004`.
+- **Verification**: `data_import_e2e`, `tls_local_exec_e2e`, extended `ar_e2e` and `nm_e2e`,
+  plus unit tests `test_link_pe`, `test_link_elf_dyn`, `test_link_macho_dyn`. Existing outputs
+  without data imports, TLS or Mach-O/OMF inputs remain byte-identical.

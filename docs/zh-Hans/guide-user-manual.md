@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.60
+version: 0.61
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -2458,8 +2458,8 @@ ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64`
 → `/usr/lib/i386-linux-gnu` → `/lib32` →
 `/usr/lib32` → `/lib` → `/usr/lib`；候选名包括原名、
 `lib<name>.so`、`.so.6`、`.so.1`，按目标 ELF class 过滤，
-非 ELF 文件（如链接脚本）跳过。动态链接采用立即绑定，只导入函数，
-数据与 TLS 符号报 `LK017`；GOT 系列重定位报 `LK016`。
+非 ELF 文件（如链接脚本）跳过。动态链接采用立即绑定，支持函数与仅 `GOTPCREL`
+的 ELF64 数据导入，直接数据引用与 TLS 符号报 `LK017`；GOT 系列重定位报 `LK016`。
 
 Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）
 解析到 `/usr/lib/libSystem.B.dylib`；若该路径不是磁盘上的文件（macOS 11+），
@@ -2467,10 +2467,18 @@ Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）
 `-L` 目录下的 `libSystem.B.tbd`，并从这个 TAPI 文本存根读取导出（记录的加载名
 仍是 `/usr/lib/libSystem.B.dylib`）。其他名字先 `-L`，再 `/usr/lib`、
 `/usr/local/lib`、`/System/Library/Frameworks`。动态链接采用立即绑定，
-只导入函数，数据与 TLS 符号报 `LK017`；两种形态都写 `LC_LOAD_DYLINKER`、
+支持函数与 `OBJECT` 数据导出（`__got` 指针槽、不生成 `__stubs`），TLS 符号报 `LK017`；两种形态都写 `LC_LOAD_DYLINKER`、
 `LC_MAIN`、`LC_BUILD_VERSION`、一组空的
 `LC_DYLD_INFO_ONLY`/`LC_DYSYMTAB`/`LC_SYMTAB` 与 ad-hoc 签名（静态映像还记录
 `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib`，让 macOS `dyld` 接受 `LC_MAIN`）。
+
+数据导入与本地执行 TLS：PE `__imp_<name>` 解析为 IAT 槽 VA，不生成 `.text` 桩；ELF64 仅当全部
+引用为 `GOTPCREL` 时导入 `OBJECT` 符号（清零 `.got` 槽 + `.rela.dyn` 中的 `R_X86_64_GLOB_DAT`）；
+Mach-O 通过 `__got` 导入 `OBJECT` 导出。ELF64 本地执行 TLS 使用 `.tdata`/`.tbss`（带
+`SHF_TLS`/`STT_TLS`）与 `expr wrt ..tpoff`（`R_X86_64_TPOFF32`），链接器生成 `PT_TLS`；
+`-shared`/`-pie` 以 `LK035` 拒绝。`tatum-ar` 也可把 Mach-O 64/32 对象打包为 Darwin/BSD 归档
+（`__.SYMDEF SORTED` 索引、`#1/<len>` 长名），`tatum-nm` 按内容魔数列出 ELF、COFF、Mach-O 与
+OMF 对象及其归档。
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；
 诊断前缀 `LK`，输出到 stderr。不支持 CRT、

@@ -680,8 +680,48 @@ static int sec_by_name(const LinkImage *img, const char *name) {
     return -1;
 }
 
+/* ADR-0283 D3: an STT_OBJECT import is accepted only when every reference is
+ * GOT-family (LINK_R_GOTPCREL) and at least one reference exists. */
+static bool elf_refs_all_gotpcrel(const LinkImage *img, const char *name) {
+    size_t n = 0;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        const LinkOutSection *s = &img->secs[i];
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            const LinkReloc *rel = &s->relocs[r];
+            if (rel->target_sec >= 0 || !rel->sym || strcmp(rel->sym, name) != 0) {
+                continue;
+            }
+            if (rel->kind != LINK_R_GOTPCREL) {
+                return false;
+            }
+            n++;
+        }
+    }
+    return n > 0;
+}
+
+static bool elf_import_append(LinkImage *img, const char *dll, const char *name, bool data,
+                              uint32_t thunk, uint32_t iat_off) {
+    if (img->n_imports == img->cap_imports) {
+        size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
+        img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
+        memset(img->imports + img->cap_imports, 0, (cap - img->cap_imports) * sizeof *img->imports);
+        img->cap_imports = cap;
+    }
+    LinkImport *imp = &img->imports[img->n_imports++];
+    memset(imp, 0, sizeof *imp);
+    imp->dll = str_dup(dll);
+    imp->name = str_dup(name);
+    imp->data = data;
+    imp->sym_idx = -1;
+    imp->thunk_off = thunk;
+    imp->iat_off = iat_off;
+    return true;
+}
+
 bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
     int plt = sec_by_name(img, ".plt");
+    size_t n_func = 0;
     for (size_t i = 0; i < img->n_syms; i++) {
         LinkSym *s = &img->syms[i];
         if (s->sec != -1 || !s->used || (s->synth && n_libs == 0)) {
@@ -702,9 +742,24 @@ bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
                          s->name);
             return false;
         }
-        if (type == 1 || type == 3) {
-            diag_error_c("LK017", libs[hit].name, 0, "data or TLS symbol '%s' cannot be imported",
-                         s->name);
+        if (type == 1) {
+            if (img->bits == 32) {
+                diag_error_c("LK017", libs[hit].name, 0,
+                             "ELF32 data or TLS symbol '%s' cannot be imported", s->name);
+                return false;
+            }
+            if (!elf_refs_all_gotpcrel(img, s->name)) {
+                diag_error_c("LK017", libs[hit].name, 0,
+                             "data symbol '%s' must be referenced only through GOTPCREL", s->name);
+                return false;
+            }
+            /* ADR-0283 D3: .got slot + R_X86_64_GLOB_DAT, no PLT thunk. */
+            elf_import_append(img, libs[hit].name, s->name, true, 0, 0);
+            link_image_add_needed(img, libs[hit].name);
+            continue;
+        }
+        if (type == 3) {
+            diag_error_c("LK017", libs[hit].name, 0, "TLS symbol '%s' cannot be imported", s->name);
             return false;
         }
         if (plt < 0) {
@@ -720,22 +775,11 @@ bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
             diag_error_c("LK008", "tatum-link", 0, "cannot grow .plt");
             return false;
         }
-        if (img->n_imports == img->cap_imports) {
-            size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
-            img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
-            memset(img->imports + img->cap_imports, 0,
-                   (cap - img->cap_imports) * sizeof *img->imports);
-            img->cap_imports = cap;
-        }
-        LinkImport *imp = &img->imports[img->n_imports];
-        memset(imp, 0, sizeof *imp);
-        imp->dll = str_dup(libs[hit].name);
-        imp->name = str_dup(s->name);
-        imp->thunk_off = thunk;
         /* .got.plt 前 3 个是保留槽（ADR-0220 D3）。 */
         size_t slot = img->bits == 32 ? 4 : 8;
-        imp->iat_off = (uint32_t)((img->n_imports + 3) * slot);
-        img->n_imports++;
+        uint32_t iat_off = (uint32_t)((n_func + 3) * slot);
+        elf_import_append(img, libs[hit].name, s->name, false, thunk, iat_off);
+        n_func++;
         s->sec = plt;
         s->off = thunk;
         link_image_add_needed(img, libs[hit].name);
@@ -763,13 +807,18 @@ bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
         uint32_t flags;
         uint32_t align;
     } secs[] = {
-        {".got.plt", (n + 3) * slot, ELF_SHF_ALLOC | ELF_SHF_WRITE, (uint32_t)slot},
+        {".got.plt", n_func > 0 ? (n_func + 3) * slot : 0, ELF_SHF_ALLOC | ELF_SHF_WRITE,
+         (uint32_t)slot},
         {".dynsym", (n + 1) * symsz, ELF_SHF_ALLOC, (uint32_t)slot},
         {".dynstr", dynstr_size, ELF_SHF_ALLOC, 1},
-        {is32 ? ".rel.plt" : ".rela.plt", n * relsz, ELF_SHF_ALLOC, (uint32_t)slot},
-        {".dynamic", (img->n_needed + 11) * dynsz, ELF_SHF_ALLOC | ELF_SHF_WRITE, (uint32_t)slot},
+        {is32 ? ".rel.plt" : ".rela.plt", n_func * relsz, ELF_SHF_ALLOC, (uint32_t)slot},
+        {".dynamic", (img->n_needed + 7 + (n_func > 0 ? 4 : 0)) * dynsz,
+         ELF_SHF_ALLOC | ELF_SHF_WRITE, (uint32_t)slot},
     };
     for (size_t i = 0; i < sizeof secs / sizeof secs[0]; i++) {
+        if (secs[i].size == 0) {
+            continue; /* data-only imports have no PLT family sections */
+        }
         int idx = link_section_find_or_add(img, secs[i].name, secs[i].flags, secs[i].align, false);
         if (idx < 0 || !link_section_append(img, idx, NULL, secs[i].size, secs[i].align)) {
             diag_error_c("LK008", "tatum-link", 0, "cannot create %s", secs[i].name);

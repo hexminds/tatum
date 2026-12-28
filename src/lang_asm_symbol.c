@@ -40,6 +40,14 @@ void sec_default_attrs(const char *name, LangSecType *type, uint32_t *flags, uin
         *align = 8;
     } else if (strcmp(name, ".rodata") == 0) {
         *align = 8;
+    } else if (strcmp(name, ".tdata") == 0) {
+        /* ADR-0283 D5: .tdata/.tbss carry SHF_TLS (0x403 with write+alloc). */
+        *flags |= ELF64_SHF_WRITE | ELF64_SHF_TLS;
+        *align = 8;
+    } else if (strcmp(name, ".tbss") == 0) {
+        *type = LANG_SEC_NOBITS;
+        *flags |= ELF64_SHF_WRITE | ELF64_SHF_TLS;
+        *align = 8;
     }
 }
 

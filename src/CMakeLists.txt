@@ -223,6 +223,7 @@ add_executable(tatum-ar
     ar/ar_omf.c
     ar/ar_coff.c
     ar/ar_elf.c
+    ar/ar_macho.c
     opts.c)
 target_link_libraries(tatum-ar PRIVATE tatum_util)
 target_compile_definitions(tatum-ar PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
@@ -248,6 +249,8 @@ add_executable(tatum-nm
     nm/nm_main.c
     nm/nm_elf.c
     nm/nm_coff.c
+    nm/nm_macho.c
+    nm/nm_omf.c
     nm/nm_archive.c
     ar/ar_lib.c
     link/link_elf.c

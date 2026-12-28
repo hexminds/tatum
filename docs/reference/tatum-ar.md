@@ -1,10 +1,10 @@
 ---
-title: tatum-ar Command Manual (OMF/COFF/ELF64 Archiver)
+title: tatum-ar Command Manual (OMF/COFF/ELF64/Mach-O Archiver)
 doc_id: REF-AR
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-29
 source_of_truth: false
 ---
 
@@ -41,9 +41,10 @@ tatum-ar --version
 - The global header is `!<arch>\n`, followed by 60-byte member headers, each terminated with a backtick + LF and data padded with `\n` to an even length.
 - OMF and COFF archives use the Microsoft layout: two linker members (a big-endian symbol table `/`, a little-endian symbol table `/`), an optional long-name table (`//`), then the ordinary members.
 - ELF64 archives use the GNU/SVR4 single-index layout.
+- Mach-O 64/32 `MH_OBJECT` x86 members use the Darwin/BSD layout (ADR-0283 D6/D7): a leading `__.SYMDEF SORTED` index member (hidden from `t`/`x`) with sorted ranlib entries `(strx u32, member_header_off u32)`, a string-table length and NUL-terminated strings; member headers are 8-byte aligned with `\n` padding; member names of 16 characters or fewer stay inline, longer names use `#1/<len>` with the name bytes prepended to the member data. An emptied Darwin archive keeps the index member.
 - Time, uid, gid and mode are always written as `0`, never the system time — archives are byte-for-byte reproducible (INV-08).
-- The member name is the basename of the input path; names of 15 characters or fewer are written as-is, longer ones go into the `//` long-name table as `/<decimal offset>`.
-- One archive holds one flavor; the flavor is inferred from the members and preserved by `r`/`q`/`s` (including an emptied GNU archive staying GNU).
+- The member name is the basename of the input path; for OMF/COFF/ELF64, names of 15 characters or fewer are written as-is, longer ones go into the `//` long-name table as `/<decimal offset>`.
+- One archive holds one flavor; the flavor is inferred from the members and preserved by `r`/`q`/`s` (including an emptied GNU or Darwin archive staying in its flavor). Mixing OMF/COFF/ELF64/Mach-O members reports `AR008`; malformed Mach-O members report `AR002`.
 
 ## 3. Subcommand details
 
@@ -145,12 +146,12 @@ tatum-link -o foo.com -e start -l libtest.lib main.o   # link, pulling members o
 | `AR005` | Duplicate member name within one command, or a `q` collision with an existing member |
 | `AR006` | Duplicate common symbol across members |
 | `AR007` | Member name is not a safe file name, or an extracted file could not be written |
-| `AR008` | A named member does not exist (used by `d` and `x`), or an archive mixes members of different formats |
+| `AR008` | A named member does not exist (used by `d` and `x`), or an archive mixes members of different formats (OMF/COFF/ELF64/Mach-O) |
 
 ## 7. Known limitations
 
 - No `u` (mtime-based update): archive timestamps are fixed at `0` for reproducibility, so there is nothing to compare (ADR-0227 §3).
-- One archive holds one flavor; mixing OMF/COFF/ELF64 members in a single archive is not supported (the flavor is inferred and preserved).
+- One archive holds one flavor; mixing OMF/COFF/ELF64/Mach-O members in a single archive is not supported (the flavor is inferred and preserved). `tatum-link` does not pull Mach-O archive members.
 - `q` always rebuilds the index; the GNU "append without index" fast path is deliberately absent.
 - Symbol indexing covers **definitions** (`PUBDEF`/`COMDEF` for OMF); `EXTDEF` references are not indexed.
 - The member name is the input basename — two inputs from different directories with the same basename collide (`AR005`).

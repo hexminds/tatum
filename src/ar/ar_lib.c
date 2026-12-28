@@ -391,10 +391,165 @@ static bool ar_lib_build_gnu(ArMember *members, size_t n_members, uint8_t **out_
     return true;
 }
 
+/* ---- Darwin/BSD 布局（ADR-0283 D7） ---- */
+
+static void ar_put_u32le(SBuf *out, uint32_t v) {
+    char b[4];
+    b[0] = (char)v;
+    b[1] = (char)(v >> 8);
+    b[2] = (char)(v >> 16);
+    b[3] = (char)(v >> 24);
+    sbuf_putn(out, b, 4);
+}
+
+static bool ar_write_header_bsd(SBuf *out, const char *field, size_t size) {
+    char h[AR_HDR_SIZE];
+    memset(h, ' ', sizeof h);
+    size_t nl = strlen(field);
+    if (nl > 16) {
+        return ar_bad_build("archive member name is too long");
+    }
+    memcpy(h, field, nl);
+    h[16] = '0'; /* mtime, uid, gid and mode are fixed at 0 for reproducibility */
+    h[28] = '0';
+    h[34] = '0';
+    h[40] = '0';
+    if (!ar_put_decimal10(h + 48, size)) {
+        return ar_bad_build("archive member size is too large");
+    }
+    h[58] = '`';
+    h[59] = '\n';
+    sbuf_putn(out, h, sizeof h);
+    return true;
+}
+
+static int ar_symref_cmp(const void *a, const void *b) {
+    const ArSymRef *x = (const ArSymRef *)a;
+    const ArSymRef *y = (const ArSymRef *)b;
+    return strcmp(x->name, y->name);
+}
+
+static bool ar_lib_build_bsd(ArMember *members, size_t n_members, uint8_t **out_buf,
+                             size_t *out_len) {
+    if (!ar_check_members(members, n_members)) {
+        return false;
+    }
+    size_t n_syms = 0;
+    size_t strtab_len = 0;
+    for (size_t i = 0; i < n_members; i++) {
+        n_syms += members[i].n_syms;
+        for (size_t j = 0; j < members[i].n_syms; j++) {
+            strtab_len += strlen(members[i].syms[j]) + 1;
+        }
+    }
+    ArSymRef *refs = (ArSymRef *)tatum_xmalloc((n_syms ? n_syms : 1) * sizeof *refs);
+    size_t ri = 0;
+    for (size_t i = 0; i < n_members; i++) {
+        for (size_t j = 0; j < members[i].n_syms; j++) {
+            refs[ri].name = members[i].syms[j];
+            refs[ri].member = i;
+            ri++;
+        }
+    }
+    qsort(refs, n_syms, sizeof *refs, ar_symref_cmp);
+
+    char *strtab = (char *)tatum_xmalloc(strtab_len ? strtab_len : 1);
+    uint32_t *strx = (uint32_t *)tatum_xmalloc((n_syms ? n_syms : 1) * sizeof *strx);
+    size_t sp = 0;
+    for (size_t i = 0; i < n_syms; i++) {
+        strx[i] = (uint32_t)sp;
+        size_t nl = strlen(refs[i].name) + 1;
+        memcpy(strtab + sp, refs[i].name, nl);
+        sp += nl;
+    }
+    size_t index_len = 4 + 8 * n_syms + 4 + strtab_len;
+
+    /* 先算每个成员的头部偏移（成员头起点按 8 字节对齐）。 */
+    size_t *member_off = (size_t *)tatum_xmalloc((n_members ? n_members : 1) * sizeof *member_off);
+    size_t pos = 8 + AR_HDR_SIZE + index_len;
+    pos += (8 - (pos % 8)) % 8;
+    for (size_t i = 0; i < n_members; i++) {
+        member_off[i] = pos;
+        size_t nl = strlen(members[i].name);
+        size_t stored = nl <= 16 ? members[i].len : nl + members[i].len;
+        pos += AR_HDR_SIZE + stored;
+        pos += (8 - (pos % 8)) % 8;
+    }
+    if (pos > 0xFFFFFFFFu) {
+        free(refs);
+        free(strtab);
+        free(strx);
+        free(member_off);
+        return ar_bad_build("archive is larger than 4 GiB");
+    }
+
+    SBuf out;
+    sbuf_init(&out);
+    sbuf_putn(&out, "!<arch>\n", 8);
+    if (!ar_write_header_bsd(&out, "__.SYMDEF SORTED", index_len)) {
+        goto fail;
+    }
+    ar_put_u32le(&out, (uint32_t)(8 * n_syms));
+    for (size_t i = 0; i < n_syms; i++) {
+        ar_put_u32le(&out, strx[i]);
+        ar_put_u32le(&out, (uint32_t)member_off[refs[i].member]);
+    }
+    ar_put_u32le(&out, (uint32_t)strtab_len);
+    if (strtab_len) {
+        sbuf_putn(&out, strtab, strtab_len);
+    }
+    while (out.len % 8 != 0) {
+        sbuf_putc(&out, '\n');
+    }
+
+    for (size_t i = 0; i < n_members; i++) {
+        size_t nl = strlen(members[i].name);
+        char field[32];
+        if (nl <= 16) {
+            memcpy(field, members[i].name, nl);
+            field[nl] = '\0';
+            if (!ar_write_header_bsd(&out, field, members[i].len)) {
+                goto fail;
+            }
+        } else {
+            snprintf(field, sizeof field, "#1/%zu", nl);
+            if (!ar_write_header_bsd(&out, field, nl + members[i].len)) {
+                goto fail;
+            }
+            sbuf_putn(&out, members[i].name, nl);
+        }
+        if (members[i].len) {
+            sbuf_putn(&out, (const char *)members[i].data, members[i].len);
+        }
+        while (out.len % 8 != 0) {
+            sbuf_putc(&out, '\n');
+        }
+    }
+
+    free(refs);
+    free(strtab);
+    free(strx);
+    free(member_off);
+    *out_len = out.len;
+    *out_buf = (uint8_t *)sbuf_steal(&out);
+    return true;
+
+fail:
+    sbuf_free(&out);
+    free(refs);
+    free(strtab);
+    free(strx);
+    free(member_off);
+    return false;
+}
+
 bool ar_lib_build(ArMember *members, size_t n_members, ArKind kind, uint8_t **out,
                   size_t *out_len) {
     if (kind == AR_KIND_ELF) {
         return ar_lib_build_gnu(members, n_members, out, out_len);
+    }
+    if (kind == AR_KIND_MACHO) {
+        return ar_lib_build_bsd(members, n_members, out, out_len);
     }
     return ar_lib_build_ms(members, n_members, out, out_len);
 }
@@ -527,6 +682,7 @@ bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchi
     const uint8_t *longdata = NULL;
     size_t longlen = 0;
     size_t n_slash = 0;
+    bool bsd = false;
     size_t pos = 8;
     while (pos < out->size) {
         if (out->size - pos < AR_HDR_SIZE) {
@@ -558,6 +714,41 @@ bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchi
         } else if (strcmp(raw, "//") == 0) {
             longdata = mdata;
             longlen = msize;
+        } else if (strncmp(raw, "#1/", 3) == 0) {
+            /* Darwin/BSD 长名：名字字节前置在成员数据前（ADR-0283 D7）。 */
+            if (raw[3] < '0' || raw[3] > '9') {
+                return ar_bad_archive(file, "invalid BSD archive long name length");
+            }
+            size_t nlen = 0;
+            for (const char *q = raw + 3; *q; q++) {
+                if (*q < '0' || *q > '9') {
+                    return ar_bad_archive(file, "invalid BSD archive long name length");
+                }
+                nlen = nlen * 10 + (size_t)(*q - '0');
+                if (nlen > msize) {
+                    return ar_bad_archive(file, "BSD archive long name exceeds member size");
+                }
+            }
+            if (nlen == 0 || nlen > msize) {
+                return ar_bad_archive(file, "invalid BSD archive long name length");
+            }
+            bsd = true;
+            size_t nl = 0;
+            while (nl < nlen && mdata[nl] != '\0') {
+                nl++;
+            }
+            if (nl == 0) {
+                return ar_bad_archive(file, "empty archive member name");
+            }
+            char *mname = str_dup_n((const char *)mdata, nl);
+            if (strcmp(mname, "__.SYMDEF") == 0 || strcmp(mname, "__.SYMDEF SORTED") == 0) {
+                free(mname);
+            } else if (!ar_add_entry(out, mname, mdata + nlen, msize - nlen)) {
+                free(mname);
+                return false;
+            }
+        } else if (strcmp(raw, "__.SYMDEF") == 0 || strcmp(raw, "__.SYMDEF SORTED") == 0) {
+            bsd = true; /* BSD 符号索引成员：对 t/x 隐藏 */
         } else {
             char *mname = ar_field_name(h, file);
             if (!mname || !ar_add_entry(out, mname, mdata, msize)) {
@@ -565,10 +756,43 @@ bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchi
                 return false;
             }
         }
-        pos += AR_HDR_SIZE + (size_t)msize + ((size_t)msize & 1);
+
+        /* 成员间填充：兼容 2 字节（GNU/MS）与 8 字节（Darwin/BSD）对齐。 */
+        size_t next = pos + AR_HDR_SIZE + (size_t)msize;
+        if (next == out->size) {
+            pos = next;
+            break;
+        }
+        if (out->size - next <= 7) {
+            bool only_pad = true;
+            for (size_t k = next; k < out->size; k++) {
+                if (out->buf[k] != '\n' && out->buf[k] != '\0') {
+                    only_pad = false;
+                    break;
+                }
+            }
+            if (only_pad) {
+                pos = out->size;
+                break;
+            }
+        }
+        size_t found = (size_t)-1;
+        for (size_t k = 0; k <= 7 && next + k + AR_HDR_SIZE <= out->size; k++) {
+            const uint8_t *nh = out->buf + next + k;
+            unsigned nsz = 0;
+            if (nh[58] == '`' && nh[59] == '\n' && ar_parse_num(nh, &nsz)) {
+                found = next + k;
+                break;
+            }
+        }
+        if (found == (size_t)-1) {
+            return ar_bad_archive(file, "invalid archive member header");
+        }
+        pos = found;
     }
 
     out->gnu = n_slash == 1;
+    out->bsd = bsd;
     if (!ar_resolve_long_names(out, longdata, longlen, file)) {
         return false;
     }

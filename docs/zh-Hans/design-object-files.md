@@ -1,10 +1,10 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.33
+version: 0.37
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: true
 ---
@@ -398,3 +398,27 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
 ## 11. 未决事项
 
 - 无（CLI、测试方案已随第 6 节定稿；32 位三格式见第 9 节）
+
+## 13.2 Mach-O、OMF 与归档分派（ADR-0283 D8 / TC-466）
+
+- **TLS 节契约（ELF64）**：`.tdata` 为 `SHF_ALLOC | SHF_WRITE | SHF_TLS`（`0x403`）的 PROGBITS
+  节，`.tbss` 为同标志的 NOBITS 节，默认对齐 8；其中的符号类型为 `LANG_SYM_TLS`（`STT_TLS`，6）。
+  `wrt ..tpoff` 生成 `R_X86_64_TPOFF32`（23）的 4 字节非 PC 重定位，加数为符号值；宽度或 PC
+  相对误用报 `AS256`，非 ELF64 格式（含 ELF32）报 `AS020`。
+- **Mach-O 符号视图（`src/nm/nm_macho.c`）**：读取小端 64/32 位 `MH_OBJECT` x86 文件；地址取
+  `n_value`；节字母按节标志/段映射：`__TEXT,__text` 或指令节 → `T`/`t`，`__data` → `D`/`d`，
+  `__bss`/`S_ZEROFILL` → `B`/`b`，`__const` 与其他只读节 → `R`/`r`，`N_ABS` → `A`/`a`；
+  `N_UNDF` 值为 0 → `U`、非 0 → `C`；弱定义（`N_EXT | N_WEAK_DEF`）→ `W`/`V`，其他 → `?`；
+  `N_STAB` 调试项跳过。宽度 64 位 16 位十六进制、32 位 8 位；`-S` 大小恒为 0。fat/universal、
+  大端、非 x86 或非 `MH_OBJECT` 报 `NM004`，损坏报 `NM003`。
+- **OMF 符号视图（`src/nm/nm_omf.c`）**：解析 `THEADR`（必须首个）、`LNAMES`、`SEGDEF`/`SEGDEF32`、
+  `PUBDEF`/`PUBDEF32`、`EXTDEF`、`COMDEF`、`MODEND` 并校验记录框架与校验和。`PUBDEF` 字母按段
+  类名：`CODE` → `T`，`BSS`/`STACK` → `B`，`CONST` 与其他只读类 → `R`，其余 → `D`；地址为段内
+  偏移。`EXTDEF` → `U`。`COMDEF`（`dtype 0x61`）→ `C`，地址 `len * align`。纯 16 位模块宽度
+  4 位十六进制，含任一 32 位段（`acbp` P 位）时为 8 位；`-S` 大小恒为 0；损坏 OMF 报 `NM003`。
+- **归档分派（`src/nm/nm_archive.c`）**：独立文件与归档成员按内容魔数而非文件名分派：ELF
+  （`7F ELF`）、COFF（`0x014C`/`0x8664`）、小端 Mach-O（`0xFEEDFACF`/`0xFEEDFACE`）、OMF
+  （首记录字节 `0x80`）。归档输出头为 `member:` 或 `path:member:`；GNU/SVR4、Microsoft 与
+  Darwin/BSD 归档均经 `ar_lib.c` 读取。
+- **验证**：`tests/nm/nm_e2e.py` 覆盖 ELF `.tdata`/`.tbss` 字母、Mach-O 64/32 与 OMF 16/32 列表
+  与过滤、`NM003`/`NM004` 负例，以及经 `tatum-ar` 打包的归档分派。
