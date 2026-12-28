@@ -1,7 +1,7 @@
 ---
 title: 设计、优化、评审、开发与测试一体化流程手册
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -35,7 +35,7 @@ flowchart LR
 
 ## 2. 阶段一：实测与分析（摸底先行）
 
-1. **检查仓库状态与外部参考**：先读 `docs/development-status.md` 与最新 `.ai/sessions/`；其它仓库（如 `matum`）一律只读。
+1. **检查仓库状态与外部参考**：先读 `.ai/STATUS.md`（自动状态看板，≤ 6 KB）与最新 `.ai/sessions/`（`docs/development-status.md` 为里程碑快照，按需查）；其它仓库（如 `matum`）一律只读。
 2. **采集基线数据**：
    - 全量 CTest 墙钟耗时与最慢前 N 项（`python tools/build.py --no-build -c release --test`）。
    - 7 项 `pre-commit` / 文档门禁逐项耗时（`check_docs.py`、`mirror_parity`、`gen_test_docs.py --check`、`doc_version.py --check`、`gen_ai_index.py --check`、`check_context_budget.py`、`--boot`）。
@@ -97,8 +97,8 @@ flowchart LR
 1. **第一段（代码冻结与唯一一次 T3）**：代码/测试/数据表冻结后，跑 **1 次** `python tools/verify.py`（跑完 8 项文档门禁 + Debug & Release CTest 并写入 `.verify_stamp.json`），记录实测数字。
 2. **第二段（Handoff 同步与秒级门禁复验，严禁重跑全量）**：
    - 用 `python tools/doc_version.py --bump <file>` 为受控文档升版一次（提交前不得二次升版）。
-   - 更新 `docs/development-status.md`（≤ 24 KB）、`docs/development-log.md`、任务卡与 `.ai/sessions/SESSION-YYYYMMDD-XX.md`。
-   - 运行 `python tools/gen_ai_index.py` 重生成 `.ai/` 索引。
+   - 更新任务卡与 `.ai/sessions/SESSION-YYYYMMDD-XX.md`（日常 L0/L1/L2 任务**不再手工改写** `docs/development-status.md` 或 `docs/development-log.md`，仅大阶段里程碑切换时更新）。
+   - 运行 `python tools/gen_ai_index.py` 重生成 `.ai/` 索引与 `.ai/STATUS.md`。
    - 确认 `python tools/verify.py --gates-only` 退出码 `0`（代码未变时重跑 `python tools/verify.py` 也会在过完 8 项门禁后打印 `[SKIP]` 复用结果；可选提示音：`python tools/notify.py --type done`）。
 3. 仅在获明确授权后提交（`AGENTS.md` §9）；提交信息用英文 `<type>(<scope>): <anchor> <summary>`（由 `.githooks/commit-msg` 自动校验），PowerShell 下使用单引号 here-string `@'...'@` 保留反引号；严禁 `--no-verify`。
 4. **推送远程（红区）**：须获 owner 明确许可；涉及三仓联动改动时按 **`tatum → matum → atalanta`** 自底向上顺序推送，并重编 `build/release` + `build/debug` 保持下游 `doctor.py` 探针全绿。

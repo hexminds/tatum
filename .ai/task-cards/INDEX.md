@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 468 张：Confirmed 236、Done 174、Completed 57、Complete 1。
+> 收录 469 张：Confirmed 236、Done 175、Completed 57、Complete 1。
 
 ## By Status
 
@@ -247,7 +247,7 @@
 | TC-463 | Add a declarative linker script subset and --keep-section to tatum-link | L2 | 2026-12-28 | [TC-463-p30-3a-linker-script.md](TC-463-p30-3a-linker-script.md) |
 | TC-469 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present | L0 | 2026-12-28 | [TC-469-macho-bss-linkedit-overlap.md](TC-469-macho-bss-linkedit-overlap.md) |
 
-### Done（174）
+### Done（175）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -425,6 +425,7 @@
 | TC-470 | Sync python min version >=3.10 from matum TC-0195 | L0 | 2026-12-28 | [TC-470-python-min-version-sync.md](TC-470-python-min-version-sync.md) |
 | TC-471 | Enforce python>=3.10 startup gate in all tools entry points (sync matum ab8387f) | L1 | 2026-12-28 | [TC-471-enforce-python-startup-gate.md](TC-471-enforce-python-startup-gate.md) |
 | TC-472 | Eliminate redundant full test runs via --gates-only and .verify_stamp.json cache | L1 | 2026-12-28 | [TC-472-verify-gates-only-and-stamp-cache.md](TC-472-verify-gates-only-and-stamp-cache.md) |
+| TC-473 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md | L1 | 2026-12-28 | [TC-473-auto-status-board.md](TC-473-auto-status-board.md) |
 
 ### Completed（57）
 

@@ -1,7 +1,7 @@
 ---
 title: Design, Optimization, Review, Development and Testing Playbook
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -35,7 +35,7 @@ Core principles:
 
 ## 2. Stage 1 — Measure & Analyze (Ground Truth First)
 
-1. **Check repo state and sibling references**: read `docs/development-status.md` + latest `.ai/sessions/` record; other repos (e.g., `matum`) are strictly read-only.
+1. **Check repo state and sibling references**: read `.ai/STATUS.md` (auto-generated board, <= 6 KB) + latest `.ai/sessions/` record (`docs/development-status.md` is a milestone snapshot, read on demand); other repos (e.g., `matum`) are strictly read-only.
 2. **Capture real baseline timings** before proposing optimizations:
    - Full CTest wall clock and top-N slowest suites (`python tools/build.py --no-build -c release --test`).
    - Individual pre-commit / doc gate timings (`check_docs.py`, `mirror_parity`, `gen_test_docs.py --check`, `doc_version.py --check`, `gen_ai_index.py --check`, `check_context_budget.py`, `--boot`).
@@ -97,8 +97,8 @@ Core principles:
 1. **Phase 1 (code freeze & single full T3)**: once code/tests/tables are frozen, run `python tools/verify.py` **once** (runs 8 doc gates + Debug & Release CTest and stamps `.verify_stamp.json`). Record the measured numbers.
 2. **Phase 2 (Handoff docs & fast gate re-check — never re-run full CTest)**:
    - Bump modified controlled docs once with `python tools/doc_version.py --bump <file>` (never double-bump before commit).
-   - Update `docs/development-status.md` (<= 24 KB), `docs/development-log.md`, the task card, and `.ai/sessions/SESSION-YYYYMMDD-XX.md`.
-   - Regenerate `.ai/` indexes with `python tools/gen_ai_index.py`.
+   - Update the task card and write `.ai/sessions/SESSION-YYYYMMDD-XX.md` (daily L0/L1/L2 tasks do **not** manually edit `docs/development-status.md` or `docs/development-log.md`; update `development-status.md` only on milestone transitions).
+   - Regenerate `.ai/` indexes and `.ai/STATUS.md` with `python tools/gen_ai_index.py`.
    - Confirm `python tools/verify.py --gates-only` exits `0` (re-running `python tools/verify.py` with unchanged code also re-runs the 8 gates and prints `[SKIP]` via `.verify_stamp.json`; optional cue: `python tools/notify.py --type done`).
 3. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English (enforced by `.githooks/commit-msg`), using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.
 4. **Push (red zone)**: push only with explicit owner authorization; when coordinating cross-repo changes across the native stack, always push bottom-up in order **`tatum` -> `matum` -> `atalanta`** and rebuild `build/release` + `build/debug` so downstream `doctor.py` probes stay green.

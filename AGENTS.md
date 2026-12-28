@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -34,7 +34,7 @@ docs/charter.md（范围 / 原则 / 不变量）
 
 ## 2. 每次任务前必做
 
-1. 读本文件 + [`docs/development-status.md`](docs/development-status.md) + `.ai/sessions/` 最新一份交接。
+1. 读本文件 + `.ai/STATUS.md` + `.ai/sessions/` 最新交接（`development-status.md` 仅里程碑更新、按需查）。
 2. 按 [`docs/process/ai-workflow.md`](docs/process/ai-workflow.md) §3 的上下文加载矩阵读文档（≤ 6 份）。
 3. 复述目标与关联 FR / INV / ADR；含糊处先提问，**不猜**。
 4. 判定变更级别 L0–L3（§5）；L2/L3 标记「需 ADR」。
@@ -174,7 +174,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 **提交授权**（原 §11.4）仅来自：用户当次明确要求，或用户已批准的计划中明确写有「每批一个提交 / 每批次以独立提交结束」。未获授权不得提交，授权仅限该计划范围。
 
-提交前必须通过 `.githooks/pre-commit`（`python tools/verify.py --docs-only` + 暂存文件的 `format.py --check --staged`）。钩子是本地配置，克隆后执行一次 `git config core.hooksPath .githooks`。受控文档先升版再提交，同一提交内不得二次升版（[`process/document-versioning.md`](docs/process/document-versioning.md)）。源码格式以仓库根 `.clang-format` 为唯一事实源，规则见 [`c-coding-style.md`](docs/c-coding-style.md) §9；`.ai/sessions/INDEX.md` 与 `.ai/task-cards/INDEX.md` 是生成物，记录或卡片增删后跑 `python tools/gen_ai_index.py`。
+提交前必须通过 `.githooks/pre-commit`（`python tools/verify.py --docs-only` + 暂存文件的 `format.py --check --staged`）。钩子是本地配置，克隆后执行一次 `git config core.hooksPath .githooks`。受控文档先升版再提交，同一提交内不得二次升版（[`process/document-versioning.md`](docs/process/document-versioning.md)）。源码格式以仓库根 `.clang-format` 为唯一事实源，规则见 [`c-coding-style.md`](docs/c-coding-style.md) §9；`.ai/{sessions,task-cards}/INDEX.md` 与 `.ai/STATUS.md` 由 `python tools/gen_ai_index.py` 生成（日常任务免手改 `development-status.md`/`development-log.md`）。
 
 ## 10. 发现不一致时
 
