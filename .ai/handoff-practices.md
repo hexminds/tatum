@@ -643,3 +643,11 @@
 - **`EXEC_ERR_FAULT` 是唯一提交状态的非常规结果**：`exec_step_core` 的 `done:` 对它单独走 `commit_step_writes` 并清 `step_err`/`step_data_bytes`/`step_port_accesses` 后直接返回，不递增 `insn_count`/`cycle_count`，也不回滚；只有段式 16 位模式的两处 profile 门控 `#UD` 会进入该路径，其它非 OK 结果仍必须 `memcmp` 全零变化。出处：TC-479 Slice C 实施轮（`src/exec.c`、`docs/design-execution-engine.md` §2.7）。
 
 - **`EXEC_STEP_WRITE_CAP` 只有 256 字节，经典 `rep stosw` 清 80×25 VGA 文本缓冲要写 4,000 字节**：给 Phase 5 设计 string/REP 指令时若沿用旧容量，`mem_put` 会在第 257 字节触发容量守卫并整步回滚，真实模式 VGA 演示无法执行；ADR-0287 D4 因此把上限提到 4096（`ExecCpu` 内部增长约 60 KiB，`TatumEmbedCpu` 仍不透明、公共 ABI 不变），超出 4,096 字节的单指令仍按既有 `EXEC_ERR_UNSUPPORTED` 回滚。出处：SESSION-20261229-16（ADR-0287 起草轮）。
+
+- **TDD 红阶段可能是编译失败而非断言失败**：当切片要新增枚举值或公共宏（如 `EXEC_ERR_DIVIDE`/`TATUM_EMBED_EXEC_DIVIDE`）且测试先引用它时，`test_exec`/`test_tatum_embed` 在编译期就红，没有检查项计数可记；卡与交接里如实写「构建失败」即可，不要为了凑数字先加常量再假装红。出处：TC-480 Slice A 实施轮。
+
+- **`ExecCpu` 约 60 KiB 且 `step_writes` 残留上一步数据**：`EXEC_STEP_WRITE_CAP` 提到 4096 后不要在测试里同时开多个 `ExecCpu` 栈副本（会压爆栈），部分写失败后的回滚断言也只比对应字段，不要对整份 `ExecCpu` 做 `memcmp`（`step_writes` 尾部旧数据不保证被清零）。出处：TC-480 Slice C 实施轮（`tests/unit/test_exec.c`）。
+
+- **字符串指令的地址寄存器推进：MOVS 同时推进 SI 与 DI**：`exec_string` 里 DI 只在 `kind == 0 || 1 || 2 || 4`（MOVS/CMPS/STOS/SCAS）推进，漏掉 `kind == 0` 时 MOVS 源端前进而目的端原地覆盖；LODS（`kind == 3`）只推进 SI。另外 DF=1 时「先写再减」：目标地址是减之前的 DI。出处：TC-480 Slice C 实施轮。
+
+- **`86`/`87` XCHG 是内存小端交换，测试期望别写成直觉字节序**：`87 0F`（xchg cx, [bx]）在内存里存 `0F` 处 `12 34` 时，CX 得到 `0x3412`。`98`/`99`（CBW/CWD/CWDE/CDQ/CDQE/CQO）按 `md.width` 选宽度，`66 98` 是 16 位 CBW 而非 32 位；`48 90` 仍是 NOP，`41 90`/`49 90` 才是 `xchg r8d/r8, eax/rax`。出处：TC-480 Slice A 实施轮（`tests/unit/test_exec.c`）。

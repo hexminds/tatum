@@ -2,7 +2,7 @@
 card_id: TC-480
 title: Headless C11 embedding API Phase 5 (real-mode arithmetic, rotates, string/REP and loop completion with #DE delivery)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -245,27 +245,27 @@ Normative decisions are `ADR-0287` D1–D7.
 ## Acceptance
 
 - [x] `ADR-0287` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_arch_docs.py` passes; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-Phase-5 paths verified; existing capacity tests
+- [x] Byte-identical outputs for existing non-Phase-5 paths verified; existing capacity tests
       updated to the new 4,096-byte bound
-- [ ] Controlled docs bumped once each (`design-execution-engine.md` §2.8/§4/§6.6/§7/§9/§10,
+- [x] Controlled docs bumped once each (`design-execution-engine.md` §2.8/§4/§6.6/§7/§9/§10,
       `high-level-design.md`); zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-480`, `handoff-practices.md` updated or explicitly "none"
+- [x] Card `Done`, session cites `TC-480`, `handoff-practices.md` updated or explicitly "none"
 - [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
 
 ## Documents to Sync
 
-- [ ] `docs/design-execution-engine.md` (`+0.1`, 0.13 -> 0.14): §2.8 Phase 5 semantics, §4
+- [x] `docs/design-execution-engine.md` (`+0.1`, 0.13 -> 0.14): §2.8 Phase 5 semantics, §4
       `ADC`/`SBB` and rotate flags, §6 whitelist rows + §6.6 Phase 5, §7 `EXEC_ERR_DIVIDE`,
       §9 verification row, §10 phased plan item and "Not planned" renumber
-- [ ] `docs/high-level-design.md` (`+0.1`, 0.70 -> 0.71): `tatum_embed` Phase 5 surface and
+- [x] `docs/high-level-design.md` (`+0.1`, 0.70 -> 0.71): `tatum_embed` Phase 5 surface and
       result code
-- [ ] `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0287-*.md` + `docs/adr/README.md` (promotion round only)
-- [ ] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
+- [x] `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0287-*.md` + `docs/adr/README.md` (promotion round only)
+- [x] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
       `docs/zh-Hans/high-level-design.md`)
 
 ## Actual Changes / Deviations (fill in when done)
@@ -279,3 +279,22 @@ Normative decisions are `ADR-0287` D1–D7.
   protected mode deferred (ADR-0287 D1/§5).
 - 2026-12-29 confirmation round: owner accepted `ADR-0287` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`) via "提交 确认"; implementation may start.
+- 2026-12-29 implementation round (TDD red -> green per slice, `python tools/verify.py --only
+  "test_exec|test_tatum_embed"`):
+  - Slice A red: `test_exec` / `test_tatum_embed` build failed because `EXEC_ERR_DIVIDE` /
+    `TATUM_EMBED_EXEC_DIVIDE` were undeclared; green after implementing carry-in flags,
+    `ADC`/`SBB`/`XCHG`, `MUL`/`IMUL`/`DIV`/`IDIV` + portable 128-bit helpers, generalized
+    `raise_fault`, `98`/`99`, `CLC`/`STC`/`CMC`.
+  - Slice B red: `test_exec` 38 of 1777 checks failed; green after the rotate helper and
+    `/0..3` handling.
+  - Slice C red: `test_exec` 199 of 1777 and `test_tatum_embed` 13 of 760 checks failed; green
+    after `F2`/`F3` prefix parsing, string helper with `REP`, `CLD`/`STD`, and
+    `EXEC_STEP_WRITE_CAP = 4096`.
+  - Slice D red: `test_exec` 60 of 1869 checks failed; green after `E0`–`E3` and `C2`.
+  - Deviations: (1) no pre-existing 256-byte capacity test existed, so the 4,096 bound is
+    pinned by the new Slice C tests instead of updating an old test; (2) existing Phase 4
+    rejection tests for rotates `/0..3`, group-1 `/2` `/3` and `F6/F7 /4..7` were converted to
+    positive Phase 5 coverage, while `REX.R` and `/6` negatives remain; (3) `98`/`99` follow
+    `md.width` so `66` selects the 16-bit form; (4) `90+r` uses `md.rex_b` and `48 90` stays
+    `NOP`; (5) NASM confirmed `15`/`1D` accumulator-immediate encodings were tested with
+    `adc eax, 0x12345678` (`15 78 56 34 12`) because NASM shortens some immediates to `83`.

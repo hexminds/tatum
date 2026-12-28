@@ -1,7 +1,7 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.13
+version: 0.14
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -29,13 +29,15 @@ TC-478 (ADR-0285) adds the Phase 3 embedding features on the same engine: host p
 
 TC-479 (ADR-0286) adds the Phase 4 embedding features on the same engine: integer ALU completion (`AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`, `SHL`/`SHR`/`SAR`, `LEA`, group-1 immediates), `PUSHF`/`POPF`, `INTO`, segment-register `MOV`/`PUSH`/`POP`, and real-mode `#UD` delivery through IVT vector 6 with the new `EXEC_ERR_FAULT` result (§2.7, §6.5).
 
+TC-480 (ADR-0287) adds the Phase 5 embedding features on the same engine: `ADC`/`SBB`/`XCHG`, `MUL`/`IMUL`/`DIV`/`IDIV` with portable 128-bit helpers and `#DE` (`EXEC_ERR_DIVIDE = 9`, real-mode vector-0 delivery via `EXEC_ERR_FAULT`), `CBW`/`CWD`/`CWDE`/`CDQ`/`CDQE`/`CQO`, `CLC`/`STC`/`CMC`, rotates (`ROL`/`ROR`/`RCL`/`RCR`), string instructions with `REP`/`REPE`/`REPNE` and `CLD`/`STD`, `LOOP`/`LOOPE`/`LOOPNE`/`JCXZ`/`JECXZ`/`JRCXZ`, and `RET imm16`; the per-step write log capacity grows from 256 to 4096 bytes (§2.8, §6.6).
+
 ### 1.2 Explicit non-goals
 
 | Not doing | Reason |
 | --- | --- |
 | JIT / calling host CPU execution | ADR-0112 §3: cross-platform determinism (INV-08) cannot be guaranteed |
 | Vector instructions (MMX/SSE/AVX/VEX/EVEX) | ADR-0112 §2 item 4: phased rollout, integers first |
-| System I/O, interrupts, protected mode, paging | No device model: port I/O and traps are host callbacks only (`NULL` rejects the step); Phase 3 adds real-mode IVT delivery (`INT`/`INT3`/`IRET`), `STI`/`CLI`, single-vector IRQ injection and 64-bit `SYSCALL` host traps in `tatum_embed` (ADR-0285, §2.3–§2.4); Phase 4 adds real-mode `#UD` delivery through IVT vector 6 (ADR-0286, §2.7). PIC/APIC, protected mode and paging remain out of scope |
+| System I/O, interrupts, protected mode, paging | No device model: port I/O and traps are host callbacks only (`NULL` rejects the step); Phase 3 adds real-mode IVT delivery (`INT`/`INT3`/`IRET`), `STI`/`CLI`, single-vector IRQ injection and 64-bit `SYSCALL` host traps in `tatum_embed` (ADR-0285, §2.3–§2.4); Phase 4 adds real-mode `#UD` delivery through IVT vector 6 (ADR-0286, §2.7); Phase 5 adds real-mode `#DE` delivery through IVT vector 0 (ADR-0287, §2.8). PIC/APIC, protected mode and paging remain out of scope |
 | Full 32/64-bit address space | `tatum-dbg` images are still only 64 KiB (memory access wraps with low 16 bits); `tatum_embed` can configure a flat `mem_size >= 64 KiB` (default `0x110000`, covering VGA `0xA0000`/`0xB8000`) with strict bounds instead of wrapping (ADR-0281, §2.1); registers retain full width |
 | Segmented address translation (default) | Default model stays DOS DEBUG-style flat (CS=DS=ES=SS=0, linear address = offset). Opt-in 16-bit real-mode `seg << 4` translation with A20 is available through `tatum_embed` (ADR-0284, §2.2); protected-mode descriptors/selectors/paging and 32/64-bit segment bases (FS/GS) remain out of scope |
 | Floating point / x87 | Same as above, outside the integer subset |
@@ -62,7 +64,7 @@ Add a separate module `src/exec.{h,c}`:
 
 - `exec_init_mem(cpu, bits, org, mem, mem_size)` accepts any `mem_size >= 64 KiB` (legacy `exec_init` delegates to it with `EXEC_MEM_SIZE = 0x10000` and keeps `wrap_64k`). `ExecCpu.image_start` and `image_len` are 64-bit; `exec_load_image` copies up to `min(len, mem_size - image_start)` bytes without wrapping (the public `tatum_embed_cpu_load_image` pre-checks so callers never see silent truncation).
 - **Bounds model**: instruction fetch requires bytes inside the loaded image `[image_start, image_start + image_len)` and `< mem_size` (otherwise `EXEC_ERR_TRUNCATED`); data/stack reads and writes require the full width inside `[0, mem_size)` regardless of `image_len` (VGA `0xB8000` and stack RAM outside the image stay reachable), otherwise `EXEC_ERR_MEM_RANGE`.
-- **No partial failed-step state change**: before the first byte of a multi-byte store is written, the full width is range-checked and recorded in the embedded per-step write log (`step_writes`, capacity 256 bytes, zero heap allocation). Any non-`EXEC_OK` exit restores the logged `old_byte`s directly and restores `gpr[]`/`seg[]`/`flags`/`ip`/`halted` from the pre-step snapshot, so failed steps are fully side-effect-free.
+- **No partial failed-step state change**: before the first byte of a multi-byte store is written, the full width is range-checked and recorded in the embedded per-step write log (`step_writes`, capacity 4096 bytes per ADR-0287 D3, zero heap allocation). Any non-`EXEC_OK` exit restores the logged `old_byte`s directly and restores `gpr[]`/`seg[]`/`flags`/`ip`/`halted` from the pre-step snapshot, so failed steps are fully side-effect-free.
 - **Write callback**: `exec_set_mem_write_cb` (exposed as `tatum_embed_cpu_set_mem_write_cb`) delivers `fn(user, addr, old_byte, new_byte)` only after an `EXEC_OK` step, in first-touch order, one call per changed byte address (repeated writes to the same byte coalesce to the first `old_byte` and latest `new_byte`; `old_byte == new_byte` is suppressed). `exec_load_image`, host memory pokes/writes and disabled callbacks (`NULL`) emit nothing and change no results. Re-entrant `exec_step` from inside the callback returns `EXEC_ERR_UNSUPPORTED` without state change.
 
 ### 2.2 Segmented real mode and A20 (TC-477 / ADR-0284)
@@ -99,11 +101,20 @@ Add a separate module `src/exec.{h,c}`:
 
 ### 2.7 Phase 4 instruction semantics (TC-479 / ADR-0286)
 
-- **Integer ALU completion**: `AND`/`OR`/`XOR` (`08..0D`, `20..25`, `30..35`), `TEST` (`84/85`, `A8/A9`, `F6 /0 /1`, `F7 /0 /1`), `NOT` (`F6 /2`, `F7 /2`), `NEG` (`F6 /3`, `F7 /3`), `SHL`/`SHR`/`SAR` (`C0/C1`, `D0/D1`, `D2/D3` with `/4`, `/5`, `/7`), `LEA` (`8D /r`) and group-1 immediates (`80 /0 /1 /4..7`, `81`, `83`). Logic/test flags clear `CF`/`OF`, derive `SF`/`ZF`/`PF` from the result and leave `AF` unchanged; `NOT` leaves all flags unchanged; `NEG` uses the `SUB 0 - operand` flags with `CF = (operand != 0)`. Shift counts are masked to 5 bits (6 for 64-bit operands); a zero count leaves value and flags untouched (the destination is still accessed), `CF` is the last bit shifted out, `SF`/`ZF`/`PF` follow the result, `AF` is unchanged, and `OF` updates only for count 1 (`SHL`: `MSB(result) ^ CF`; `SHR`: `MSB(original)`; `SAR`: 0). Counts at or above the operand size follow the same per-bit simulation (`SHL`/`SHR` result 0, `SAR` sign fill). `LEA` writes the effective address computed by `decode_modrm` at `md.width` and adds no data bytes. `ADC`/`SBB`, rotates (`/0..3`, `/6`), `F6/F7 /4..7` and the `LEA` register form return `EXEC_ERR_UNSUPPORTED` with zero state change.
+- **Integer ALU completion**: `AND`/`OR`/`XOR` (`08..0D`, `20..25`, `30..35`), `TEST` (`84/85`, `A8/A9`, `F6 /0 /1`, `F7 /0 /1`), `NOT` (`F6 /2`, `F7 /2`), `NEG` (`F6 /3`, `F7 /3`), `SHL`/`SHR`/`SAR` (`C0/C1`, `D0/D1`, `D2/D3` with `/4`, `/5`, `/7`), `LEA` (`8D /r`) and group-1 immediates (`80 /0 /1 /4..7`, `81`, `83`). Logic/test flags clear `CF`/`OF`, derive `SF`/`ZF`/`PF` from the result and leave `AF` unchanged; `NOT` leaves all flags unchanged; `NEG` uses the `SUB 0 - operand` flags with `CF = (operand != 0)`. Shift counts are masked to 5 bits (6 for 64-bit operands); a zero count leaves value and flags untouched (the destination is still accessed), `CF` is the last bit shifted out, `SF`/`ZF`/`PF` follow the result, `AF` is unchanged, and `OF` updates only for count 1 (`SHL`: `MSB(result) ^ CF`; `SHR`: `MSB(original)`; `SAR`: 0). Counts at or above the operand size follow the same per-bit simulation (`SHL`/`SHR` result 0, `SAR` sign fill). `LEA` writes the effective address computed by `decode_modrm` at `md.width` and adds no data bytes. `ADC`/`SBB`, rotates (`/0..3`, `/6`), `F6/F7 /4..7` and the `LEA` register form returned `EXEC_ERR_UNSUPPORTED` with zero state change in this batch (ADC/SBB, rotates `/0..3` and `F6/F7 /4..7` are added by TC-480, §2.8; rotate `/6` and the `LEA` register form remain unsupported).
 - **`PUSHF`/`POPF`** (`9C`/`9D`): stack slot is `md.stack_w` (2 in 16-bit mode or with `66`, 4 in 32-bit, 8 in 64-bit); `PUSHF` pushes the 16-bit `FLAGS` zero-extended; `POPF` writes the popped low 16 bits into `FLAGS` (all 16 modeled bits including `IF`/`TF`/`DF`, no privilege checks) and advances `SP` by the slot width. Cycle = `1 + slot`.
 - **`INTO`** (`CE`): `OF=0` is a one-byte no-op; in 64-bit mode the opcode is invalid (`EXEC_ERR_UNSUPPORTED`, zero state change); with `OF=1` it behaves like `INT 4` through the shared `int_deliver` helper (trap hook first with `EXEC_TRAP_INT` vector 4, else segmented 16-bit IVT frame with the next `IP`, else unsupported).
 - **Segment registers**: `8C /r` (`MOV r/m16, Sreg`) and `8E /r` (`MOV Sreg, r/m16`) always use a 16-bit operand regardless of `66`/`REX.W`; `8C` accepts reg 0..3, `8E` accepts ES/SS/DS (reg 1 CS load is unsupported), and FS/GS/reserved reg fields return `EXEC_ERR_UNSUPPORTED`. `PUSH ES/CS/SS/DS` (`06/0E/16/1E`) and `POP ES/SS/DS` (`07/17/1F`) exist in 16/32-bit modes only (64-bit returns `EXEC_ERR_UNSUPPORTED`); they push/pop the 16-bit segment value zero-extended to `md.stack_w`, and loading `SS` does not model the one-instruction interrupt shadow. FS/GS forms remain out of scope.
 - **Real-mode `#UD` delivery** (`EXEC_ERR_FAULT = 8`, `TATUM_EMBED_EXEC_FAULT`): both `#UD` sites (the mode-baseline profile gate and the `CPUID` `i486` gate) route through `raise_ud(c, snap_ip, &new_ip)`. In segmented 16-bit mode the fault is delivered through IVT vector 6 (`FLAGS`/`CS`/faulting instruction start `snap_ip` pushed on the `SS` stack, `IF`/`TF` cleared, `IP`/`CS` loaded from `IVT[6]`), ignoring `IF` and never consulting the trap hook; the step returns `EXEC_ERR_FAULT`, commits the 6 frame bytes to the write callbacks (first-touch order) and leaves `insn_count`/`cycle_count` unchanged. Flat and 32/64-bit modes keep `EXEC_ERR_UD` with zero state change. Stack bounds failure returns `EXEC_ERR_MEM_RANGE` with full rollback and zero callbacks; off-whitelist opcodes and invalid forms never deliver.
+
+### 2.8 Phase 5 instruction semantics (TC-480 / ADR-0287)
+
+- **`ADC`/`SBB`/`XCHG`**: `ADC`/`SBB` use the 0/1 carry/borrow-in for `CF`/`OF`/`SF`/`ZF`/`PF`/`AF` and cover the full `00..05`/`10..15`/`18..1D`/`28..2D`/`38..3D` families plus group-1 `/2` `/3`; `XCHG` covers `86/87` and `90+r` (`90` with `REX.B` set is `XCHG r8..r15, rAX`; `90` without `REX.B` stays `NOP`; flags unchanged).
+- **`MUL`/`IMUL`/`DIV`/`IDIV`**: `F6/F7 /4`..`/7` compute the double-width product or divide the implicit `DX:AX`/`EDX:EAX`/`RDX:RAX` pair; `CF=OF` report whether the high half is non-zero (unsigned) or not the sign extension of the low half (signed). 64-bit multiply/divide use portable C11 helpers (`mul_u64`, `mul_s64`, `div_u128_u64`, `div_s128_s64`) with no `__int128`. `#DE` (zero divisor or quotient overflow, including signed overflow) raises fault vector 0 with the faulting instruction start as pushed `IP`; segmented 16-bit mode delivers through the IVT and returns `EXEC_ERR_FAULT`, while flat/32/64-bit modes return `EXEC_ERR_DIVIDE` (`9`, message `divide error (no real-mode IVT delivery)`) with zero state change. Operand-read bounds errors and truncation take precedence over `#DE`.
+- **Conversions and flags**: `98`/`99` are `CBW`/`CWD`, `CWDE`/`CDQ` or `CDQE`/`CQO` according to `md.width` (16, 32, or `REX.W` 64; `66` selects the 16-bit form); `CLC`/`STC`/`CMC` (`F8`/`F9`/`F5`) change only `CF`.
+- **Rotates**: `C0/C1`, `D0/D1`, `D2/D3` `/0..3` implement `ROL`/`ROR`/`RCL`/`RCR`; the count is masked to 5 bits (6 for 64-bit), then `RCL`/`RCR` reduce it modulo `(operand size + 1)`. A zero count leaves value and flags unchanged (the destination is still accessed); `CF` is the last bit rotated out, `SF`/`ZF`/`AF`/`PF` are unchanged, and `OF` updates only for count 1 (`ROL`/`RCL`: `MSB(result) ^ CF`; `ROR`/`RCR`: `MSB(result) ^ MSB-1(result)`). `/6` and `REX.R` remain unsupported.
+- **Strings and `REP`**: `F2`/`F3` prefixes are parsed in all modes (16-bit included; the last prefix wins) and accepted only on `A4..A7`/`AA..AF`; any other opcode returns `EXEC_ERR_UNSUPPORTED` with zero state change. `CLD`/`STD` toggle `DF`; `MOVS`/`CMPS`/`STOS`/`LODS`/`SCAS` use the mode address width (`SI`/`DI`/`CX` 16/32/64), the operand width (`md.width`; byte forms 1), `DS` (or a segmented 16-bit override) as source and `ES` as destination, and advance/retreat by the operand width. Non-`REP` forms execute once regardless of `CX`; `REP` with count 0 performs no memory access; `F3` repeats `CMPS`/`SCAS` while `ZF=1`, `F2` while `ZF=0`, and `MOVS`/`STOS`/`LODS` unconditionally. `CMPS`/`SCAS` set flags per comparison; the other string instructions leave flags unchanged. One `REP` instruction counts as one instruction with cycle count `1 + data bytes`; the write log capacity is 4096 bytes (a `rep stosw` of 4000 bytes fits, 4097+ fails with `EXEC_ERR_UNSUPPORTED` and full rollback).
+- **Loops and `RET imm16`**: `E0`/`E1`/`E2` (`LOOPNE`/`LOOPE`/`LOOP`) decrement the mode-width counter without touching flags and branch on `rel8` when the new count is non-zero (and `ZF=0`/`ZF=1` for `E0`/`E1`); `E3` (`JCXZ`/`JECXZ`/`JRCXZ`) branches on `rel8` when the counter is zero without modifying it; `C2` pops the return address at `md.stack_w` and adds the zero-extended `imm16` to `SP`; `RETF` (`CB`/`CA`) stays unsupported.
 
 ## 3. Register model
 
@@ -117,21 +128,25 @@ Add a separate module `src/exec.{h,c}`:
 
 - In 16-bit mode the high-byte registers AH/CH/DH/BH are additionally available (ModRM register number 4–7 with an 8-bit operand).
 - Segment registers `CS/DS/ES/SS` are 16 bits each, used only for `R` display, not in address computation.
-- `FLAGS` holds the nine flags CF/PF/AF/ZF/SF/TF/IF/DF/OF; in this batch only arithmetic instructions change CF/PF/AF/ZF/SF/OF, and control flags TF/IF/DF can only be set directly via `R FLAGS=`.
+- `FLAGS` holds the nine flags CF/PF/AF/ZF/SF/TF/IF/DF/OF; arithmetic/logic/shift/rotate instructions change CF/PF/AF/ZF/SF/OF, while control flags TF/IF/DF can be set directly via `R FLAGS=`, with `DF` also changed by `CLD`/`STD` and `IF` by `STI`/`CLI` (§2.8).
 - `R` views/sets registers of the corresponding width in 32/64-bit state; TC-159's `T` reports `DB012` at those widths, and execution is available from TC-160 onward (see §6.2).
 
 ## 4. Flag semantics
 
 Per SDM Vol.1 §3.4.3 and each instruction page's Flags Affected section:
 
-- `ADD` / `SUB` / `CMP`: compute CF (unsigned carry/borrow), OF (signed overflow), SF (result's top bit), ZF (all zero), PF (even number of 1 bits in the low 8 bits), AF (low-nibble carry/borrow) by width.
+- `ADD` / `ADC` / `SUB` / `SBB` / `CMP`: compute CF (unsigned carry/borrow, including the 0/1 carry/borrow-in for `ADC`/`SBB`), OF (signed overflow), SF (result's top bit), ZF (all zero), PF (even number of 1 bits in the low 8 bits), AF (low-nibble carry/borrow) by width.
 - `INC` / `DEC`: change OF/SF/ZF/AF/PF, **not CF**.
-- `MOV` / `PUSH` / `POP` / `JMP` / `Jcc` / `CALL` / `RET` / `NOP` / `HLT`: no flag changes.
+- `MOV` / `XCHG` / `PUSH` / `POP` / `JMP` / `Jcc` / `CALL` / `RET` / `RET imm16` / `LOOP*` / `JCXZ` / `NOP` / `HLT` / `CBW`..`CQO`: no flag changes.
 - `AND` / `OR` / `XOR` / `TEST`: `CF=0`, `OF=0`, `SF`/`ZF`/`PF` from the result; `AF` is undefined in the SDM and stays unchanged.
 - `NOT`: no flag changes. `NEG`: flags as `SUB 0 - operand`, `CF = (operand != 0)`.
 - `SHL` / `SHR` / `SAR`: `CF` = last bit shifted out, `SF`/`ZF`/`PF` from the result, `AF` unchanged; `OF` only for count 1 (`SHL`: `MSB(result) ^ CF`, `SHR`: `MSB(original)`, `SAR`: 0); masked count 0 leaves value and flags unchanged (SDM Vol.2 `SAL`/`SAR`/`SHL`/`SHR` pages).
+- `ROL` / `ROR` / `RCL` / `RCR`: `CF` = last bit rotated out, `SF`/`ZF`/`AF`/`PF` unchanged; `OF` only for count 1 (`ROL`/`RCL`: `MSB(result) ^ CF`, `ROR`/`RCR`: `MSB(result) ^ MSB-1(result)`); masked/reduced count 0 leaves value and flags unchanged (§2.8).
+- `MUL` / `IMUL`: `CF=OF` report overflow of the low half (unsigned: high half non-zero; signed: high half not the sign extension of the low half); `SF`/`ZF`/`AF`/`PF` unchanged. `DIV` / `IDIV`: flags unchanged on success; `#DE` raises vector 0.
+- `CLC` / `STC` / `CMC` change only `CF`; `CLD` / `STD` change only `DF`; `STI` / `CLI` change only `IF`.
+- `CMPS` / `SCAS`: flags as `SUB` of the compared operands (last comparison under `REP`); `MOVS` / `STOS` / `LODS` leave flags unchanged.
 - `LEA`, `PUSHF`, segment-register `MOV`/`PUSH`/`POP`, `INTO` with `OF=0`: no flag changes; `POPF` restores all 16 bits from the stack; `INTO` with `OF=1` clears `IF`/`TF` on IVT delivery like `INT`.
-- `Jcc` uses the above flags per the condition table on SDM's `Jcc` page; `JCXZ` is not in this batch.
+- `Jcc` uses the above flags per the condition table on SDM's `Jcc` page; `JCXZ`/`JECXZ`/`JRCXZ` test the mode-width counter (§2.8).
 
 ## 5. Single-step semantics
 
@@ -155,7 +170,7 @@ The opcode column is cross-checked bidirectionally against the Opcode tables of 
 | `MOV r/m8, r8` · `MOV r8, r/m8` | `88` / `8A` | ModRM 00/01/10 + 11 | unchanged |
 | `MOV r/m16, r16` · `MOV r16, r/m16` | `89` / `8B` | same as above | unchanged |
 | `MOV r/m8, imm8` · `MOV r/m16, imm16` | `C6 /0` · `C7 /0` | same as above | unchanged |
-| `ADD` / `SUB` / `CMP` | `00/02/04`, `01/03/05`; `28/2A/2C`, `29/2B/2D`; `38/3A/3C`, `39/3B/3D` | r/m↔r and accumulator immediate | per §4 |
+| `ADD` / `ADC` / `SBB` / `SUB` / `CMP` | `00..05`, `10..15`, `18..1D`, `28..2D`, `38..3D` | r/m↔r and accumulator immediate | per §4 (carry/borrow-in for ADC/SBB) |
 | `INC` / `DEC` r16 | `40+r` / `48+r` | 16-bit short form only | per §4 (CF unchanged) |
 | `INC` / `DEC` r/m8,r/m16 | `FE /0` · `FE /1` · `FF /0` · `FF /1` | ModRM memory forms | per §4 (CF unchanged) |
 | `JMP rel8` / `rel16` | `EB cb` / `E9 cw` | signed relative displacement | unchanged |
@@ -164,9 +179,9 @@ The opcode column is cross-checked bidirectionally against the Opcode tables of 
 | `PUSH` / `POP` r16 | `50+r` / `58+r` | segment-register forms in §6.5 | unchanged |
 | `AND` / `OR` / `XOR` / `TEST` | `08..0D`, `20..25`, `30..35`, `84/85`, `A8/A9`, `F6 /0 /1`, `F7 /0 /1` | r/m↔r, accumulator and r/m immediates | per §4 |
 | `NOT` / `NEG` | `F6 /2` · `F7 /2`; `F6 /3` · `F7 /3` | group 3 | unchanged / per §4 |
-| `SHL` / `SHR` / `SAR` | `C0/C1`, `D0/D1`, `D2/D3` | `/4`, `/5`, `/7` only; count mask 5 bits (6 for 64-bit) | per §4 |
+| `SHL` / `SHR` / `SAR` | `C0/C1`, `D0/D1`, `D2/D3` | `/4`, `/5`, `/7` (rotates in §6.6); count mask 5 bits (6 for 64-bit) | per §4 |
 | `LEA r, m` | `8D /r` | memory form only (`mod != 11`) | unchanged |
-| Group-1 `ADD`/`OR`/`AND`/`SUB`/`XOR`/`CMP` r/m, imm | `80 /0 /1 /4..7`, `81`, `83` | `/2` ADC and `/3` SBB unsupported | per §4 |
+| Group-1 `ADD`/`OR`/`ADC`/`SBB`/`AND`/`SUB`/`XOR`/`CMP` r/m, imm | `80 /0..7`, `81`, `83` | `/2` ADC and `/3` SBB added in §6.6 | per §4 |
 | `PUSHF` / `POPF` | `9C` / `9D` | stack slot 2/4/8 bytes (§2.7) | unchanged / all 16 bits from stack |
 | `INTO` | `CE` | 16/32-bit; vector 4 on `OF=1` | per §4 (INT frame) |
 | `MOV r/m16, Sreg` · `MOV Sreg, r/m16` | `8C` / `8E` | ES/CS/SS/DS; `8E` CS load unsupported | unchanged |
@@ -177,6 +192,16 @@ The opcode column is cross-checked bidirectionally against the Opcode tables of 
 | `IRET` | `CF` | segmented 16-bit only; pops IP/CS/FLAGS | restored from stack |
 | `STI` / `CLI` | `FB` / `FA` | all modes; toggles IF only | IF |
 | `SYSCALL` | `0F 05` | 64-bit host trap only | unchanged |
+| `XCHG` | `86/87`, `90+r` | `90` with `REX.B` is `XCHG r8..r15, rAX`; `90` otherwise `NOP` | unchanged |
+| `MUL` / `IMUL` / `DIV` / `IDIV` | `F6/F7` `/4..7` | double-width product / implicit `DX:AX`/`EDX:EAX`/`RDX:RAX` divide | per §4; `#DE` |
+| `CBW`/`CWDE`/`CDQE` · `CWD`/`CDQ`/`CQO` | `98` · `99` | operand size via `md.width` (16/32/64) | unchanged |
+| `CLC` / `STC` / `CMC` | `F8` / `F9` / `F5` | all modes | only CF |
+| `ROL` / `ROR` / `RCL` / `RCR` | `C0/C1`, `D0/D1`, `D2/D3` | `/0..3`; RCL/RCR count modulo size+1 | per §4 |
+| `MOVS` / `CMPS` / `STOS` / `LODS` / `SCAS` | `A4..A7`, `AA..AF` | optional `F2`/`F3`; mode address width | per §4 |
+| `CLD` / `STD` | `FC` / `FD` | all modes | only DF |
+| `LOOP` / `LOOPE` / `LOOPNE` | `E2` / `E1` / `E0` | mode-width counter; `rel8` | unchanged |
+| `JCXZ` / `JECXZ` / `JRCXZ` | `E3` | mode-width counter; `rel8` | unchanged |
+| `RET imm16` | `C2 iw` | stack slot 2/4/8 bytes; `SP += imm16` | unchanged |
 
 ModRM memory forms support only the 16-bit addressing table (`[BX+SI]`, `[BX+DI]`, `[BP+SI]`, `[BP+DI]`, `[SI]`, `[DI]`, `[BP]`, `[BX]`), with disp8/disp16 sign-extended; mod=11 is direct register addressing. SIB, REX, prefixes, immediate extension and 32/64-bit addressing are not supported. **(Extended in TC-160: see §6.2; this paragraph describes TC-159's 16-bit subset, retained as a historical record.)**
 
@@ -187,7 +212,7 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 ### 6.2 32/64-bit extension (TC-160)
 
 - **Registers**: `gpr[16]` (AX..DI + R8–R15), with visible width (16/32/64 bits) determined by `bits` and REX.W; `exec_reg_name` provides aliases such as R8D/R8W.
-- **Prefixes**: `66` switches operand width (16↔32); `REX 40..4F`'s W/R/X/B extend operand width and register number. `67`, segment overrides, LOCK and REP are not supported.
+- **Prefixes**: `66` switches operand width (16↔32); `REX 40..4F`'s W/R/X/B extend operand width and register number. `F2`/`F3` REP prefixes are parsed for string instructions (§2.8); `67`, segment overrides, LOCK and REP on other opcodes are not supported.
 - **Addressing**: mod=00 rm=100 → SIB (scale 1/2/4/8, index=100 means no index); mod=00 rm=101 → 32-bit absolute disp32 (RIP-relative disp32 in 64-bit mode); disp8 sign-extended, disp32 accessed at low 16 bits.
 - **Instruction forms**: existing whitelist opcodes extended to 32/64 bits; `B8+r + REX.W` is `movabs r64,imm64`; `0F 80..8F` are `Jcc rel32`; `E8/E9` take rel32 at 32/64 bits; `FF /0 /1` used for 32/64-bit INC/DEC (32-bit short form `40+r` still works; at 64 bits the same byte is a REX prefix).
 - **Immediates**: imm32 of ADD/SUB/CMP is sign-extended to 64 bits in 64-bit mode (SDM Vol.2 §2.2.1.6); truncated directly at 32 bits.
@@ -208,17 +233,24 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 ### 6.5 Phase 4 instructions (TC-479 / ADR-0286)
 
 - Opcodes and semantics follow SDM Vol.2 pages `AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`/`SAL`/`SAR`/`SHL`/`SHR`/`LEA`/`PUSHF`/`POPF`/`INTO`/`MOV`/`PUSH`/`POP`: every form is baseline for all modes, so no new `CpuDef` feature key is added.
-- Group-1 `80/81/83` accepts `/0` ADD, `/1` OR, `/4` AND, `/5` SUB, `/6` XOR and `/7` CMP; `ADC` (`/2`) and `SBB` (`/3`) remain unsupported with zero state change. `81` uses a 16-bit immediate at 16-bit width and a 32-bit immediate sign-extended to 64 bits in 64-bit mode; `83` sign-extends its `imm8` and masks to the operand width so flag carry/borrow stays width-correct.
-- Shift/rotate opcodes accept only `/4` SHL, `/5` SHR and `/7` SAR; rotates (`/0..3`), `/6`, and `F6/F7` extensions `/4..7` return `EXEC_ERR_UNSUPPORTED` with zero state change. `LEA` (`8D`) rejects `mod=11` with `EXEC_ERR_UNSUPPORTED`.
+- Group-1 `80/81/83` accepts `/0` ADD, `/1` OR, `/4` AND, `/5` SUB, `/6` XOR and `/7` CMP; `ADC` (`/2`) and `SBB` (`/3`) were unsupported in this batch and are added by TC-480 (§6.6). `81` uses a 16-bit immediate at 16-bit width and a 32-bit immediate sign-extended to 64 bits in 64-bit mode; `83` sign-extends its `imm8` and masks to the operand width so flag carry/borrow stays width-correct.
+- Shift/rotate opcodes accepted only `/4` SHL, `/5` SHR and `/7` SAR; rotates (`/0..3`), `/6`, and `F6/F7` extensions `/4..7` returned `EXEC_ERR_UNSUPPORTED` with zero state change in this batch (rotates and `F6/F7 /4..7` are added by TC-480, §6.6; `/6` remains unsupported). `LEA` (`8D`) rejects `mod=11` with `EXEC_ERR_UNSUPPORTED`.
 - Segment-register instructions map ModRM/opcode numbering (`0=ES, 1=CS, 2=SS, 3=DS`) onto `ExecCpu.seg[]` (`CS=0, DS=1, ES=2, SS=3`); `8C`/`8E` force a 16-bit operand, `8E` rejects reg 1 (CS load) and both reject FS/GS/reserved reg fields; `PUSH`/`POP` Sreg exist in 16/32-bit modes only and `0F A0` (`PUSH FS`) stays unsupported.
 - Real-mode `#UD` delivery: in segmented 16-bit mode `raise_ud` delivers vector 6 with the faulting instruction start (`snap_ip`, before any prefixes) as the pushed `IP`; the delivered frame is committed and returned as `EXEC_ERR_FAULT` (`8`), while flat/32/64-bit modes keep `EXEC_ERR_UD`. Bounds failure rolls back as `EXEC_ERR_MEM_RANGE`; `#UD` never consults the trap hook.
+
+### 6.6 Phase 5 instructions (TC-480 / ADR-0287)
+
+- Opcodes and semantics follow SDM Vol.2 pages `ADC`/`SBB`/`XCHG`/`MUL`/`IMUL`/`DIV`/`IDIV`/`CBW`/`CWD`/`CWDE`/`CDQ`/`CDQE`/`CQO`/`CLC`/`STC`/`CMC`/`ROL`/`ROR`/`RCL`/`RCR`/`MOVS`/`CMPS`/`STOS`/`LODS`/`SCAS`/`CLD`/`STD`/`LOOP`/`LOOPE`/`LOOPNE`/`JCXZ`/`RET`; all are baseline for their modes, so no new `CpuDef` feature key is added.
+- Group-1 `/2` `/3` (`ADC`/`SBB`) and `F6/F7 /4..7` (`MUL`/`IMUL`/`DIV`/`IDIV`) are accepted; `REX.R` on an opcode-extension group and rotate `/6` remain unsupported with zero state change.
+- `#DE` uses the shared `raise_fault(c, 0, snap_ip, ...)` path: segmented 16-bit delivers vector 0 and returns `EXEC_ERR_FAULT`; all other modes return `EXEC_ERR_DIVIDE` (`9`). `exec_result_message(EXEC_ERR_DIVIDE)` returns `divide error (no real-mode IVT delivery)`.
+- `F2`/`F3` prefix parsing is mode-wide; non-string opcodes with REP and `F0` LOCK remain unsupported. The write log capacity is 4096 bytes (`EXEC_STEP_WRITE_CAP`).
 
 ## 7. Unsupported instructions and diagnostic conventions
 
 - Add `DB012` (error): `T` encounters an off-whitelist instruction, truncated instruction, unsupported prefix or out-of-bounds memory access; during TC-159 it is also used for non-16-bit widths. The message distinguishes the cause.
 - Add `DB013` (error): `G` continuous execution exceeds the step cap (1,000,000 instructions) — prevents an infinite loop from hanging the interactive debugger; stopping at a breakpoint or HLT does not count as failure.
 - On failure `IP` is unchanged, registers (including flags) and memory unchanged; one diagnostic is printed and control returns to command mode.
-- `ExecResult` appends `EXEC_ERR_MEM_RANGE = 5` after the existing values `0..4` (ADR-0281); `exec_result_message(EXEC_ERR_MEM_RANGE)` returns `memory access outside configured flat memory`. `EXEC_ERR_UD = 6` is appended after it (ADR-0284); `exec_result_message(EXEC_ERR_UD)` returns `undefined instruction for configured CPU profile`. `EXEC_ERR_IRQ_MASKED = 7` is appended by ADR-0285; `exec_result_message(EXEC_ERR_IRQ_MASKED)` returns `interrupt masked by IF=0`. `EXEC_ERR_FAULT = 8` is appended by ADR-0286; `exec_result_message(EXEC_ERR_FAULT)` returns `instruction fault delivered through real-mode IVT`; it is the only non-`EXEC_OK` result that commits state (the delivered frame, §2.7). The embedding API returns these codes verbatim as `TATUM_EMBED_EXEC_*`.
+- `ExecResult` appends `EXEC_ERR_MEM_RANGE = 5` after the existing values `0..4` (ADR-0281); `exec_result_message(EXEC_ERR_MEM_RANGE)` returns `memory access outside configured flat memory`. `EXEC_ERR_UD = 6` is appended after it (ADR-0284); `exec_result_message(EXEC_ERR_UD)` returns `undefined instruction for configured CPU profile`. `EXEC_ERR_IRQ_MASKED = 7` is appended by ADR-0285; `exec_result_message(EXEC_ERR_IRQ_MASKED)` returns `interrupt masked by IF=0`. `EXEC_ERR_FAULT = 8` is appended by ADR-0286; `exec_result_message(EXEC_ERR_FAULT)` returns `instruction fault delivered through real-mode IVT`; it is the only non-`EXEC_OK` result that commits state (the delivered frame, §2.7). `EXEC_ERR_DIVIDE = 9` is appended by ADR-0287; `exec_result_message(EXEC_ERR_DIVIDE)` returns `divide error (no real-mode IVT delivery)`. The embedding API returns these codes verbatim as `TATUM_EMBED_EXEC_*` (`TATUM_EMBED_EXEC_DIVIDE = 9`).
 - `U` still displays the same bytes per the disassembler's conventions (possibly a valid x86 instruction); the two are not contradictory: `U` answers "what instruction is this", `T` answers "can this engine execute it".
 
 ## 8. tatum-dbg command contract
@@ -267,6 +299,7 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 | C unit tests `test_exec` / `test_tatum_embed` | CPU profile gate/`EXEC_ERR_UD` rollback, `CPUID` leaves per profile, segmented real-mode defaults/overrides/A20, public anatomy spans | ADR-0284 D2–D5 + SDM Vol.2 `CPUID`/ModRM tables + `tools/cpus.dat` closures |
 | C unit tests `test_exec` / `test_tatum_embed` | Port I/O hooks and width/rejection, trap override and IVT frame/`IRET`/`STI`/`CLI`/`SYSCALL`, `inject_irq` masked/wake/rollback, halted in all modes, deterministic counters, state snapshot and `struct_size` prefixes | ADR-0285 D2–D5 + SDM Vol.1 §6.4 / Vol.2 instruction pages + manual derivation |
 | C unit tests `test_exec` / `test_tatum_embed` | Integer ALU completion (`AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`, shifts, `LEA`, group-1), `PUSHF`/`POPF`, `INTO`, segment `MOV`/`PUSH`/`POP`, real-mode `#UD` delivery and `EXEC_ERR_FAULT` | ADR-0286 D1–D4 + SDM Vol.2 instruction pages + NASM 3.02 byte checks + manual derivation |
+| C unit tests `test_exec` / `test_tatum_embed` | Phase 5: `ADC`/`SBB`/`XCHG`, `MUL`/`IMUL`/`DIV`/`IDIV` with portable 128-bit helpers and `#DE` (flat + segmented vector 0), `98`/`99`, `CLC`/`STC`/`CMC`, rotates, strings with `REP`/`DF` and 4096-byte write cap, `LOOPcc`/`JCXZ`, `RET imm16` | ADR-0287 D1–D4 + SDM Vol.2 instruction pages + NASM 3.02 byte checks + manual derivation |
 | Python black-box `unit_tests_dbg.py` | Existing `R`/`T` cases, `G` to HLT, breakpoints and DB013 step cap | Line-by-line stdout + stderr code + rc |
 | Regression | Debug/Release full CTest, all `tatum` goldens, diagnostic-code gate | Zero change |
 
@@ -280,4 +313,5 @@ New tests must go red first then green; `tests/test-cases.cmake` and generated d
 4. **TC-477 (landed)**: encoding anatomy, CPU profile gating/`CPUID`, segmented real mode and A20 (ADR-0284, §2.2, §6.3).
 5. **TC-478 (landed)**: embedding Phase 3 — port I/O hooks, trap overrides, real-mode IVT frame/`IRET`/`STI`/`CLI`/`SYSCALL`, `inject_irq`, deterministic counters, halted in all modes and state snapshot (ADR-0285, §2.3–§2.6, §6.4).
 6. **TC-479 (landed)**: embedding Phase 4 — integer ALU completion, `PUSHF`/`POPF`, `INTO`, segment-register instructions and real-mode `#UD` delivery (ADR-0286, §2.7, §6.5).
-7. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.
+7. **TC-480 (landed)**: embedding Phase 5 — `ADC`/`SBB`/`XCHG`, `MUL`/`IMUL`/`DIV`/`IDIV` with `#DE`, conversions/flags, rotates, string instructions with `REP`/`DF`, `LOOPcc`/`JCXZ` and `RET imm16`; write log capacity 4096 bytes (ADR-0287, §2.8, §6.6).
+8. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.

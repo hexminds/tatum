@@ -223,10 +223,16 @@ static int parity8(uint8_t v) {
     return (n & 1) == 0;
 }
 
-/* One flag helper per operation for every operand width (1/2/4/8 bytes). */
-static void add_flags(ExecCpu *c, uint64_t a, uint64_t b, uint64_t sum, int w) {
-    uint64_t m = width_mask(w), sign = 1ULL << (w * 8 - 1), rv = sum & m;
-    set_flag(c, EXEC_F_CF, w == 8 ? sum < a : (sum & ~m) != 0);
+/* One flag helper per operation for every operand width (1/2/4/8 bytes).
+ * The *_carry variants take a 0/1 carry-in/borrow-in for ADC/SBB (ADR-0287). */
+static void add_flags_carry(ExecCpu *c, uint64_t a, uint64_t b, int w, int carry) {
+    uint64_t m = width_mask(w), sign = 1ULL << (w * 8 - 1);
+    uint64_t ab = a + b;
+    int c1 = ab < a;
+    uint64_t sum = ab + (uint64_t)carry;
+    int c2 = sum < ab;
+    uint64_t rv = sum & m;
+    set_flag(c, EXEC_F_CF, w == 8 ? (c1 || c2) : ((sum & ~m) != 0));
     set_flag(c, EXEC_F_OF, ((~(a ^ b) & (a ^ rv)) & sign) != 0);
     set_flag(c, EXEC_F_SF, (rv & sign) != 0);
     set_flag(c, EXEC_F_ZF, rv == 0);
@@ -234,14 +240,113 @@ static void add_flags(ExecCpu *c, uint64_t a, uint64_t b, uint64_t sum, int w) {
     set_flag(c, EXEC_F_AF, ((a ^ b ^ rv) & 0x10ULL) != 0);
 }
 
-static void sub_flags(ExecCpu *c, uint64_t a, uint64_t b, uint64_t d, int w) {
-    uint64_t m = width_mask(w), sign = 1ULL << (w * 8 - 1), rv = d & m;
-    set_flag(c, EXEC_F_CF, a < b);
+static void add_flags(ExecCpu *c, uint64_t a, uint64_t b, uint64_t sum, int w) {
+    (void)sum;
+    add_flags_carry(c, a, b, w, 0);
+}
+
+static void sub_flags_carry(ExecCpu *c, uint64_t a, uint64_t b, int w, int borrow) {
+    uint64_t m = width_mask(w), sign = 1ULL << (w * 8 - 1);
+    uint64_t ab = a - b;
+    int b1 = a < b;
+    uint64_t d = ab - (uint64_t)borrow;
+    int b2 = ab < (uint64_t)borrow;
+    uint64_t rv = d & m;
+    set_flag(c, EXEC_F_CF, b1 || b2);
     set_flag(c, EXEC_F_OF, (((a ^ b) & (a ^ rv)) & sign) != 0);
     set_flag(c, EXEC_F_SF, (rv & sign) != 0);
     set_flag(c, EXEC_F_ZF, rv == 0);
     set_flag(c, EXEC_F_PF, parity8((uint8_t)rv));
     set_flag(c, EXEC_F_AF, ((a ^ b ^ rv) & 0x10ULL) != 0);
+}
+
+static void sub_flags(ExecCpu *c, uint64_t a, uint64_t b, uint64_t d, int w) {
+    (void)d;
+    sub_flags_carry(c, a, b, w, 0);
+}
+
+/* Portable 64x64 -> 128-bit unsigned multiply (C11, no __int128). */
+static void mul_u64(uint64_t a, uint64_t b, uint64_t *hi, uint64_t *lo) {
+    uint64_t a0 = a & 0xFFFFFFFFULL, a1 = a >> 32;
+    uint64_t b0 = b & 0xFFFFFFFFULL, b1 = b >> 32;
+    uint64_t p00 = a0 * b0;
+    uint64_t p01 = a0 * b1;
+    uint64_t p10 = a1 * b0;
+    uint64_t p11 = a1 * b1;
+    uint64_t mid = (p00 >> 32) + (p01 & 0xFFFFFFFFULL) + (p10 & 0xFFFFFFFFULL);
+    *lo = (p00 & 0xFFFFFFFFULL) | (mid << 32);
+    *hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+}
+
+/* Signed 64x64 -> 128-bit product, returned as two's-complement hi:lo. */
+static void mul_s64(uint64_t a, uint64_t b, uint64_t *hi, uint64_t *lo) {
+    int neg = (int)((a >> 63) ^ (b >> 63));
+    uint64_t ua = (a >> 63) ? (uint64_t)0 - a : a;
+    uint64_t ub = (b >> 63) ? (uint64_t)0 - b : b;
+    mul_u64(ua, ub, hi, lo);
+    if (neg) {
+        uint64_t nlo = (uint64_t)0 - *lo;
+        uint64_t nhi = ~*hi + (nlo == 0 ? 1u : 0u);
+        *lo = nlo;
+        *hi = nhi;
+    }
+}
+
+/* Portable unsigned 128/64 division; false on divisor 0 or quotient overflow. */
+static bool div_u128_u64(uint64_t hi, uint64_t lo, uint64_t d, uint64_t *q, uint64_t *r) {
+    if (d == 0 || hi >= d) {
+        return false;
+    }
+    uint64_t qv = 0, rem = hi;
+    for (int i = 63; i >= 0; i--) {
+        uint64_t bitv = (lo >> i) & 1u;
+        uint64_t carry = rem >> 63;
+        uint64_t nr = (rem << 1) | bitv;
+        if (carry || nr >= d) {
+            nr -= d;
+            qv |= 1ULL << i;
+        }
+        rem = nr;
+    }
+    *q = qv;
+    *r = rem;
+    return true;
+}
+
+/* Portable signed 128/64 division; false on #DE (zero divisor or overflow). */
+static bool div_s128_s64(uint64_t hi, uint64_t lo, uint64_t d, uint64_t *q, uint64_t *r) {
+    int neg_num = (hi >> 63) != 0;
+    int neg_den = (d >> 63) != 0;
+    int neg_q = neg_num ^ neg_den;
+    uint64_t uhi, ulo, ud, uq, ur;
+    if (d == 0) {
+        return false;
+    }
+    if (neg_num) {
+        uint64_t nlo = (uint64_t)0 - lo;
+        uhi = ~hi + (nlo == 0 ? 1u : 0u);
+        ulo = nlo;
+    } else {
+        uhi = hi;
+        ulo = lo;
+    }
+    ud = neg_den ? (uint64_t)0 - d : d;
+    if (!div_u128_u64(uhi, ulo, ud, &uq, &ur)) {
+        return false;
+    }
+    if (neg_q) {
+        if (uq > 0x8000000000000000ULL) {
+            return false;
+        }
+        *q = (uint64_t)0 - uq;
+    } else {
+        if (uq > 0x7FFFFFFFFFFFFFFFULL) {
+            return false;
+        }
+        *q = uq;
+    }
+    *r = neg_num ? (uint64_t)0 - ur : ur;
+    return true;
 }
 
 /* Logic/test flags (ADR-0286 D2 rule 2): CF=0, OF=0, SF/ZF/PF from the
@@ -290,6 +395,62 @@ static uint64_t shift_flags(ExecCpu *c, int kind, uint64_t v, int count, int w) 
             of = 0;
         }
         set_flag(c, EXEC_F_OF, of);
+    }
+    return rv;
+}
+
+/* ROL (/0), ROR (/1), RCL (/2), RCR (/3) core (ADR-0287 D2). `count` is
+ * already masked/reduced and non-zero. CF is the last bit rotated out;
+ * SF/ZF/AF/PF are unchanged; OF is updated only for count == 1. */
+static uint64_t rotate_flags(ExecCpu *c, int kind, uint64_t v, int count, int w) {
+    uint64_t m = width_mask(w), sign = 1ULL << (w * 8 - 1), rv = v & m;
+    uint64_t cf = 0;
+    if (kind == 0) { /* ROL */
+        for (int i = 0; i < count; i++) {
+            cf = (rv & sign) != 0;
+            rv = ((rv << 1) | cf) & m;
+        }
+        set_flag(c, EXEC_F_CF, (int)cf);
+        if (count == 1) {
+            set_flag(c, EXEC_F_OF, (((rv & sign) != 0) ^ (cf != 0)));
+        }
+    } else if (kind == 1) { /* ROR */
+        for (int i = 0; i < count; i++) {
+            cf = rv & 1u;
+            rv = (rv >> 1) | (cf ? sign : 0);
+        }
+        set_flag(c, EXEC_F_CF, (int)cf);
+        if (count == 1) {
+            int msb = (rv & sign) != 0;
+            int msb1 = (rv & (sign >> 1)) != 0;
+            set_flag(c, EXEC_F_OF, msb ^ msb1);
+        }
+    } else if (kind == 2) { /* RCL */
+        uint64_t carry = (c->flags >> EXEC_F_CF) & 1u;
+        for (int i = 0; i < count; i++) {
+            uint64_t newcf = (rv & sign) != 0;
+            rv = ((rv << 1) | carry) & m;
+            carry = newcf;
+        }
+        cf = carry;
+        set_flag(c, EXEC_F_CF, (int)cf);
+        if (count == 1) {
+            set_flag(c, EXEC_F_OF, (((rv & sign) != 0) ^ (cf != 0)));
+        }
+    } else { /* RCR */
+        uint64_t carry = (c->flags >> EXEC_F_CF) & 1u;
+        for (int i = 0; i < count; i++) {
+            uint64_t newcf = rv & 1u;
+            rv = (rv >> 1) | (carry ? sign : 0);
+            carry = newcf;
+        }
+        cf = carry;
+        set_flag(c, EXEC_F_CF, (int)cf);
+        if (count == 1) {
+            int msb = (rv & sign) != 0;
+            int msb1 = (rv & (sign >> 1)) != 0;
+            set_flag(c, EXEC_F_OF, msb ^ msb1);
+        }
     }
     return rv;
 }
@@ -350,6 +511,7 @@ typedef struct {
     int op66;
     int stack_w;      /* stack slot width: 2 in 16/66-bit, 8 in 64-bit mode, else width */
     int seg_override; /* 16-bit segmented mode: 0..3 (CS/DS/ES/SS), -1 = none */
+    int rep;          /* 0 none, 1 REP/REPE (F3), 2 REPNE (F2); last prefix wins */
 } StepMode;
 
 typedef struct {
@@ -500,17 +662,23 @@ static ExecResult int_deliver(ExecCpu *c, int vector, uint64_t *ip) {
     return EXEC_OK;
 }
 
-/* Real-mode #UD delivery (ADR-0286 D4): only segmented 16-bit mode pushes the
- * vector-6 frame (FLAGS/CS/faulting IP) and reports EXEC_ERR_FAULT; flat and
- * 32/64-bit modes keep EXEC_ERR_UD with zero state change. */
-static ExecResult raise_ud(ExecCpu *c, uint64_t fault_ip, uint64_t *new_ip) {
+/* Real-mode fault delivery: only segmented 16-bit mode pushes the vector
+ * frame (FLAGS/CS/faulting IP) and reports EXEC_ERR_FAULT; flat and 32/64-bit
+ * modes return flat_result with zero state change (ADR-0286 D4, ADR-0287 D1). */
+static ExecResult raise_fault(ExecCpu *c, int vector, uint64_t fault_ip, uint64_t *new_ip,
+                              ExecResult flat_result) {
     if (c->segmented && c->bits == 16) {
-        if (!ivt_deliver(c, 6, fault_ip, new_ip)) {
+        if (!ivt_deliver(c, vector, fault_ip, new_ip)) {
             return EXEC_ERR_MEM_RANGE;
         }
         return EXEC_ERR_FAULT;
     }
-    return EXEC_ERR_UD;
+    return flat_result;
+}
+
+/* Real-mode #UD delivery (ADR-0286 D4): vector 6 in segmented 16-bit mode. */
+static ExecResult raise_ud(ExecCpu *c, uint64_t fault_ip, uint64_t *new_ip) {
+    return raise_fault(c, 6, fault_ip, new_ip, EXEC_ERR_UD);
 }
 
 /* Segment register mapping between ModRM/opcode numbering (0=ES, 1=CS,
@@ -1003,6 +1171,135 @@ static void commit_step_writes(ExecCpu *cpu) {
     cpu->n_step_writes = 0;
 }
 
+/* MOVS/CMPS/STOS/LODS/SCAS (A4..A7, AA..AF) with optional REP (ADR-0287 D3).
+ * Memory failures stop the loop via step_err; the caller's rollback restores
+ * registers, flags and any partial writes. Non-REP forms execute once even
+ * when CX is zero; REP with a zero count performs no memory access. */
+static void exec_string(ExecCpu *c, const StepMode *md, uint8_t op) {
+    int kind; /* 0 movs, 1 cmps, 2 stos, 3 lods, 4 scas */
+    int w;
+    int addr_w = md->bits == 16 ? 2 : md->bits == 32 ? 4 : 8;
+    uint64_t amask = width_mask(addr_w);
+    int segmented = c->segmented && md->bits == 16;
+    int src_seg = md->seg_override >= 0 ? md->seg_override : 1; /* DS slot */
+    uint64_t si, di, count;
+    int step;
+
+    switch (op) {
+    case 0xA4:
+        kind = 0;
+        w = 1;
+        break;
+    case 0xA5:
+        kind = 0;
+        w = md->width;
+        break;
+    case 0xA6:
+        kind = 1;
+        w = 1;
+        break;
+    case 0xA7:
+        kind = 1;
+        w = md->width;
+        break;
+    case 0xAA:
+        kind = 2;
+        w = 1;
+        break;
+    case 0xAB:
+        kind = 2;
+        w = md->width;
+        break;
+    case 0xAC:
+        kind = 3;
+        w = 1;
+        break;
+    case 0xAD:
+        kind = 3;
+        w = md->width;
+        break;
+    case 0xAE:
+        kind = 4;
+        w = 1;
+        break;
+    default: /* 0xAF */
+        kind = 4;
+        w = md->width;
+        break;
+    }
+
+    si = reg_get(c, EXEC_SI, addr_w);
+    di = reg_get(c, EXEC_DI, addr_w);
+    count = reg_get(c, EXEC_CX, addr_w);
+    step = bit(c, EXEC_F_DF) ? -w : w;
+    if (md->rep && count == 0) {
+        return; /* zero count: no memory access, flags unchanged */
+    }
+    for (;;) {
+        uint64_t a = 0, b = 0, v = 0;
+        if (kind == 0 || kind == 1 || kind == 3) { /* source read (DS:SI) */
+            a = segmented ? mem_get_seg(c, src_seg, (uint16_t)si, w) : mem_get(c, si, w);
+        }
+        if (kind == 1 || kind == 4) { /* destination read (ES:DI) */
+            b = segmented ? mem_get_seg(c, 2, (uint16_t)di, w) : mem_get(c, di, w);
+        }
+        if (c->step_err != EXEC_OK) {
+            break;
+        }
+        if (kind == 0) { /* MOVS */
+            if (segmented) {
+                mem_put_seg(c, 2, (uint16_t)di, w, a);
+            } else {
+                mem_put(c, di, w, a);
+            }
+        } else if (kind == 2) { /* STOS */
+            v = reg_get(c, 0, w);
+            if (segmented) {
+                mem_put_seg(c, 2, (uint16_t)di, w, v);
+            } else {
+                mem_put(c, di, w, v);
+            }
+        }
+        if (c->step_err != EXEC_OK) {
+            break;
+        }
+        if (kind == 1) { /* CMPS */
+            sub_flags(c, a, b, a - b, w);
+        } else if (kind == 3) { /* LODS */
+            reg_set(c, 0, w, a);
+        } else if (kind == 4) { /* SCAS */
+            v = reg_get(c, 0, w);
+            sub_flags(c, v, b, v - b, w);
+        }
+        if (kind == 0 || kind == 1 || kind == 3) {
+            si = (si + (uint64_t)step) & amask;
+        }
+        if (kind == 0 || kind == 1 || kind == 2 || kind == 4) {
+            di = (di + (uint64_t)step) & amask;
+        }
+        if (!md->rep) {
+            break;
+        }
+        count = (count - 1) & amask;
+        if (count == 0) {
+            break;
+        }
+        if (kind == 1 || kind == 4) {
+            if (md->rep == 1 && !bit(c, EXEC_F_ZF)) {
+                break; /* REPE/REPZ stops on mismatch */
+            }
+            if (md->rep == 2 && bit(c, EXEC_F_ZF)) {
+                break; /* REPNE/REPNZ stops on match */
+            }
+        }
+    }
+    reg_set(c, EXEC_SI, addr_w, si);
+    reg_set(c, EXEC_DI, addr_w, di);
+    if (md->rep) {
+        reg_set(c, EXEC_CX, addr_w, count);
+    }
+}
+
 static ExecResult exec_step_core(ExecCpu *cpu) {
     ExecCpu *c = cpu;
     uint64_t snap_gpr[EXEC_GPR_COUNT];
@@ -1098,7 +1395,12 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 md.rex_b = (p & 1) != 0;
                 continue;
             }
-            if (p == 0x67 || p == 0xF0 || p == 0xF2 || p == 0xF3) {
+            if (p == 0xF2 || p == 0xF3) {
+                ip++;
+                md.rep = (p == 0xF3) ? 1 : 2;
+                continue;
+            }
+            if (p == 0x67 || p == 0xF0) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
             }
@@ -1112,12 +1414,18 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
     } else {
         md.width = 2;
-        if (cpu->segmented) {
-            for (;;) {
-                uint8_t p;
-                NEED(1);
-                p = fetch_peek8(c, ip);
-                int so = -1;
+        for (;;) {
+            uint8_t p;
+            int so = -1;
+            NEED(1);
+            p = fetch_peek8(c, ip);
+            if (p == 0xF2 || p == 0xF3) {
+                ip++;
+                ip = (uint16_t)ip;
+                md.rep = (p == 0xF3) ? 1 : 2;
+                continue;
+            }
+            if (cpu->segmented) {
                 if (p == 0x26) {
                     so = 2; /* ES */
                 } else if (p == 0x2E) {
@@ -1127,22 +1435,88 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 } else if (p == 0x3E) {
                     so = 1; /* DS */
                 }
-                if (so < 0) {
-                    break;
-                }
-                ip++;
-                ip = (uint16_t)ip;
-                md.seg_override = so;
             }
+            if (so < 0) {
+                break;
+            }
+            ip++;
+            ip = (uint16_t)ip;
+            md.seg_override = so;
         }
     }
     md.stack_w = md.width == 2 || md.op66 ? 2 : (cpu->bits == 64 ? 8 : md.width);
     NEED(1);
     FETCH8(op);
+    if (md.rep != 0) {
+        switch (op) {
+        case 0xA4:
+        case 0xA5:
+        case 0xA6:
+        case 0xA7:
+        case 0xAA:
+        case 0xAB:
+        case 0xAC:
+        case 0xAD:
+        case 0xAE:
+        case 0xAF:
+            break; /* REP is only defined for the string instructions */
+        default:
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+    }
 
     switch (op) {
-    case 0x90: /* NOP */
+    case 0xA4:
+    case 0xA5:
+    case 0xA6:
+    case 0xA7:
+    case 0xAA:
+    case 0xAB:
+    case 0xAC:
+    case 0xAD:
+    case 0xAE:
+    case 0xAF: /* MOVS/CMPS/STOS/LODS/SCAS with optional REP */
+        exec_string(cpu, &md, op);
         break;
+
+    case 0xFC: /* CLD */
+        set_flag(cpu, EXEC_F_DF, 0);
+        break;
+    case 0xFD: /* STD */
+        set_flag(cpu, EXEC_F_DF, 1);
+        break;
+
+    case 0x90:
+    case 0x91:
+    case 0x92:
+    case 0x93:
+    case 0x94:
+    case 0x95:
+    case 0x96:
+    case 0x97: { /* NOP (90 without REX.B) / XCHG rAX, r16/32/64 */
+        int reg = (op & 7) | (md.rex_b ? 8 : 0);
+        if (reg != 0) {
+            uint64_t a = reg_get(cpu, 0, md.width);
+            uint64_t b = reg_get(cpu, reg, md.width);
+            reg_set(cpu, 0, md.width, b);
+            reg_set(cpu, reg, md.width, a);
+        }
+        break;
+    }
+
+    case 0x86:
+    case 0x87: { /* XCHG r/m, r (ADR-0287 D1) */
+        int w = op == 0x86 ? 1 : md.width;
+        ModRM rm;
+        uint64_t a, b;
+        DECODE_RM();
+        a = rm_get(cpu, &rm, w, md.rex);
+        b = op_get(cpu, rm.reg, w, md.rex);
+        rm_put(cpu, &rm, w, md.rex, b);
+        op_set(cpu, rm.reg, w, md.rex, a);
+        break;
+    }
 
     case 0xF4: /* HLT */
         cpu->halted = true;
@@ -1220,27 +1594,45 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x01:
     case 0x02:
     case 0x03:
+    case 0x04:
+    case 0x05:
+    case 0x10:
+    case 0x11:
+    case 0x12:
+    case 0x13:
+    case 0x14:
+    case 0x15:
+    case 0x18:
+    case 0x19:
+    case 0x1A:
+    case 0x1B:
+    case 0x1C:
+    case 0x1D:
     case 0x28:
     case 0x29:
     case 0x2A:
     case 0x2B:
+    case 0x2C:
+    case 0x2D:
     case 0x38:
     case 0x39:
     case 0x3A:
     case 0x3B:
-    case 0x04:
-    case 0x05:
-    case 0x2C:
-    case 0x2D:
     case 0x3C:
-    case 0x3D: {
+    case 0x3D: { /* ADD/ADC/SBB/SUB/CMP r/m, r; r, r/m; accumulator, imm */
         int width8 = (op & 1) == 0;
-        int imm = op == 0x04 || op == 0x05 || op == 0x2C || op == 0x2D || op == 0x3C || op == 0x3D;
+        int imm = (op & 4) != 0;
         int to_rm = (op & 2) == 0;
-        int kind = op >= 0x38 ? 2 : (op >= 0x28 ? 1 : 0); /* 0 add, 1 sub, 2 cmp */
+        int family = op & 0xF8; /* 00 ADD, 10 ADC, 18 SBB, 28 SUB, 38 CMP */
+        int kind = family == 0x00   ? 0
+                   : family == 0x10 ? 1
+                   : family == 0x18 ? 2
+                   : family == 0x28 ? 3
+                                    : 4;
         int w = width8 ? 1 : md.width;
         ModRM rm;
         uint64_t a, b, out;
+        int carry;
 
         memset(&rm, 0, sizeof rm);
         if (imm) {
@@ -1257,13 +1649,16 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             a = to_rm ? rm_get(c, &rm, w, md.rex) : op_get(c, rm.reg, w, md.rex);
             b = to_rm ? op_get(c, rm.reg, w, md.rex) : rm_get(c, &rm, w, md.rex);
         }
-        out = kind == 0 ? a + b : a - b;
-        if (kind == 0) {
-            add_flags(cpu, a, b, out, w);
+        if (kind == 0 || kind == 1) {
+            carry = kind == 1 ? bit(cpu, EXEC_F_CF) : 0;
+            out = a + b + (uint64_t)carry;
+            add_flags_carry(cpu, a, b, w, carry);
         } else {
-            sub_flags(cpu, a, b, out, w);
+            carry = kind == 2 ? bit(cpu, EXEC_F_CF) : 0;
+            out = a - b - (uint64_t)carry;
+            sub_flags_carry(cpu, a, b, w, carry);
         }
-        if (kind != 2) {
+        if (kind != 4) {
             if (imm) {
                 reg_set(cpu, 0, w, out);
             } else if (to_rm) {
@@ -1336,14 +1731,14 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
     case 0x80:
     case 0x81:
-    case 0x83: { /* group 1: ADD/OR/AND/SUB/XOR/CMP r/m, imm (ADR-0286 D2) */
+    case 0x83: { /* group 1: ADD/OR/ADC/SBB/AND/SUB/XOR/CMP r/m, imm */
         int w = op == 0x80 ? 1 : md.width;
         ModRM rm;
         uint64_t a, b, out;
-        int nb;
+        int nb, carry;
         DECODE_RM();
-        if (rm.reg == 2 || rm.reg == 3 || rm.reg > 7) {
-            r = EXEC_ERR_UNSUPPORTED; /* ADC / SBB / reserved extension */
+        if (rm.reg > 7) {
+            r = EXEC_ERR_UNSUPPORTED; /* REX.R on opcode-extension group */
             goto done;
         }
         nb = (op == 0x80 || op == 0x83) ? 1 : (md.width == 2 ? 2 : 4);
@@ -1355,18 +1750,20 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             b = sign_extend(b, 4);
         }
         a = rm_get(c, &rm, w, md.rex);
-        if (rm.reg == 0) {
-            out = a + b;
-            add_flags(c, a, b, out, w);
-        } else if (rm.reg == 5 || rm.reg == 7) {
-            out = a - b;
-            sub_flags(c, a, b, out, w);
+        if (rm.reg == 0 || rm.reg == 2) {
+            carry = rm.reg == 2 ? bit(cpu, EXEC_F_CF) : 0;
+            out = a + b + (uint64_t)carry;
+            add_flags_carry(cpu, a, b, w, carry);
+        } else if (rm.reg == 3 || rm.reg == 5 || rm.reg == 7) {
+            carry = rm.reg == 3 ? bit(cpu, EXEC_F_CF) : 0;
+            out = a - b - (uint64_t)carry;
+            sub_flags_carry(cpu, a, b, w, carry);
         } else {
             out = rm.reg == 1 ? (a | b) : rm.reg == 4 ? (a & b) : (a ^ b);
-            logic_flags(c, out, w);
+            logic_flags(cpu, out, w);
         }
         if (rm.reg != 7) {
-            rm_put(c, &rm, w, md.rex, out);
+            rm_put(cpu, &rm, w, md.rex, out);
         }
         break;
     }
@@ -1414,7 +1811,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0xD0:
     case 0xD1:
     case 0xD2:
-    case 0xD3: { /* SHL /4, SHR /5, SAR /7 (ADR-0286 D2 rule 4) */
+    case 0xD3: { /* ROL /0, ROR /1, RCL /2, RCR /3, SHL /4, SHR /5, SAR /7 */
         int width8 = (op & 1) == 0;
         int w = width8 ? 1 : md.width;
         int from_imm = op <= 0xC1;
@@ -1423,8 +1820,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         uint64_t a, out;
         int count;
         DECODE_RM();
-        if (rm.reg != 4 && rm.reg != 5 && rm.reg != 7) {
-            r = EXEC_ERR_UNSUPPORTED; /* rotates and /6 stay out of scope */
+        if (rm.reg > 7 || rm.reg == 6) {
+            r = EXEC_ERR_UNSUPPORTED; /* REX.R or undefined /6 */
             goto done;
         }
         if (from_imm) {
@@ -1437,23 +1834,34 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
         a = rm_get(c, &rm, w, md.rex);
         count &= (w == 8) ? 0x3F : 0x1F;
+        if (rm.reg <= 3) { /* rotates (ADR-0287 D2) */
+            if (rm.reg >= 2) {
+                count %= (w * 8 + 1); /* RCL/RCR count modulo size + 1 */
+            }
+            if (count == 0) {
+                break; /* masked/reduced count 0: value and flags unchanged */
+            }
+            out = rotate_flags(cpu, rm.reg, a, count, w);
+            rm_put(cpu, &rm, w, md.rex, out);
+            break;
+        }
         if (count == 0) {
             break; /* masked count 0: value and flags unchanged */
         }
-        out = shift_flags(c, rm.reg == 4 ? 0 : rm.reg == 5 ? 1 : 2, a, count, w);
-        rm_put(c, &rm, w, md.rex, out);
+        out = shift_flags(cpu, rm.reg == 4 ? 0 : rm.reg == 5 ? 1 : 2, a, count, w);
+        rm_put(cpu, &rm, w, md.rex, out);
         break;
     }
 
     case 0xF6:
-    case 0xF7: { /* TEST /0,/1; NOT /2; NEG /3 (ADR-0286 D2) */
+    case 0xF7: { /* TEST /0,/1; NOT /2; NEG /3; MUL /4; IMUL /5; DIV /6; IDIV /7 */
         int width8 = op == 0xF6;
         int w = width8 ? 1 : md.width;
         ModRM rm;
         uint64_t a, out;
         DECODE_RM();
-        if (rm.reg > 3) {
-            r = EXEC_ERR_UNSUPPORTED;
+        if (rm.reg > 7) {
+            r = EXEC_ERR_UNSUPPORTED; /* REX.R on opcode-extension group */
             goto done;
         }
         if (rm.reg <= 1) { /* TEST r/m, imm */
@@ -1470,13 +1878,215 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         a = rm_get(c, &rm, w, md.rex);
         if (rm.reg == 2) { /* NOT */
             out = ~a;
-        } else { /* NEG: flags as SUB 0 - operand, CF = (operand != 0) */
-            out = (uint64_t)0 - a;
-            sub_flags(c, 0, a, out, w);
-            set_flag(c, EXEC_F_CF, (a & width_mask(w)) != 0);
+            rm_put(c, &rm, w, md.rex, out);
+            break;
         }
-        rm_put(c, &rm, w, md.rex, out);
-        break;
+        if (rm.reg == 3) { /* NEG: flags as SUB 0 - operand, CF = (operand != 0) */
+            out = (uint64_t)0 - a;
+            sub_flags(cpu, 0, a, out, w);
+            set_flag(cpu, EXEC_F_CF, (a & width_mask(w)) != 0);
+            rm_put(c, &rm, w, md.rex, out);
+            break;
+        }
+        if (cpu->step_err != EXEC_OK) {
+            goto done; /* operand read failed: error takes precedence */
+        }
+        if (rm.reg == 4 || rm.reg == 5) { /* MUL /4, IMUL /5 */
+            uint64_t lo = 0, hi = 0;
+            int is_signed = rm.reg == 5;
+            uint64_t expect_hi;
+            if (w == 1) {
+                uint64_t acc = op_get(cpu, 0, 1, 0); /* AL */
+                if (is_signed) {
+                    int32_t p = (int32_t)(int8_t)acc * (int32_t)(int8_t)(a & 0xFF);
+                    uint32_t u = (uint32_t)p & 0xFFFFu;
+                    lo = u & 0xFFu;
+                    hi = (u >> 8) & 0xFFu;
+                } else {
+                    uint64_t p = acc * (a & 0xFFu);
+                    lo = p & 0xFFu;
+                    hi = (p >> 8) & 0xFFu;
+                }
+                reg_set(cpu, 0, 2, (lo & 0xFFu) | ((hi & 0xFFu) << 8));
+            } else if (w == 2) {
+                uint64_t acc = reg_get(cpu, 0, 2);
+                if (is_signed) {
+                    int32_t p = (int32_t)(int16_t)acc * (int32_t)(int16_t)(a & 0xFFFFu);
+                    uint32_t u = (uint32_t)p;
+                    lo = u & 0xFFFFu;
+                    hi = (u >> 16) & 0xFFFFu;
+                } else {
+                    uint64_t p = acc * (a & 0xFFFFu);
+                    lo = p & 0xFFFFu;
+                    hi = (p >> 16) & 0xFFFFu;
+                }
+                reg_set(cpu, 0, 2, lo);
+                reg_set(cpu, EXEC_DX, 2, hi);
+            } else if (w == 4) {
+                uint64_t acc = reg_get(cpu, 0, 4);
+                if (is_signed) {
+                    int64_t p = (int64_t)(int32_t)acc * (int64_t)(int32_t)(a & 0xFFFFFFFFu);
+                    uint64_t u = (uint64_t)p;
+                    lo = u & 0xFFFFFFFFULL;
+                    hi = u >> 32;
+                } else {
+                    uint64_t p = acc * (a & 0xFFFFFFFFULL);
+                    lo = p & 0xFFFFFFFFULL;
+                    hi = p >> 32;
+                }
+                reg_set(cpu, 0, 4, lo);
+                reg_set(cpu, EXEC_DX, 4, hi);
+            } else {
+                uint64_t acc = reg_get(cpu, 0, 8);
+                if (is_signed) {
+                    mul_s64(acc, a, &hi, &lo);
+                } else {
+                    mul_u64(acc, a, &hi, &lo);
+                }
+                reg_set(cpu, 0, 8, lo);
+                reg_set(cpu, EXEC_DX, 8, hi);
+            }
+            if (is_signed) {
+                expect_hi = (lo & (1ULL << (w * 8 - 1))) ? width_mask(w) : 0;
+                set_flag(cpu, EXEC_F_CF, hi != expect_hi);
+                set_flag(cpu, EXEC_F_OF, hi != expect_hi);
+            } else {
+                set_flag(cpu, EXEC_F_CF, hi != 0);
+                set_flag(cpu, EXEC_F_OF, hi != 0);
+            }
+            break;
+        }
+        /* DIV /6 and IDIV /7 (ADR-0287 D1): #DE on zero divisor or overflow. */
+        {
+            int is_signed = rm.reg == 7;
+            int bad = 0;
+            uint64_t q = 0, rem = 0;
+            if (w == 1) {
+                uint64_t ax = reg_get(cpu, 0, 2);
+                if (is_signed) {
+                    int32_t num = (int16_t)ax;
+                    int32_t den = (int8_t)(a & 0xFF);
+                    if (den == 0) {
+                        bad = 1;
+                    } else {
+                        int32_t qq = num / den;
+                        int32_t rr = num % den;
+                        if (qq < -128 || qq > 127) {
+                            bad = 1;
+                        } else {
+                            q = (uint64_t)qq & 0xFF;
+                            rem = (uint64_t)rr & 0xFF;
+                        }
+                    }
+                } else {
+                    uint64_t den = a & 0xFF;
+                    if (den == 0) {
+                        bad = 1;
+                    } else {
+                        q = ax / den;
+                        rem = ax % den;
+                        if (q > 0xFF) {
+                            bad = 1;
+                        }
+                    }
+                }
+                if (!bad) {
+                    reg_set(cpu, 0, 2, (q & 0xFF) | ((rem & 0xFF) << 8));
+                }
+            } else if (w == 2) {
+                uint64_t dividend = (reg_get(cpu, EXEC_DX, 2) << 16) | reg_get(cpu, 0, 2);
+                if (is_signed) {
+                    int64_t num = (int32_t)dividend;
+                    int64_t den = (int16_t)(a & 0xFFFF);
+                    if (den == 0) {
+                        bad = 1;
+                    } else {
+                        int64_t qq = num / den;
+                        int64_t rr = num % den;
+                        if (qq < -32768 || qq > 32767) {
+                            bad = 1;
+                        } else {
+                            q = (uint64_t)qq & 0xFFFF;
+                            rem = (uint64_t)rr & 0xFFFF;
+                        }
+                    }
+                } else {
+                    uint64_t den = a & 0xFFFF;
+                    if (den == 0) {
+                        bad = 1;
+                    } else {
+                        q = dividend / den;
+                        rem = dividend % den;
+                        if (q > 0xFFFF) {
+                            bad = 1;
+                        }
+                    }
+                }
+                if (!bad) {
+                    reg_set(cpu, 0, 2, q);
+                    reg_set(cpu, EXEC_DX, 2, rem);
+                }
+            } else if (w == 4) {
+                uint64_t dividend = (reg_get(cpu, EXEC_DX, 4) << 32) | reg_get(cpu, 0, 4);
+                if (is_signed) {
+                    int64_t num = (int64_t)dividend;
+                    int64_t den = (int32_t)(uint32_t)a;
+                    if (den == 0) {
+                        bad = 1;
+                    } else if (num == INT64_MIN && den == -1) {
+                        bad = 1; /* avoid signed division overflow UB */
+                    } else {
+                        int64_t qq = num / den;
+                        int64_t rr = num % den;
+                        if (qq < INT32_MIN || qq > INT32_MAX) {
+                            bad = 1;
+                        } else {
+                            q = (uint64_t)qq & 0xFFFFFFFFULL;
+                            rem = (uint64_t)rr & 0xFFFFFFFFULL;
+                        }
+                    }
+                } else {
+                    uint64_t den = a & 0xFFFFFFFFULL;
+                    if (den == 0) {
+                        bad = 1;
+                    } else {
+                        q = dividend / den;
+                        rem = dividend % den;
+                        if (q > 0xFFFFFFFFULL) {
+                            bad = 1;
+                        }
+                    }
+                }
+                if (!bad) {
+                    reg_set(cpu, 0, 4, q);
+                    reg_set(cpu, EXEC_DX, 4, rem);
+                }
+            } else { /* w == 8 */
+                uint64_t lo = reg_get(cpu, 0, 8), hi = reg_get(cpu, EXEC_DX, 8);
+                if (is_signed) {
+                    if (!div_s128_s64(hi, lo, a, &q, &rem)) {
+                        bad = 1;
+                    }
+                } else {
+                    if (!div_u128_u64(hi, lo, a, &q, &rem)) {
+                        bad = 1;
+                    }
+                }
+                if (!bad) {
+                    reg_set(cpu, 0, 8, q);
+                    reg_set(cpu, EXEC_DX, 8, rem);
+                }
+            }
+            if (bad) {
+                uint64_t nip = 0;
+                r = raise_fault(cpu, 0, snap_ip, &nip, EXEC_ERR_DIVIDE);
+                if (r == EXEC_ERR_FAULT) {
+                    ip = nip;
+                }
+                goto done;
+            }
+            break;
+        }
     }
 
     /* INC/DEC r16/r32 short forms: 40..4F. In 64-bit mode these bytes are REX
@@ -1644,6 +2254,28 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         reg_set(c, EXEC_SP, sp_w, sp + step);
         break;
     }
+    case 0x98: { /* CBW / CWDE / CDQE (operand size follows md.width) */
+        int w = md.width;
+        uint64_t src = reg_get(cpu, 0, w / 2);
+        reg_set(cpu, 0, w, sign_extend(src, w / 2));
+        break;
+    }
+    case 0x99: { /* CWD / CDQ / CQO */
+        int w = md.width;
+        uint64_t src = reg_get(cpu, 0, w);
+        uint64_t sgn = (src >> (w * 8 - 1)) & 1u;
+        reg_set(cpu, EXEC_DX, w, sgn ? width_mask(w) : 0);
+        break;
+    }
+    case 0xF5: /* CMC */
+        set_flag(cpu, EXEC_F_CF, !bit(cpu, EXEC_F_CF));
+        break;
+    case 0xF8: /* CLC */
+        set_flag(cpu, EXEC_F_CF, 0);
+        break;
+    case 0xF9: /* STC */
+        set_flag(cpu, EXEC_F_CF, 1);
+        break;
     case 0x8C: { /* MOV r/m16, Sreg (ADR-0286 D3 rule 3) */
         ModRM rm;
         DECODE_RM();
@@ -1723,6 +2355,43 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         set_flag(c, EXEC_F_IF, 1);
         break;
 
+    case 0xE0:
+    case 0xE1:
+    case 0xE2: { /* LOOPNE / LOOPE / LOOP rel8 (ADR-0287 D4) */
+        int addr_w = md.bits == 16 ? 2 : md.bits == 32 ? 4 : 8;
+        uint64_t d, count;
+        int taken;
+        NEED(1);
+        d = fetch_le(c, &ip, 1, md.bits);
+        count = (reg_get(cpu, EXEC_CX, addr_w) - 1) & width_mask(addr_w);
+        reg_set(cpu, EXEC_CX, addr_w, count);
+        taken = count != 0;
+        if (op == 0xE1) {
+            taken = taken && bit(cpu, EXEC_F_ZF);
+        } else if (op == 0xE0) {
+            taken = taken && !bit(cpu, EXEC_F_ZF);
+        }
+        if (taken) {
+            ip = (uint64_t)((int64_t)ip + (int64_t)sign_extend(d, 1));
+            if (md.bits == 16) {
+                ip = (uint16_t)ip;
+            }
+        }
+        break;
+    }
+    case 0xE3: { /* JCXZ / JECXZ / JRCXZ rel8 */
+        int addr_w = md.bits == 16 ? 2 : md.bits == 32 ? 4 : 8;
+        uint64_t d;
+        NEED(1);
+        d = fetch_le(c, &ip, 1, md.bits);
+        if (reg_get(cpu, EXEC_CX, addr_w) == 0) {
+            ip = (uint64_t)((int64_t)ip + (int64_t)sign_extend(d, 1));
+            if (md.bits == 16) {
+                ip = (uint16_t)ip;
+            }
+        }
+        break;
+    }
     case 0xEB: { /* JMP rel8 */
         uint64_t d;
         NEED(1);
@@ -1838,6 +2507,17 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         if (md.bits == 16) {
             ip = (uint16_t)ip;
         }
+        break;
+    }
+    case 0xC2: { /* RET imm16 (ADR-0287 D4) */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        uint64_t imm, sp, target;
+        NEED(2);
+        imm = fetch_le(c, &ip, 2, md.bits);
+        sp = reg_get(cpu, EXEC_SP, sp_w);
+        target = stack_get(cpu, &md, sp, md.stack_w);
+        reg_set(cpu, EXEC_SP, sp_w, sp + (uint64_t)md.stack_w + imm);
+        ip = target;
         break;
     }
     case 0xC3: { /* RET */
@@ -2029,6 +2709,8 @@ const char *exec_result_message(ExecResult r) {
         return "interrupt masked by IF=0";
     case EXEC_ERR_FAULT:
         return "instruction fault delivered through real-mode IVT";
+    case EXEC_ERR_DIVIDE:
+        return "divide error (no real-mode IVT delivery)";
     default:
         return "execution error";
     }

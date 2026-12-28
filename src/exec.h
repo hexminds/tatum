@@ -65,10 +65,11 @@ typedef enum {
     EXEC_ERR_MEM_RANGE,      /* 访存超出配置的平坦内存 mem_size */
     EXEC_ERR_UD,             /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
     EXEC_ERR_IRQ_MASKED = 7, /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
-    EXEC_ERR_FAULT = 8       /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
+    EXEC_ERR_FAULT = 8,      /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
+    EXEC_ERR_DIVIDE = 9      /* #DE with no real-mode IVT delivery (ADR-0287 D1) */
 } ExecResult;
 
-#define EXEC_STEP_WRITE_CAP 256u
+#define EXEC_STEP_WRITE_CAP 4096u /* per-step write log capacity (ADR-0287 D3) */
 
 typedef void (*ExecMemWriteFn)(void *user, uint64_t addr, uint8_t old_byte, uint8_t new_byte);
 
@@ -149,8 +150,9 @@ uint64_t exec_insn_count(const ExecCpu *cpu);
 uint64_t exec_cycle_count(const ExecCpu *cpu);
 
 /* Executes one instruction (16/32/64-bit). On failure IP, registers, flags
- * and memory stay unchanged, except EXEC_ERR_FAULT which commits the
- * delivered real-mode #UD frame (ADR-0286 D4). */
+ * and memory stay unchanged, except EXEC_ERR_FAULT which commits a delivered
+ * real-mode IVT frame (#UD vector 6 per ADR-0286 D4, #DE vector 0 per
+ * ADR-0287 D1). Flat #DE returns EXEC_ERR_DIVIDE. */
 ExecResult exec_step(ExecCpu *cpu);
 
 /* 诊断文案（DB012 的细分原因）。 */
