@@ -33,7 +33,16 @@ SESSION_RE = re.compile(r"^SESSION-(\d{4})(\d{2})(\d{2})-\d{2}$")
 CARD_RE = re.compile(r"^(TC-\d+)(?:-.*)?$")
 
 # task-cards 的状态分组顺序；出现表外状态时统一落到最后并原样显示。
-CARD_STATUS_ORDER = ["Confirmed", "Done", "Completed", "Complete", "Draft", "Open", "Superseded"]
+CARD_STATUS_ORDER = [
+    "Confirmed",
+    "In Progress",
+    "Done",
+    "Completed",
+    "Complete",
+    "Draft",
+    "Open",
+    "Superseded",
+]
 CARD_STATUS_FALLBACK = "Other"
 
 
