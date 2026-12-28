@@ -317,6 +317,47 @@ def build(tatum: str, link: str, work: str, fixture: str, out: str,
     return exe
 
 
+def check_pc32_tail_obj(obj: str, want: int) -> None:
+    """BUG-075: PC32 relocation field in a Mach-O object encodes field - tail."""
+    with open(obj, "rb") as f:
+        d = f.read()
+    need(u32(d, 0) == MAGIC, "bad object magic")
+    ncmds = u32(d, 16)
+    off = 32
+    text = None
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", d, off)
+        need(cmdsize >= 8 and off + cmdsize <= len(d), "truncated object cmd")
+        if cmd == LC_SEGMENT_64:
+            nsects = u32(d, off + 64)
+            sh = off + 72
+            need(72 + nsects * 80 <= cmdsize, "object section table past cmd")
+            for s in range(nsects):
+                (sectname, _seg, _addr, _size, sect_off, _align, reloff,
+                 nreloc, _flags, _r1, _r2, _r3) = struct.unpack_from(
+                    "<16s16sQQIIIIIIII", d, sh + s * 80)
+                if sectname.rstrip(b"\0") == b"__text":
+                    text = (sect_off, reloff, nreloc)
+        off += cmdsize
+    need(text is not None, "object lacks __text section")
+    sect_off, reloff, nreloc = text
+    need(nreloc >= 1, "object lacks PC32 relocation")
+    raddr = struct.unpack_from("<i", d, reloff)[0]
+    info = u32(d, reloff + 4)
+    need(((info >> 24) & 1) == 1 and ((info >> 25) & 3) == 2,
+         "first __text relocation is not PC32")
+    field = struct.unpack_from("<i", d, sect_off + raddr)[0]
+    need(field == want,
+         f"{os.path.basename(obj)}: PC32 field {field}, want {want}")
+
+
+def run_exit(exe: str, want: int) -> None:
+    proc = subprocess.run([exe], stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE)
+    need(proc.returncode == want,
+         f"{os.path.basename(exe)} exited {proc.returncode}, want {want}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tatum", required=True)
@@ -354,6 +395,29 @@ def main() -> int:
                 print("dynamic structure: ok")
                 run(dyn)
                 print("dynamic run: exit 42")
+
+            # BUG-075 / matum TC-0189: PC32 addend writeback for trailing imm.
+            tail_cases = (
+                ("macho64_pc32_tail1.asm", "pc32_tail1", -1, 211),
+                ("macho64_pc32_tail4_add.asm", "pc32_tail4_add", -4, 114),
+                ("macho64_pc32_tail4_mov.asm", "pc32_tail4_mov", -4, 7),
+                ("macho64_pc32_notail.asm", "pc32_notail", 0, 210),
+            )
+            tail_exes = []
+            for fixture, out, want_field, want_exit in tail_cases:
+                obj = os.path.join(work, fixture.replace(".asm", ".o"))
+                subprocess.run([args.tatum, "-f", "macho64", "-o", obj,
+                                os.path.join(os.path.dirname(__file__),
+                                             "fixtures", fixture)], check=True)
+                check_pc32_tail_obj(obj, want_field)
+                exe = build(args.tatum, args.link, work, fixture, out, [])
+                check_static(MachO(exe))
+                tail_exes.append((fixture, exe, want_exit))
+                print(f"{fixture} structure: ok")
+            if macos:
+                for fixture, exe, want_exit in tail_exes:
+                    run_exit(exe, want_exit)
+                    print(f"{fixture} run: exit {want_exit}")
             else:
                 print("runtime checks skipped (non-macOS)")
                 return 77

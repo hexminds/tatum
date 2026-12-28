@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.533
+version: 0.534
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9152,3 +9152,10 @@ committed as `adb4553f`; ADR index 1.252, status 2.349; implementation is next.
   comparison cases need NASM 3.02 (local NASM is 2.15.05, whose COFF writer lacks symbol
   types) and `unit_python` fails only under the sandbox's bulk-delete guard in parallel runs
   (passes standalone, 507 cases).
+
+## 2026-12-28 · TC-472 (BUG-075) — Mach-O PC32 implicit addend writeback for trailing immediates
+
+- Fixed the Mach-O sibling of `BUG-054` reported by matum TC-0189 / MAC-09: `resolve_rip_fixes()` emitted `addend = field - 4 - tail`, but `src/lang_obj_macho.c` wrote only `r_address`/`r_info` into section bytes, and `src/link/link_macho.c` recovers `addend = field - 4` — losing `-tail`. RIP-relative operands with trailing immediate bytes (`add dword [rel value], 1`, `mov dword [rel value], 7`, `add dword [rel value], 100000`) wrote `value + tail` instead of `value`.
+- `src/lang_obj_macho.c` `macho_write()` now patches a per-section byte copy of 4-byte PC-relative `SIGNED`/`BRANCH` fields to `rel->addend + 4 = field - tail` (tail == 0 leaves existing bytes unchanged), with `OB002` range/bounds guard; macho64 and macho32 share the path. `docs/design-object-files.md` §8.3/§9.1 updated (v0.36); `docs/diagnostics.md` regenerated (1803/1803 call sites, 620 codes).
+- Red: `test_lang_obj` 3/936 checks failed (field 0 vs -1/-4/-4), `macho64_e2e` failed (`PC32 field 0, want -1`). Green: `test_lang_obj` 936/936, `macho64_e2e` 4 new fixtures (object field -1/-4/-4/0; macOS exit codes 211/114/7/210 = `(1235, 101234, 7, 1234) & 0xFF`), full Debug/Release CTest 336/336 with NASM 3.02 baseline. `BUG-075` registered; receipt written to `matum/.ai/inbox/`; inbox item deleted.
+- Commits earlier in the day: `323dd0ee` (TC-463, owner-authorized), `5499e908` (ADR-0280 Proposed + TC-464 Draft, owner-authorized). TC-472 left uncommitted pending authorization.

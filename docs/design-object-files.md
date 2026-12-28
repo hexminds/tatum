@@ -1,10 +1,10 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-28
 category: design
 source_of_truth: true
 ---
@@ -266,7 +266,7 @@ When a section has relocations, append `LOC_RELOC | EXT_RELOC` (same as NASM). W
 
 Packing of the `info` word: `symnum` in the low 24 bits, `pcrel` at bit24, `length` at bits25–26, `extern` at bit27, `type` at bits28–31. When `extern = 0`, the low 24 bits hold the **section number** (1-based), which is the local form of "relocation target is the section symbol".
 
-**Addends are not rewritten**: Mach-O has no explicit addend; `SIGNED`/`BRANCH` semantics are "32-bit displacement from the **end of the instruction**" (`S + A − (P + 4)`, same as COFF `REL32`), and the field holds A, so the writer does not touch section bytes.
+**Implicit addend writeback for PC32**: Mach-O has no explicit addend; `SIGNED`/`BRANCH` semantics are "32-bit displacement from the **end of the instruction**" (`S + A − (P + 4)`, same as COFF `REL32`), and `src/link/link_macho.c` reads the section field and subtracts 4. `resolve_rip_fixes()` stores `addend = field − 4 − tail` (`tail` = trailing immediate bytes). For `tail == 0` the field already holds `addend + 4` and is untouched; for `tail > 0` (`BUG-075` / `TC-472`) the writer patches a per-section copy of the 4-byte `SIGNED`/`BRANCH` field to `addend + 4 = field − tail` before emitting section bytes, so the linker recovers the exact addend. Out-of-range or out-of-bounds fields report `OB002`.
 
 The diagnostic for 32-bit absolute addressing shares the single gate `reloc_add()` (`reloc_type_supported()`) with other formats, so `dd sym`, `mov eax, sym` and `[abs sym]` all report at emission time with line and column numbers.
 
@@ -304,7 +304,7 @@ No whole-file byte-for-byte comparison: items 1 and 2 above misalign `addr`/`off
 | `mov eax, [g]` | Hits `A0–A3` (moffs), offset field goes through relocation; same mapping as `dd g` |
 | `dq sym` | **rejected at emission**: `<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format` |
 | `db`/`dw` symbols | supported in elf32 (`R_386_8`/`R_386_16`) and macho32 (`VANILLA` len=0/1); win32 reports `COFF (win32) has no N-bit relocation` |
-| Addends | ELF32 REL has no explicit addend → writer back-patches `addend` into the field; COFF/Mach-O still "addends not rewritten" |
+| Addends | ELF32 REL has no explicit addend → writer back-patches `addend` into the field; COFF64 uses `REL32_1..5` for PC32 tails; Mach-O (32/64) back-patches PC-relative 4-byte fields to `addend + 4` (`BUG-075` / `TC-472`); Mach-O 32 absolute fields are not rewritten |
 | Alignment and ordering | Follow the 64-bit conventions: section `addr`/`offset` rounded up by `align` with zero fill, in-section relocations in ascending `addr` order |
 
 The 32-bit COFF and Mach-O writers are the `is64 = false` branches of `coff_write(obj, out, is64)` / `macho_write(obj, out, is64)` — **one copy of code for the structurally identical form**, differing only in a few constants and one relocation mapping table.

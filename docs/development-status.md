@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.351
+version: 2.352
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -46,13 +46,13 @@ source_of_truth: true
 - **Instruction data**: `tools/insns.dat` 4947 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115 `[isa]` keys (128-bit mask, append-only). Only `x87` and `avx512vl` lack a `feat` data row. Check both data table and hand-written dispatch before claiming gaps (ADR-0026 §6).
 - **Hand-written encoders**: `in`/`out`, descriptor instructions, string instructions (`movs`/`stos`/`lods`/`cmps`/`scas`), and 13 remaining 80286 members (`design-insn-tables.md` §5).
 - **Modes & encoding**: `bits 16`/`32`/`64` and 8086/286/386 gating closed at mnemonic level; 13 encoding kinds (VEX/EVEX/REX2/XOP/etc.); AVX-512 F/BW/DQ/CD/ER/PF/VL + decorators verified against SDM. Disassembler shares `insns.dat`, with 4 residual `rip-rel` expressiveness boundaries (`design-disassembler.md` §8).
-- **Dialects & diagnostics**: one pipeline bound to `--syntax` (`tatum` default, `nasm`, `masm`, `asm86`; ADR-0260); `-E` stops after expansion, `--no-preprocess` assembles pre-expanded text; `--emit-doc` from native doc comments (ADR-0253). Dotted section names supported in `tatum`/`masm` (`ADR-0274`); `CL006` keeps `--syntax=masm` off `-f elf64`. Diagnostics cover **620 codes with 1802/1802 call sites (100%)**, a hard gate.
+- **Dialects & diagnostics**: one pipeline bound to `--syntax` (`tatum` default, `nasm`, `masm`, `asm86`; ADR-0260); `-E` stops after expansion, `--no-preprocess` assembles pre-expanded text; `--emit-doc` from native doc comments (ADR-0253). Dotted section names supported in `tatum`/`masm` (`ADR-0274`); `CL006` keeps `--syntax=masm` off `-f elf64`. Diagnostics cover **620 codes with 1803/1803 call sites (100%)**, a hard gate.
 - **Artifacts**: 5 executables — `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` (ELF objects/archives + COFF objects).
 - **Compiler warnings**: Windows MSVC `/W4` and Ubuntu GCC 15.2 `-Wall -Wextra -Wpedantic` both build Debug **and** Release with **0 warnings** (TC-455); the GCC set differs per configuration — `-Wuninitialized` / `-Wmaybe-uninitialized` only surface at `-O3` (Release), so a Debug-only sweep is not sufficient. macOS AppleClang 11 has been at zero since TC-450.
 
 ## Next Steps (recommended order)
 
-1. **P30 Batch 3B next**: `TC-464` (PIE / ASLR / `-shared` DLL & `.so`, L2, ADR to be drafted) is the next Phase 3 batch; 3A (`TC-463`) is delivered. The merge bringing `TC-462` (`3181423b` + `af37af5e`), `TC-468` (`cf72493c` + `d7060a0f`), the `TC-463` ADR/card commits (`adb4553f` + `56ebb534`) and `TC-469` (`e4981dae`, matum TC-0187, Mach-O `__LINKEDIT` overlap fix, `BUG-074`) together is pushed to `origin/master`; the `TC-463` implementation commit is pending owner commit authorization; full Debug/Release CTest is **336/336** with the NASM 3.02 baseline and `format.py --check` passes.
+1. **P30 Batch 3B next**: `TC-464` (PIE / ASLR / `-shared` DLL & `.so`, L2, ADR to be drafted) is the next Phase 3 batch; 3A (`TC-463`) is delivered. The merge bringing `TC-462` (`3181423b` + `af37af5e`), `TC-468` (`cf72493c` + `d7060a0f`), the `TC-463` ADR/card commits (`adb4553f` + `56ebb534`) and `TC-469` (`e4981dae`, matum TC-0187, Mach-O `__LINKEDIT` overlap fix, `BUG-074`) together is pushed to `origin/master`; `TC-463` committed (`323dd0ee`, Debug/Release 336/336 with NASM 3.02 baseline, format clean); Batch 3B drafts committed (`5499e908`); `TC-472` (BUG-075) implemented locally, commit pending authorization.
 2. **Build/docs follow-ons**: `TC-459` (P30 Batch 1C) is committed and pushed (`5871d345`, `5bf1468c`, `e5114542`) but its **final CI verification is blocked account-side** — the organisation's GitHub Actions spending limit was reached, so the last run could not start a single job; raise the limit under *Billing & plans* and re-run `gh run rerun 52142351782 --failed` to close the matrix. The three memory-safety defects the sanitizer job surfaced (`BUG-070`/`BUG-071`/`BUG-072`) are fixed in `TC-460` and green under ASan on the remote Ubuntu host. Also awaiting triage in `.ai/inbox/`: `2026-12-28-tatum-playground-c11-embedding-api.md` (P1 headless C11 embedding API for `tatum-playground` WASM; L2 ADR + owner scope decision needed before code, Phases 1–3). Remaining optional hygiene: zh-Hans mirrors for `ADR-0266`–`0270`, `ADR-0276` and the P30 plan.
 3. **Do not re-review closed ground**: the 86 NASM-lenient aliases stay frozen (`insn-form-gap-audit-2026-12.md`, ADR-0123/0204/0206 — AMX 32-bit needs a new ADR); `bt` has no EVEX/NF shapes (ADR-0189); 10 P20 candidates characterised (ADR-0074 §4.2); 4 disassembler boundaries are all `rip-rel` (ADR-0195); 16-bit DOS linking non-goals frozen (ADR-0257).
 
@@ -81,7 +81,7 @@ source_of_truth: true
 | Executables | 5: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm` |
 | Unit tests (selected updated) | 36 binaries; `test_link_script` **104**, `test_link_macho` **132**, `test_link_macho_dyn` **62**, `test_lang_obj` **805**, `test_link_coff` **125**, `test_ar_lib` **169**, `test_theme` **290**, `test_lang_exec` **741**, `test_lang_doc` **80**, `test_lang_asm_*` **15205**, `test_lang_disasm` **11193**, `test_exec` **248** (full table in `testing.md`) |
 | Python black box | `tatum` **505** cases, `tatum-dbg` 70 cases; lexer diff corpus 107 cases |
-| Diagnostic error codes | **620**; coverage **1802/1802 (100%)**, hard gate |
+| Diagnostic error codes | **620**; coverage **1803/1803 (100%)**, hard gate |
 | Controlled docs / ID refs / ADRs | **377** / **7885** / **279** (`check_docs.py`; `docs/zh-Hans/` is translation mirror, not counted); zh-Hans mirror **146** aligned / **219** behind baseline / **0** ahead |
 | Requirements / risks | 106 FR + 8 NFR (all traced in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
 | Memory safety / stress / disasm | ASan 3000 rounds 0 findings; libFuzzer 20k rounds green; floor 9.7 MB; disasm 11.3 / 21.4 / 8.5 / 123.1 MB/s |

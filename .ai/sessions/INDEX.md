@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 451 份：当前 280 份，归档 171 份。
+> 收录 452 份：当前 281 份，归档 171 份。
 
-### 2026-12（280 份）
+### 2026-12（281 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-28 | `SESSION-20261228-16` | TC-472 (BUG-075) — Mach-O PC32 implicit addend writeback for trailing immediates | [SESSION-20261228-16.md](SESSION-20261228-16.md) |
 | 2026-12-28 | `SESSION-20261228-15` | P30 Batch 3B draft — ADR-0280 Proposed and TC-464 Draft | [SESSION-20261228-15.md](SESSION-20261228-15.md) |
 | 2026-12-28 | `SESSION-20261228-14` | P30 Batch 3A implementation — TC-463 linker script subset and --keep-section | [SESSION-20261228-14.md](SESSION-20261228-14.md) |
 | 2026-12-28 | `SESSION-20261228-13` | P30 Batch 3A draft — ADR-0279 linker script subset and --keep-section, TC-463 | [SESSION-20261228-13.md](SESSION-20261228-13.md) |
