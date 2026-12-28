@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.68
+version: 0.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -27,7 +27,7 @@ source_of_truth: true
 | C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026） |
 | CMake | ≥ 3.21（VS 安装器组件或独立安装包） |
 | Build 生成器 | Ninja（单配置预设；`python tools/build.py` 在未加入 PATH 时自动定位 VS 自带副本） |
-| Python | 3.9+（python.org 安装或 `py` launcher）；生成器与检查脚本仅标准库 |
+| Python | 3.10+（python.org 安装或 `py` launcher）；生成器与检查脚本仅标准库 |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
 | Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
@@ -35,7 +35,7 @@ source_of_truth: true
 **配置步骤**
 
 1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，或独立安装包，确认 `cmake --version` ≥ 3.21。
-2. **Python**：安装 python.org 的 3.9+，勾选「Add Python to PATH」；也可只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
+2. **Python**：安装 python.org 的 3.10+，勾选「Add Python to PATH」；也可只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
 3. **NASM**：从 `https://www.nasm.us` 取 3.02 的 win64 zip，解压到 `~\tools\nasm-3.02`，把该目录加进用户 PATH（系统属性 → 环境变量，或 PowerShell）：
    ```powershell
    [Environment]::SetEnvironmentVariable('Path', "$env:Path;$env:USERPROFILE\tools\nasm-3.02", 'User')
@@ -58,7 +58,7 @@ source_of_truth: true
 | 操作系统 | Linux（验证用 Ubuntu 26.04.1） |
 | C 编译器 | GCC 9+（验证用 GCC 15.2.0）或 Clang 10+ |
 | CMake | ≥ 3.21（发行版包管理器） |
-| Python | 3.9+（验证用 3.14.4）；生成器与检查脚本仅标准库，CTest 解释器由 CMakeCache 锁定（§1.5） |
+| Python | 3.10+（验证用 3.14.4）；生成器与检查脚本仅标准库，CTest 解释器由 CMakeCache 锁定（§1.5） |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；PEP 668 环境需放行（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
 | Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
@@ -66,7 +66,7 @@ source_of_truth: true
 **配置步骤**
 
 1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake ≥ 3.21，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration` 等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
-2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是 `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache 的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的 `python3` 版本无关**；换解释器用 `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
+2. **Python**：用系统 3.10+（验证用 3.14.4）。脚本仅用标准库，唯一例外是 `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache 的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的 `python3` 版本无关**；换解释器用 `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
 3. **NASM**：优先用发行版包；若版本不是 3.02 而对拍标签不符，从 `https://www.nasm.us` 取 3.02 二进制或源码构建，放到 `~/tools/nasm-3.02/bin`，并在 `~/.bashrc` 末尾加：
    ```sh
    export PATH="$HOME/tools/nasm-3.02/bin:$PATH"
@@ -87,7 +87,7 @@ source_of_truth: true
 | 操作系统 | macOS |
 | C 编译器 | Clang 10+（Xcode Command Line Tools） |
 | CMake | ≥ 3.21（Homebrew 或官网包） |
-| Python | 3.9+（Homebrew 或 python.org）；生成器与检查脚本仅标准库 |
+| Python | 3.10+（Homebrew 或 python.org）；生成器与检查脚本仅标准库 |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；Homebrew Python 受 PEP 668 保护（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
 | Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
@@ -95,7 +95,7 @@ source_of_truth: true
 **配置步骤**
 
 1. **编译器与 CMake**：安装 Xcode Command Line Tools（`xcode-select--install`）提供 Clang；CMake 用 Homebrew（`brew install cmake`）或官网包。
-2. **Python**：Homebrew 或 python.org 的 3.9+。Homebrew Python 同样受 PEP 668 保护，iced-x86 安装按 §1.5 的 `--break-system-packages` 或 venv 方案。
+2. **Python**：Homebrew 或 python.org 的 3.10+。Homebrew Python 同样受 PEP 668 保护，iced-x86 安装按 §1.5 的 `--break-system-packages` 或 venv 方案。
 3. **NASM**：`brew install nasm`；若版本不是 3.02 而对拍标签不符，从 `https://www.nasm.us` 取 3.02 源码构建到 `~/tools/nasm-3.02/bin`，并在 `~/.zshrc` 加 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`。
 4. **Node.js（可选）**：`brew install node`；缺失时 `lexer_dfa_diff` SKIP 77。
 

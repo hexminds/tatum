@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.68
+version: 0.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -27,7 +27,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | C compiler | MSVC 2019+ (verified with Visual Studio 18 2026) |
 | CMake | ≥ 3.21 (VS installer component or standalone package) |
 | Build generator | Ninja (single-config preset; `python tools/build.py` auto-locates the VS-bundled copy when not on PATH) |
-| Python | 3.9+ (python.org install or `py` launcher); generators and check scripts use only the standard library |
+| Python | 3.10+ (python.org install or `py` launcher); generators and check scripts use only the standard library |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0 (§1.5) |
 | NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
 | Node.js | Optional, needed by `lexer_dfa_diff` and `web_demo_smoke`; relevant cases SKIP 77 when missing |
@@ -35,7 +35,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 **Setup steps**
 
 1. **Compiler and CMake**: install Visual Studio 2019+ (verified with VS 18 2026) with "Desktop development with C++" checked; CMake can be the VS installer component or a standalone package; confirm `cmake --version` ≥ 3.21.
-2. **Python**: install python.org 3.9+ with "Add Python to PATH" checked; the `py` launcher alone also works (`py -3 --version`). CMake detects the interpreter **at configure time**; to specify one use `-DPython3_EXECUTABLE=<absolute path to python.exe>` (see §1.5).
+2. **Python**: install python.org 3.10+ with "Add Python to PATH" checked; the `py` launcher alone also works (`py -3 --version`). CMake detects the interpreter **at configure time**; to specify one use `-DPython3_EXECUTABLE=<absolute path to python.exe>` (see §1.5).
 3. **NASM**: get the 3.02 win64 zip from `https://www.nasm.us`, extract to `~\tools\nasm-3.02`, and add that directory to the user PATH (System Properties → Environment Variables, or PowerShell):
    ```powershell
    [Environment]::SetEnvironmentVariable('Path', "$env:Path;$env:USERPROFILE\tools\nasm-3.02", 'User')
@@ -59,7 +59,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | C compiler | GCC 9+ (verified with GCC 15.2.0) or Clang 10+ |
 | CMake | ≥ 3.21 (distro package manager) |
 | Build generator | Ninja (single-config preset; distro package `ninja-build`) |
-| Python | 3.9+ (verified with 3.14.4); generators and check scripts use only the standard library, CTest interpreter pinned by CMakeCache (§1.5) |
+| Python | 3.10+ (verified with 3.14.4); generators and check scripts use only the standard library, CTest interpreter pinned by CMakeCache (§1.5) |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0; PEP 668 environments need an override (§1.5) |
 | NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
 | Node.js | Optional, needed by `lexer_dfa_diff` and `web_demo_smoke`; relevant cases SKIP 77 when missing |
@@ -67,7 +67,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 **Setup steps**
 
 1. **Compiler and CMake**: GCC 9+ (verified with GCC 15.2.0) or Clang 10+, CMake ≥ 3.21, all through the distro package manager. GCC 14+ promotes `-Wimplicit-function-declaration` etc. to errors; this project is adapted (see the strict-C11 entry in §3).
-2. **Python**: use system 3.9+ (verified with 3.14.4). Scripts use only the standard library, the sole exception being `iced_check_8086` needing iced-x86 (§1.5). The CTest interpreter is pinned by the absolute `Python3_EXECUTABLE` path in CMakeCache, **independent of the shell's `python3` version when invoking `ctest`**; to change interpreters, reconfigure with `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` and rebuild.
+2. **Python**: use system 3.10+ (verified with 3.14.4). Scripts use only the standard library, the sole exception being `iced_check_8086` needing iced-x86 (§1.5). The CTest interpreter is pinned by the absolute `Python3_EXECUTABLE` path in CMakeCache, **independent of the shell's `python3` version when invoking `ctest`**; to change interpreters, reconfigure with `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` and rebuild.
 3. **NASM**: prefer the distro package; if the version is not 3.02 and the differential tag does not match, get 3.02 from `https://www.nasm.us` (binary or build from source) into `~/tools/nasm-3.02/bin`, and append to `~/.bashrc`:
    ```sh
    export PATH="$HOME/tools/nasm-3.02/bin:$PATH"
@@ -89,7 +89,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 | C compiler | Clang 10+ (Xcode Command Line Tools) |
 | CMake | ≥ 3.21 (Homebrew or official package) |
 | Build generator | Ninja (single-config preset; `brew install ninja`) |
-| Python | 3.9+ (Homebrew or python.org); generators and check scripts use only the standard library |
+| Python | 3.10+ (Homebrew or python.org); generators and check scripts use only the standard library |
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0; Homebrew Python is PEP-668 protected (§1.5) |
 | NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
 | Node.js | Optional, needed by `lexer_dfa_diff` and `web_demo_smoke`; relevant cases SKIP 77 when missing |
@@ -97,7 +97,7 @@ Tool versions and dependency requirements for each platform are listed in the co
 **Setup steps**
 
 1. **Compiler and CMake**: install Xcode Command Line Tools (`xcode-select --install`) for Clang; CMake via Homebrew (`brew install cmake`) or the official package.
-2. **Python**: Homebrew or python.org 3.9+. Homebrew Python is likewise PEP-668 protected; install iced-x86 via the `--break-system-packages` or venv approach in §1.5.
+2. **Python**: Homebrew or python.org 3.10+. Homebrew Python is likewise PEP-668 protected; install iced-x86 via the `--break-system-packages` or venv approach in §1.5.
 3. **NASM**: `brew install nasm`; if the version is not 3.02 and the differential tag does not match, build 3.02 from source from `https://www.nasm.us` into `~/tools/nasm-3.02/bin` and add `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"` to `~/.zshrc`.
 4. **Node.js (optional)**: `brew install node`; when missing, `lexer_dfa_diff` SKIPs 77.
 

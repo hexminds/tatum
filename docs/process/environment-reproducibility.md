@@ -1,10 +1,10 @@
 ---
 title: Developer Environment Isolation and Diagnostics
 doc_id: REF-DEV-ENV
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-28
 category: process
 source_of_truth: false
 ---
@@ -45,7 +45,7 @@ Do **not** rely on every developer configuring their shell environment identical
 
 | Check | Level | What it protects against |
 | --- | --- | --- |
-| `python` | Required (`FAIL`) | Missing or `< 3.9` interpreter; Windows Store `python3.exe` alias |
+| `python` | Required (`FAIL`) | Missing or `< 3.10` interpreter; Windows Store `python3.exe` alias |
 | `local_config` | Optional (`WARN`) | Invalid JSON in `.tatum.local.json` |
 | `env_poison_vars` | Optional (`WARN`) | Proxy or `PYTHONPATH`/`PYTHONHOME` shims breaking CMake or `unit_python` |
 | `env_duplicate_case` | Optional (`WARN`) | Case-colliding env keys (e.g. `HTTP_PROXY` + `http_proxy`) |

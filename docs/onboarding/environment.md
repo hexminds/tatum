@@ -1,10 +1,10 @@
 ---
 title: Environment and First Build
 doc_id: ONBOARDING-ENV
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 source_of_truth: false
 ---
 
@@ -19,7 +19,7 @@ source_of_truth: false
 | Git | any recent | Clone, commit, hooks | Required |
 | C compiler | MSVC 2019+ / GCC 9+ / Clang 10+ | Compile C11 | Required |
 | CMake | ≥ 3.21 | Build | Required |
-| Python | 3.9+ | Generators and check scripts, standard library only | Required |
+| Python | 3.10+ | Generators and check scripts, standard library only | Required |
 | NASM | around 3.02 | `tests/compare_nasm/`, corpus differential runs | Optional; without it the related cases are SKIP 77 |
 | iced-x86 | Python package | Disassembly cross-check | Optional; without it the related cases are SKIP 77 |
 | Node.js | 22+ | Documentation centre, lexer diff, headless demo smoke test | Optional |

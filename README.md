@@ -46,7 +46,7 @@ Tatum is an x86 assembler toolchain implemented in C11: `tatum` performs macro p
 
 ## Quick start
 
-Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.21, Python 3.9+ (generators and check scripts only, standard library only).
+Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.21, Python 3.10+ (generators and check scripts only, standard library only).
 
 ```sh
 # Unified entry point: fixed parallelism, cleaned proxy and PYTHONPATH (recommended)
