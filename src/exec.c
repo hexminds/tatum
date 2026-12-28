@@ -473,6 +473,51 @@ static uint64_t rotate_flags(ExecCpu *c, int kind, uint64_t v, int count, int w)
     return rv;
 }
 
+/* SHLD/SHRD core (ADR-0289 D3 rule 4): 2*width-bit concatenation shift.
+ * kind 0 = SHLD, 1 = SHRD; count is already masked and non-zero. CF is the
+ * last bit shifted out; SF/ZF/PF follow the result; AF is unchanged; OF is
+ * updated only for count == 1. Counts above the operand size (16-bit only)
+ * use the deterministic 2*width continuation with CF = 0. */
+static uint64_t shld_shrd_flags(ExecCpu *c, int kind, uint64_t dest, uint64_t src, int count,
+                                int w) {
+    int width = w * 8;
+    uint64_t m = width_mask(w), sign = 1ULL << (width - 1);
+    uint64_t rv, cf = 0;
+    dest &= m;
+    src &= m;
+    if (count <= width) {
+        if (kind == 0) {
+            rv = ((dest << count) | (src >> (width - count))) & m;
+            cf = (dest >> (width - count)) & 1u;
+        } else {
+            rv = ((dest >> count) | (src << (width - count))) & m;
+            cf = (dest >> (count - 1)) & 1u;
+        }
+    } else {
+        /* 16-bit operands only: masked count 17..31 continues into src. */
+        if (kind == 0) {
+            rv = (src << (count - width)) & m;
+        } else {
+            rv = (src >> (count - width)) & m;
+        }
+        cf = 0;
+    }
+    set_flag(c, EXEC_F_CF, (int)cf);
+    set_flag(c, EXEC_F_SF, (rv & sign) != 0);
+    set_flag(c, EXEC_F_ZF, rv == 0);
+    set_flag(c, EXEC_F_PF, parity8((uint8_t)rv));
+    if (count == 1) {
+        int of;
+        if (kind == 0) {
+            of = ((rv & sign) != 0) ^ (cf != 0);
+        } else {
+            of = ((dest & sign) != 0) ^ ((rv & sign) != 0);
+        }
+        set_flag(c, EXEC_F_OF, of);
+    }
+    return rv;
+}
+
 static int bit(const ExecCpu *c, int b) { return (c->flags & (1u << b)) != 0; }
 
 /* SDM Vol.2 `Jcc` condition table (cc = op & 0xF). */
@@ -2527,6 +2572,216 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             }
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
+        }
+        if (cc >= 0x40 && cc <= 0x4F) { /* CMOVcc (SDM Vol.2 CMOVcc); requires i686 */
+            ModRM rm;
+            uint64_t src;
+            GATE_FEAT(CPU_FEAT_I686);
+            DECODE_RM();
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            if (jcc_taken(cpu, cc & 0x0F)) {
+                op_set(cpu, rm.reg, md.width, md.rex, src);
+            }
+            break;
+        }
+        if (cc >= 0x90 && cc <= 0x9F) { /* SETcc (SDM Vol.2 SETcc); requires i386 */
+            ModRM rm;
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            if (rm.reg != 0) {
+                r = EXEC_ERR_UNSUPPORTED; /* /1../7 or REX.R */
+                goto done;
+            }
+            rm_put(cpu, &rm, 1, md.rex, jcc_taken(cpu, cc & 0x0F) ? 1 : 0);
+            break;
+        }
+        if (cc == 0xA3 || cc == 0xAB || cc == 0xB3 || cc == 0xBB) {
+            /* BT/BTS/BTR/BTC r/m, r (SDM Vol.2); requires i386. */
+            ModRM rm, mem;
+            const ModRM *tp = &rm;
+            int kind = cc == 0xA3 ? 0 : cc == 0xAB ? 1 : cc == 0xB3 ? 2 : 3;
+            int nbits = md.width * 8;
+            uint64_t off, bitidx, v;
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            off = op_get(cpu, rm.reg, md.width, md.rex);
+            bitidx = off & (uint64_t)(nbits - 1);
+            if (rm.mod != 3) {
+                /* SDM bit-string addressing (Vol.1 §3.1.2.5): the signed bit
+                 * offset displaces the addressed word. */
+                int shift = md.width == 2 ? 4 : md.width == 4 ? 5 : 6;
+                int64_t delta = (int64_t)sign_extend(off, md.width) >> shift;
+                uint64_t naddr = rm.addr + (uint64_t)delta * (uint64_t)md.width;
+                if (md.bits == 16) {
+                    naddr = (uint16_t)naddr;
+                }
+                mem = rm;
+                mem.addr = naddr;
+                tp = &mem;
+            }
+            v = rm_get(cpu, tp, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            set_flag(cpu, EXEC_F_CF, (int)((v >> bitidx) & 1u));
+            if (kind != 0) {
+                uint64_t mask = 1ULL << bitidx;
+                if (kind == 1) {
+                    v |= mask;
+                } else if (kind == 2) {
+                    v &= ~mask;
+                } else {
+                    v ^= mask;
+                }
+                rm_put(cpu, tp, md.width, md.rex, v);
+            }
+            break;
+        }
+        if (cc == 0xBA) { /* BT/BTS/BTR/BTC r/m, imm8 (/4../7); requires i386 */
+            ModRM rm;
+            int kind;
+            int nbits = md.width * 8;
+            uint64_t imm, bitidx, v;
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            if (rm.reg < 4 || rm.reg > 7) {
+                r = EXEC_ERR_UNSUPPORTED; /* /0../3 or REX.R */
+                goto done;
+            }
+            NEED(1);
+            imm = fetch_le(c, &ip, 1, md.bits);
+            kind = rm.reg - 4;
+            bitidx = imm & (uint64_t)(nbits - 1);
+            v = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            set_flag(cpu, EXEC_F_CF, (int)((v >> bitidx) & 1u));
+            if (kind != 0) {
+                uint64_t mask = 1ULL << bitidx;
+                if (kind == 1) {
+                    v |= mask;
+                } else if (kind == 2) {
+                    v &= ~mask;
+                } else {
+                    v ^= mask;
+                }
+                rm_put(cpu, &rm, md.width, md.rex, v);
+            }
+            break;
+        }
+        if (cc == 0xBC || cc == 0xBD) { /* BSF/BSR (SDM Vol.2); requires i386 */
+            ModRM rm;
+            uint64_t src, idx = 0;
+            int nbits = md.width * 8;
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            if (src == 0) {
+                set_flag(cpu, EXEC_F_ZF, 1); /* destination unchanged (ADR-0289 D3) */
+                break;
+            }
+            if (cc == 0xBC) { /* BSF: least significant set bit */
+                while (idx < (uint64_t)nbits && ((src >> idx) & 1u) == 0) {
+                    idx++;
+                }
+            } else { /* BSR: most significant set bit */
+                for (idx = (uint64_t)nbits; idx > 0; idx--) {
+                    if ((src >> (idx - 1)) & 1u) {
+                        break;
+                    }
+                }
+                idx--;
+            }
+            set_flag(cpu, EXEC_F_ZF, 0);
+            op_set(cpu, rm.reg, md.width, md.rex, idx);
+            break;
+        }
+        if (cc == 0xA4 || cc == 0xA5 || cc == 0xAC || cc == 0xAD) {
+            /* SHLD (A4 imm8, A5 CL) / SHRD (AC imm8, AD CL); requires i386. */
+            ModRM rm;
+            int kind = (cc == 0xA4 || cc == 0xA5) ? 0 : 1;
+            int from_cl = (cc == 0xA5 || cc == 0xAD);
+            int count;
+            uint64_t dest, src, out;
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            if (from_cl) {
+                count = (int)(reg_get(cpu, EXEC_CX, 1) & 0xFFu);
+            } else {
+                NEED(1);
+                count = (int)fetch_le(c, &ip, 1, md.bits);
+            }
+            count &= (md.width == 8) ? 0x3F : 0x1F;
+            dest = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            if (count == 0) {
+                break; /* masked count 0: value and flags unchanged */
+            }
+            src = op_get(cpu, rm.reg, md.width, md.rex);
+            out = shld_shrd_flags(cpu, kind, dest, src, count, md.width);
+            rm_put(cpu, &rm, md.width, md.rex, out);
+            break;
+        }
+        if (cc == 0xC0 || cc == 0xC1) { /* XADD (SDM Vol.2 XADD); requires i486 */
+            int w = cc == 0xC0 ? 1 : md.width;
+            ModRM rm;
+            uint64_t dst, src, sum;
+            GATE_FEAT(CPU_FEAT_I486);
+            DECODE_RM();
+            dst = rm_get(cpu, &rm, w, md.rex);
+            src = op_get(cpu, rm.reg, w, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            sum = (dst + src) & width_mask(w);
+            add_flags_carry(cpu, dst, src, w, 0);
+            rm_put(cpu, &rm, w, md.rex, sum);
+            op_set(cpu, rm.reg, w, md.rex, dst);
+            break;
+        }
+        if (cc == 0xB0 || cc == 0xB1) { /* CMPXCHG (SDM Vol.2 CMPXCHG); requires i486 */
+            int w = cc == 0xB0 ? 1 : md.width;
+            ModRM rm;
+            uint64_t acc, dst, src;
+            GATE_FEAT(CPU_FEAT_I486);
+            DECODE_RM();
+            acc = op_get(cpu, 0, w, md.rex);
+            dst = rm_get(cpu, &rm, w, md.rex);
+            src = op_get(cpu, rm.reg, w, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            sub_flags_carry(cpu, acc, dst, w, 0);
+            if (acc == dst) {
+                rm_put(cpu, &rm, w, md.rex, src);
+            } else {
+                op_set(cpu, 0, w, md.rex, dst);
+            }
+            break;
+        }
+        if (cc >= 0xC8 && cc <= 0xCF) { /* BSWAP (SDM Vol.2 BSWAP); requires i486 */
+            int reg = (cc & 7) | (md.rex_b ? 8 : 0);
+            uint64_t v, out = 0;
+            if (md.width == 2) {
+                r = EXEC_ERR_UNSUPPORTED; /* 16-bit operand size rejected (ADR-0289 D4) */
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_I486);
+            v = reg_get(cpu, reg, md.width);
+            for (int i = 0; i < md.width; i++) {
+                out = (out << 8) | ((v >> (8 * i)) & 0xFFu);
+            }
+            reg_set(cpu, reg, md.width, out);
+            break;
         }
         if (md.bits == 16) {
             r = EXEC_ERR_UNSUPPORTED;
