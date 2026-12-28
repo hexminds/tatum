@@ -32,6 +32,7 @@ typedef struct {
     int sec;                    /* 节下标；-1 表示该语句不在任何段内 */
     uint64_t addr;              /* 语句地址 */
     uint32_t len;               /* 实际写出的字节数 */
+    uint64_t sec_off;           /* 段缓冲内字节起点（内部字段，ADR-0281 byte_offset 用） */
     const unsigned char *bytes; /* 字节起点；len = 0 时为 NULL */
 } LangAsmSpan;
 

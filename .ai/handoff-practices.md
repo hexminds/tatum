@@ -207,6 +207,8 @@
 - 区间运算符 `..` 与 `..` 前缀标识符在词法层冲突：`..` 后紧跟标识符起始字符（字母 / `_` / `@` / `?` / >= 0x80 字节）时两者被**整体扫成一个 IDENT**，区间运算符随之消失（`#for (i in 0..n)` 报 `PA004`）。空格要写在 `..` **后面**：`0 .. n`、`0.. n`、`0..(n)` 可用，`0 ..n`、`n..m`、`(0..n)` 不可用。这条 `..` 前缀规则是承重设计——NASM 的 `wrt ..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym` 与预处理器产出的 `..@N.name` 都靠它成词，改它要连带重生成词法 DFA 与 `--dump-tokens` Golden。出处：ADR-0261 D1.2、`docs/syntax-v0.1.md` §2.4 / §5.2.1。
 - 宏层的编译期字符串只认**双引号**：`"abc"` 是 `LVAL_STR`（`+` 拼接、`==`/`!=` 逐字节比较、`str()`/`hex()`/`strlen()`/`substr()` 操作），单引号与反引号字符串报 `EX020`，字符串进数值上下文或与整数混用报 `EX074`。`#ident` / `#sym` 的部件只能是标识符或非负整数（否则 `EX073`），`#ident` 只能在 `#macro` 体内（否则 `EX072`），合成名超 255 字节报 `EX076`；`#ident` 的拼写是 `..@<宏展开序号>.<部件>`，序号按宏展开计、**不按 `#for` 迭代计**（同一展开内两个同部件调用得到同名）。出处：ADR-0261 D1 / D2、`docs/syntax-v0.1.md` §4.2.1 / §4.8。
 - 命名空间导出规则落地时要按既有层次判可用位置：`alias::NAME` 在普通语句里只替换导出 `#const`，`db alias::expr(...)` 报 `EX063 unknown exported constant`；导出 `#expr` 只能用于宏层（`#const v = alias::expr(...)`），导出 `#macro` 可作顶层调用语句。导入文件的 `equ` 归属其文件，导入者不能当跨文件符号引用。出处：TC-385、`docs/syntax-v0.1.md` §4.7/§8.2。
+- 给外部做内存装配嵌入接口时别直接包 `lang_run_image`：它把 `lopt`/`aopt` 硬编码为默认 tatum 方言且不走文本预处理；`LangAsmSpan.line` 是中间行号（listing 用 `src_line_of` 查 `LangSrcMap`），NASM `align=` 的 `bin_section_align` 还会在 `lang_obj_write_bin` 里插节间零填充使 `addr - org` 不等于 `bytes` 下标。宽内存 `ExecCpu` 也别直接套旧 `exec_reg_get/set`（GPR/IP 按 16 位截断）或保留 `& 0xFFFF` 索引掩码。出处：ADR-0281、TC-475、`src/lang_run.c`、`src/lang_asm_output.c`、`src/exec.c`。
+- 跨仓 L2 公共 API 交接单（如 `tatum-playground` WASM C11 嵌入接口）即使标 P1 也不能跳过 ADR 直接写实现；先查历史 `SESSION` 是否记录 owner 曾「暂时不动」暂缓该单，owner 明确解除后再做 triage：起草 `Proposed` ADR + `Draft` 任务卡（设计五要素齐全且任务卡 ≤ 24 KiB）+ 向对方 `.ai/inbox/` 写五段式回执说明阻塞在 owner 批准，来单备份到 `temp/` 后移出本仓 `.ai/inbox/`。出处：AGENTS §4–§5、`SESSION-20261228-06` 第 4 项、`ADR-0281` 轮交接。
 
 ## 8. 取证与外部参考
 
@@ -591,3 +593,7 @@
 
 - **在 `docs/syntax-v0.1.md` §9.3 新增反引号词要同步 `tests/check_doc_cpu_names.py` 的 `NOT_NAMES`**：
   该门禁把 `### 9.3` 到下一个 `###` 之间所有反引号记号当成 cpu/isa 名，不认识就判红（`'AS299' is not an isa or cpu name`）。新增属性名、选择名、COFF 字段名与相关诊断码时把它们加入 `NOT_NAMES` 的分类注释里；不要改扫描范围或放宽比较。出处：TC-462（`comdat=/leader=/assoc=`）。
+
+- **改动共享内部结构体后，先清理构建树再信测试结果（TC-475 复现）**：本轮 `LangAsmSpan` 增 `sec_off`、`Src` 增 `track_line_off`、`ExecCpu` 增 `mem_size`/写日志后，增量 Ninja 只重编了部分对象；`test_link_coff`/`test_link_elf`/`test_lang_asm_symbol` 等与改动无关的用例出现 `0 != 1`、字段错位与 0xC0000409 崩溃。判据：`rm -rf build/debug build/release` 后 `python tools/verify.py --force` 全绿（本机 Debug/Release 各 337/337）。出处：TC-475 实施轮。
+
+- **MASM/ASM86 的 `org` 在 bin 输出里会填零到该地址**：`tatum --syntax=masm|asm86 -f bin` 对 `bits 16 / org 0x100 / mov ax,5` 产出 0x103 字节（前 0x100 个 0，代码从偏移 0x100 起），与 tatum/nasm 方言（3 字节）不同；给嵌入 API 写“字节与 CLI 逐字节一致”的夹具时按方言实际口径断言，并把 `spans[].byte_offset` 钉在 0x100。出处：TC-475、`ADR-0082 D4` 方言 gap 填充分支。

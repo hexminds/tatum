@@ -113,6 +113,18 @@ add_library(tatum_pipeline STATIC
 )
 target_link_libraries(tatum_pipeline PUBLIC tatum_preproc tatum_asm)
 
+# Headless C11 embedding API (ADR-0281 / TC-475): thin adapter over the
+# layered pipeline/assembler libraries. Public interface exposes only
+# include/; internal src/ headers are private to the adapter.
+add_library(tatum_embed STATIC
+    tatum_embed.c
+)
+target_link_libraries(tatum_embed PUBLIC tatum_pipeline)
+target_include_directories(tatum_embed
+    PUBLIC ${PROJECT_SOURCE_DIR}/include
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
 # 覆盖率引导 fuzz（ADR-0105 D5）：核心库只插桩、不链 libFuzzer 运行时——运行时
 # 由 tests/fuzz 的 harness 提供。此树下 tatum / tatum-dbg 不构建：它们链同一个
 # 库却拿不到 sancov 运行时，链接必然失败，留着只会误导。

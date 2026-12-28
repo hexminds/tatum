@@ -207,6 +207,7 @@ void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type, i
 
 /* flat binary：节按首次出现顺序拼接字节（与既有输出一致）。 */
 void lang_obj_write_bin(const LangObj *obj, SBuf *out);
+void lang_obj_write_bin_offsets(const LangObj *obj, SBuf *out, size_t *sec_out_off);
 
 /* ELF64 ET_REL 目标文件（docs/design-object-files.md 第 5 节）。
  * 节布局：NULL → 用户节按首现顺序 → .rela.<name> 紧随对应节 →

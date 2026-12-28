@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 471 (Confirmed 235, Done 177, Completed 57, Complete 1, Draft 1)
-- **Sessions**: 454 (latest: [SESSION-20261228-18](sessions/SESSION-20261228-18.md))
-- **ADRs**: 280
+- **Task cards**: 472 (Confirmed 235, Done 178, Completed 57, Complete 1, Draft 1)
+- **Sessions**: 456 (latest: [SESSION-20261228-20](sessions/SESSION-20261228-20.md))
+- **ADRs**: 281
 - **Open bugs**: 2 (BUG-076, BUG-077)
 
 ## Active Task Cards
@@ -29,18 +29,18 @@
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-475](task-cards/TC-475-headless-c11-embedding-api-phase1.md) | Done | L2 | 2026-12-28 | Headless C11 embedding API Phase 1 (tatum_embed target, in-memory asm/disasm, flat-memory ExecCpu and write tracking) |
 | [TC-474](task-cards/TC-474-auto-status-board.md) | Done | L1 | 2026-12-28 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md |
 | [TC-473](task-cards/TC-473-verify-gates-only-and-stamp-cache.md) | Done | L1 | 2026-12-28 | Eliminate redundant full test runs via --gates-only and .verify_stamp.json cache |
 | [TC-472](task-cards/TC-472-macho-pc32-addend-tail.md) | Done | L0 | 2026-12-28 | Fix Mach-O PC32 addend writeback for RIP-relative operands with trailing immediates |
 | [TC-471](task-cards/TC-471-enforce-python-startup-gate.md) | Done | L1 | 2026-12-28 | Enforce python>=3.10 startup gate in all tools entry points (sync matum ab8387f) |
-| [TC-470](task-cards/TC-470-python-min-version-sync.md) | Done | L0 | 2026-12-28 | Sync python min version >=3.10 from matum TC-0195 |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-28 | [SESSION-20261228-20](sessions/SESSION-20261228-20.md) | TC-475 Headless C11 embedding API Phase 1 — finish implementation, docs sync, full T3 green |
+| 2026-12-28 | [SESSION-20261228-19](sessions/SESSION-20261228-19.md) | Triage tatum-playground C11 embedding handoff — ADR-0281 Proposed and TC-475 Draft |
 | 2026-12-28 | [SESSION-20261228-18](sessions/SESSION-20261228-18.md) |  |
 | 2026-12-28 | [SESSION-20261228-17](sessions/SESSION-20261228-17.md) |  |
 | 2026-12-28 | [SESSION-20261228-16](sessions/SESSION-20261228-16.md) | TC-472 (BUG-075) — Mach-O PC32 implicit addend writeback for trailing immediates |
-| 2026-12-28 | [SESSION-20261228-15](sessions/SESSION-20261228-15.md) | P30 Batch 3B draft — ADR-0280 Proposed and TC-464 Draft |
-| 2026-12-28 | [SESSION-20261228-14](sessions/SESSION-20261228-14.md) | P30 Batch 3A implementation — TC-463 linker script subset and --keep-section |

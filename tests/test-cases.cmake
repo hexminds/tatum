@@ -1950,8 +1950,15 @@ tatum_case_descr(
     NAME test_exec
     GROUP "单元测试"
     PURPOSE "验证 16 位离线执行引擎（ADR-0112 / TC-159）：白名单逐类指令的寄存器、内存与标志语义按 SDM Vol.2 指令页推导，ModRM 的 16 位寻址与 disp8/disp16，CALL/RET 栈行为，HLT 停机；未支持操作码、截断、非 16 位与停机后再单步都必须拒绝且 CPU 快照逐字段不变；寄存器名访问含 AH/SP/FLAGS"
-    CONDITIONS "tests/unit/test_exec.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数；64 KiB 内存在测试进程内提供，镜像经 exec_load_image 装载"
+    CONDITIONS "tests/unit/test_exec.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数；默认 64 KiB 或经 exec_init_mem 配置更大内存，镜像经 exec_load_image 装载"
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号，表示语义、标志或失败路径回滚回归")
+
+tatum_case_descr(
+    NAME test_tatum_embed
+    GROUP "单元测试"
+    PURPOSE "验证无头 C11 嵌入 API Phase 1（ADR-0281 / TC-475）：四种方言内存汇编的 flat binary、源行与 byte_offset 映射、cpu_profile 防注入校验、结构化诊断数组与上限、诊断上下文隔离、单条反汇编包装、可配置平坦内存执行（含 VGA 0xB8000 与越界 EXEC_ERR_MEM_RANGE）、失败步 CPU/内存不变、提交时合并内存写回调与重入保护"
+    CONDITIONS "tests/unit/test_tatum_embed.c 编译为独立可执行文件，链接 tatum_embed，只包含公开头与内部 diag.h（用于验证调用方诊断上下文不被串改），由 CTest 直接执行"
+    RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号并返回 1，表示嵌入 API 字节、映射、诊断或执行语义偏离 ADR-0281")
 
 tatum_case_descr(
     NAME test_console

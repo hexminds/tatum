@@ -3,12 +3,14 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 454 份：当前 283 份，归档 171 份。
+> 收录 456 份：当前 285 份，归档 171 份。
 
-### 2026-12（283 份）
+### 2026-12（285 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-28 | `SESSION-20261228-20` | TC-475 Headless C11 embedding API Phase 1 — finish implementation, docs sync, full T3 green | [SESSION-20261228-20.md](SESSION-20261228-20.md) |
+| 2026-12-28 | `SESSION-20261228-19` | Triage tatum-playground C11 embedding handoff — ADR-0281 Proposed and TC-475 Draft | [SESSION-20261228-19.md](SESSION-20261228-19.md) |
 | 2026-12-28 | `SESSION-20261228-18` |  | [SESSION-20261228-18.md](SESSION-20261228-18.md) |
 | 2026-12-28 | `SESSION-20261228-17` |  | [SESSION-20261228-17.md](SESSION-20261228-17.md) |
 | 2026-12-28 | `SESSION-20261228-16` | TC-472 (BUG-075) — Mach-O PC32 implicit addend writeback for trailing immediates | [SESSION-20261228-16.md](SESSION-20261228-16.md) |

@@ -205,6 +205,72 @@ static bool lang_run_bad_opts(const char *name, const char *input_name, const ch
     return false;
 }
 
+static void fill_lang_lex_options(LangLexOptions *lopt, const TatumOptions *opt) {
+    lopt->meta_enabled = !(opt && opt->syntax != TATUM_SYNTAX_TATUM);
+    lopt->nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
+    lopt->masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
+    lopt->asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || lopt->masm));
+}
+
+static void fill_lang_asm_options(LangAsmOptions *aopt, const TatumOptions *opt,
+                                  const TatumPragmas *pragmas) {
+    /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
+     * 会让没写到的字段带着栈垃圾走进汇编器。 */
+    memset(aopt, 0, sizeof *aopt);
+    aopt->branch_relax = (opt && opt->asm_opt.branch_relax == TATUM_BRANCH_RELAX_NONE) ? 1 : 0;
+    aopt->opt_level = opt ? opt->asm_opt.opt_level : 0;
+    aopt->number_overflow =
+        (opt && opt->asm_opt.number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
+    /* `times` 的重复上限与 `%rep`/`#repeat` 同口径（ADR-0073 D4）；
+     * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
+    aopt->max_rep = opt ? opt->preproc.max_rep : 0;
+    aopt->nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
+    aopt->masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
+    aopt->asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || aopt->masm));
+    /* 兼容档级别：0 无、1 ASM86 V1.0、2 ASM86 V2.0（ADR-0163）。 */
+    aopt->compat_asm86 = (opt && (opt->asm_opt.compat == TATUM_COMPAT_ASM86 ||
+                                  opt->asm_opt.compat == TATUM_COMPAT_ASM86_V2))
+                             ? opt->asm_opt.compat
+                             : 0;
+    aopt->rom_size = opt ? (uint64_t)opt->asm_opt.rom_size : 0;
+    aopt->rom_fill = opt ? opt->asm_opt.rom_fill : -1;
+    aopt->rom_fill_set = opt ? opt->asm_opt.rom_fill_set : 0;
+    aopt->rom_checksum = opt ? opt->asm_opt.rom_checksum : 0;
+    /* `%pragma macho subsections_via_symbols`（ADR-0094）：头 flags 与
+     * 跳转短形择优都由这一个开关控制。 */
+    aopt->macho_subsections_via_symbols = pragmas && pragmas->macho_subsections_via_symbols;
+    /* `incbin` 与 `%include` 共用 -I 搜索目录（ADR-0085 D4）。 */
+    aopt->include_dirs = opt ? opt->preproc.include_dirs : NULL;
+    aopt->n_include_dirs = opt ? opt->preproc.n_include_dirs : 0;
+    switch (opt ? opt->output.format : TATUM_FORMAT_BIN) {
+    case TATUM_FORMAT_ELF64:
+        aopt->format = LANG_FMT_ELF64;
+        break;
+    case TATUM_FORMAT_WIN64:
+        aopt->format = LANG_FMT_WIN64;
+        break;
+    case TATUM_FORMAT_MACHO64:
+        aopt->format = LANG_FMT_MACHO64;
+        break;
+    case TATUM_FORMAT_ELF32:
+        aopt->format = LANG_FMT_ELF32;
+        break;
+    case TATUM_FORMAT_WIN32:
+        aopt->format = LANG_FMT_WIN32;
+        break;
+    case TATUM_FORMAT_MACHO32:
+        aopt->format = LANG_FMT_MACHO32;
+        break;
+    case TATUM_FORMAT_OMF:
+        aopt->format = LANG_FMT_OMF;
+        break;
+    case TATUM_FORMAT_BIN:
+    default:
+        aopt->format = LANG_FMT_BIN;
+        break;
+    }
+}
+
 int lang_run_stream(FILE *in, const char *input_name, const char *output, const TatumOptions *opt,
                     const TatumPragmas *pragmas) {
     const char *name = input_name ? input_name : "<stdin>";
@@ -246,10 +312,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     lang_tokvec_init(&toks);
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
-    lopt.meta_enabled = !(opt && opt->syntax != TATUM_SYNTAX_TATUM);
-    lopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
-    lopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
-    lopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || lopt.masm));
+    fill_lang_lex_options(&lopt, opt);
 
     /* ADR-0253 D2: documentation spans are collected only in doc mode. */
     LangDocVec docs;
@@ -390,61 +453,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         sbuf_init(&listing);
         sbuf_init(&map);
         memset(&spans, 0, sizeof spans);
-        /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
-         * 会让没写到的字段带着栈垃圾走进汇编器。 */
-        memset(&aopt, 0, sizeof aopt);
-        aopt.branch_relax = (opt && opt->asm_opt.branch_relax == TATUM_BRANCH_RELAX_NONE) ? 1 : 0;
-        aopt.opt_level = opt ? opt->asm_opt.opt_level : 0;
-        aopt.number_overflow =
-            (opt && opt->asm_opt.number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
-        /* `times` 的重复上限与 `%rep`/`#repeat` 同口径（ADR-0073 D4）；
-         * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
-        aopt.max_rep = opt ? opt->preproc.max_rep : 0;
-        aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
-        aopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
-        aopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || aopt.masm));
-        /* 兼容档级别：0 无、1 ASM86 V1.0、2 ASM86 V2.0（ADR-0163）。 */
-        aopt.compat_asm86 = (opt && (opt->asm_opt.compat == TATUM_COMPAT_ASM86 ||
-                                     opt->asm_opt.compat == TATUM_COMPAT_ASM86_V2))
-                                ? opt->asm_opt.compat
-                                : 0;
-        aopt.rom_size = opt ? (uint64_t)opt->asm_opt.rom_size : 0;
-        aopt.rom_fill = opt ? opt->asm_opt.rom_fill : -1;
-        aopt.rom_fill_set = opt ? opt->asm_opt.rom_fill_set : 0;
-        aopt.rom_checksum = opt ? opt->asm_opt.rom_checksum : 0;
-        /* `%pragma macho subsections_via_symbols`（ADR-0094）：头 flags 与
-         * 跳转短形择优都由这一个开关控制。 */
-        aopt.macho_subsections_via_symbols = pragmas && pragmas->macho_subsections_via_symbols;
-        /* `incbin` 与 `%include` 共用 -I 搜索目录（ADR-0085 D4）。 */
-        aopt.include_dirs = opt ? opt->preproc.include_dirs : NULL;
-        aopt.n_include_dirs = opt ? opt->preproc.n_include_dirs : 0;
-        switch (opt ? opt->output.format : TATUM_FORMAT_BIN) {
-        case TATUM_FORMAT_ELF64:
-            aopt.format = LANG_FMT_ELF64;
-            break;
-        case TATUM_FORMAT_WIN64:
-            aopt.format = LANG_FMT_WIN64;
-            break;
-        case TATUM_FORMAT_MACHO64:
-            aopt.format = LANG_FMT_MACHO64;
-            break;
-        case TATUM_FORMAT_ELF32:
-            aopt.format = LANG_FMT_ELF32;
-            break;
-        case TATUM_FORMAT_WIN32:
-            aopt.format = LANG_FMT_WIN32;
-            break;
-        case TATUM_FORMAT_MACHO32:
-            aopt.format = LANG_FMT_MACHO32;
-            break;
-        case TATUM_FORMAT_OMF:
-            aopt.format = LANG_FMT_OMF;
-            break;
-        case TATUM_FORMAT_BIN:
-        default:
-            aopt.format = LANG_FMT_BIN;
-            break;
-        }
+        fill_lang_asm_options(&aopt, opt, pragmas);
         aopt.listing = list_file ? &listing : NULL;
         /* `[map]`（ADR-0212）：汇编器只收集文本与路径，写文件在这里做。 */
         aopt.map = &map;
@@ -656,5 +665,162 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     lang_ir_free(&ir);
     lang_module_free(&mod);
     lang_pool_free(pool);
+    return ok;
+}
+
+/* 带选项的纯内存装配核心（ADR-0281）：不写文件、不写 stdout。 */
+bool lang_run_image_opts(const char *name, const char *text, const TatumOptions *opt,
+                         const TatumPragmas *pragmas, int preamble_lines, SBuf *bytes_out,
+                         LangRunMappedSpan **spans_out, size_t *n_spans_out) {
+    if (spans_out) {
+        *spans_out = NULL;
+    }
+    if (n_spans_out) {
+        *n_spans_out = 0;
+    }
+    if (!bytes_out || !spans_out || !n_spans_out) {
+        return false;
+    }
+
+    const char *src_name = name ? name : "<embed>";
+    const char *src_text = text ? text : "";
+    TatumOptions local_opt;
+    if (opt) {
+        local_opt = *opt;
+    } else {
+        memset(&local_opt, 0, sizeof local_opt);
+        local_opt.output.emit_doc = -1;
+    }
+    local_opt.mode = TATUM_MODE_ASSEMBLE;
+    local_opt.output.format = TATUM_FORMAT_BIN;
+    local_opt.output.emit_doc = -1;
+    local_opt.output.list_file = NULL;
+    local_opt.output.emit_dependencies = 0;
+    local_opt.output.emit_dep_file = 0;
+    local_opt.output.emit_asm = 0;
+    local_opt.output.dump_tokens = 0;
+
+    diag_reset();
+    diag_set_trace(lang_macro_defs_trace, NULL);
+    lang_srcmap_set_active(NULL);
+    lang_exp_set_active(NULL, 0);
+
+    LangPool *pool = lang_pool_new();
+    LangTokVec toks;
+    lang_tokvec_init(&toks);
+    LangLexOptions lopt;
+    lang_lex_options_init(&lopt);
+    fill_lang_lex_options(&lopt, &local_opt);
+
+    LangSrcMap early = {0};
+    bool have_early = false;
+    if (src_has_line_marker(src_text)) {
+        have_early = lang_srcmap_build_early(src_name, src_text, &lopt, pool, &early);
+        if (have_early) {
+            diag_set_remap(lang_diag_remap, &early);
+        }
+    }
+    bool ok = lang_lex(src_name, src_text, &lopt, pool, &toks);
+    diag_set_remap(NULL, NULL);
+    if (have_early) {
+        lang_srcmap_clear(&early);
+    }
+    if (!ok) {
+        lang_trace_clear();
+        lang_tokvec_free(&toks);
+        lang_pool_free(pool);
+        return false;
+    }
+
+    LangIr ir;
+    lang_ir_init(&ir);
+    lang_srcmap_build(&toks, pool, &ir.srcmap);
+    diag_set_remap(lang_diag_remap, &ir.srcmap);
+
+    LangModule mod;
+    ok = lang_parse(src_name, &toks, &mod);
+    lang_tokvec_free(&toks);
+    if (ok) {
+        ok = lang_exec(src_name, &mod, &local_opt, pool, &ir);
+    }
+
+    LangObj obj;
+    lang_obj_init(&obj);
+    LangAsmSpans spans;
+    memset(&spans, 0, sizeof spans);
+    SBuf map;
+    sbuf_init(&map);
+    const char *map_path = NULL;
+    size_t *sec_out_off = NULL;
+    LangRunMappedSpan *mapped = NULL;
+
+    if (ok) {
+        LangAsmOptions aopt;
+        fill_lang_asm_options(&aopt, &local_opt, pragmas);
+        aopt.format = LANG_FMT_BIN;
+        aopt.listing = NULL;
+        aopt.map = &map;
+        aopt.map_path_out = &map_path;
+        aopt.output_name = src_name;
+        aopt.spans = &spans;
+        aopt.deps_ir = NULL;
+        ok = lang_asm_assemble(src_name, &ir, &aopt, pool, &obj);
+    }
+    if (ok) {
+        if (obj.n_secs > 0) {
+            sec_out_off = (size_t *)malloc(obj.n_secs * sizeof(size_t));
+            if (!sec_out_off) {
+                diag_oom();
+            }
+        }
+        lang_obj_write_bin_offsets(&obj, bytes_out, sec_out_off);
+
+        if (spans.n > 0) {
+            mapped = (LangRunMappedSpan *)malloc(spans.n * sizeof(LangRunMappedSpan));
+            if (!mapped) {
+                diag_oom();
+            }
+        }
+        size_t n_mapped = 0;
+        for (size_t i = 0; i < spans.n; i++) {
+            const LangAsmSpan *sp = &spans.v[i];
+            const LangSrcMark *mk = lang_srcmap_find(&ir.srcmap, sp->line);
+            int raw_line = mk ? mk->src_line : sp->line;
+            if (raw_line <= preamble_lines) {
+                continue; /* generated preamble line */
+            }
+            LangRunMappedSpan m;
+            m.line = raw_line - preamble_lines;
+            m.addr = sp->addr;
+            m.len = sp->len;
+            if (sp->len > 0 && sp->sec >= 0 && (size_t)sp->sec < obj.n_secs && sec_out_off &&
+                sec_out_off[sp->sec] != (size_t)-1) {
+                m.byte_offset = sec_out_off[sp->sec] + (size_t)sp->sec_off;
+            } else {
+                m.byte_offset = 0;
+            }
+            mapped[n_mapped++] = m;
+        }
+        *spans_out = mapped;
+        *n_spans_out = n_mapped;
+        mapped = NULL; /* ownership transferred */
+    }
+
+    free(mapped);
+    free(sec_out_off);
+    sbuf_free(&map);
+    lang_asm_spans_free(&spans);
+    lang_obj_free(&obj);
+    diag_set_remap(NULL, NULL);
+    lang_trace_clear();
+    lang_ir_free(&ir);
+    lang_module_free(&mod);
+    lang_pool_free(pool);
+    if (!ok) {
+        bytes_out->len = 0;
+        if (bytes_out->data) {
+            bytes_out->data[0] = '\0';
+        }
+    }
     return ok;
 }

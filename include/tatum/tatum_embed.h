@@ -1,0 +1,222 @@
+/* Headless C11 embedding API (Phase 1, ADR-0281).
+ *
+ * Self-contained public surface for in-memory assembly, disassembly and
+ * offline flat-memory CPU execution. Depends only on C11 headers and
+ * <tatum/tatum.h>; no FILE* input, temporary files, stderr output, TTY, or
+ * host CPU execution is involved. Safe to compile from C++ or Emscripten
+ * glue with only the public include directory on the include path.
+ */
+#ifndef TATUM_TATUM_EMBED_H
+#define TATUM_TATUM_EMBED_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "tatum/tatum.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Disassembly reasons: values locked to LANG_DISASM_* in lang_disasm.h. */
+#define TATUM_EMBED_DISASM_OK 0
+#define TATUM_EMBED_DISASM_UNKNOWN 1
+#define TATUM_EMBED_DISASM_TRUNCATED 2
+#define TATUM_EMBED_DISASM_PREFIX_ONLY 3
+#define TATUM_EMBED_DISASM_UNENCODABLE 4
+
+/* Execution results: values locked to EXEC_* in exec.h. */
+#define TATUM_EMBED_EXEC_OK 0
+#define TATUM_EMBED_EXEC_UNSUPPORTED 1
+#define TATUM_EMBED_EXEC_TRUNCATED 2
+#define TATUM_EMBED_EXEC_BITS 3
+#define TATUM_EMBED_EXEC_HALTED 4
+#define TATUM_EMBED_EXEC_MEM_RANGE 5
+
+/* Register indices (locked to EXEC_* in exec.h). */
+#define TATUM_EMBED_REG_AX 0
+#define TATUM_EMBED_REG_CX 1
+#define TATUM_EMBED_REG_DX 2
+#define TATUM_EMBED_REG_BX 3
+#define TATUM_EMBED_REG_SP 4
+#define TATUM_EMBED_REG_BP 5
+#define TATUM_EMBED_REG_SI 6
+#define TATUM_EMBED_REG_DI 7
+#define TATUM_EMBED_REG_CS 8
+#define TATUM_EMBED_REG_DS 9
+#define TATUM_EMBED_REG_ES 10
+#define TATUM_EMBED_REG_SS 11
+#define TATUM_EMBED_REG_IP 12
+#define TATUM_EMBED_REG_FLAGS 13
+#define TATUM_EMBED_REG_R8 14
+#define TATUM_EMBED_REG_R9 15
+#define TATUM_EMBED_REG_R10 16
+#define TATUM_EMBED_REG_R11 17
+#define TATUM_EMBED_REG_R12 18
+#define TATUM_EMBED_REG_R13 19
+#define TATUM_EMBED_REG_R14 20
+#define TATUM_EMBED_REG_R15 21
+
+/* Flag bit positions (SDM Vol.1 3.4.3, locked to EXEC_F_*). */
+#define TATUM_EMBED_F_CF 0
+#define TATUM_EMBED_F_PF 2
+#define TATUM_EMBED_F_AF 4
+#define TATUM_EMBED_F_ZF 6
+#define TATUM_EMBED_F_SF 7
+#define TATUM_EMBED_F_TF 8
+#define TATUM_EMBED_F_IF 9
+#define TATUM_EMBED_F_DF 10
+#define TATUM_EMBED_F_OF 11
+
+/* Default flat memory size: 1 MiB + 64 KiB (covers VGA 0xA0000/0xB8000). */
+#define TATUM_EMBED_DEFAULT_MEM_SIZE 0x110000u
+
+/* ---------------- In-memory assembly ---------------- */
+
+typedef struct {
+    size_t struct_size;      /* 0 = current version, or sizeof via init */
+    int bits;                /* 0 = 16; otherwise 16, 32, or 64 */
+    uint64_t org;            /* origin address; 0 valid */
+    int syntax;              /* TATUM_SYNTAX_TATUM (0), NASM, ASM86, MASM */
+    const char *cpu_profile; /* NULL or "all" = unrestricted; else CPU/ISA name */
+    int max_diags;           /* 0 = TATUM_DEFAULT_MAX_ERRORS; <0 = unlimited */
+    const char *input_name;  /* diagnostic file name; NULL/"" -> "<embed>" */
+} TatumEmbedAsmOptions;
+
+typedef struct {
+    int line;           /* 1-based line in caller's original source */
+    uint64_t addr;      /* statement address */
+    uint32_t len;       /* emitted byte count (0 for non-emitting statements) */
+    size_t byte_offset; /* byte index into TatumEmbedAsmResult.bytes (0 if len == 0) */
+} TatumEmbedSpan;
+
+typedef struct {
+    int level;     /* TATUM_DIAG_ERROR / TATUM_DIAG_WARNING / TATUM_DIAG_NOTE */
+    char code[8];  /* NUL-terminated diagnostic code */
+    char *file;    /* owned by result; never NULL */
+    int line;      /* 1-based original source line; 0 for preamble/unknown */
+    int col;       /* column; 0 = unknown */
+    char *message; /* owned by result; NUL-terminated */
+} TatumEmbedDiag;
+
+typedef struct {
+    uint8_t *bytes; /* owned; NULL when empty or failed */
+    size_t n_bytes;
+    TatumEmbedSpan *spans; /* owned */
+    size_t n_spans;
+    TatumEmbedDiag *diags; /* owned; up to max_diags entries */
+    size_t n_diags;        /* entries stored in diags[] */
+    size_t n_diags_total;  /* total diagnostics delivered (including capped) */
+} TatumEmbedAsmResult;
+
+/* Initializes opt to defaults (bits=16, syntax=TATUM, max_diags=0). */
+void tatum_embed_asm_options_init(TatumEmbedAsmOptions *opt);
+
+/*
+ * Assembles NUL-terminated src in memory.
+ * Returns 0 on success (warnings allowed), 1 on assembly failure (diagnostics
+ * populated in out->diags), or -1 on C-argument contract error (out is zeroed
+ * and no diagnostic is emitted). cpu_profile is validated before formatting
+ * into the preamble, so embedded newlines/names cannot inject source lines.
+ * out owns all returned buffers/strings; release with tatum_embed_asm_result_free.
+ */
+int tatum_embed_assemble(const char *src, const TatumEmbedAsmOptions *opt,
+                         TatumEmbedAsmResult *out);
+
+/* Frees all buffers in result and zeroes *result. Safe on zeroed struct. */
+void tatum_embed_asm_result_free(TatumEmbedAsmResult *result);
+
+/* ---------------- Disassembly ---------------- */
+
+typedef struct {
+    char text[192]; /* mnemonic and operands (same contract as LangDisasmInsn) */
+    int len;        /* consumed byte count (> 0) */
+    int known;      /* 1 = decoded; 0 = db fallback */
+    int reason;     /* TATUM_EMBED_DISASM_* */
+    int rip_rel;    /* non-zero for 64-bit RIP-relative addressing */
+} TatumEmbedInsn;
+
+/*
+ * Decodes one instruction from buf at virtual address base and mode bits
+ * (16, 32, or 64). Returns consumed byte count (> 0), or 0 when avail == 0,
+ * pointers are NULL, or bits is not 16/32/64.
+ */
+int tatum_embed_disasm_one(const uint8_t *buf, size_t avail, int bits, uint64_t base,
+                           TatumEmbedInsn *out);
+
+/* ---------------- Offline flat-memory CPU execution ---------------- */
+
+typedef struct TatumEmbedCpu TatumEmbedCpu; /* opaque */
+
+typedef struct {
+    size_t struct_size;  /* 0 = current version, or sizeof via init */
+    int bits;            /* 0 = 16; otherwise 16, 32, or 64 */
+    uint64_t org;        /* initial IP and image load base */
+    size_t mem_size;     /* 0 = TATUM_EMBED_DEFAULT_MEM_SIZE; min 64 KiB */
+    uint64_t initial_sp; /* used when initial_sp_set != 0; otherwise engine default */
+    int initial_sp_set;
+} TatumEmbedCpuConfig;
+
+/*
+ * Per-step memory write event: old_byte is the value before the instruction
+ * and new_byte the value after it. Delivered synchronously on the calling
+ * thread after a successful step (only for changed bytes). Never called on
+ * failed steps, load_image, or host mem_write.
+ */
+typedef void (*TatumEmbedMemWriteFn)(void *user, uint64_t addr, uint8_t old_byte, uint8_t new_byte);
+
+void tatum_embed_cpu_config_init(TatumEmbedCpuConfig *cfg);
+
+/*
+ * Creates a CPU with a zero-initialized flat memory buffer (owned by handle).
+ * Returns NULL on invalid config (bits not 0/16/32/64, mem_size < 64 KiB,
+ * struct_size too new). mem_size == 0 defaults to TATUM_EMBED_DEFAULT_MEM_SIZE.
+ */
+TatumEmbedCpu *tatum_embed_cpu_create(const TatumEmbedCpuConfig *cfg);
+void tatum_embed_cpu_free(TatumEmbedCpu *cpu);
+
+/* Re-initializes registers/IP/flags/halted at org and keeps RAM contents. 0 ok / -1 NULL. */
+int tatum_embed_cpu_reset(TatumEmbedCpu *cpu, uint64_t org);
+
+/*
+ * Loads bytes at the current image base (org), sets image length and resets
+ * IP to org without altering other registers. All-or-nothing: returns -1
+ * and leaves memory unchanged if len does not fit inside mem_size.
+ */
+int tatum_embed_cpu_load_image(TatumEmbedCpu *cpu, const uint8_t *bytes, size_t len);
+
+/*
+ * Executes one instruction and returns TATUM_EMBED_EXEC_*.
+ * On any non-OK result, IP, registers, flags, and memory are unchanged.
+ */
+int tatum_embed_cpu_step(TatumEmbedCpu *cpu);
+const char *tatum_embed_exec_result_message(int result);
+
+/*
+ * Mode-width register access (0 ok / -1 invalid reg or out pointer):
+ * GPR 0..7 and R8..R15 use mode width (16/32/64); high_byte non-zero on regs
+ * 0..3 accesses AH/CH/DH/BH. GPR writes zero-extend to 64 bits. IP uses mode
+ * width; FLAGS and segment registers are 16 bits.
+ */
+int tatum_embed_cpu_reg_get(const TatumEmbedCpu *cpu, int reg, int high_byte, uint64_t *out);
+int tatum_embed_cpu_reg_set(TatumEmbedCpu *cpu, int reg, int high_byte, uint64_t value);
+
+/* Flag access: flag_get returns 0/1 or -1 on bad arg; flag_set returns 0 ok / -1 bad arg. */
+int tatum_embed_cpu_flag_get(const TatumEmbedCpu *cpu, int bit);
+int tatum_embed_cpu_flag_set(TatumEmbedCpu *cpu, int bit, int value);
+
+/* Bulk flat-memory access; bounds-checked and all-or-nothing. 0 ok / -1 error. */
+int tatum_embed_cpu_mem_read(const TatumEmbedCpu *cpu, uint64_t addr, uint8_t *dst, size_t len);
+int tatum_embed_cpu_mem_write(TatumEmbedCpu *cpu, uint64_t addr, const uint8_t *src, size_t len);
+
+int tatum_embed_cpu_halted(const TatumEmbedCpu *cpu);      /* 1/0, -1 on NULL */
+size_t tatum_embed_cpu_mem_size(const TatumEmbedCpu *cpu); /* 0 on NULL */
+
+/* fn == NULL disables callbacks. Re-entrant step() from callback is rejected. */
+void tatum_embed_cpu_set_mem_write_cb(TatumEmbedCpu *cpu, TatumEmbedMemWriteFn fn, void *user);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* TATUM_TATUM_EMBED_H */

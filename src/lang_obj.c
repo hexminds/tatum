@@ -127,21 +127,26 @@ void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type, i
 
 uint64_t align_up(uint64_t v, uint64_t a) { return (v + a - 1) / a * a; }
 
-void lang_obj_write_bin(const LangObj *obj, SBuf *out) {
+void lang_obj_write_bin_offsets(const LangObj *obj, SBuf *out, size_t *sec_out_off) {
+    if (sec_out_off) {
+        for (size_t i = 0; i < obj->n_secs; i++) {
+            sec_out_off[i] = (size_t)-1;
+        }
+    }
     if (!obj->bin_section_align) {
         for (size_t i = 0; i < obj->n_secs; i++) {
             const LangObjSection *s = &obj->secs[i];
             if (s->bytes.len > 0) {
+                if (sec_out_off) {
+                    sec_out_off[i] = out->len;
+                }
                 sbuf_putn(out, s->bytes.data, s->bytes.len);
             }
         }
         return;
     }
 
-    /* ADR-0082 D4：NASM bin 的节间零填充。地址游标从 org 起算但不写
-     * org 字节；nobits 节不占文件字节，也不推动游标（NASM 先把它们
-     * 从 progbits 链表摘走）。首节未显式写 align= 时保持 org 原址，
-     * 只有后续节才按 align 上取整；显式 align= 的首节按自身对齐抬。 */
+    /* ADR-0082 D4：NASM bin 的节间零填充。 */
     uint64_t addr = obj->org_base; /* 文件游标：最后真正写出的字节末尾 */
     uint64_t pend = obj->org_base; /* 布局游标：含零长节的对齐结果 */
     bool first = true;
@@ -151,21 +156,27 @@ void lang_obj_write_bin(const LangObj *obj, SBuf *out) {
             continue;
         }
         uint64_t a = s->align ? s->align : 1;
-        uint64_t start = (first && !s->align_declared) ? pend : align_up(pend, a);
+        uint64_t start_off = (first && !s->align_declared) ? pend : align_up(pend, a);
         if (s->size == 0) {
-            /* 零长节推进布局游标但不写字节：pad 留给后面第一个非空节。 */
-            pend = start;
+            pend = start_off;
             first = false;
             continue;
         }
-        for (uint64_t pad = start - addr; pad > 0; pad--) {
+        for (uint64_t pad = start_off - addr; pad > 0; pad--) {
             sbuf_putc(out, 0);
         }
         if (s->bytes.len > 0) {
+            if (sec_out_off) {
+                sec_out_off[i] = out->len;
+            }
             sbuf_putn(out, s->bytes.data, s->bytes.len);
         }
-        addr = start + s->size;
+        addr = start_off + s->size;
         pend = addr;
         first = false;
     }
+}
+
+void lang_obj_write_bin(const LangObj *obj, SBuf *out) {
+    lang_obj_write_bin_offsets(obj, out, NULL);
 }

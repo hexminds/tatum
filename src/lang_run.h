@@ -41,4 +41,23 @@ void lang_run_image_free(LangRunImage *img);
  * （诊断已经当前诊断上下文上报，img 保持空状态）。 */
 bool lang_run_image(const char *name, const char *src, LangRunImage *img);
 
+/* 内存装配导出的一条源映射记录（ADR-0281）。 */
+typedef struct {
+    int line;           /* 减去前导行后的调用方原始源行（>= 1） */
+    uint64_t addr;      /* 语句地址 */
+    uint32_t len;       /* 写出的字节数 */
+    size_t byte_offset; /* 在 flat binary 输出缓冲中的字节下标 */
+} LangRunMappedSpan;
+
+/*
+ * 带 TatumOptions 的内存 flat-binary 装配（内部接口，ADR-0281）：
+ * 与 lang_run_text 共享 lopt/aopt 设置与 lang_srcmap，两端都在内存，
+ * 不调用 outfile_* 文件写出。成功返回 true，bytes_out 填入产物，
+ * *spans_out 返回 malloc 数组（调用方 free()，可为空），*n_spans_out
+ * 为条数（不含前导 preamble_lines 行及映射到 <= preamble_lines 的语句）。
+ */
+bool lang_run_image_opts(const char *name, const char *text, const TatumOptions *opt,
+                         const TatumPragmas *pragmas, int preamble_lines, SBuf *bytes_out,
+                         LangRunMappedSpan **spans_out, size_t *n_spans_out);
+
 #endif /* TATUM_LANG_RUN_H */

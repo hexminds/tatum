@@ -954,6 +954,7 @@ static void collect_spans(const Asm *a, const LangObj *obj, const LangIr *ir, La
 
         sp.line = ir->v[i].line;
         sp.sec = r->sec;
+        sp.sec_off = r->b_off;
         sp.addr = 0;
         sp.len = 0;
         sp.bytes = NULL;

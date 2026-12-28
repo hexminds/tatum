@@ -242,7 +242,7 @@ bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
         }
         /* `%line` 的报告偏移只作用于文件源（宏体行沿用定义处行号） */
         int shown = line_no;
-        if (src->fp) {
+        if (src->fp || src->track_line_off) {
             shown += pp->line_off;
         }
         pp->cur_path = src->file;
@@ -258,7 +258,7 @@ bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
         }
         exec_line(pp, src, pp->line_file ? pp->line_file : src->file, shown, def_line, text,
                   in_macro_body, depth);
-        if (src->fp) {
+        if (src->fp || src->track_line_off) {
             pp->line_off += pp->line_inc - 1;
         }
         free(text);
@@ -808,11 +808,9 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no, int def_l
 }
 
 /* 执行一个已打开的输入流（文件或标准输入），不负责关闭 */
-static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
+static void pp_do_src_body(PP *pp, Src *src, const char *name) {
     size_t base = pp->n_cond;
     size_t mbase = masm_cond_depth(pp);
-    /* `%line` 的作用域是本文件：进来清零，出去把调用方的状态还回去
-     * （`%include` 就是这样嵌套的，ADR-0078 D6） */
     int save_off = pp->line_off;
     int save_inc = pp->line_inc;
     char *save_file = pp->line_file;
@@ -821,27 +819,28 @@ static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     pp->line_inc = 1;
     pp->line_file = NULL;
     pp->cur_path = name;
-    Src src;
-    LexRules rules = pp_rules(pp);
-    src_init_file(&src, fp, name, &rules, pp->read_buffer);
-    exec_source(pp, &src, false, 0);
-    src_destroy(&src);
+    exec_source(pp, src, false, 0);
+    src_destroy(src);
     free(pp->line_file);
     pp->line_off = save_off;
     pp->line_inc = save_inc;
     pp->line_file = save_file;
     pp->cur_path = save_path;
-    /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出；
-     * %fatal 已终止处理时静默丢弃并保留栈一致。 */
     if (pp->fatal) {
         pp->n_cond = base;
     } else {
         cond_check_base(pp, base);
     }
-    /* MASM 的条件块同样不得跨文件（ADR-0231 D3） */
     if (pp->masm) {
         masm_cond_check_base(pp, mbase);
     }
+}
+
+static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
+    Src src;
+    LexRules rules = pp_rules(pp);
+    src_init_file(&src, fp, name, &rules, pp->read_buffer);
+    pp_do_src_body(pp, &src, name);
 }
 
 bool pp_do_file(PP *pp, const char *path) {
@@ -992,6 +991,62 @@ static void preproc_collect_incbin_deps(PP *pp, const char *src_file, const char
     }
 }
 
+static void pp_apply_options(PP *pp, const TatumOptions *opt) {
+    if (opt) {
+        if (opt->preproc.prefix) {
+            pp->prefix = opt->preproc.prefix;
+        }
+        if (opt->preproc.comments && opt->preproc.n_comments > 0) {
+            int n = opt->preproc.n_comments;
+            if (n > TATUM_MAX_COMMENTS) {
+                n = TATUM_MAX_COMMENTS;
+            }
+            for (int i = 0; i < n; i++) {
+                pp->comments[i] = opt->preproc.comments[i];
+            }
+            pp->n_comments = n;
+        } else if (opt->preproc.comment) {
+            /* 仅改写首条行注释规则（库调用方的兼容入口） */
+            int idx = -1;
+            for (int i = 0; i < pp->n_comments; i++) {
+                if (!pp->comments[i].is_block) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0 && pp->n_comments < TATUM_MAX_COMMENTS) {
+                idx = pp->n_comments++;
+                memset(&pp->comments[idx], 0, sizeof pp->comments[idx]);
+                pp->comments[idx].is_block = 0;
+                pp->comments[idx].keep = 1;
+            }
+            if (idx >= 0) {
+                pp->comments[idx].start[0] = opt->preproc.comment;
+                pp->comments[idx].start[1] = '\0';
+            }
+        }
+        pp->comment_keep_priority = opt->preproc.comment_keep_priority;
+        pp->whitespace_preserve = opt->preproc.whitespace_preserve;
+        pp->empty_ws_drop = opt->preproc.empty_ws_drop;
+        pp->comment_nesting = opt->preproc.comment_nesting;
+        pp->read_buffer = opt->preproc.read_buffer; /* 0 保持按行路径 */
+        if (opt->preproc.max_depth > 0) {
+            pp->max_depth = opt->preproc.max_depth;
+        }
+        if (opt->preproc.max_include > 0) {
+            pp->max_include = opt->preproc.max_include;
+        }
+        if (opt->preproc.max_rep > 0) {
+            pp->max_rep = opt->preproc.max_rep;
+        }
+        pp_set_include_dirs(pp, opt->preproc.include_dirs, opt->preproc.n_include_dirs);
+        pp->line_markers = opt->preproc.emit_line_markers != 0;
+        for (int i = 0; i < opt->preproc.n_defines; i++) {
+            pp_define_cmdline(pp, opt->preproc.defines[i]);
+        }
+    }
+}
+
 int preproc_run_stream_into(FILE *in, const char *input_name, const char *output, FILE *sink,
                             SBuf *sink_mem, const TatumOptions *opt, int pass,
                             TatumPragmas *pragmas, PreprocIncbinResolver incbin_resolver) {
@@ -1061,59 +1116,7 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
                     input_name && input_name[0] ? input_name : "<stdin>");
         sbuf_puts(&listing, "; text preprocessor\n");
     }
-    if (opt) {
-        if (opt->preproc.prefix) {
-            pp.prefix = opt->preproc.prefix;
-        }
-        if (opt->preproc.comments && opt->preproc.n_comments > 0) {
-            int n = opt->preproc.n_comments;
-            if (n > TATUM_MAX_COMMENTS) {
-                n = TATUM_MAX_COMMENTS;
-            }
-            for (int i = 0; i < n; i++) {
-                pp.comments[i] = opt->preproc.comments[i];
-            }
-            pp.n_comments = n;
-        } else if (opt->preproc.comment) {
-            /* 仅改写首条行注释规则（库调用方的兼容入口） */
-            int idx = -1;
-            for (int i = 0; i < pp.n_comments; i++) {
-                if (!pp.comments[i].is_block) {
-                    idx = i;
-                    break;
-                }
-            }
-            if (idx < 0 && pp.n_comments < TATUM_MAX_COMMENTS) {
-                idx = pp.n_comments++;
-                memset(&pp.comments[idx], 0, sizeof pp.comments[idx]);
-                pp.comments[idx].is_block = 0;
-                pp.comments[idx].keep = 1;
-            }
-            if (idx >= 0) {
-                pp.comments[idx].start[0] = opt->preproc.comment;
-                pp.comments[idx].start[1] = '\0';
-            }
-        }
-        pp.comment_keep_priority = opt->preproc.comment_keep_priority;
-        pp.whitespace_preserve = opt->preproc.whitespace_preserve;
-        pp.empty_ws_drop = opt->preproc.empty_ws_drop;
-        pp.comment_nesting = opt->preproc.comment_nesting;
-        pp.read_buffer = opt->preproc.read_buffer; /* 0 保持按行路径 */
-        if (opt->preproc.max_depth > 0) {
-            pp.max_depth = opt->preproc.max_depth;
-        }
-        if (opt->preproc.max_include > 0) {
-            pp.max_include = opt->preproc.max_include;
-        }
-        if (opt->preproc.max_rep > 0) {
-            pp.max_rep = opt->preproc.max_rep;
-        }
-        pp_set_include_dirs(&pp, opt->preproc.include_dirs, opt->preproc.n_include_dirs);
-        pp.line_markers = opt->preproc.emit_line_markers != 0;
-        for (int i = 0; i < opt->preproc.n_defines; i++) {
-            pp_define_cmdline(&pp, opt->preproc.defines[i]);
-        }
-    }
+    pp_apply_options(&pp, opt);
 
     if ((emit_deps || collect_md_deps) && input_name && strcmp(input_name, "<stdin>") != 0) {
         /* 主输入文件本身也是依赖项；%include 另由 pp_do_file 记录 */
@@ -1245,5 +1248,206 @@ int preproc_run_stream_into(FILE *in, const char *input_name, const char *output
         }
     }
     sbuf_free(&listing);
+    return ok ? 0 : 1;
+}
+
+/* ---------------- memory-text top-level preproc input (ADR-0281) ---------------- */
+
+/* Mirrors read_logical_line_line on pre-split physical lines (no FILE*). */
+static bool mem_next_logical_line(const char *const *phys, size_t n_phys, size_t *pos, int *cur,
+                                  SBuf *out, int *start) {
+    out->len = 0;
+    if (out->data) {
+        out->data[0] = '\0';
+    }
+    *start = *cur + 1;
+    bool first = true;
+
+    for (;;) {
+        bool eof = false;
+        if (*pos >= n_phys) {
+            eof = true;
+        } else {
+            sbuf_putn(out, phys[*pos], strlen(phys[*pos]));
+            (*pos)++;
+            (*cur)++;
+        }
+        while (out->len > 0 &&
+               (out->data[out->len - 1] == '\n' || out->data[out->len - 1] == '\r')) {
+            out->data[--out->len] = '\0';
+        }
+        if (eof) {
+            if (first && out->len == 0) {
+                return false;
+            }
+            return true;
+        }
+        if (out->len > 0 && out->data[out->len - 1] == '\\') {
+            out->data[--out->len] = '\0';
+            first = false;
+            continue;
+        }
+        return true;
+    }
+}
+
+static bool pp_process_mem_text(PP *pp, const char *text, const char *name) {
+    char **phys = NULL;
+    size_t n_phys = 0, cap_phys = 0;
+    const char *p = text ? text : "";
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        size_t len = nl ? (size_t)(nl - p) : strlen(p);
+        if (len > 0 && p[len - 1] == '\r') {
+            len--;
+        }
+        if (n_phys == cap_phys) {
+            cap_phys = cap_phys ? cap_phys * 2 : 64;
+            char **np = (char **)realloc(phys, cap_phys * sizeof(*np));
+            if (!np) {
+                for (size_t i = 0; i < n_phys; i++) {
+                    free(phys[i]);
+                }
+                free(phys);
+                diag_oom();
+                return false;
+            }
+            phys = np;
+        }
+        char *line = (char *)malloc(len + 1);
+        if (!line) {
+            for (size_t i = 0; i < n_phys; i++) {
+                free(phys[i]);
+            }
+            free(phys);
+            diag_oom();
+            return false;
+        }
+        memcpy(line, p, len);
+        line[len] = '\0';
+        phys[n_phys++] = line;
+        if (!nl) {
+            break;
+        }
+        p = nl + 1;
+    }
+
+    char **lines = NULL;
+    int *lnums = NULL;
+    size_t n_rec = 0, cap_rec = 0;
+    size_t pos = 0;
+    int cur = 0;
+    LexRules rules = pp_rules(pp);
+
+    for (;;) {
+        SBuf first_buf, next_buf, rec;
+        sbuf_init(&first_buf);
+        sbuf_init(&next_buf);
+        sbuf_init(&rec);
+        int start = 0;
+        if (!mem_next_logical_line((const char *const *)phys, n_phys, &pos, &cur, &first_buf,
+                                   &start)) {
+            sbuf_free(&first_buf);
+            sbuf_free(&next_buf);
+            sbuf_free(&rec);
+            break;
+        }
+        sbuf_putn(&rec, first_buf.data ? first_buf.data : "", first_buf.len);
+        TokVec probe;
+        tv_init(&probe);
+        LexState st;
+        memset(&st, 0, sizeof st);
+        bool complete = lexer_feed(&st, &rules, name, start, first_buf.data ? first_buf.data : "",
+                                   true, &probe);
+        while (!complete) {
+            int nstart = 0;
+            if (!mem_next_logical_line((const char *const *)phys, n_phys, &pos, &cur, &next_buf,
+                                       &nstart)) {
+                break;
+            }
+            sbuf_putc(&rec, '\n');
+            sbuf_putn(&rec, next_buf.data ? next_buf.data : "", next_buf.len);
+            complete = lexer_feed(&st, &rules, name, nstart, next_buf.data ? next_buf.data : "",
+                                  true, &probe);
+        }
+        tv_free(&probe);
+        sbuf_free(&first_buf);
+        sbuf_free(&next_buf);
+
+        if (n_rec == cap_rec) {
+            size_t ncap = cap_rec ? cap_rec * 2 : 64;
+            char **nl = (char **)malloc(ncap * sizeof(*nl));
+            int *nlnums = (int *)malloc(ncap * sizeof(*nlnums));
+            if (!nl || !nlnums) {
+                free(nl);
+                free(nlnums);
+                for (size_t i = 0; i < n_rec; i++) {
+                    free(lines[i]);
+                }
+                free(lines);
+                free(lnums);
+                for (size_t i = 0; i < n_phys; i++) {
+                    free(phys[i]);
+                }
+                free(phys);
+                sbuf_free(&rec);
+                diag_oom();
+                return false;
+            }
+            if (n_rec > 0) {
+                memcpy(nl, lines, n_rec * sizeof(*nl));
+                memcpy(nlnums, lnums, n_rec * sizeof(*nlnums));
+            }
+            free(lines);
+            free(lnums);
+            lines = nl;
+            lnums = nlnums;
+            cap_rec = ncap;
+        }
+        lines[n_rec] = str_dup(rec.data ? rec.data : "");
+        lnums[n_rec] = start;
+        n_rec++;
+        sbuf_free(&rec);
+    }
+
+    for (size_t i = 0; i < n_phys; i++) {
+        free(phys[i]);
+    }
+    free(phys);
+
+    Src src;
+    src_init_lines(&src, (const char *const *)lines, lnums, n_rec, 1, name);
+    src.track_line_off = 1;
+    pp->include_depth = 0;
+    pp_do_src_body(pp, &src, name);
+
+    for (size_t i = 0; i < n_rec; i++) {
+        free(lines[i]);
+    }
+    free(lines);
+    free(lnums);
+    return diag_error_count() == 0;
+}
+
+int preproc_run_mem_into(const char *src_text, const char *input_name, SBuf *sink_mem,
+                         const TatumOptions *opt, int pass, TatumPragmas *pragmas) {
+    if (!sink_mem) {
+        return 1;
+    }
+    diag_reset();
+
+    PP pp;
+    pp_init(&pp, NULL);
+    pp.out_mem = sink_mem;
+    pp_set_output_format(&pp, opt ? tatum_format_name(opt->output.format) : "bin");
+    pp_set_pass(&pp, pass);
+    pp_set_masm(&pp,
+                opt && (opt->syntax == TATUM_SYNTAX_MASM || opt->syntax == TATUM_SYNTAX_ASM86));
+    pp_set_pragmas(&pp, pragmas);
+    pp_apply_options(&pp, opt);
+
+    const char *name = (input_name && input_name[0]) ? input_name : "<embed>";
+    bool ok = pp_process_mem_text(&pp, src_text, name);
+    pp_destroy(&pp);
     return ok ? 0 : 1;
 }

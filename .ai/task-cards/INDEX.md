@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 471 张：Confirmed 235、Done 177、Completed 57、Complete 1、Draft 1。
+> 收录 472 张：Confirmed 235、Done 178、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
@@ -246,7 +246,7 @@
 | TC-459 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree | L1 | 2026-12-28 | [TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md](TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) |
 | TC-469 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present | L0 | 2026-12-28 | [TC-469-macho-bss-linkedit-overlap.md](TC-469-macho-bss-linkedit-overlap.md) |
 
-### Done（177）
+### Done（178）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -427,6 +427,7 @@
 | TC-472 | Fix Mach-O PC32 addend writeback for RIP-relative operands with trailing immediates | L0 | 2026-12-28 | [TC-472-macho-pc32-addend-tail.md](TC-472-macho-pc32-addend-tail.md) |
 | TC-473 | Eliminate redundant full test runs via --gates-only and .verify_stamp.json cache | L1 | 2026-12-28 | [TC-473-verify-gates-only-and-stamp-cache.md](TC-473-verify-gates-only-and-stamp-cache.md) |
 | TC-474 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md | L1 | 2026-12-28 | [TC-474-auto-status-board.md](TC-474-auto-status-board.md) |
+| TC-475 | Headless C11 embedding API Phase 1 (tatum_embed target, in-memory asm/disasm, flat-memory ExecCpu and write tracking) | L2 | 2026-12-28 | [TC-475-headless-c11-embedding-api-phase1.md](TC-475-headless-c11-embedding-api-phase1.md) |
 
 ### Completed（57）
 
