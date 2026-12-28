@@ -5,7 +5,7 @@
 # 上报诊断（tatum_preproc），故归到预处理器层。
 # <test>:<lib> 的冒号形式沿用 gen_test_docs.py 识别 foreach 用例名的约定
 # （取冒号前的名字部分）。
-foreach(t test_strutil:tatum_util test_lexer:tatum_preproc test_lang_pool:tatum_util test_lang_lexer:tatum_asm test_lang_doc:tatum_asm test_lang_parser:tatum_asm test_lang_exec:tatum_asm test_lang_symbol:tatum_asm test_lang_asm_data:tatum_asm test_lang_asm_expr:tatum_asm test_lang_asm_symbol:tatum_asm test_lang_asm_reloc:tatum_asm test_expr:tatum_preproc test_macro:tatum_preproc test_expand:tatum_preproc test_diag:tatum_pipeline test_directives:tatum_preproc test_lang_obj:tatum_asm test_lang_omf:tatum_asm test_lang_disasm:tatum_asm test_theme:tatum_util test_lineedit:tatum_util test_console:tatum_util test_exec:tatum_asm test_tatum_embed:tatum_embed)
+foreach(t test_strutil:tatum_util test_lexer:tatum_preproc test_lang_pool:tatum_util test_lang_lexer:tatum_asm test_lang_doc:tatum_asm test_lang_parser:tatum_asm test_lang_exec:tatum_asm test_lang_symbol:tatum_asm test_lang_asm_data:tatum_asm test_lang_asm_expr:tatum_asm test_lang_asm_symbol:tatum_asm test_lang_asm_reloc:tatum_asm test_lang_asm_cfi:tatum_asm test_expr:tatum_preproc test_macro:tatum_preproc test_expand:tatum_preproc test_diag:tatum_pipeline test_directives:tatum_preproc test_lang_obj:tatum_asm test_lang_omf:tatum_asm test_lang_disasm:tatum_asm test_theme:tatum_util test_lineedit:tatum_util test_console:tatum_util test_exec:tatum_asm test_tatum_embed:tatum_embed)
     string(REPLACE ":" ";" _parts "${t}")
     list(GET _parts 0 name)
     list(GET _parts 1 lib)
@@ -33,7 +33,8 @@ set(TATUM_LINK_TEST_SOURCES
     ${PROJECT_SOURCE_DIR}/src/link/link_bin.c
     ${PROJECT_SOURCE_DIR}/src/link/link_sha256.c
     ${PROJECT_SOURCE_DIR}/src/link/link_script.c
-    ${PROJECT_SOURCE_DIR}/src/link/link_export.c)
+    ${PROJECT_SOURCE_DIR}/src/link/link_export.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_ehframe.c)
 foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn test_link_macho test_link_macho_dyn test_link_omf test_link_bin test_link_script test_link_export)
     add_executable(${t} ${t}.c ${TATUM_LINK_TEST_SOURCES})
     target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/link)

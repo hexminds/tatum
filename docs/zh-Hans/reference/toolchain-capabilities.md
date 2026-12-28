@@ -1,7 +1,7 @@
 ---
 title: Tatum 工具链能力现状
 doc_id: REF-TOOLCHAINS
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -66,8 +66,9 @@ Tatum 本身就是工具链（汇编器、链接器、归档器、符号检查�
 
 - `-E` 输出 `%` 展开文本；`-M` 输出 `%include` 依赖；`--no-preprocess` 直接汇编已展开的 `.pp` 输入（两阶段流程，带 `%line` 标记）。
 - 原生 `#` 元指令在词法器中被禁用（`meta_enabled = 0`）；按 ADR-0074，`#` 仍是合法标识符字符。
+- `.cfi_*` 调用帧指令（ADR-0282 D2/D3）：`.cfi_startproc`/`.cfi_endproc`、`.cfi_def_cfa*`、`.cfi_offset`、`.cfi_register`、`.cfi_restore`、`.cfi_remember_state`/`.cfi_restore_state` 在 `-f elf32`/`-f elf64` 对象中生成 ELF `.eh_frame` 节；其他格式与非法用法报 `AS301`。
 
-权威出处：ADR-0074、ADR-0260；[`design-frontends.md`](../design-frontends.md)。
+权威出处：ADR-0074、ADR-0260、ADR-0282；[`design-frontends.md`](../design-frontends.md)。
 
 ### 3.3 MASM 兼容方言 — `--syntax=masm`
 
@@ -107,7 +108,7 @@ Tatum 本身就是工具链（汇编器、链接器、归档器、符号检查�
 
 - `--target=kex` 由 AMD64 COFF 对象生成静态 KEX v2 可执行文件（需 `--image-base` 与 `-e`）。
 - `--oformat=binary` 仅由 ELF 或 COFF 对象生成扁平原始镜像（无头部），镜像基址为 `0`。
-- `-g` / `--emit-symtab` 为静态 64 位 ELF 输出生成符号表。
+- `-g` / `--emit-symtab` 为静态 ELF64/ELF32 透传调试信息（`.symtab`/`.strtab` + `.debug_*`）、为静态 PE32+/PE32 透传 `.debug$S`/`.debug$T`；动态、Mach-O、OMF、KEX 与 binary 输出仍被拒绝（ADR-0247、ADR-0282 D6/D7/D9）。来自 `.cfi_*` 的 ELF `.eh_frame` 节会被合并并对重复 CIE 去重（ADR-0282 D4）。
 - `-T`/`--script` 选择声明式链接脚本子集（静态 ELF64/ELF32 或 `--oformat=binary`）；`--keep-section` 保留指定节并合成 `__start_<stem>`/`__stop_<stem>` 边界符号（ADR-0279）。
 - `-shared`（PE DLL 带 `.edata` 导出，或 ELF64 `ET_DYN` 共享对象）、`-pie`（ELF64 `ET_DYN` 可执行文件）、`--reloc`（PE `.reloc` ASLR 表）、`--export`/`--def`（导出列表）与 `--soname`（ELF `DT_SONAME`）覆盖 P30 Batch 3B（ADR-0280）；`LK034`/`LK035` 报告非法导出定义与不支持的动态重定位。
 

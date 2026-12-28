@@ -233,11 +233,11 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
         map[i].out = -1;
     }
 
-    /* --section-first / --keep-section / -T / -g 需要真实节名时解析段名字符串表。 */
+    /* 真实节名无条件解析（与 ELF64 读路径一致）：--section-first /
+     * --keep-section / -T / -g 需要它，ADR-0282 的 .eh_frame 保留名也需要。 */
     const uint8_t *shstr = NULL;
     size_t shstr_size = 0;
-    if (img->n_section_first > 0 || img->n_keep_section > 0 || img->script_mode ||
-        img->emit_debug) {
+    {
         uint16_t shstrndx = link_rd16(data + 50);
         if (shstrndx != 0 && shstrndx < shnum &&
             in_range(shoff, (size_t)shstrndx * shentsize + shentsize, len)) {
@@ -302,6 +302,42 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
         map[i].size = size;
     }
 
+    /* 1b. 调试节映射（ADR-0247 D4 / ADR-0282 D6）：-g 时保留非可分配的
+     * .debug_* PROGBITS 节，其 .rel/.rela.debug_* 在重定位阶段按常规流程应用。 */
+    if (img->emit_debug) {
+        for (uint16_t i = 1; i < shnum; i++) {
+            const uint8_t *sh = data + shoff + (size_t)i * shentsize;
+            if (sh32_type(sh) != ELF_SHT_PROGBITS || (sh32_flags(sh) & ELF_SHF_ALLOC)) {
+                continue;
+            }
+            const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
+            if (!in_name || strncmp(in_name, ".debug_", 7) != 0) {
+                continue;
+            }
+            uint32_t size = sh32_size(sh);
+            if (!in_range(sh32_off(sh), size, len)) {
+                diag_error_c("LK012", src, 0, "debug section '%s' is out of range", in_name);
+                free(map);
+                return false;
+            }
+            int out = link_section_find_or_add(img, in_name, 0, 1, false);
+            if (out < 0) {
+                free(map);
+                return false;
+            }
+            img->secs[out].debug = true;
+            uint64_t base = link_align_up((uint32_t)img->secs[out].size, 1);
+            if (!link_section_append(img, out, data + sh32_off(sh), size, 1)) {
+                diag_error_c("LK012", src, 0, "cannot merge debug section '%s'", in_name);
+                free(map);
+                return false;
+            }
+            map[i].out = out;
+            map[i].base = base;
+            map[i].size = size;
+        }
+    }
+
     /* 2. 符号表。 */
     int symtab = -1;
     for (uint16_t i = 1; i < shnum; i++) {
@@ -364,6 +400,8 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
         int linkbind = bind == ELF_STB_WEAK ? 2 : bind == ELF_STB_GLOBAL ? 1 : 0;
         char *key = NULL;
         int idx = -1;
+        int dsec = -1;
+        uint64_t doff = 0;
         if (shndx == ELF_SHN_UNDEF) {
             if (!sname[0]) {
                 continue;
@@ -371,6 +409,8 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
             key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
             idx = link_sym_add(img, key, -1, 0, linkbind, false);
         } else if (shndx == ELF_SHN_ABS) {
+            dsec = -2;
+            doff = value;
             key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
             idx = link_sym_add(img, key, -2, value, linkbind, linkbind != 2);
         } else if (shndx == ELF_SHN_COMMON) {
@@ -382,9 +422,13 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
                 diag_error_c("LK012", src, 0, "common symbol '%s' is too large", sname);
                 goto fail;
             }
+            dsec = bss;
+            doff = base;
             key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
             idx = link_sym_add(img, key, bss, base, linkbind != 2 ? 1 : 2, linkbind != 2);
         } else if (shndx < shnum && map[shndx].out >= 0) {
+            dsec = map[shndx].out;
+            doff = map[shndx].base + value;
             key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
             idx = link_sym_add(img, key, map[shndx].out, map[shndx].base + value, linkbind,
                                linkbind != 2);
@@ -396,6 +440,9 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
             goto fail;
         }
         sym_set_type(img, idx, type);
+        if (img->emit_debug && sname[0]) {
+            link_dbg_sym_add(img, sname, dsec, doff, linkbind, (int)type, size);
+        }
         sym_names[i] = key;
     }
 

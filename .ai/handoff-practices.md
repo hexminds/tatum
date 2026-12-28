@@ -617,3 +617,5 @@
 - **`tests/gen_diag_codes.py` 有僵尸码检查：新增诊断码必须先有调用点再生成**：只往 `src/diag_codes.def` 加一行（无 `diag_error_c` 调用）时生成器报 `FAIL 僵尸码（无任何调用点使用）` 并拒绝写出表与 `docs/diagnostics.md`；先把代码里的调用点写完，再跑 `python tests/gen_diag_codes.py`（`--check` 应报 `OK N 个码 / 覆盖率 X/X`）。出处：SESSION-20261229-03（TC-464 的 LK034/LK035）。
 
 - **共享内部结构体（如 `LinkImage`）加字段后若只增量构建了单个目标，其它测试二进制是旧布局**：本次只 `python tools/build.py -t tatum-link` 后跑 ctest，6 个 link 单元测试失败/崩（rc=3 或 SEGFAULT），`python tools/build.py` 还显示 `ninja: no work to do`；`Remove-Item -Recurse -Force build\debug` 后重建，15/15 全绿。判据与处理同 TC-475 清理构建树条目：改共享内部结构体后一律清树重建再信测试结果。出处：SESSION-20261229-03（TC-464）。
+
+- **给 `src/link/` 新增编译单元后，除了 `src/CMakeLists.txt`，还要同步 `tests/unit/CMakeLists.txt` 的 `TATUM_LINK_TEST_SOURCES`**：链接器单元测试直接把 `src/link/*.c` 编进每个 `test_link_*` 可执行文件；只加进 `tatum-link` 目标时，`link_elf_out.c` 引用新符号（如 `link_ehframe_merge`）会让所有 `test_link_*` 在链接阶段报 `LNK2019`/`undefined reference`，而 `tatum-link.exe` 本身构建成功。判据：构建日志里只有 `tests/unit/test_link_*.exe` 失败且报新符号未定义。出处：SESSION-20261229-05（TC-465 的 `link_ehframe.c`）。

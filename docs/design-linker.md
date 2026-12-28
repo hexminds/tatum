@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -21,7 +21,7 @@ source_of_truth: true
 - ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`, bound eagerly; only functions are imported (data and TLS symbols report `LK017`).
 - Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`, or to the SDK TAPI text stub `libSystem.B.tbd` when that dylib is not on disk (macOS 11+, ADR-0273); undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
 - Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
-- Not doing: debug-info passthrough beyond the ELF64 `-g` path (§21), exception/unwind tables, incremental linking, ASLR, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads.
+- Not doing: debug-info passthrough beyond the `-g` paths of §21/§26 (Mach-O `-g` deferred, ADR-0282 D8), PE CFI-to-UNWIND_INFO mapping, `.eh_frame_hdr`/personality/LSDA (ADR-0282 D5/D11), incremental linking, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads. ASLR is opt-in (§25); PE exception/unwind tables come from the MASM `PROC FRAME` path.
 
 ## 2. Modules and data flow
 
@@ -35,6 +35,7 @@ source_of_truth: true
 | `src/link/link_elf.c` | ELF64/ELF32 ET_REL section/symbol/RELA/REL reading, merge by flags |
 | `src/link/link_elf_dyn.c` | ELF64/ELF32 ET_DYN export-table reading, PLT imports and dynamic-section sizing |
 | `src/link/link_elf_out.c` | ELF64/ELF32 layout, relocations, program/section headers and file writing |
+| `src/link/link_ehframe.c` | `.eh_frame` merge: CIE dedup and FDE CIE-pointer rewrite (ADR-0282 D4) |
 | `src/link/link_macho.c` | Mach-O 64/32 MH_OBJECT section/symbol/relocation reading and merging |
 | `src/link/link_macho_dyn.c` | Mach-O MH_DYLIB export reading, `__stubs`/`__got` imports |
 | `src/link/link_macho_out.c` | MH_EXECUTE layout, bind opcodes, ad-hoc signature and writing |
@@ -178,10 +179,11 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   tables directly. The 32-bit OMF `.lib` is a Microsoft Library static library
   (§17), not a COFF import library.
 - COFF static `.lib` archives (§18, ADR-0238), ELF64 static `.a` archives (§22, ADR-0248) and ELF32
-  static `.a` archives (ADR-0270 Slice B) are supported, and ELF64 static linking supports `-g` DWARF
-  passthrough (§21, ADR-0247). Still unsupported: PE/Mach-O/ELF32 debug-info passthrough and PE
-  exception/unwind tables (`.pdata`/`.xdata`); 16-bit OMF Microsoft Library reading is in §16 (D14),
-  32-bit in §17.
+  static `.a` archives (ADR-0270 Slice B) are supported; `-g` debug passthrough works for static
+  ELF64/ELF32 (DWARF, §21/§26) and static PE32+/PE32 (CodeView `.debug$S`/`.debug$T`, §26, ADR-0282
+  D6/D7), and ELF `.eh_frame` from `.cfi_*` is merged (§26, ADR-0282 D4). Still unsupported: Mach-O
+  `-g` passthrough (ADR-0282 D8) and PE CFI-to-UNWIND_INFO mapping (ADR-0282 D5; PE unwind stays on
+  the MASM `PROC FRAME` path); 16-bit OMF Microsoft Library reading is in §16 (D14), 32-bit in §17.
 - Empty sections are not written to PE; `SECTION` relocations referencing an empty section have no practical meaning.
 - Supports x86-64, i386, 16-bit OMF (output MZ EXE or `.COM`) and 32-bit
   OMF (output PE32); see §16 for the 16-bit batch scope, §17 for 32-bit.
@@ -602,8 +604,10 @@ COFF64/COFF32 inputs. There are no headers, section tables, or symbol tables: `i
 
 ## 21. ELF64 `.symtab`/`.strtab` and DWARF `.debug_*` passthrough (TC-393 / ADR-0247)
 
-`-g` / `--emit-symtab` (synonyms, no value) is opt-in on `tatum-link` for **static ELF64
-`ET_EXEC`** only. Default is off, so every existing output is byte-identical without the flag.
+`-g` / `--emit-symtab` (synonyms, no value) is opt-in on `tatum-link`. This section records the
+original ELF64-only contract (ADR-0247); ADR-0282 (§26) widens the same flag to static ELF32 and
+static PE32+/PE32 and keeps the rules below for ELF64. Default is off, so every existing output is
+byte-identical without the flag.
 
 - **Input side (ELF64 reader, under `emit_debug`)**: a second pass after the alloc-section pass maps
   each input section whose real name starts with `.debug_` (`SHT_PROGBITS`, non-`SHF_ALLOC`) as a
@@ -622,8 +626,10 @@ COFF64/COFF32 inputs. There are no headers, section tables, or symbol tables: `i
   with `st_value = image_base + sec->rva + off` (defined) / `off` (abs) / `0` (undef) and
   `st_shndx` = the output section-header index (or `SHN_ABS`/`SHN_UNDEF`). The non-`emit_debug`
   code path is untouched.
-- **Gating (ADR-0247 D2)**: `-g` with `-l`/`--dynamic-linker`, ELF32, COFF/PE, Mach-O, OMF, or
-  `--oformat=binary` reports `LK009` (exit 2), so a debug request never silently degrades.
+- **Gating (ADR-0247 D2, widened by ADR-0282 D6/D7/D9)**: `-g` with `-l`/`--dynamic-linker`,
+  Mach-O, OMF, `--target=kex`, `-T`/`--script` or `--oformat=binary` reports `LK009` (exit 2), so a
+  debug request never silently degrades. ELF32 and PE are accepted since ADR-0282 (§26); the format
+  gate message is `--emit-symtab is only valid for ELF or PE output`.
 
 ## 22. ELF64 `.a` static archives (TC-394 / ADR-0248)
 
@@ -801,3 +807,70 @@ inputs, and rejects `-l`, `--dynamic-linker`, `-g`, `--lma-base`,
   `reloc_export_e2e` (structural checks on every host; Windows DLL load, Linux
   static PIE execution). `docs/diagnostics.md` and `docs/test-cases.md` are
   regenerated.
+
+## 26. CFI `.eh_frame` and multi-format `-g` (ADR-0282 / TC-465)
+
+Two independent slices; without `.cfi_*` directives and without `-g` every output stays
+byte-identical (ADR-0282 D10).
+
+### 26.1 Assembler side: `.cfi_*` in the NASM dialect
+
+- **Accepted subset (ADR-0282 D2)**: `.cfi_startproc`, `.cfi_endproc`, `.cfi_def_cfa <reg>, <off>`,
+  `.cfi_def_cfa_register <reg>`, `.cfi_def_cfa_offset <off>`, `.cfi_offset <reg>, <off>`,
+  `.cfi_register <reg>, <reg>`, `.cfi_restore <reg>`, `.cfi_remember_state` and
+  `.cfi_restore_state`. Only `--syntax=nasm` with an ELF object format (`-f elf32`/`-f elf64`)
+  accepts them; other dialects keep their existing diagnostics, and other object formats,
+  directives outside a frame, a frame left open at end of input, a nested `.cfi_startproc`, an
+  unsupported `.cfi_*` name (for example `.cfi_lsda`) or a malformed operand report `AS301`.
+  NASM lexes the dot as its own token, so the handler is entered on `.` + `cfi_*` before label
+  parsing and never creates a local label.
+- **Object encoding (ADR-0282 D3, `src/lang_asm_cfi.c`)**: the first `.cfi_startproc` creates an
+  alloc read-only PROGBITS section `.eh_frame` (8-byte alignment, padded to 8 at finalization with
+  the last FDE's length updated). Each ABI emits one CIE (version 1, augmentation `zR`, code
+  alignment 1, data alignment -8 for x86-64 / -4 for i386, return-address register 16/8,
+  augmentation data `R` = `0x1b` (`DW_EH_PE_pcrel | DW_EH_PE_sdata4`), initial instructions
+  `DW_CFA_def_cfa rsp,8` / `esp,4` and `DW_CFA_offset ra,1`), reused by later frames of the same
+  ABI. Each `.cfi_endproc` appends one FDE: 4-byte length, 4-byte CIE pointer (positive backward
+  distance to the CIE, no relocation), `initial_location` as a 4-byte pcrel sdata4 field with an
+  `R_X86_64_PC32`/`R_386_PC32` relocation against the function's section and offset,
+  `address_range` = code bytes since `.cfi_startproc`, augmentation length 0 and the accumulated
+  instruction bytes, padded with `DW_CFA_nop` to a 4-byte boundary. `.cfi_offset` offsets are
+  divided by the data alignment factor; a non-multiple reports `AS301`. `.debug_frame`,
+  `.eh_frame_hdr`, personality and LSDA are not emitted.
+
+### 26.2 Linker side: merging `.eh_frame` (ADR-0282 D4)
+
+- **Reader**: `link_sec_keep_name` keeps `.eh_frame` as its own output section (it is no longer
+  folded into `.rodata`); the ELF32 reader resolves section names unconditionally so the same rule
+  applies to both word sizes.
+- **Merge (`src/link/link_ehframe.c`, called from `link_elf_layout` before offsets are assigned)**:
+  parse 4-byte length records (length 0 terminates; `0xffffffff` extended lengths, truncated or
+  out-of-range records leave the section untouched), dedupe byte-identical CIEs keeping the first
+  occurrence, rewrite each FDE's CIE pointer to the surviving CIE, shift relocation offsets by the
+  removed bytes and preserve trailing bytes. Unknown layouts or unresolvable CIE pointers keep the
+  section as-is without failing the link.
+- **Output**: `.eh_frame` gets a slot in `k_order[]` after `.rodata` in the RX group (`RW_FIRST`
+  moves to `.data`), so it is `SHF_ALLOC`, read-only, 8-byte aligned and covered by the first
+  `PT_LOAD`; `link_elf_layout` fills the final addresses through the normal relocation pass.
+
+### 26.3 `-g` widening: ELF32 and PE (ADR-0282 D6/D7/D9)
+
+- **ELF32 static (D6)**: the ELF32 reader now maps non-alloc `.debug_*` PROGBITS inputs and records
+  debug symbols exactly like ELF64; `link_elf_build_debug` emits ELF32 headers, 40-byte section
+  headers, 16-byte `Elf32_Sym` entries (`.symtab` `sh_entsize = 16`), 32-byte program headers and
+  ELF32 `R_386_*`-relocated `.debug_*` payloads. The ELF64 path is unchanged byte-for-byte.
+- **PE static (D7)**: under `-g`, `coff_dropped` keeps `.debug$S` and `.debug$T` (other `.debug*`
+  names stay dropped); they are merged by name in input order, their `SECREL`/`SECTION`
+  relocations are applied by the existing COFF relocation machinery against the final section
+  offsets/numbers, and the PE writer emits them in the fixed order after `.idata` (before
+  `.edata`/`.reloc`) with characteristics `0x40000240`
+  (`CNT_INITIALIZED_DATA | MEM_READ | LNK_INFO`). PE32+ and PE32 are both covered; no PDB is
+  produced.
+- **Gating (D9)**: `-g` still reports `LK009` for Mach-O, OMF, `--target=kex`, `-T`/`--script`,
+  dynamic `-l` links and `--oformat=binary`. The format gate message is now `--emit-symtab is only
+  valid for ELF or PE output`; the dynamic-link message is unchanged. Mach-O `-g` stays deferred
+  (D8: the Mach-O DWARF writer emits no relocations).
+- **Verification**: unit `test_lang_asm_cfi` (CIE/FDE bytes, rules, `AS301` paths) and E2E
+  `eh_frame_e2e` (CIE dedup, FDE pointers/addresses/ranges, malformed input), plus
+  `debug_passthrough_e2e` (ELF32 `.symtab`/`.debug_*`, PE `.debug$S`/`.debug$T` and negative
+  `LK009` paths). `docs/diagnostics.md` and `docs/test-cases.md` are regenerated.

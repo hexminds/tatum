@@ -887,15 +887,75 @@ bool define_label(Asm *a, const char *name, int line, int col) {
  * 不能把这些词当伪指令执行（`{vex} db 1` 必须报错而不是静默吞前缀）。
  * 语句级前缀也在表内：`rep stosb` 里的 `rep` 不能被当成无冒号标签。 */
 bool nasm_directive_or_prefix_word(const char *w) {
-    static const char *const dirs[] = {
-        "times",    "global",    "extern", "type",     "group", "org",    "section", "align",
-        "alignb",   "sectalign", "bits",   "cpu",      "db",    "dw",     "dd",      "dq",
-        "dt",       "ddq",       "do",     "dy",       "dz",    "incbin", "resb",    "resw",
-        "resd",     "resq",      "rest",   "resdq",    "reso",  "resy",   "resz",    "float",
-        "double",   "default",   "common", "absolute", "group", "static", "struc",   "endstruc",
-        "istruc",   "iend",      "at",     "rep",      "repe",  "repz",   "repne",   "repnz",
-        "lock",     "wait",      "o16",    "o32",      "o64",   "a16",    "a32",     "xacquire",
-        "xrelease", "bnd",       NULL};
+    static const char *const dirs[] = {"times",
+                                       "global",
+                                       "extern",
+                                       "type",
+                                       "group",
+                                       "org",
+                                       "section",
+                                       "align",
+                                       "alignb",
+                                       "sectalign",
+                                       "bits",
+                                       "cpu",
+                                       "db",
+                                       "dw",
+                                       "dd",
+                                       "dq",
+                                       "dt",
+                                       "ddq",
+                                       "do",
+                                       "dy",
+                                       "dz",
+                                       "incbin",
+                                       "resb",
+                                       "resw",
+                                       "resd",
+                                       "resq",
+                                       "rest",
+                                       "resdq",
+                                       "reso",
+                                       "resy",
+                                       "resz",
+                                       "float",
+                                       "double",
+                                       "default",
+                                       "common",
+                                       "absolute",
+                                       "group",
+                                       "static",
+                                       "struc",
+                                       "endstruc",
+                                       "istruc",
+                                       "iend",
+                                       "at",
+                                       "rep",
+                                       "repe",
+                                       "repz",
+                                       "repne",
+                                       "repnz",
+                                       "lock",
+                                       "wait",
+                                       "o16",
+                                       "o32",
+                                       "o64",
+                                       "a16",
+                                       "a32",
+                                       "xacquire",
+                                       "xrelease",
+                                       "bnd",
+                                       "cfi_startproc",
+                                       "cfi_endproc",
+                                       "cfi_def_cfa",
+                                       "cfi_def_cfa_register",
+                                       "cfi_def_cfa_offset",
+                                       "cfi_offset",
+                                       "cfi_register",
+                                       "cfi_restore",
+                                       "cfi_remember_state",
+                                       "cfi_restore_state",
+                                       NULL};
     for (size_t k = 0; dirs[k]; k++) {
         if (strcasecmp(w, dirs[k]) == 0) {
             return true;
@@ -1048,7 +1108,7 @@ size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
             }
             i += 3; /* full 借用驻留池，不释放 */
         } else if (a->nasm && is_punct(&v[i], ".") && i + 1 < n &&
-                   v[i + 1].kind == LANG_TOK_IDENT &&
+                   v[i + 1].kind == LANG_TOK_IDENT && !lang_asm_cfi_word(v[i + 1].text) &&
                    ((i + 2 < n && nasm_opens_stmt(&v[i + 2])) || i + 2 >= n)) {
             /* 无冒号的局部标签（NASM：`.member resd 1`，TC-109）：完整名
              * `<归属基>.<member>`。`.` 是 PUNCT、后面才是 IDENT，上面

@@ -221,6 +221,28 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(reloc_export_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # ELF .eh_frame 端到端（TC-465 / ADR-0282 Slice A）：tatum -f elf64/elf32
+    # 汇编带 .cfi_* 的两个对象，tatum-link 合并后解析产物——CIE 去重为一条、
+    # FDE 的 CIE 指针可解析、initial_location/address_range 对齐 .text 真实
+    # 地址与长度、重复链接逐字节一致、畸形 .eh_frame 原样保留。
+    add_test(NAME eh_frame_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/eh_frame_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(eh_frame_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B）：静态 ELF32 的
+    # .symtab/.debug_*（含入口 VMA 回填）、PE32+/PE32 的 .debug$S/.debug$T
+    # （SECREL/SECTION 已回填、CodeView 子节头合法）、无 -g 时无调试节，以及
+    # Mach-O / 二进制 / 动态 -l / --target=kex 的 LK009 负例。
+    add_test(NAME debug_passthrough_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/debug_passthrough_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(debug_passthrough_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # COFF COMDAT 端到端（TC-462 / ADR-0278 D2）：tatum -f win64 汇编带
     # comdat=/leader=/assoc= 声明的对象，交给 tatum-link 核对选择规则 1-6
     # （nodup→LK004、any→保留第一份、same_size/exact 不匹配→LK004、

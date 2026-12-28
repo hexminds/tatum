@@ -284,30 +284,11 @@ def main():
             assert blob.find(entry_le) >= 0, "%s 未回填入口 VMA" % name
 
         # 负例：-g 与动态 ELF（-l）→ LK009。
+        # （-g 对 ELF32 与 PE 的正例见 TC-465 / ADR-0282 D6/D7 的
+        # debug_passthrough_e2e.py；此处不再断言两者被拒绝。）
         p = run([args.link, "-g", "-o", str(tmp / "gdyn.elf"), "-e", "_start",
                  "-l", "c", str(obj)])
         assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
-
-        # 负例：-g 与 ELF32 → LK009。
-        e32_asm = here / "elf32_static_exit.asm"
-        if e32_asm.is_file():
-            e32_obj = tmp / "e32.o"
-            assert run([args.tatum, "-f", "elf32", "-o", str(e32_obj),
-                        str(e32_asm)]).returncode == 0
-            p = run([args.link, "-g", "-o", str(tmp / "ge32.elf"), "-e",
-                     "_start", str(e32_obj)])
-            assert p.returncode == 2 and "LK009" in p.stderr, \
-                (p.returncode, p.stderr)
-
-        # 负例：-g 与 COFF/PE → LK009。
-        if pe_asm.is_file():
-            gpe_obj = tmp / "gpe.obj"
-            assert run([args.tatum, "-f", "win64", "-o", str(gpe_obj),
-                        str(pe_asm)]).returncode == 0
-            p = run([args.link, "-g", "-o", str(tmp / "gpe.exe"), "-e",
-                     "_start", str(gpe_obj)])
-            assert p.returncode == 2 and "LK009" in p.stderr, \
-                (p.returncode, p.stderr)
 
         # 负例：-g 与 --oformat=binary → LK009。
         p = run([args.link, "-g", "--oformat=binary", "-o", str(tmp / "gbin"),

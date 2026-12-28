@@ -59,7 +59,15 @@ static uint32_t coff_align(uint32_t flags) {
     return 1u << (a - 1);
 }
 
-static bool coff_dropped(const char *name, uint32_t flags) {
+/* -g（ADR-0282 D7）：CodeView 数据节按原名保留、其余 .debug* 仍丢弃。 */
+static bool coff_kept_debug(const char *name) {
+    return strcmp(name, ".debug$S") == 0 || strcmp(name, ".debug$T") == 0;
+}
+
+static bool coff_dropped(const LinkImage *img, const char *name, uint32_t flags) {
+    if (img->emit_debug && coff_kept_debug(name)) {
+        return false;
+    }
     if (flags & (COFF_SEC_LNKREMOVE | COFF_SEC_DISCARD)) {
         return true;
     }
@@ -314,7 +322,7 @@ static bool coff_parse(const char *name, const uint8_t *data, size_t len, LinkIm
             ok = false;
             break;
         }
-        if (coff_dropped(sec->name, sec->flags)) {
+        if (coff_dropped(img, sec->name, sec->flags)) {
             sec->dropped = true;
             continue;
         }
@@ -605,9 +613,15 @@ static bool coff_merge_node(LinkImage *img, CoffPending *node) {
             }
         }
         if (merged < 0) {
-            if (link_sec_keep_name(img, sec->name)) {
+            if (img->emit_debug && coff_kept_debug(sec->name)) {
+                /* CodeView 数据节（ADR-0282 D7）：原名输出，PE 写出时按
+                 * IMAGE_SCN_CNT_INITIALIZED_DATA|MEM_READ|LNK_INFO 落节。 */
+                merged = link_section_find_or_add(img, sec->name, 0x40000240u, align, false);
+            } else if (link_sec_keep_name(img, sec->name)) {
                 canon = sec->name;
             }
+        }
+        if (merged < 0) {
             merged = link_section_find_or_add(img, canon, out_flags(canon), align, sec->bss);
         }
         sec->merged = merged;

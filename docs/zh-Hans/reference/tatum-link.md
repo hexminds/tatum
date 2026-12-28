@@ -1,7 +1,7 @@
 ---
 title: tatum-link 命令手册（PE32+/PE32、ELF64/ELF32、Mach-O、OMF/MZ 链接器）
 doc_id: REF-LINK
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -33,7 +33,7 @@ tatum-link [options] object...
 | `--section-first <name>` | 把某节放最前并保留其名字（可重复，仅 binary 输出） |
 | `-T`、`--script <file>` | 声明式链接脚本（静态 ELF64/ELF32 或 ELF/COFF 输入的 `--oformat=binary`；最多一个） |
 | `--keep-section <name>` | 保留指定输入节的原名并按需合成 `__start_<stem>`/`__stop_<stem>` 边界符号（可重复） |
-| `-g`、`--emit-symtab` | 发出 `.debug_*` 节与 `.symtab`/`.strtab`（仅静态 64 位 ELF 输出） |
+| `-g`、`--emit-symtab` | 透传调试信息：静态 ELF64/ELF32 发出 `.symtab`/`.strtab` 与 `.debug_*`，静态 PE32+/PE32 保留 `.debug$S`/`.debug$T`（动态、Mach-O、OMF、KEX 与 binary 输出被拒绝） |
 | `-h`、`--help` | 打印用法并退出 0 |
 | `--version` | 打印版本并退出 0 |
 | `-shared` | PE32/PE32+：发出 DLL（`IMAGE_FILE_DLL`、`.edata` 导出，隐含 `--reloc`）；ELF64：发出带导出 `.dynsym` 的 `ET_DYN` 共享对象 |
@@ -130,7 +130,9 @@ binary 入口保持可选。
 
 ### 3.6 `-g` / `--emit-symtab`
 
-- 在输出中发出 `.debug_*` 节与 `.symtab`/`.strtab`。仅静态 64 位 ELF 输出——32 位、动态、非 ELF 或 `binary` 输出均被拒绝（`LK009`）。
+- **静态 ELF64/ELF32**：发出 `.debug_*` 节（非可分配、`sh_addr = 0`、重定位回填到最终 VMA）以及 `.symtab`/`.strtab`（ELF64 为 24 字节 `Elf64_Sym`，ELF32 为 16 字节 `Elf32_Sym`）。
+- **静态 PE32+/PE32**：把 `.debug$S`/`.debug$T` 保留为只读信息节（特征码 `0x40000240`，位于 `.idata` 之后），其 `SECREL`/`SECTION` 重定位按最终节地址与节号回填；不生成 PDB。
+- 动态链接（`-l`）、Mach-O、OMF、`--target=kex`、`-T`/`--script` 与 `--oformat=binary` 仍被拒绝（`LK009`，退出码 2）。格式门控消息为 `--emit-symtab is only valid for ELF or PE output`。不带 `-g` 时输出逐字节不变，调试输入节被丢弃。
 
 ### 3.7 `-shared`、`-pie`、`--reloc`、`--export`、`--def`、`--soname`（ADR-0280）
 
@@ -260,7 +262,7 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 ## 6. 已知限制
 
 - 不**生产**归档库（那是 `tatum-ar`）；链接器只读取。
-- `-g` 的 `.symtab`/`.strtab` 之外无调试信息，无异常/展开表，无增量链接。ASLR 为可选（`--reloc` / PE `-shared`）；ELF64 `-shared`/`-pie` 不发出 `DT_HASH`/`DT_GNU_HASH`，无版本脚本或可见性属性，也不支持转发 PE 导出（`LK034`）。
+- 除 `-g` 之外无调试信息（静态 ELF64/ELF32 为 `.symtab`/`.strtab` + `.debug_*`，静态 PE32+/PE32 为 `.debug$S`/`.debug$T`；Mach-O `-g` 延后），无 `.eh_frame_hdr`/personality/LSDA，也不从 `.cfi_*` 生成 PE 展开（PE 展开仍走 MASM `PROC FRAME` 路径），无增量链接。来自 `.cfi_*` 的 ELF `.eh_frame` 输入会被合并（重复 CIE 去重、重写 FDE 指针）并落入 RX 段。ASLR 为可选（`--reloc` / PE `-shared`）；ELF64 `-shared`/`-pie` 不发出 `DT_HASH`/`DT_GNU_HASH`，无版本脚本或可见性属性，也不支持转发 PE 导出（`LK034`）。
 - PE：无按序号导入，无延迟加载；Mach-O：无惰性绑定，无链式 fixup，无 arm64。
 - 16 位 OMF：无远公共符号，无 4 GByte 段，无 DOS 扩展器输出；32 位 OMF：无 `LOC=11` 48 位指针，32 位模块中无 16 位节。
 - ELF/Mach-O 动态链接**只导入函数**；数据与 TLS 符号导入报告 `LK017`。

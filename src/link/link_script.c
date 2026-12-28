@@ -1168,7 +1168,8 @@ bool link_sec_keep_name(const LinkImage *img, const char *name) {
     if (!name) {
         return false;
     }
-    if (strcmp(name, ".tatum.symtab") == 0 || strcmp(name, ".tatum.strtab") == 0) {
+    if (strcmp(name, ".tatum.symtab") == 0 || strcmp(name, ".tatum.strtab") == 0 ||
+        strcmp(name, ".eh_frame") == 0) {
         return true;
     }
     for (size_t i = 0; i < img->n_section_first; i++) {

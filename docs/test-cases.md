@@ -1639,6 +1639,12 @@ source_of_truth: false
 - **测试条件**：tests/unit/test_lang_asm_symbol.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示符号表、清单或交叉引用行为回归
 
+### test_lang_asm_cfi
+
+- **测试目的**：验证 .cfi_* 调用帧信息指令族（ADR-0282 D2/D3）：x86-64 与 i386 两套 ABI 的 CIE 逐字节布局（version 1、增广 zR、代码对齐 1、数据对齐 -8/-4、返回地址寄存器 16/8）、FDE 的 CIE 指针与 initial_location 重定位、多帧共用同一 CIE、remember/restore_state 与 register/restore/def_cfa 指令字节，以及全部 AS301 错误路径（非 ELF 输出、帧外指令、未闭合帧、重复 startproc、非法偏移与操作数、族外 .cfi_lsda）；非 NASM 方言保持 AS165
+- **测试条件**：tests/unit/test_lang_asm_cfi.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行
+- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：字节布局、重定位或诊断码/位置与期望不符
+
 ### test_lang_asm_reloc
 
 - **测试目的**：验证汇编器指令编码与重定位：mov/ALU/移位/jmp/jcc/SSE/SSE2/SSE3/SSSE3/SSE4/AVX/AVX2/AVX-512/FMA3/x87/字符串/原子/系统/80286/8086/APX/XOP/AMX/Key Locker/AES/MMX/F16C 等指令的编码（ModRM/SIB/disp/RIP 相对/REX/REX2/EGPR/立即数宽度选择/自动放松/短形式择优）、混合 VEX/EVEX 助记符的逐形式扩展门控，以及 NASM/MASM/asm86 方言差异与错误路径
@@ -1826,6 +1832,18 @@ source_of_truth: false
 - **可能出现的测试结果**：通过：39 项检查全部通过；失败：导出识别、桩/槽字节、绑定 opcodes 或诊断码与期望不符，多为动态链接布局回归
 
 ## 检查脚本
+
+### eh_frame_e2e
+
+- **测试目的**：ELF .eh_frame 端到端（TC-465 / ADR-0282 Slice A）：tatum -f elf64/elf32 汇编两个带 .cfi_* 的对象，tatum-link 静态链接后解析产物，核对 .eh_frame 为 SHF_ALLOC 且落在 RX PT_LOAD 内、多个输入的重复 CIE 合并为一条、每条 FDE 的 CIE 指针解析回该 CIE、initial_location（pcrel 回填）与 address_range 等于 .text 中各函数的真实地址与长度、重复链接逐字节一致，以及畸形 .eh_frame（CIE 指针越界）原样保留且链接不崩溃
+- **测试条件**：tests/link/eh_frame_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构断言，不依赖宿主可执行
+- **可能出现的测试结果**：通过：退出码 0，CIE/FDE 结构与地址/长度断言全部成立；失败：CIE 数量、FDE 指针、地址或长度不符、重复链接不一致，或链接器崩溃
+
+### debug_passthrough_e2e
+
+- **测试目的**：tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B）：静态 ELF32 的 .symtab/.strtab（16 字节 Elf32_Sym、入口 VMA 与节号）与 .debug_* 节（非可分配、携带入口 VMA），PE32+/PE32 的 .debug$S/.debug$T（特征码 0x40000240、CodeView 子节与类型记录合法、S_LABEL32 的 SECREL/SECTION 已按最终节地址回填），重复链接逐字节一致，无 -g 时不出现调试节，以及 -g 对 Mach-O/二进制/动态 -l/--target=kex 仍报 LK009 且格式门控消息为「only valid for ELF or PE output」
+- **测试条件**：tests/link/debug_passthrough_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构断言，不依赖宿主可执行
+- **可能出现的测试结果**：通过：退出码 0，ELF32 与 PE 调试节结构、符号编码、重定位回填与负例诊断全部成立；失败：任一断言不成立或链接失败
 
 ### doc_cpu_names
 

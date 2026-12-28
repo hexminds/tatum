@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.59
+version: 0.60
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -1958,6 +1958,50 @@ Limits: local variables and type DIEs and `.debug_frame` are out of scope;
 (`--debug-info requires
 an assembling mode`).
 
+### 8.3.1 Unwind information (`.cfi_*`, ADR-0282)
+
+Under `--syntax=nasm` with an ELF object format (`-f elf32`/`-f elf64`), the core
+call-frame directives emit an ELF `.eh_frame` section:
+
+| Directive | Meaning |
+| --- | --- |
+| `.cfi_startproc` / `.cfi_endproc` | Open / close a frame; each frame produces one FDE |
+| `.cfi_def_cfa <reg>, <off>` | Define CFA = register + offset |
+| `.cfi_def_cfa_register <reg>` | Change only the CFA register |
+| `.cfi_def_cfa_offset <off>` | Change only the CFA offset |
+| `.cfi_offset <reg>, <off>` | Record a saved register at `CFA + off` (multiple of the data alignment) |
+| `.cfi_register <reg>, <reg>` | Record a register saved in another register |
+| `.cfi_restore <reg>` | Restore a register to its CIE rule |
+| `.cfi_remember_state` / `.cfi_restore_state` | Push / pop the rule set |
+
+```sh
+cat > f.asm <<'EOF'
+bits 64
+section .text
+global _start
+_start:
+.cfi_startproc
+push rbp
+.cfi_def_cfa_offset 16
+.cfi_offset rbp, -16
+mov rbp, rsp
+.cfi_def_cfa_register rbp
+pop rbp
+ret
+.cfi_endproc
+EOF
+tatum --syntax nasm -f elf64 -o f.o f.asm
+tatum-link -o app -e _start f.o
+```
+
+The section is alloc, read-only and 8-byte aligned; `tatum-link` merges the
+`.eh_frame` inputs of all objects, deduplicates identical CIEs and rewrites the
+FDE CIE pointers. Directives outside a frame, an unclosed frame at end of input,
+a non-ELF format, unsupported `.cfi_*` names (`.cfi_lsda`, `.cfi_personality`,
+…) and malformed operands report `AS301`. `.debug_frame`, `.eh_frame_hdr`,
+personality and LSDA are not produced, and `.cfi_*` is rejected outside the NASM
+dialect.
+
 ## 8.4 Listing
 
 ```bash
@@ -2433,6 +2477,7 @@ tatum-link -o app -e _start -l system app.o
 | `--export <name>` | Export a symbol; repeatable; PE DLL or ELF64 `-shared` (ELF exports all global/weak definitions when omitted) |
 | `--def <file>` | PE DLL exports from an MSVC `.def` subset (`LIBRARY`, `EXPORTS`, `name[=internal][ @ordinal][ DATA]`) with `-shared` |
 | `--soname <name>` | ELF64 `-shared`/`-pie` only: `DT_SONAME` (defaults to the output basename for `-shared`) |
+| `-g`, `--emit-symtab` | Debug passthrough: `.symtab`/`.strtab` + `.debug_*` for static ELF64/ELF32, `.debug$S`/`.debug$T` for static PE32+/PE32; rejected for dynamic, Mach-O, OMF, KEX and binary output (`LK009`) |
 
 ELF shared-library search order: `-L` directories → `/lib64` → `/usr/lib64` →
 `/lib` → `/usr/lib` for 64-bit, or `/lib/i386-linux-gnu` →
@@ -2457,8 +2502,11 @@ static image also records `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib` so macOS
 `dyld` accepts `LC_MAIN`).
 
 Exit codes: `0` success, `1` link error, `2` usage error; diagnostics use the
-`LK` prefix and go to stderr. CRT, archive libraries, debug information, copy
-relocations, symbol versions, lazy binding and 16-bit are unsupported; PE ASLR
+`LK` prefix and go to stderr. CRT, copy
+relocations, symbol versions, lazy binding and 16-bit are unsupported; `-g`
+passes debug info through for static ELF64/ELF32 and PE32+/PE32 and ELF
+`.eh_frame` from `.cfi_*` is merged (Mach-O `-g` is rejected with `LK009`);
+PE ASLR
 (`--reloc`), PE DLL exports (`-shared`, `--export`, `--def`) and ELF64
 `-shared`/`-pie` are supported as described in the option table (no
 `DT_HASH`/`DT_GNU_HASH`, no version scripts; unsupported relocations report

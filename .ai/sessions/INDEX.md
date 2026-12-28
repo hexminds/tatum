@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 462 份：当前 291 份，归档 171 份。
+> 收录 463 份：当前 292 份，归档 171 份。
 
-### 2026-12（291 份）
+### 2026-12（292 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-05` | TC-465 implementation close-out — CFI .eh_frame and multi-format -g debug passthrough | [SESSION-20261229-05.md](SESSION-20261229-05.md) |
 | 2026-12-29 | `SESSION-20261229-04` | TC-464 close-out (commit) and Batch 3C scoping — ADR-0282 draft + TC-465 card | [SESSION-20261229-04.md](SESSION-20261229-04.md) |
 | 2026-12-29 | `SESSION-20261229-03` | TC-464 P30 Batch 3B implementation — PE ASLR / DLL exports and ELF64 PIE / -shared | [SESSION-20261229-03.md](SESSION-20261229-03.md) |
 | 2026-12-29 | `SESSION-20261229-02` | Align session-start reading mode with matum — .ai/STATUS.md quick view, development-status.md on de… | [SESSION-20261229-02.md](SESSION-20261229-02.md) |

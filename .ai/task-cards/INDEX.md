@@ -2,17 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 473 张：Confirmed 1、Done 472。
+> 收录 473 张：Done 473。
 
 ## By Status
 
-### Confirmed（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-465 | P30 Batch 3C — CFI unwind tables (.eh_frame) and multi-format -g debug passthrough in tatum-link | L2 | 2026-12-29 | [TC-465-p30-3c-cfi-unwind-and-debug-passthrough.md](TC-465-p30-3c-cfi-unwind-and-debug-passthrough.md) |
-
-### Done（472）
+### Done（473）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -479,6 +473,7 @@
 | TC-462 | P30 Batch 2C - float constant expressions and COFF COMDAT declarations | L2 | 2026-12-28 | [TC-462-p30-2c-ergonomics-bundle.md](TC-462-p30-2c-ergonomics-bundle.md) |
 | TC-463 | Add a declarative linker script subset and --keep-section to tatum-link | L2 | 2026-12-28 | [TC-463-p30-3a-linker-script.md](TC-463-p30-3a-linker-script.md) |
 | TC-464 | P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link | L2 | 2026-12-28 | [TC-464-p30-3b-pie-aslr-shared.md](TC-464-p30-3b-pie-aslr-shared.md) |
+| TC-465 | P30 Batch 3C — CFI unwind tables (.eh_frame) and multi-format -g debug passthrough in tatum-link | L2 | 2026-12-29 | [TC-465-p30-3c-cfi-unwind-and-debug-passthrough.md](TC-465-p30-3c-cfi-unwind-and-debug-passthrough.md) |
 | TC-467 | Teach the --emit-doc model to document native #struct declarations | L2 | 2026-12-28 | [TC-467-struct-doc-comments.md](TC-467-struct-doc-comments.md) |
 | TC-468 | Defer COFF section merges so IMAGE_COMDAT_SELECT_LARGEST emits exactly one copy | L1 | 2026-12-28 | [TC-468-link-comdat-largest-deferred-layout.md](TC-468-link-comdat-largest-deferred-layout.md) |
 | TC-469 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present | L0 | 2026-12-28 | [TC-469-macho-bss-linkedit-overlap.md](TC-469-macho-bss-linkedit-overlap.md) |

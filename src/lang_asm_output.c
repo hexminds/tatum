@@ -30,6 +30,21 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
      * 否则 struc_depth 是栈上垃圾值，`struc NAME` 会写穿 struc[] 数组。 */
     a->struc_depth = 0;
     a->abs_depth = 0; /* 同上：不 memset 就必须逐个置初值（ADR-0209） */
+    /* ADR-0282 D2：.cfi_* 帧状态，同样必须逐字段置初值。 */
+    a->cfi.active = false;
+    a->cfi.code_sec = -1;
+    a->cfi.code_off = 0;
+    a->cfi.eh_sec = -1;
+    a->cfi.has_saved = false;
+    a->cfi.line = 0;
+    a->cfi.col = 0;
+    a->cfi.cie_len = 0;
+    a->cfi.cie_off = 0;
+    a->cfi.cie_valid = false;
+    a->cfi.pass_seen = 0;
+    a->cfi.last_fde_len_off = -1;
+    a->cfi.left_open = false;
+    sbuf_init(&a->cfi.instr);
     a->abs_base = 0;
     a->abs_off = 0;
     a->list_on = true;     /* `[list]` 默认打开（ADR-0210） */
@@ -172,6 +187,7 @@ static void asm_dispose_relocs(Section *s) {
 }
 
 void asm_dispose(Asm *a) {
+    lang_asm_cfi_free(a);
     for (size_t k = 0; k < a->n_secs; k++) {
         free(a->secs[k].name);
         sbuf_free(&a->secs[k].bytes);
@@ -1141,6 +1157,9 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
         os->bits = (uint8_t)s->bits;    /* ADR-0224：OMF 按节位宽写 P 位 */
         os->comdat_sel = s->comdat_sel; /* ADR-0278 D2：COFF COMDAT */
         os->comdat_assoc = s->comdat_assoc;
+        /* ADR-0282 D3：.eh_frame 收尾（补齐到 8 的倍数）会改节尺寸，
+         * 必须在取 os->size 之前做。 */
+        lang_asm_cfi_section_finalize(a, s);
         os->size = s->size;
         os->bytes = s->bytes;
         sbuf_init(&s->bytes); /* 所有权移交，asm_dispose 不再释放内容 */

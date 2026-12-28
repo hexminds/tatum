@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.59
+version: 0.60
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -1945,6 +1945,47 @@ win 的符号记录是 `S_OBJNAME` / `S_COMPILE2` / `S_LABEL32`。
 `-E` / `--emit-asm` / `--dump-tokens` 也报
 `CL006`（`--debug-info requires an assembling mode`）。
 
+### 8.3.1 展开信息（`.cfi_*`，ADR-0282）
+
+在 `--syntax=nasm` 且对象格式为 ELF（`-f elf32`/`-f elf64`）时，核心调用帧指令会生成 ELF `.eh_frame` 节：
+
+| 指令 | 含义 |
+| --- | --- |
+| `.cfi_startproc` / `.cfi_endproc` | 开启 / 关闭一个帧；每个帧产出一条 FDE |
+| `.cfi_def_cfa <reg>, <off>` | 定义 CFA = 寄存器 + 偏移 |
+| `.cfi_def_cfa_register <reg>` | 只改 CFA 寄存器 |
+| `.cfi_def_cfa_offset <off>` | 只改 CFA 偏移 |
+| `.cfi_offset <reg>, <off>` | 记录保存在 `CFA + off` 的寄存器（须为数据对齐因子的倍数） |
+| `.cfi_register <reg>, <reg>` | 记录保存在另一寄存器中的寄存器 |
+| `.cfi_restore <reg>` | 把寄存器恢复为 CIE 规则 |
+| `.cfi_remember_state` / `.cfi_restore_state` | 压入 / 弹出规则集 |
+
+```sh
+cat > f.asm <<'EOF'
+bits 64
+section .text
+global _start
+_start:
+.cfi_startproc
+push rbp
+.cfi_def_cfa_offset 16
+.cfi_offset rbp, -16
+mov rbp, rsp
+.cfi_def_cfa_register rbp
+pop rbp
+ret
+.cfi_endproc
+EOF
+tatum --syntax nasm -f elf64 -o f.o f.asm
+tatum-link -o app -e _start f.o
+```
+
+该节可分配、只读、8 字节对齐；`tatum-link` 会合并所有对象的 `.eh_frame` 输入，
+对相同 CIE 去重并重写 FDE 的 CIE 指针。帧外指令、输入结束时仍未闭合的帧、
+非 ELF 格式、未支持的 `.cfi_*` 名字（`.cfi_lsda`、`.cfi_personality` 等）
+以及畸形操作数都报 `AS301`。不生成 `.debug_frame`、`.eh_frame_hdr`、
+personality 与 LSDA；非 NASM 方言不接受 `.cfi_*`。
+
 ## 8.4 清单（listing）
 
 ```bash
@@ -2409,6 +2450,7 @@ tatum-link -o app -e _start -l system app.o
 | `--export <name>` | 导出符号；可重复；PE DLL 或 ELF64 `-shared`（ELF 省略时导出全部全局/弱定义） |
 | `--def <file>` | 配合 `-shared` 从 MSVC `.def` 子集（`LIBRARY`、`EXPORTS`、`name[=internal][ @ordinal][ DATA]`）读取 PE DLL 导出 |
 | `--soname <name>` | 仅 ELF64 `-shared`/`-pie`：`DT_SONAME`（`-shared` 默认取输出文件名基本名） |
+| `-g`、`--emit-symtab` | 调试透传：静态 ELF64/ELF32 输出 `.symtab`/`.strtab` + `.debug_*`，静态 PE32+/PE32 输出 `.debug$S`/`.debug$T`；动态、Mach-O、OMF、KEX 与 binary 输出报 `LK009` |
 
 ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64`
 → `/lib/x86_64-linux-gnu` → `/usr/lib/x86_64-linux-gnu`
@@ -2431,8 +2473,10 @@ Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）
 `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib`，让 macOS `dyld` 接受 `LC_MAIN`）。
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；
-诊断前缀 `LK`，输出到 stderr。不支持 CRT、归档库、调试信息、
+诊断前缀 `LK`，输出到 stderr。不支持 CRT、
 copy relocation、符号版本、惰性绑定与 16 位；
+`-g` 为静态 ELF64/ELF32 与 PE32+/PE32 透传调试信息，并合并来自 `.cfi_*` 的 ELF `.eh_frame`
+（Mach-O `-g` 报 `LK009`）；
 PE ASLR（`--reloc`）、PE DLL 导出（`-shared`、`--export`、`--def`）与 ELF64
 `-shared`/`-pie` 已按选项表支持（无 `DT_HASH`/`DT_GNU_HASH`，无版本脚本；
 不支持的重定位报 `LK035`，非法导出定义报 `LK034`）；Mach-O 的惰性绑定、

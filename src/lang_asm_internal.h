@@ -40,6 +40,26 @@ typedef struct {
     int sec_idx;
 } AsmReloc;
 
+/* ADR-0282 D2/D3：.cfi_* 帧状态（DWARF 4 §7.4）。instr 累积当前帧的
+ * FDE 指令字节；cie/cie_len 缓存上一条 CIE 的内容，同 ABI 的后续帧复用
+ * 同一 CIE（与 GCC 的行为一致）。 */
+typedef struct {
+    bool active;       /* .cfi_startproc 已开、.cfi_endproc 未闭 */
+    int code_sec;      /* 函数所在节下标 */
+    uint64_t code_off; /* 函数起始偏移（节内） */
+    int eh_sec;        /* .eh_frame 节下标 */
+    bool has_saved;    /* .cfi_remember_state 已执行 */
+    int line, col;     /* .cfi_startproc 的位置（收口报错用） */
+    SBuf instr;        /* 当前帧的 FDE 指令字节 */
+    uint8_t cie[32];   /* 上一条 CIE 的内容 */
+    size_t cie_len;
+    uint64_t cie_off; /* 上一条 CIE 在 .eh_frame 内的偏移 */
+    bool cie_valid;
+    int pass_seen;        /* CIE 缓存属于哪一趟（换趟要重置：第一趟只记尺寸） */
+    int last_fde_len_off; /* 最后一个 FDE 的长度字段在 .eh_frame 内的偏移 */
+    bool left_open;       /* 第一趟结束时帧未闭合（收口统一报一次，ADR-0282 D3） */
+} LangCfiState;
+
 typedef struct {
     char *name;          /* 段名，拥有所有权 */
     uint64_t size;       /* 第一趟累计的字节数 */
@@ -560,6 +580,8 @@ typedef struct {
     unsigned char enc_dfv; /* 0..15，位序 OF,SF,ZF,CF */
     unsigned char enc_dfv_set;
     const char *enc_mn; /* 诊断用助记符原文（别名不退回基础名） */
+    /* ADR-0282 D2/D3：.cfi_* 帧状态（只在 NASM + ELF 对象格式下使用）。 */
+    LangCfiState cfi;
 } Asm;
 
 /* `wrt` 修饰的语义判据（ADR-0090 D1/D2、ADR-0092 D1）：只在 nasm 方言 +
@@ -1108,6 +1130,15 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body);
 /* `reflect start, end`（ADR-0251）：向 .tatum.symtab 追加一条 24 字节记录。 */
 bool asm_reflect(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);
+
+/* ---- lang_asm_cfi.c ---- */
+/* .cfi_* 指令族（ADR-0282 D2/D3）：产出 ELF .eh_frame。 */
+bool lang_asm_cfi_word(const char *w);
+bool lang_asm_cfi_stmt(Asm *a, const LangIrStmt *s, size_t body);
+bool lang_asm_cfi_finish(Asm *a);
+void lang_asm_cfi_free(Asm *a);
+/* .eh_frame 节收尾：补齐到 8 的倍数（与 binutils 一致）。 */
+void lang_asm_cfi_section_finalize(Asm *a, Section *s);
 
 /* ---- lang_asm_output.c ---- */
 void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *failed_stmt,

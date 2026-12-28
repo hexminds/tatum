@@ -1,7 +1,7 @@
 ---
 title: Tatum Toolchain Capabilities
 doc_id: REF-TOOLCHAINS
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -66,8 +66,9 @@ Intended source is `.asm` (NASM 3.02 compatible). The active macro stage is the 
 
 - `-E` emits `%`-expanded text; `-M` emits `%include` dependencies; `--no-preprocess` assembles already-expanded `.pp` input (two-stage flow, with `%line` markers).
 - Native `#` meta-directives are disabled in the lexer (`meta_enabled = 0`); `#` remains a valid identifier character per ADR-0074.
+- `.cfi_*` call-frame directives (ADR-0282 D2/D3): `.cfi_startproc`/`.cfi_endproc`, `.cfi_def_cfa*`, `.cfi_offset`, `.cfi_register`, `.cfi_restore`, `.cfi_remember_state`/`.cfi_restore_state` emit an ELF `.eh_frame` section in `-f elf32`/`-f elf64` objects; other formats and malformed use report `AS301`.
 
-Authority: ADR-0074, ADR-0260; [`design-frontends.md`](../design-frontends.md).
+Authority: ADR-0074, ADR-0260, ADR-0282; [`design-frontends.md`](../design-frontends.md).
 
 ### 3.3 MASM-compatible dialect — `--syntax=masm`
 
@@ -107,7 +108,7 @@ The cross-linker reads relocatable objects produced by `tatum -f` and emits exec
 
 - `--target=kex` emits a static KEX v2 executable from AMD64 COFF objects (requires `--image-base` and `-e`).
 - `--oformat=binary` emits a flat raw image (no headers) from ELF or COFF objects only, image base `0`.
-- `-g` / `--emit-symtab` emits a symbol table for static 64-bit ELF output.
+- `-g` / `--emit-symtab` passes debug info through for static ELF64/ELF32 (`.symtab`/`.strtab` + `.debug_*`) and static PE32+/PE32 (`.debug$S`/`.debug$T`), and is rejected for dynamic, Mach-O, OMF, KEX and binary output (ADR-0247, ADR-0282 D6/D7/D9). ELF `.eh_frame` sections from `.cfi_*` are merged with duplicate CIEs deduplicated (ADR-0282 D4).
 - `-T`/`--script` selects a declarative linker-script subset (static ELF64/ELF32 or `--oformat=binary`); `--keep-section` retains a named section with `__start_<stem>`/`__stop_<stem>` boundary symbols (ADR-0279).
 - `-shared` (PE DLL with `.edata` exports, or ELF64 `ET_DYN` shared object), `-pie` (ELF64 `ET_DYN` executable), `--reloc` (PE `.reloc` ASLR table), `--export`/`--def` (export lists) and `--soname` (ELF `DT_SONAME`) cover P30 Batch 3B (ADR-0280); `LK034`/`LK035` report bad export definitions and unsupported dynamic relocations.
 

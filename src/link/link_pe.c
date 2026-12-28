@@ -9,8 +9,9 @@
 #include <string.h>
 
 static size_t build_order(const LinkImage *img, size_t *order, bool placeholders) {
-    static const char *fixed[] = {".text", ".rdata", ".tatum.symtab", ".tatum.strtab", ".data",
-                                  ".bss",  ".idata", ".edata",        ".reloc"};
+    static const char *fixed[] = {".text",    ".rdata", ".tatum.symtab", ".tatum.strtab",
+                                  ".data",    ".bss",   ".idata",        ".debug$S",
+                                  ".debug$T", ".edata", ".reloc"};
     bool *used = (bool *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *used);
     memset(used, 0, (img->n_secs ? img->n_secs : 1) * sizeof *used);
     size_t n = 0;
@@ -52,6 +53,10 @@ static uint32_t fixed_flags(const char *name, bool bss) {
     }
     if (strcmp(name, ".bss") == 0 || bss) {
         return 0xC0000080u;
+    }
+    if (strcmp(name, ".debug$S") == 0 || strcmp(name, ".debug$T") == 0) {
+        /* ADR-0282 D7：CodeView 数据节只读、可丢弃、不参与运行时映像。 */
+        return 0x40000240u; /* CNT_INITIALIZED_DATA | LNK_INFO | MEM_READ */
     }
     return 0xC0000040u;
 }

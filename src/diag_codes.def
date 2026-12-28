@@ -585,6 +585,7 @@ DIAG_CODE(AS297, error, 浮点常量表达式使用了不支持的运算符或�
 DIAG_CODE(AS298, error, 浮点常量表达式的结果不是有限值或目标宽度装不下（ADR-0278 D1）)
 DIAG_CODE(AS299, error, COMDAT 节属性需要 --syntax=tatum 与 win32/win64 对象格式（ADR-0278 D2）)
 DIAG_CODE(AS300, error, COMDAT 节声明无效（未知选择值、leader 或 assoc 不满足规则，ADR-0278 D2）)
+DIAG_CODE(AS301, error, 调用帧信息指令无效（.cfi_* 只在 NASM 方言的 ELF 对象输出下可用，且必须在 .cfi_startproc 与 .cfi_endproc 之间成对出现，ADR-0282 D2）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

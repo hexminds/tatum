@@ -1,7 +1,7 @@
 ---
 title: tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
 doc_id: REF-LINK
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -33,7 +33,7 @@ tatum-link [options] object...
 | `--section-first <name>` | Place a section first, keeping its name (repeatable, binary output only) |
 | `-T`, `--script <file>` | Declarative linker script (static ELF64/ELF32 or `--oformat=binary` with ELF/COFF inputs; at most one) |
 | `--keep-section <name>` | Retain a named input section under its real name and synthesize `__start_<stem>`/`__stop_<stem>` boundaries (repeatable) |
-| `-g`, `--emit-symtab` | Emit `.debug_*` sections and `.symtab`/`.strtab` (static 64-bit ELF output only) |
+| `-g`, `--emit-symtab` | Emit debug info: `.symtab`/`.strtab` and `.debug_*` passthrough for static ELF64/ELF32, or `.debug$S`/`.debug$T` passthrough for static PE32+/PE32 (rejected for dynamic, Mach-O, OMF, KEX and binary output) |
 | `-h`, `--help` | Print usage and exit 0 |
 | `--version` | Print version and exit 0 |
 | `-shared` | PE32/PE32+: emit a DLL (`IMAGE_FILE_DLL`, `.edata` exports, implies `--reloc`); ELF64: emit an `ET_DYN` shared object with exported `.dynsym` |
@@ -133,7 +133,9 @@ OMF/KEX and dynamic ELF (`LK009`).
 
 ### 3.6 `-g` / `--emit-symtab`
 
-- Emits `.debug_*` sections and `.symtab`/`.strtab` in the output. Static 64-bit ELF output only — rejected for 32-bit, dynamic, non-ELF or `binary` output (`LK009`).
+- **Static ELF64/ELF32**: emits `.debug_*` sections (non-alloc, `sh_addr = 0`, relocated to the final VMAs) plus `.symtab`/`.strtab` (24-byte `Elf64_Sym` for ELF64, 16-byte `Elf32_Sym` for ELF32).
+- **Static PE32+/PE32**: keeps `.debug$S`/`.debug$T` as read-only info sections (characteristics `0x40000240`, placed after `.idata`) with `SECREL`/`SECTION` relocations applied against the final section addresses; no PDB is written.
+- Rejected (`LK009`, exit 2) for dynamic links (`-l`), Mach-O, OMF, `--target=kex`, `-T`/`--script` and `--oformat=binary`. The format gate message is `--emit-symtab is only valid for ELF or PE output`. Without `-g` the outputs are byte-identical and debug inputs are dropped.
 
 ### 3.7 `-shared`, `-pie`, `--reloc`, `--export`, `--def`, `--soname` (ADR-0280)
 
@@ -282,7 +284,7 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 ## 6. Known limitations
 
 - No archive-library **production** (that is `tatum-ar`); the linker only reads.
-- No debug info beyond `-g`'s `.symtab`/`.strtab`, no exception/unwind tables, no incremental linking. ASLR is opt-in (`--reloc` / PE `-shared`); ELF64 `-shared`/`-pie` emit no `DT_HASH`/`DT_GNU_HASH`, no version scripts or visibility attributes, and no forwarded PE exports (`LK034`).
+- No debug info beyond `-g` (`.symtab`/`.strtab` + `.debug_*` on static ELF64/ELF32, `.debug$S`/`.debug$T` on static PE32+/PE32; Mach-O `-g` is deferred), no `.eh_frame_hdr`/personality/LSDA and no PE unwind generated from `.cfi_*` (PE unwind stays on the MASM `PROC FRAME` path), no incremental linking. ELF `.eh_frame` inputs from `.cfi_*` are merged (duplicate CIEs deduplicated, FDE pointers rewritten) and land in the RX load. ASLR is opt-in (`--reloc` / PE `-shared`); ELF64 `-shared`/`-pie` emit no `DT_HASH`/`DT_GNU_HASH`, no version scripts or visibility attributes, and no forwarded PE exports (`LK034`).
 - PE: no ordinal imports, no delay loading; Mach-O: no lazy binding, no chained fixups, no arm64.
 - 16-bit OMF: no far commons, no 4 GByte segments, no DOS-extender output; 32-bit OMF: no `LOC=11` 48-bit pointers, no 16-bit sections in 32-bit modules.
 - ELF/Mach-O dynamic linking imports **functions only**; data and TLS symbol imports report `LK017`.

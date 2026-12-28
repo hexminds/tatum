@@ -64,6 +64,7 @@ add_library(tatum_asm STATIC
     lang_asm_directive.c
     lang_asm_masm_proc.c
     lang_asm_masm_hll.c
+    lang_asm_cfi.c
     lang_asm_output.c
     lang_disasm.c
     lang_disasm_decode.c
@@ -186,6 +187,7 @@ add_executable(tatum-link
     link/link_elf.c
     link/link_elf_dyn.c
     link/link_elf_out.c
+    link/link_ehframe.c
     link/link_macho.c
     link/link_macho_dyn.c
     link/link_macho_out.c

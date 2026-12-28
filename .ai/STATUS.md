@@ -5,16 +5,14 @@
 
 ## Overview
 
-- **Task cards**: 473 (Confirmed 1, Done 472)
-- **Sessions**: 462 (latest: [SESSION-20261229-04](sessions/SESSION-20261229-04.md))
+- **Task cards**: 473 (Done 473)
+- **Sessions**: 463 (latest: [SESSION-20261229-05](sessions/SESSION-20261229-05.md))
 - **ADRs**: 282
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-| Card | Status | Level | Title |
-| --- | --- | --- | --- |
-| [TC-465](task-cards/TC-465-p30-3c-cfi-unwind-and-debug-passthrough.md) | Confirmed | L2 | P30 Batch 3C — CFI unwind tables (.eh_frame) and multi-format -g debug passthrough in tatum-link |
+None.
 
 ## Recent 5 Task Cards
 
@@ -30,8 +28,8 @@
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-05](sessions/SESSION-20261229-05.md) | TC-465 implementation close-out — CFI .eh_frame and multi-format -g debug passthrough |
 | 2026-12-29 | [SESSION-20261229-04](sessions/SESSION-20261229-04.md) | TC-464 close-out (commit) and Batch 3C scoping — ADR-0282 draft + TC-465 card |
 | 2026-12-29 | [SESSION-20261229-03](sessions/SESSION-20261229-03.md) | TC-464 P30 Batch 3B implementation — PE ASLR / DLL exports and ELF64 PIE / -shared |
 | 2026-12-29 | [SESSION-20261229-02](sessions/SESSION-20261229-02.md) | Align session-start reading mode with matum — .ai/STATUS.md quick view, development-status.md on de… |
 | 2026-12-29 | [SESSION-20261229-01](sessions/SESSION-20261229-01.md) | P30 Batch 3B acceptance — ADR-0280 Accepted, TC-464 Confirmed (docs-only round) |
-| 2026-12-28 | [SESSION-20261228-22](sessions/SESSION-20261228-22.md) | Full task-card status audit — 283 delivered cards reconciled to Done, board now has zero Active car… |

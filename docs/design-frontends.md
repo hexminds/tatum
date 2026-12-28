@@ -1,10 +1,10 @@
 ---
 title: Output, CLI and Dialects
 doc_id: DESIGN-FRONTENDS
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: true
 ---
@@ -199,6 +199,12 @@ Under NASM dialect 16-bit OMF output, `group <name> <sec>...` declares a segment
 - A group name may serve as a 16-bit segment value: `mov r16, dgroup` / `dw dgroup` produce a segment-base relocation (`FRAME=TARGET`, `FIXDAT=0x55` pointing to `GRPDEF`, field written 0); other contexts such as a memory base report `AS282`.
 - A 16-bit offset of a symbol in a group uses the group as frame (`FRAME=group`, `FIXDAT=0x14`), while the target remains the section; `SEG` of a symbol in a group points to the group like a bare group name (`0x55`).
 - The `PUBDEF` group field for a global symbol in a group writes the group index; with no group it writes 0.
+
+Under NASM dialect ELF object output, the core `.cfi_*` call-frame directives are accepted (TC-465 / ADR-0282 D2/D3, `src/lang_asm_cfi.c`): `.cfi_startproc`/`.cfi_endproc`, `.cfi_def_cfa`, `.cfi_def_cfa_register`, `.cfi_def_cfa_offset`, `.cfi_offset`, `.cfi_register`, `.cfi_restore`, `.cfi_remember_state` and `.cfi_restore_state`.
+
+- NASM lexes the leading dot as its own token, so the dispatcher recognizes `.` + `cfi_*` before local-label parsing; the directive never creates a `.member` label. Names are matched case-insensitively.
+- Each frame emits one FDE and each ABI one CIE in the alloc `.eh_frame` section (version 1, augmentation `zR`, data alignment -8/-4, return-address register 16/8, `R` = pcrel|sdata4; FDE `initial_location` carries a PC32 relocation, CIE pointers are backward offsets). `.eh_frame` is padded to 8 bytes at object finalization.
+- Only ELF32/ELF64 object formats are valid; other formats, directives outside a frame, an unclosed frame at end of input, a nested `.cfi_startproc`, unsupported `.cfi_*` names (`.cfi_lsda`, `.cfi_personality`, `.cfi_escape`, …) and malformed operands report `AS301`. Non-NASM dialects keep their existing diagnostics (`AS165` under `tatum`). `.debug_frame` and `.eh_frame_hdr` are not produced; the linker merges `.eh_frame` inputs (see `design-linker.md` §26).
 
 `%pragma` (NASM manual 5.13) is processed by the preprocessor: three namespaces have real effects — `ignore`, `preproc` (`sane_empty_expansion`), and `limit` (`rep`/`macro-levels`/`include`); other namespaces and unknown subdirectives are silent (ADR-0078 D5). The only one that changes artifacts is the Mach-O format facility (TC-130 / ADR-0094):
 

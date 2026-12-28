@@ -1,3 +1,4 @@
+#include "lang_asm_cfi.h"
 #include "lang_asm_internal.h"
 
 #include "alloc.h"
@@ -284,6 +285,13 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
      * 默认方言仍按未知语句报 AS165。 */
     if (a->nasm && head->kind == LANG_TOK_PUNCT && strcmp(head->text, "[") == 0) {
         return asm_bracket_directive(a, s, body);
+    }
+    /* ADR-0282 D2：NASM 的 .cfi_* 族在 NASM 词法里是「点号 + 标识符」两个
+     * 记号（点号是 PUNCT），这里按伪指令处理而不是标签。 */
+    if (a->nasm && head->kind == LANG_TOK_PUNCT && strcmp(head->text, ".") == 0 &&
+        body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT &&
+        lang_asm_cfi_word(s->v[body + 1].text)) {
+        return lang_asm_cfi_stmt(a, s, body);
     }
     if (head->kind != LANG_TOK_IDENT) {
         if (!a->nasm && !a->asm86 && !a->masm && head->kind == LANG_TOK_PUNCT &&
@@ -1236,6 +1244,11 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
         a.cpu_name = "all";
         a.pass = 2;
         ok = asm_pass(&a, ir);
+        /* ADR-0282 D3：帧未闭合是语法错误，收口时必须报出（两趟共享状态，
+         * 第一趟遗留的开口帧由 cfi 模块在换趟时记下）。 */
+        if (ok) {
+            ok = lang_asm_cfi_finish(&a);
+        }
     }
     /* #assert conditions run once, after the final layout (ADR-0250 D3).
      * Earlier errors would only produce noisy follow-up failures. */

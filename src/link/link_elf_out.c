@@ -2,6 +2,7 @@
 
 #include "alloc.h"
 #include "diag.h"
+#include "link_ehframe.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -39,12 +40,12 @@ enum {
     ELF_PF_R = 0x4
 };
 
-static const char *const k_order[] = {".interp",       ".text",         ".plt",     ".rodata",
-                                      ".tatum.symtab", ".tatum.strtab", ".data",    ".got",
-                                      ".got.plt",      ".dynsym",       ".dynstr",  ".rela.plt",
-                                      ".rel.plt",      ".rela.dyn",     ".dynamic", ".bss"};
+static const char *const k_order[] = {
+    ".interp",       ".text",    ".plt",      ".rodata",  ".eh_frame", ".tatum.symtab",
+    ".tatum.strtab", ".data",    ".got",      ".got.plt", ".dynsym",   ".dynstr",
+    ".rela.plt",     ".rel.plt", ".rela.dyn", ".dynamic", ".bss"};
 #define ORDER_N (sizeof k_order / sizeof k_order[0])
-#define RW_FIRST 6 /* ".data" 在 k_order 中的下标 */
+#define RW_FIRST 7 /* ".data" 在 k_order 中的下标 */
 
 static int sec_by_name(const LinkImage *img, const char *name) {
     for (size_t i = 0; i < img->n_secs; i++) {
@@ -492,6 +493,11 @@ static bool elf_dyn_prepare(LinkImage *img) {
 
 bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
     if (!link_keep_validate_stems(img)) {
+        return false;
+    }
+    /* ADR-0282 D4：.eh_frame 的重复 CIE 在布局前合并（会缩短节内容，必须先于
+     * 段偏移分配）。 */
+    if (!link_ehframe_merge(img)) {
         return false;
     }
     /* ADR-0251 D5：动态 ELF 不支持 reflect 元数据（静态链接与边界符号是其前提）。 */
@@ -1064,12 +1070,10 @@ static void put_ph_any(SBuf *b, bool is32, uint32_t type, uint32_t flags, uint64
     }
 }
 
-static void put_elf64_dbg_sym(SBuf *b, const LinkImage *img, const LinkDbgSym *s, uint32_t name,
-                              const uint32_t *shidx) {
+static void put_dbg_sym(SBuf *b, const LinkImage *img, const LinkDbgSym *s, uint32_t name,
+                        const uint32_t *shidx, bool is32) {
     uint8_t e[24];
     memset(e, 0, sizeof e);
-    link_wr32(e + 0, name);
-    e[4] = (uint8_t)((s->bind << 4) | (s->type & 0xF));
     uint64_t value;
     uint16_t shndx;
     if (s->sec >= 0) {
@@ -1082,6 +1086,18 @@ static void put_elf64_dbg_sym(SBuf *b, const LinkImage *img, const LinkDbgSym *s
         value = 0;
         shndx = 0; /* SHN_UNDEF */
     }
+    if (is32) {
+        /* Elf32_Sym：st_name/value/size 在前、info/other/shndx 在后（16 字节）。 */
+        link_wr32(e + 0, name);
+        link_wr32(e + 4, (uint32_t)value);
+        link_wr32(e + 8, (uint32_t)s->size);
+        e[12] = (uint8_t)((s->bind << 4) | (s->type & 0xF));
+        link_wr16(e + 14, shndx);
+        sbuf_putn(b, (const char *)e, 16);
+        return;
+    }
+    link_wr32(e + 0, name);
+    e[4] = (uint8_t)((s->bind << 4) | (s->type & 0xF));
     link_wr16(e + 6, shndx);
     link_wr64(e + 8, value);
     link_wr64(e + 16, s->size);
@@ -1101,6 +1117,9 @@ static bool link_elf_build_debug(const LinkImage *img, SBuf *out) {
         }
     }
     uint32_t phnum = phnum_for(img, rw);
+    bool is32 = img->bits == 32;
+    size_t symsz = is32 ? 16 : 24;
+    size_t shsz = is32 ? 40 : 64;
 
     /* 调试节（.debug_* 非可分配节）。 */
     int *dord = (int *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *dord);
@@ -1175,14 +1194,14 @@ static bool link_elf_build_debug(const LinkImage *img, SBuf *out) {
     }
     uint8_t sym0[24];
     memset(sym0, 0, sizeof sym0);
-    sbuf_putn(&symtab, (const char *)sym0, sizeof sym0);
+    sbuf_putn(&symtab, (const char *)sym0, symsz);
     size_t n_local = 0;
     for (size_t i = 0; i < img->n_dbg_syms; i++) {
         const LinkDbgSym *s = &img->dbg_syms[i];
         if (s->bind != 0) {
             continue;
         }
-        put_elf64_dbg_sym(&symtab, img, s, sym_name_off[i], shidx);
+        put_dbg_sym(&symtab, img, s, sym_name_off[i], shidx, is32);
         n_local++;
     }
     for (size_t i = 0; i < img->n_dbg_syms; i++) {
@@ -1190,7 +1209,7 @@ static bool link_elf_build_debug(const LinkImage *img, SBuf *out) {
         if (s->bind == 0) {
             continue;
         }
-        put_elf64_dbg_sym(&symtab, img, s, sym_name_off[i], shidx);
+        put_dbg_sym(&symtab, img, s, sym_name_off[i], shidx, is32);
     }
     uint32_t symtab_info = (uint32_t)(n_local + 1);
 
@@ -1211,49 +1230,73 @@ static bool link_elf_build_debug(const LinkImage *img, SBuf *out) {
 
     uint16_t nsh = (uint16_t)(n + nd + 4); /* NULL + alloc + debug + symtab + strtab + shstrtab */
     uint8_t eh[64];
+    size_t eh_len;
     memset(eh, 0, sizeof eh);
     eh[0] = 0x7F;
     eh[1] = 'E';
     eh[2] = 'L';
     eh[3] = 'F';
-    eh[4] = 2;              /* ELFCLASS64 */
-    eh[5] = 1;              /* ELFDATA2LSB */
-    eh[6] = 1;              /* EV_CURRENT */
-    link_wr16(eh + 16, 2);  /* ET_EXEC */
-    link_wr16(eh + 18, 62); /* EM_X86_64 */
-    link_wr32(eh + 20, 1);
-    link_wr64(eh + 24, img->image_base + img->entry_rva);
-    link_wr64(eh + 32, 64);
-    link_wr64(eh + 40, shoff);
-    link_wr32(eh + 48, 0);
-    link_wr16(eh + 52, 64);
-    link_wr16(eh + 54, 56);
-    link_wr16(eh + 56, (uint16_t)phnum);
-    link_wr16(eh + 58, 64);
-    link_wr16(eh + 60, nsh);
-    link_wr16(eh + 62, (uint16_t)shstr_idx);
-    sbuf_putn(out, (const char *)eh, 64);
+    if (is32) {
+        eh[4] = 1; /* ELFCLASS32 */
+        eh[5] = 1; /* ELFDATA2LSB */
+        eh[6] = 1; /* EV_CURRENT */
+        link_wr16(eh + 16, 2);
+        link_wr16(eh + 18, 3); /* EM_386 */
+        link_wr32(eh + 20, 1);
+        link_wr32(eh + 24, (uint32_t)(img->image_base + img->entry_rva));
+        link_wr32(eh + 28, 52);
+        link_wr32(eh + 32, (uint32_t)shoff);
+        link_wr32(eh + 36, 0);
+        link_wr16(eh + 40, 52);
+        link_wr16(eh + 42, 32);
+        link_wr16(eh + 44, (uint16_t)phnum);
+        link_wr16(eh + 46, 40);
+        link_wr16(eh + 48, nsh);
+        link_wr16(eh + 50, (uint16_t)shstr_idx);
+        eh_len = 52;
+    } else {
+        eh[4] = 2;              /* ELFCLASS64 */
+        eh[5] = 1;              /* ELFDATA2LSB */
+        eh[6] = 1;              /* EV_CURRENT */
+        link_wr16(eh + 16, 2);  /* ET_EXEC */
+        link_wr16(eh + 18, 62); /* EM_X86_64 */
+        link_wr32(eh + 20, 1);
+        link_wr64(eh + 24, img->image_base + img->entry_rva);
+        link_wr64(eh + 32, 64);
+        link_wr64(eh + 40, shoff);
+        link_wr32(eh + 48, 0);
+        link_wr16(eh + 52, 64);
+        link_wr16(eh + 54, 56);
+        link_wr16(eh + 56, (uint16_t)phnum);
+        link_wr16(eh + 58, 64);
+        link_wr16(eh + 60, nsh);
+        link_wr16(eh + 62, (uint16_t)shstr_idx);
+        eh_len = 64;
+    }
+    sbuf_putn(out, (const char *)eh, eh_len);
 
     uint64_t load_paddr = img->has_lma ? img->lma_base : img->image_base;
     int interp = sec_by_name(img, ".interp");
     int dyn = sec_by_name(img, ".dynamic");
     if (elf_dynamic(img) && interp >= 0) {
         const LinkOutSection *s = &img->secs[interp];
-        put_ph(out, ELF_PT_INTERP, ELF_PF_R, s->file_off, img->image_base + s->rva,
-               img->image_base + s->rva, s->size, s->size, 1);
+        put_ph_any(out, is32, ELF_PT_INTERP, ELF_PF_R, s->file_off, img->image_base + s->rva,
+                   img->image_base + s->rva, s->size, s->size, 1);
     }
-    put_ph(out, ELF_PT_LOAD, ELF_PF_R | ELF_PF_X, 0, img->image_base, load_paddr, rx_end, rx_end,
-           0x1000);
+    put_ph_any(out, is32, ELF_PT_LOAD, ELF_PF_R | ELF_PF_X, 0, img->image_base, load_paddr, rx_end,
+               rx_end, 0x1000);
     if (rw) {
-        put_ph(out, ELF_PT_LOAD, ELF_PF_R | ELF_PF_W, rw_start, img->image_base + rw_start,
-               load_paddr + rw_start, rw_file_end - rw_start, rw_mem_end - rw_start, 0x1000);
+        put_ph_any(out, is32, ELF_PT_LOAD, ELF_PF_R | ELF_PF_W, rw_start,
+                   img->image_base + rw_start, load_paddr + rw_start, rw_file_end - rw_start,
+                   rw_mem_end - rw_start, 0x1000);
     }
     if (elf_dynamic(img) && dyn >= 0) {
         const LinkOutSection *s = &img->secs[dyn];
-        put_ph(out, ELF_PT_DYNAMIC, ELF_PF_R | ELF_PF_W, s->file_off, img->image_base + s->rva,
-               img->image_base + s->rva, s->size, s->size, 8);
+        put_ph_any(out, is32, ELF_PT_DYNAMIC, ELF_PF_R | ELF_PF_W, s->file_off,
+                   img->image_base + s->rva, img->image_base + s->rva, s->size, s->size,
+                   is32 ? 4 : 8);
     }
-    put_ph(out, ELF_PT_GNU_STACK, ELF_PF_R | ELF_PF_W, 0, 0, 0, 0, 0, 0x10);
+    put_ph_any(out, is32, ELF_PT_GNU_STACK, ELF_PF_R | ELF_PF_W, 0, 0, 0, 0, 0, 0x10);
 
     for (size_t i = 0; i < n; i++) {
         const LinkOutSection *s = &img->secs[ord[i]];
@@ -1289,59 +1332,91 @@ static bool link_elf_build_debug(const LinkImage *img, SBuf *out) {
 
     uint8_t sh[64];
     memset(sh, 0, sizeof sh);
-    sbuf_putn(out, (const char *)sh, 64); /* NULL 节头 */
+    sbuf_putn(out, (const char *)sh, shsz); /* NULL 节头 */
     for (size_t i = 0; i < n; i++) {
         const LinkOutSection *s = &img->secs[ord[i]];
         memset(sh, 0, sizeof sh);
         link_wr32(sh + 0, name_off[i]);
-        uint32_t type = ELF_SHT_PROGBITS;
-        if (s->bss) {
-            type = ELF_SHT_NOBITS;
-        }
+        uint32_t type = s->bss ? ELF_SHT_NOBITS : ELF_SHT_PROGBITS;
         link_wr32(sh + 4, type);
-        link_wr64(sh + 8, s->flags);
-        link_wr64(sh + 16, img->image_base + s->rva);
-        link_wr64(sh + 24, s->file_off);
-        link_wr64(sh + 32, s->size);
-        link_wr64(sh + 48, s->align ? s->align : 1);
-        sbuf_putn(out, (const char *)sh, 64);
+        if (is32) {
+            link_wr32(sh + 8, s->flags);
+            link_wr32(sh + 12, (uint32_t)(img->image_base + s->rva));
+            link_wr32(sh + 16, s->file_off);
+            link_wr32(sh + 20, (uint32_t)s->size);
+            link_wr32(sh + 32, s->align ? s->align : 1);
+        } else {
+            link_wr64(sh + 8, s->flags);
+            link_wr64(sh + 16, img->image_base + s->rva);
+            link_wr64(sh + 24, s->file_off);
+            link_wr64(sh + 32, s->size);
+            link_wr64(sh + 48, s->align ? s->align : 1);
+        }
+        sbuf_putn(out, (const char *)sh, shsz);
     }
     for (size_t i = 0; i < nd; i++) {
         const LinkOutSection *s = &img->secs[dord[i]];
         memset(sh, 0, sizeof sh);
         link_wr32(sh + 0, name_off[n + i]);
         link_wr32(sh + 4, ELF_SHT_PROGBITS);
-        link_wr64(sh + 24, s->file_off);
-        link_wr64(sh + 32, s->size);
-        link_wr64(sh + 48, 1);
-        sbuf_putn(out, (const char *)sh, 64);
+        if (is32) {
+            link_wr32(sh + 16, s->file_off);
+            link_wr32(sh + 20, (uint32_t)s->size);
+            link_wr32(sh + 32, 1);
+        } else {
+            link_wr64(sh + 24, s->file_off);
+            link_wr64(sh + 32, s->size);
+            link_wr64(sh + 48, 1);
+        }
+        sbuf_putn(out, (const char *)sh, shsz);
     }
     memset(sh, 0, sizeof sh);
     link_wr32(sh + 0, symtab_name);
     link_wr32(sh + 4, ELF_SHT_SYMTAB);
-    link_wr64(sh + 24, symtab_off);
-    link_wr64(sh + 32, symtab.len);
-    link_wr32(sh + 40, strtab_idx);
-    link_wr32(sh + 44, symtab_info);
-    link_wr64(sh + 48, 8);
-    link_wr64(sh + 56, 24);
-    sbuf_putn(out, (const char *)sh, 64);
+    if (is32) {
+        link_wr32(sh + 16, (uint32_t)symtab_off);
+        link_wr32(sh + 20, (uint32_t)symtab.len);
+        link_wr32(sh + 24, strtab_idx);
+        link_wr32(sh + 28, symtab_info);
+        link_wr32(sh + 32, 4);
+        link_wr32(sh + 36, (uint32_t)symsz);
+    } else {
+        link_wr64(sh + 24, symtab_off);
+        link_wr64(sh + 32, symtab.len);
+        link_wr32(sh + 40, strtab_idx);
+        link_wr32(sh + 44, symtab_info);
+        link_wr64(sh + 48, 8);
+        link_wr64(sh + 56, symsz);
+    }
+    sbuf_putn(out, (const char *)sh, shsz);
 
     memset(sh, 0, sizeof sh);
     link_wr32(sh + 0, strtab_name);
     link_wr32(sh + 4, ELF_SHT_STRTAB);
-    link_wr64(sh + 24, strtab_off);
-    link_wr64(sh + 32, strtab.len);
-    link_wr64(sh + 48, 1);
-    sbuf_putn(out, (const char *)sh, 64);
+    if (is32) {
+        link_wr32(sh + 16, (uint32_t)strtab_off);
+        link_wr32(sh + 20, (uint32_t)strtab.len);
+        link_wr32(sh + 32, 1);
+    } else {
+        link_wr64(sh + 24, strtab_off);
+        link_wr64(sh + 32, strtab.len);
+        link_wr64(sh + 48, 1);
+    }
+    sbuf_putn(out, (const char *)sh, shsz);
 
     memset(sh, 0, sizeof sh);
     link_wr32(sh + 0, shstr_name);
     link_wr32(sh + 4, ELF_SHT_STRTAB);
-    link_wr64(sh + 24, shstr_off);
-    link_wr64(sh + 32, shstr.len);
-    link_wr64(sh + 48, 1);
-    sbuf_putn(out, (const char *)sh, 64);
+    if (is32) {
+        link_wr32(sh + 16, (uint32_t)shstr_off);
+        link_wr32(sh + 20, (uint32_t)shstr.len);
+        link_wr32(sh + 32, 1);
+    } else {
+        link_wr64(sh + 24, shstr_off);
+        link_wr64(sh + 32, shstr.len);
+        link_wr64(sh + 48, 1);
+    }
+    sbuf_putn(out, (const char *)sh, shsz);
 
     free(sym_name_off);
     free(name_off);
