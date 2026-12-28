@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 467 张：Confirmed 235、Done 174、Completed 57、Complete 1。
+> 收录 468 张：Confirmed 235、Done 174、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
@@ -492,3 +492,9 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
+
+### Draft（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-464 | P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link | L2 | 2026-12-28 | [TC-464-p30-3b-pie-aslr-shared.md](TC-464-p30-3b-pie-aslr-shared.md) |
