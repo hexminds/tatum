@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 469 份：当前 298 份，归档 171 份。
+> 收录 470 份：当前 299 份，归档 171 份。
 
-### 2026-12（298 份）
+### 2026-12（299 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-12` | Embedding API Phase 3 implementation — TC-478 Slices A–D | [SESSION-20261229-12.md](SESSION-20261229-12.md) |
 | 2026-12-29 | `SESSION-20261229-11` | Embedding API Phase 3 scoping — ADR-0285 draft + TC-478 card | [SESSION-20261229-11.md](SESSION-20261229-11.md) |
 | 2026-12-29 | `SESSION-20261229-10` | TC-477 implementation — embedding Phase 2 (anatomy, CPU profile gating/CPUID, segmented real mode/A… | [SESSION-20261229-10.md](SESSION-20261229-10.md) |
 | 2026-12-29 | `SESSION-20261229-09` | Embedding API Phase 2 scoping — ADR-0284 draft + TC-477 card | [SESSION-20261229-09.md](SESSION-20261229-09.md) |

@@ -987,6 +987,791 @@ static void segmented_translation_and_a20(void) {
     }
 }
 
+/* --- TC-478 / ADR-0285 Slice A: port I/O hooks --------------------- */
+
+typedef struct {
+    int in_calls;
+    int out_calls;
+    uint16_t in_port;
+    uint16_t out_port;
+    int in_width;
+    int out_width;
+    uint32_t out_value;
+    uint32_t in_return;
+} PortLog;
+
+static uint32_t port_in_stub(void *user, uint16_t port, int width) {
+    PortLog *p = (PortLog *)user;
+    p->in_calls++;
+    p->in_port = port;
+    p->in_width = width;
+    return p->in_return;
+}
+
+static void port_out_stub(void *user, uint16_t port, int width, uint32_t value) {
+    PortLog *p = (PortLog *)user;
+    p->out_calls++;
+    p->out_port = port;
+    p->out_width = width;
+    p->out_value = value;
+}
+
+static void port_io_hooks_and_rejection(void) {
+    /* IN AL, 0x60 (E4 60; SDM Vol.2 IN): imm8 port zero-extended, width 1. */
+    {
+        static const uint8_t code[] = {0xE4, 0x60};
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0x1234ABCDu;
+        g_cpu.gpr[EXEC_AX] = 0x5500;
+        g_cpu.flags = 0x0341;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_calls, 1);
+        CHECK_I64(log.in_port, 0x60);
+        CHECK_I64(log.in_width, 1);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x55CD); /* AL = low byte of return */
+        CHECK_I64(g_cpu.ip, 0x102);
+        CHECK_I64(g_cpu.flags, 0x0341); /* flags unchanged */
+    }
+
+    /* IN AX, 0x40 (E5 40) in 16-bit mode: width 2. */
+    {
+        static const uint8_t code[] = {0xE5, 0x40};
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0xDEADBEEFu;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_width, 2);
+        CHECK_I64(log.in_port, 0x40);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xBEEF);
+    }
+
+    /* 66 E5 40 in 32-bit mode: width 2; plain E5 40: width 4. */
+    {
+        static const uint8_t code[] = {0x66, 0xE5, 0x40};
+        setup_bits(32, 0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0xDEADBEEFu;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_width, 2);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xBEEF);
+        CHECK_I64(g_cpu.ip, 0x103);
+    }
+    {
+        static const uint8_t code[] = {0xE5, 0x40};
+        setup_bits(32, 0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0x12345678u;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_width, 4);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678);
+    }
+
+    /* DX forms: port = low 16 bits of DX; ED is width 2 in 16-bit, 4 in 32/64. */
+    {
+        static const uint8_t code[] = {0xED};
+        setup_bits(32, 0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0xCAFEBABEu;
+        g_cpu.gpr[EXEC_DX] = 0x12345678;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_port, 0x5678);
+        CHECK_I64(log.in_width, 4);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xCAFEBABE);
+        CHECK_I64(g_cpu.ip, 0x101);
+    }
+    {
+        static const uint8_t code[] = {0xED};
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0x11112222u;
+        g_cpu.gpr[EXEC_DX] = 0x12345678;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_port, 0x5678);
+        CHECK_I64(log.in_width, 2);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x2222);
+    }
+    /* 64-bit: REX.W is ignored (no 64-bit port form), 66 still selects 2. */
+    {
+        static const uint8_t code[] = {0x48, 0xED};
+        setup_bits(64, 0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0x89ABCDEFu;
+        g_cpu.gpr[EXEC_DX] = 0xABCD;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_port, 0xABCD);
+        CHECK_I64(log.in_width, 4);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x89ABCDEF);
+        CHECK_I64(g_cpu.ip, 0x102);
+    }
+    {
+        static const uint8_t code[] = {0x66, 0xED};
+        setup_bits(64, 0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0x89ABCDEFu;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_width, 2);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xCDEF);
+    }
+
+    /* OUT imm8/DX forms pass the width-masked accumulator. */
+    {
+        static const uint8_t code[] = {0xE6, 0x60}; /* out 0x60, al */
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        g_cpu.gpr[EXEC_AX] = 0x1234;
+        g_cpu.flags = 0x0041;
+        exec_set_port_cb(&g_cpu, NULL, port_out_stub, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.out_calls, 1);
+        CHECK_I64(log.out_port, 0x60);
+        CHECK_I64(log.out_width, 1);
+        CHECK_I64(log.out_value, 0x34);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1234);
+        CHECK_I64(g_cpu.ip, 0x102);
+        CHECK_I64(g_cpu.flags, 0x0041);
+    }
+    {
+        static const uint8_t code[] = {0xE7, 0x61}; /* 16-bit out 0x61, ax */
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        g_cpu.gpr[EXEC_AX] = 0x1234;
+        exec_set_port_cb(&g_cpu, NULL, port_out_stub, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.out_port, 0x61);
+        CHECK_I64(log.out_width, 2);
+        CHECK_I64(log.out_value, 0x1234);
+    }
+    {
+        static const uint8_t code[] = {0xEF}; /* 32-bit out dx, eax */
+        setup_bits(32, 0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        g_cpu.gpr[EXEC_DX] = 0x1234ABCD;
+        g_cpu.gpr[EXEC_AX] = 0xDEADBEEF;
+        exec_set_port_cb(&g_cpu, NULL, port_out_stub, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.out_port, 0xABCD);
+        CHECK_I64(log.out_width, 4);
+        CHECK_I64(log.out_value, 0xDEADBEEF);
+    }
+    {
+        static const uint8_t code[] = {0xEE}; /* out dx, al */
+        setup_bits(32, 0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        g_cpu.gpr[EXEC_DX] = 0x12345678;
+        g_cpu.gpr[EXEC_AX] = 0x123456AB;
+        exec_set_port_cb(&g_cpu, NULL, port_out_stub, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.out_port, 0x5678);
+        CHECK_I64(log.out_width, 1);
+        CHECK_I64(log.out_value, 0xAB);
+    }
+
+    /* Missing direction callback rejects with zero state change. */
+    {
+        static const uint8_t code[] = {0xE4, 0x60};
+        setup(0x100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x1234;
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    {
+        static const uint8_t code[] = {0xE6, 0x60};
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK_I64(log.in_calls, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    {
+        static const uint8_t code[] = {0xE4, 0x60};
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        exec_set_port_cb(&g_cpu, NULL, port_out_stub, &log);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK_I64(log.out_calls, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Truncated port immediate: rejected before any callback runs. */
+    {
+        static const uint8_t code[] = {0xE4};
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        exec_set_port_cb(&g_cpu, port_in_stub, port_out_stub, &log);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+        CHECK_I64(log.in_calls, 0);
+        CHECK_I64(log.out_calls, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+}
+
+/* --- TC-478 / ADR-0285 Slice B: traps and real-mode interrupt frame --- */
+
+typedef struct {
+    int calls;
+    int kind;
+    int vector;
+    int ret;
+} TrapLog;
+
+static int trap_stub(void *user, int kind, int vector) {
+    TrapLog *t = (TrapLog *)user;
+    t->calls++;
+    t->kind = kind;
+    t->vector = vector;
+    return t->ret;
+}
+
+typedef struct {
+    int n;
+    uint64_t addr[16];
+    uint8_t old_b[16];
+    uint8_t new_b[16];
+} ExecWriteLog;
+
+static void exec_write_log_cb(void *user, uint64_t addr, uint8_t old_b, uint8_t new_b) {
+    ExecWriteLog *w = (ExecWriteLog *)user;
+    if (w->n < 16) {
+        w->addr[w->n] = addr;
+        w->old_b[w->n] = old_b;
+        w->new_b[w->n] = new_b;
+    }
+    w->n++;
+}
+
+static void setup_seg_small(uint64_t org, const uint8_t *code, size_t n) {
+    memset(g_mem, 0, sizeof g_mem);
+    memset(&g_cpu, 0, sizeof g_cpu);
+    CHECK(exec_init_mem(&g_cpu, 16, org, g_mem, sizeof g_mem));
+    g_cpu.segmented = true;
+    g_cpu.a20_enabled = true;
+    if (n) {
+        exec_load_image(&g_cpu, code, n);
+    }
+}
+
+static void traps_ivt_and_flags(void) {
+    /* INT 0x21 in segmented 16-bit mode (SDM Vol.1 §6.4): push FLAGS, CS, IP;
+     * clear IF/TF; load CS:IP from the raw linear IVT at vector*4. */
+    {
+        static const uint8_t code[] = {0xCD, 0x21};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] /* CS */ = 0x1000;
+        g_cpu.seg[3] /* SS */ = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_cpu.flags = 0x0341; /* IF(0x200) | TF(0x100) | ZF(0x40) | CF(0x1) */
+        g_seg_mem[0x84] = 0x00; /* IVT[0x21].IP = 0x0200 */
+        g_seg_mem[0x85] = 0x02;
+        g_seg_mem[0x86] = 0x00; /* IVT[0x21].CS = 0x3000 */
+        g_seg_mem[0x87] = 0x30;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0xFFF2); /* SP - 6 */
+        CHECK_I64(g_cpu.seg[0], 0x3000);
+        CHECK_I64(g_cpu.ip, 0x0200);
+        CHECK_I64(g_cpu.flags, 0x0041); /* IF/TF cleared, other bits kept */
+        CHECK_I64(g_seg_mem[0x2FFF2], 0x02); /* pushed return IP = 0x0002 */
+        CHECK_I64(g_seg_mem[0x2FFF3], 0x00);
+        CHECK_I64(g_seg_mem[0x2FFF4], 0x00); /* pushed CS = 0x1000 */
+        CHECK_I64(g_seg_mem[0x2FFF5], 0x10);
+        CHECK_I64(g_seg_mem[0x2FFF6], 0x41); /* pushed FLAGS = 0x0341 */
+        CHECK_I64(g_seg_mem[0x2FFF7], 0x03);
+    }
+
+    /* Host trap callback returning non-zero: no frame, IP advances, works in
+     * flat and 32-bit modes; callback returning 0 falls through. */
+    {
+        static const uint8_t code[] = {0xCD, 0x21, 0xCC};
+        setup(0x100, code, sizeof code);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 1;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        g_cpu.gpr[EXEC_SP] = 0x200;
+        g_cpu.flags = 0x0341;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(tl.calls, 1);
+        CHECK_I64(tl.kind, EXEC_TRAP_INT);
+        CHECK_I64(tl.vector, 0x21);
+        CHECK_I64(g_cpu.ip, 0x102);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0x200);
+        CHECK_I64(g_cpu.flags, 0x0341);
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* INT3 */
+        CHECK_I64(tl.calls, 2);
+        CHECK_I64(tl.vector, 3);
+        CHECK_I64(g_cpu.ip, 0x103);
+    }
+    {
+        static const uint8_t code[] = {0xCD, 0x21};
+        setup_bits(32, 0x100, code, sizeof code);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 1;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(tl.calls, 1);
+        CHECK_I64(g_cpu.ip, 0x102);
+    }
+    {
+        /* Flat mode with no callback (or callback returning 0): unsupported. */
+        static const uint8_t code[] = {0xCD, 0x21};
+        setup(0x100, code, sizeof code);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 0;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK_I64(tl.calls, 1); /* callback queried, then rejected */
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    {
+        /* Callback returning 0 in segmented mode still delivers via the IVT. */
+        static const uint8_t code[] = {0xCD, 0x21};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_seg_mem[0x84] = 0x00;
+        g_seg_mem[0x85] = 0x02;
+        g_seg_mem[0x86] = 0x00;
+        g_seg_mem[0x87] = 0x30;
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 0;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(tl.calls, 1);
+        CHECK_I64(g_cpu.seg[0], 0x3000);
+        CHECK_I64(g_cpu.ip, 0x0200);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0xFFF2);
+    }
+
+    /* INT3 default delivery: vector 3, one-byte return IP. */
+    {
+        static const uint8_t code[] = {0xCC};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_cpu.flags = 0x0300; /* IF | TF */
+        g_seg_mem[0x0C] = 0x11; /* IVT[3].IP = 0x1111 */
+        g_seg_mem[0x0D] = 0x11;
+        g_seg_mem[0x0E] = 0x22; /* IVT[3].CS = 0x2222 */
+        g_seg_mem[0x0F] = 0x22;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.seg[0], 0x2222);
+        CHECK_I64(g_cpu.ip, 0x1111);
+        CHECK_I64(g_cpu.flags, 0);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0xFFF2);
+        CHECK_I64(g_seg_mem[0x2FFF2], 0x01); /* return IP = 1 */
+        CHECK_I64(g_seg_mem[0x2FFF3], 0x00);
+        CHECK_I64(g_seg_mem[0x2FFF4], 0x00); /* CS = 0x1000 */
+        CHECK_I64(g_seg_mem[0x2FFF5], 0x10);
+        CHECK_I64(g_seg_mem[0x2FFF6], 0x00); /* FLAGS = 0x0300 */
+        CHECK_I64(g_seg_mem[0x2FFF7], 0x03);
+    }
+
+    /* 16-bit SP wrap on delivery: SP=2 -> pushes at 0, 0xFFFE, 0xFFFC. */
+    {
+        static const uint8_t code[] = {0xCD, 0x21};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0x0002;
+        g_cpu.flags = 0x0341;
+        g_seg_mem[0x84] = 0x00;
+        g_seg_mem[0x85] = 0x02;
+        g_seg_mem[0x86] = 0x00;
+        g_seg_mem[0x87] = 0x30;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0xFFFC);
+        CHECK_I64(g_seg_mem[0x20000], 0x41); /* FLAGS at SP-2 = 0x0000 */
+        CHECK_I64(g_seg_mem[0x20001], 0x03);
+        CHECK_I64(g_seg_mem[0x2FFFE], 0x00); /* CS at 0xFFFE */
+        CHECK_I64(g_seg_mem[0x2FFFF], 0x10);
+        CHECK_I64(g_seg_mem[0x2FFFC], 0x02); /* IP at 0xFFFC */
+        CHECK_I64(g_seg_mem[0x2FFFD], 0x00);
+    }
+
+    /* IRET restores IP, CS and all 16 flag bits and advances SP by 6. */
+    {
+        static const uint8_t code[] = {0xCF};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0x20;
+        g_cpu.flags = 0;
+        g_seg_mem[0x20020] = 0x34; /* IP = 0x1234 */
+        g_seg_mem[0x20021] = 0x12;
+        g_seg_mem[0x20022] = 0x00; /* CS = 0x4000 */
+        g_seg_mem[0x20023] = 0x40;
+        g_seg_mem[0x20024] = 0x41; /* FLAGS = 0x0341 */
+        g_seg_mem[0x20025] = 0x03;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x1234);
+        CHECK_I64(g_cpu.seg[0], 0x4000);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0x26);
+        CHECK_I64(g_cpu.flags, 0x0341);
+    }
+    {
+        /* IRET is segmented 16-bit only. */
+        static const uint8_t code[] = {0xCF};
+        setup(0x100, code, sizeof code);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        setup_bits(32, 0x100, code, sizeof code);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* STI/CLI toggle IF only in all modes. */
+    {
+        static const uint8_t code[] = {0xFB, 0xFA};
+        setup(0x100, code, sizeof code);
+        g_cpu.flags = 0x0041;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.flags, 0x0241);
+        CHECK_I64(g_cpu.ip, 0x101);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.flags, 0x0041);
+        CHECK_I64(g_cpu.ip, 0x102);
+
+        setup_bits(32, 0x100, code, sizeof code);
+        g_cpu.flags = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.flags, 0x0200);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.flags, 0);
+
+        setup_bits(64, 0x100, code, sizeof code);
+        g_cpu.flags = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.flags, 0x0200);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.flags, 0);
+    }
+
+    /* SYSCALL: 64-bit host trap only, IP advances by 2, no register change. */
+    {
+        static const uint8_t code[] = {0x0F, 0x05};
+        setup_bits(64, 0x100, code, sizeof code);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 1;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        g_cpu.gpr[EXEC_AX] = 0x1111;
+        g_cpu.gpr[EXEC_CX] = 0x2222;
+        g_cpu.gpr[11] = 0x3333; /* R11 slot: gpr[8..15] = R8..R15 */
+        g_cpu.flags = 0x0341;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(tl.calls, 1);
+        CHECK_I64(tl.kind, EXEC_TRAP_SYSCALL);
+        CHECK_I64(tl.vector, 0);
+        CHECK_I64(g_cpu.ip, 0x102);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1111);
+        CHECK_I64(g_cpu.gpr[EXEC_CX], 0x2222);
+        CHECK_I64(g_cpu.gpr[11], 0x3333);
+        CHECK_I64(g_cpu.flags, 0x0341);
+    }
+    {
+        /* Unhandled SYSCALL (no callback or callback returns 0) is unsupported. */
+        static const uint8_t code[] = {0x0F, 0x05};
+        setup_bits(64, 0x100, code, sizeof code);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 0;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK_I64(tl.calls, 1);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    {
+        /* 32-bit 0F 05 stays unsupported; callback is not consulted. */
+        static const uint8_t code[] = {0x0F, 0x05};
+        setup_bits(32, 0x100, code, sizeof code);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 1;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK_I64(tl.calls, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Truncated INT immediate: rejected before the trap callback runs. */
+    {
+        static const uint8_t code[] = {0xCD};
+        setup(0x100, code, sizeof code);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 1;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+        CHECK_I64(tl.calls, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* #UD is unchanged and never consults the trap hook. */
+    {
+        static const uint8_t code[] = {0x0F, 0xA2};
+        setup_bits(16, 0x100, code, sizeof code);
+        g_cpu.profile = cpu_lookup("386dx");
+        CHECK(g_cpu.profile != NULL);
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 1;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+        CHECK_I64(tl.calls, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Stack bounds failure: EXEC_ERR_MEM_RANGE with full rollback, zero writes. */
+    {
+        static const uint8_t code[] = {0xCD, 0x21};
+        setup_seg_small(0x100, code, sizeof code);
+        g_cpu.seg[0] /* CS */ = 0;
+        g_cpu.seg[3] /* SS */ = 0xFFFF;
+        g_cpu.gpr[EXEC_SP] = 0x0010;
+        g_mem[0x84] = 0x00; /* valid IVT so only the stack is out of range */
+        g_mem[0x85] = 0x02;
+        g_mem[0x86] = 0x00;
+        g_mem[0x87] = 0x30;
+        ExecWriteLog wl;
+        memset(&wl, 0, sizeof wl);
+        exec_set_mem_write_cb(&g_cpu, exec_write_log_cb, &wl);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+        CHECK_I64(wl.n, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        CHECK_I64(g_mem[0x84], 0x00);
+    }
+    {
+        /* IRET stack bounds failure rolls back fully. */
+        static const uint8_t code[] = {0xCF};
+        setup_seg_small(0x100, code, sizeof code);
+        g_cpu.seg[0] = 0;
+        g_cpu.seg[3] = 0xFFFF;
+        g_cpu.gpr[EXEC_SP] = 0x0010;
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+}
+
+/* --- TC-478 / ADR-0285 Slice C: IRQ injection, halted, counters ------- */
+
+static void irq_injection_and_halted_and_counters(void) {
+    /* inject_irq argument validation: NULL, wrong mode, bad vector. */
+    CHECK(exec_inject_irq(NULL, 0) == -1);
+    {
+        static const uint8_t code[] = {0x90};
+        setup(0x100, code, sizeof code); /* flat 16-bit */
+        CHECK(exec_inject_irq(&g_cpu, 0) == -1);
+        setup_bits(32, 0x100, code, sizeof code);
+        CHECK(exec_inject_irq(&g_cpu, 0) == -1);
+        setup_bits(64, 0x100, code, sizeof code);
+        CHECK(exec_inject_irq(&g_cpu, 0) == -1);
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.flags = fl(EXEC_F_IF);
+        CHECK(exec_inject_irq(&g_cpu, -1) == -1);
+        CHECK(exec_inject_irq(&g_cpu, 256) == -1);
+    }
+
+    /* IF=0: masked (7) with zero state change; a halted CPU stays halted. */
+    {
+        static const uint8_t code[] = {0x90};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_cpu.flags = 0; /* IF=0 */
+        g_cpu.halted = true;
+        ExecCpu before = g_cpu;
+        CHECK_I64(exec_inject_irq(&g_cpu, 0x21), EXEC_ERR_IRQ_MASKED);
+        CHECK_I64(exec_inject_irq(&g_cpu, 0x21), 7);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        CHECK(g_cpu.halted);
+    }
+
+    /* IF=1: IVT frame delivered, halted cleared, 6 changed bytes reported. */
+    {
+        static const uint8_t code[] = {0x90};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] = 0x1111;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_cpu.ip = 0x1234;
+        g_cpu.flags = 0x0341; /* IF | TF | ZF | CF */
+        g_cpu.halted = true;
+        g_seg_mem[0x84] = 0x00; /* IVT[0x21].IP = 0x0200 */
+        g_seg_mem[0x85] = 0x02;
+        g_seg_mem[0x86] = 0x00; /* IVT[0x21].CS = 0x3000 */
+        g_seg_mem[0x87] = 0x30;
+        ExecWriteLog wl;
+        memset(&wl, 0, sizeof wl);
+        exec_set_mem_write_cb(&g_cpu, exec_write_log_cb, &wl);
+        CHECK(exec_inject_irq(&g_cpu, 0x21) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x0200);
+        CHECK_I64(g_cpu.seg[0], 0x3000);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0xFFF2);
+        CHECK_I64(g_cpu.flags, 0x0041);
+        CHECK(!g_cpu.halted);
+        CHECK_I64(wl.n, 6);
+        CHECK_I64(g_seg_mem[0x2FFF2], 0x34); /* pushed IP = 0x1234 */
+        CHECK_I64(g_seg_mem[0x2FFF3], 0x12);
+        CHECK_I64(g_seg_mem[0x2FFF4], 0x11); /* pushed CS = 0x1111 */
+        CHECK_I64(g_seg_mem[0x2FFF5], 0x11);
+        CHECK_I64(g_seg_mem[0x2FFF6], 0x41); /* pushed FLAGS = 0x0341 */
+        CHECK_I64(g_seg_mem[0x2FFF7], 0x03);
+        CHECK_I64(exec_insn_count(&g_cpu), 0);  /* inject_irq never counts */
+        CHECK_I64(exec_cycle_count(&g_cpu), 0);
+    }
+
+    /* Stack out of range: MEM_RANGE with full rollback and zero callbacks. */
+    {
+        static const uint8_t code[] = {0x90};
+        setup_seg_small(0x100, code, sizeof code);
+        g_cpu.seg[0] = 0;
+        g_cpu.seg[3] = 0xFFFF;
+        g_cpu.gpr[EXEC_SP] = 0x0010;
+        g_cpu.flags = fl(EXEC_F_IF);
+        g_cpu.halted = true;
+        g_mem[0x84] = 0x00;
+        g_mem[0x85] = 0x02;
+        g_mem[0x86] = 0x00;
+        g_mem[0x87] = 0x30;
+        ExecWriteLog wl;
+        memset(&wl, 0, sizeof wl);
+        exec_set_mem_write_cb(&g_cpu, exec_write_log_cb, &wl);
+        ExecCpu before = g_cpu;
+        CHECK(exec_inject_irq(&g_cpu, 0x21) == EXEC_ERR_MEM_RANGE);
+        CHECK_I64(wl.n, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        CHECK(g_cpu.halted);
+    }
+
+    /* Halted enforcement in 32/64-bit modes (ADR-0285 D4 rule 5). */
+    {
+        static const uint8_t code[] = {0xF4, 0x90};
+        setup_bits(32, 0x100, code, sizeof code);
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* HLT advances IP */
+        CHECK(g_cpu.halted);
+        CHECK_I64(g_cpu.ip, 0x101);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_HALTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        setup_bits(64, 0x100, code, sizeof code);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.halted);
+        CHECK_I64(g_cpu.ip, 0x101);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_HALTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Counter model examples (ADR-0285 D4 rule 6). */
+    {
+        static const uint8_t code[] = {0x90}; /* NOP -> 1/1 */
+        setup(0x100, code, sizeof code);
+        CHECK_I64(exec_insn_count(&g_cpu), 0);
+        CHECK_I64(exec_cycle_count(&g_cpu), 0);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(exec_insn_count(&g_cpu), 1);
+        CHECK_I64(exec_cycle_count(&g_cpu), 1);
+    }
+    {
+        static const uint8_t code[] = {0x89, 0x07}; /* mov [bx], ax -> 1/3 */
+        setup(0x100, code, sizeof code);
+        g_cpu.gpr[EXEC_BX] = 0x2000;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(exec_insn_count(&g_cpu), 1);
+        CHECK_I64(exec_cycle_count(&g_cpu), 3);
+    }
+    {
+        static const uint8_t code[] = {0x50}; /* push ax -> 1/3 */
+        setup(0x100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x1234;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(exec_insn_count(&g_cpu), 1);
+        CHECK_I64(exec_cycle_count(&g_cpu), 3);
+    }
+    {
+        static const uint8_t code[] = {0xE4, 0x60}; /* in al, imm8 -> 1/2 */
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(exec_insn_count(&g_cpu), 1);
+        CHECK_I64(exec_cycle_count(&g_cpu), 2);
+    }
+    {
+        static const uint8_t code[] = {0xCD, 0x21}; /* int 21h IVT -> 1/11 */
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_seg_mem[0x84] = 0x00;
+        g_seg_mem[0x85] = 0x02;
+        g_seg_mem[0x86] = 0x00;
+        g_seg_mem[0x87] = 0x30;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(exec_insn_count(&g_cpu), 1);
+        CHECK_I64(exec_cycle_count(&g_cpu), 11);
+    }
+    {
+        static const uint8_t code[] = {0xE4, 0x60}; /* failed IN -> 0/0 */
+        setup(0x100, code, sizeof code);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK_I64(exec_insn_count(&g_cpu), 0);
+        CHECK_I64(exec_cycle_count(&g_cpu), 0);
+    }
+    CHECK_I64(exec_insn_count(NULL), 0);
+    CHECK_I64(exec_cycle_count(NULL), 0);
+    CHECK_STR(exec_result_message(EXEC_ERR_IRQ_MASKED), "interrupt masked by IF=0");
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -1017,6 +1802,9 @@ static void run_tests(void) {
     profile_gating_and_ud_rollback();
     cpuid_leaves_per_profile();
     segmented_translation_and_a20();
+    port_io_hooks_and_rejection();
+    traps_ivt_and_flags();
+    irq_injection_and_halted_and_counters();
 }
 
 TEST_MAIN()

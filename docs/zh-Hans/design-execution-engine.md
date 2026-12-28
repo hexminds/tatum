@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.11
+version: 0.12
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -25,13 +25,15 @@ TC-475（ADR-0281）在本引擎之上增加无头 C11 嵌入接口（`tatum_emb
 
 TC-477（ADR-0284）在同一引擎上增加嵌入 Phase 2 能力：`ExecCpu` 增加 `CpuDef *profile` 门控（`EXEC_ERR_UD` / `TATUM_EMBED_EXEC_UD`）与确定性 `CPUID`（`0F A2`，叶 0/1/7/`0x80000000`/`0x80000001`），以及可选的 16 位段式实模式（`seg << 4` 翻译、CS/SS/DS 默认、段超越前缀、A20 门）（§2.2、§6.3）。
 
+TC-478（ADR-0285）在同一引擎上增加嵌入 Phase 3 能力：宿主端口 I/O 钩子（`IN`/`OUT` 的 imm8 与 `DX` 形式）、`INT n`/`INT3`/64 位 `SYSCALL` 的宿主陷阱覆盖、`INT`/`INT3`/`IRET` 的实模式 IVT 帧投递与 `STI`/`CLI`、单向量中断注入（`exec_inject_irq`）、确定性 `insn_count`/`cycle_count`、全模式 halted 强制以及架构状态快照（`TatumEmbedCpuState` 读写）（§2.3–§2.6、§6.4）。
+
 ### 1.2 明确不做
 
 | 不做 | 理由 |
 | --- | --- |
 | JIT / 调用宿主 CPU 执行 | ADR-0112 §3：跨平台确定性（INV-08）无法保证 |
 | 向量指令（MMX/SSE/AVX/VEX/EVEX） | ADR-0112 §2 第 4 条：分批，先整数 |
-| 系统 I/O、中断、保护模式、分页 | 离线调试不需要外部世界；端口指令一律拒收；实模式 `#UD` 只返回 `EXEC_ERR_UD`，不经 IVT 投递（Phase 3） |
+| 系统 I/O、中断、保护模式、分页 | 无设备模型：端口 I/O 与陷阱只走宿主回调（`NULL` 拒绝该步）；Phase 3 在 `tatum_embed` 中增加实模式 IVT 帧投递（`INT`/`INT3`/`IRET`）、`STI`/`CLI`、单向量 IRQ 注入与 64 位 `SYSCALL` 宿主陷阱（ADR-0285，§2.3–§2.4）。向量化 `#UD`、PIC/APIC、保护模式与分页仍不在范围 |
 | 32/64 位全地址空间 | `tatum-dbg` 镜像仍只有 64 KiB（访存按低 16 位回绕）；`tatum_embed` 可配置 `mem_size >= 64 KiB` 的平坦内存（默认 `0x110000`，覆盖 VGA `0xA0000`/`0xB8000`），按严格边界而非回绕访问（ADR-0281，§2.1）；寄存器保留完整宽度 |
 | 段式地址翻译（默认） | 默认仍是 DOS DEBUG 式扁平模型（CS=DS=ES=SS=0，线性地址 = 偏移）。`tatum_embed` 可选启用 16 位实模式 `seg << 4` 翻译与 A20（ADR-0284，§2.2）；保护模式描述符/选择子/分页与 32/64 位段基址（FS/GS）仍不在范围 |
 | 浮点 / x87 | 同上，整数子集外 |
@@ -67,6 +69,31 @@ TC-477（ADR-0284）在同一引擎上增加嵌入 Phase 2 能力：`ExecCpu` �
 - 段选择：取指与立即数/位移读取使用 `CS`（每个字节按 16 位回绕的 `IP` 计算）；栈访问（`push`/`pop`/`call`/`ret`）使用 `SS`；ModRM 数据操作数默认 `DS`，但以 BP 为基址的 16 位形式（`[BP+SI]`、`[BP+DI]`、`[BP]`，含 mod=1/2 位移形式）默认 `SS`，直接 `[disp16]`（mod=0，rm=6）默认 `DS`。操作码前的段超越前缀 `26` ES、`2E` CS、`36` SS、`3E` DS 覆盖该指令数据访问的默认段；多个前缀时最后一个生效。段超越仅在 16 位段式模式识别；平坦模式与 32/64 位模式仍返回 `EXEC_ERR_UNSUPPORTED`。
 - 每次取指/数据/栈字节访问都按 16 位回绕后的偏移翻译。`image_ok` 把翻译后的线性地址与 `[image_start, image_start + image_len)` 及 `mem_size` 比较；数据/栈边界与 `[0, mem_size)` 比较。失败码仍为 `EXEC_ERR_TRUNCATED` / `EXEC_ERR_MEM_RANGE`，失败步保持无副作用。
 - 宿主内存 API（`tatum_embed_cpu_mem_read`/`mem_write`、`exec_mem_peek`/`poke`）仍接收线性地址。`tatum_embed_cpu_set_a20`/`tatum_embed_cpu_a20` 切换/读取 `a20_enabled`，不改寄存器与内存；`tatum_embed_cpu_reset` 清零段寄存器并保留 `profile`/`segmented`/`a20_enabled`。
+
+### 2.3 端口 I/O 钩子（TC-478 / ADR-0285 D2）
+
+- 白名单 `E4..E7`（`IN`/`OUT` 的 `AL`/`AX`/`EAX`，`imm8` 端口）与 `EC..EF`（`DX` 端口）。`imm8` 端口零扩展到 16 位；`DX` 端口取 `DX` 低 16 位。`AL` 形式宽度为 1；`AX`/`EAX` 形式在 16 位模式或带 `66` 前缀时宽度为 2，其余为 4。忽略 `REX.W`（不存在 64 位端口形式）。
+- `exec_set_port_cb`（公开为 `tatum_embed_cpu_set_port_cb`）原子安装 `on_port_in`/`on_port_out` 与单个 `user` 指针。`IN` 将回调返回值按访问宽度截断后写入 `AL`/`AX`/`EAX`（高位保留）；`OUT` 传入按访问宽度截断的累加器值。标志不变。
+- 回调在全部指令字节校验通过后调用。执行方向缺少回调时该步以 `EXEC_ERR_UNSUPPORTED` 拒绝且零状态变化。回调在 reset 后保留。
+
+### 2.4 陷阱、实模式 IVT 帧与 IRQ 注入（TC-478 / ADR-0285 D3/D4）
+
+- `exec_set_trap_cb`（公开为 `tatum_embed_cpu_set_trap_cb`）安装 `fn(user, kind, vector)`；类别为 `EXEC_TRAP_INT = 0`（`TATUM_EMBED_TRAP_INT`）与 `EXEC_TRAP_SYSCALL = 1`（`TATUM_EMBED_TRAP_SYSCALL`）。`CD ib`（`INT imm8`，向量 = imm8）、`CC`（`INT3`，向量 3）与 `0F 05`（`SYSCALL`，仅 64 位模式，向量 0）在指令字节校验通过后查询该回调。返回非零表示宿主已处理：`IP` 前进，不建帧，不改寄存器与标志。
+- `NULL` 或返回 0 走默认投递。段式 16 位模式下 `INT`/`INT3` 按序把 16 位 `FLAGS`、`CS`、`IP` 压入 `SS` 栈（16 位 `SP` 回绕），清除 `IF`（位 9）与 `TF`（位 8），并从原始线性 IVT 的 `vector * 4` 与 `vector * 4 + 2` 读取 `IP`/`CS`（不做段翻译）。平坦或 32/64 位模式下该步返回 `EXEC_ERR_UNSUPPORTED`。`IRET`（`CF`）仅支持段式 16 位：弹出 `IP`、`CS`、`FLAGS`（恢复全部 16 个标志位）并使 `SP` 加 6。`STI`/`CLI`（`FB`/`FA`）在所有模式下只置位/清零 `IF`。未处理的 `SYSCALL`（或非 64 位模式）返回 `EXEC_ERR_UNSUPPORTED`，非 64 位模式不查询该回调。
+- 所有栈写入与 IVT 读取在首次写入前完成边界检查；越界返回 `EXEC_ERR_MEM_RANGE` 并完整回滚、不触发写回调。栈写入走既有的提交时合并写回调。
+- `exec_inject_irq(cpu, vector)`（公开为 `tatum_embed_cpu_inject_irq`）在段式 16 位模式的指令之间投递一次中断。`IF == 0` 时返回 `EXEC_ERR_IRQ_MASKED`（`7`、`TATUM_EMBED_EXEC_IRQ_MASKED`，文案 `interrupt masked by IF=0`）且零状态变化（已 halted 的 CPU 保持 halted）；`NULL`、向量超出 `0..255`、模式不符或重入返回 `-1`；边界失败返回 `EXEC_ERR_MEM_RANGE` 并完整回滚；成功投递 IVT 帧、清除 `halted`（唤醒 `HLT`）、提交写回调并恢复 `IP`/`CS`/`SP`/`FLAGS` 后返回 `EXEC_OK`。它从不改动 `insn_count`/`cycle_count`。回调内重入 `step`/`inject_irq` 被拒绝。
+- `EXEC_ERR_HALTED` 现在在 32/64 位模式与 16 位模式下同样生效（取指前检查，零状态变化）。
+
+### 2.5 确定性计数（TC-478 / ADR-0285 D4）
+
+- `ExecCpu.insn_count` 统计成功步数；`ExecCpu.cycle_count` 以确定性近似计算每步周期：`1 + 数据访存字节数 + 端口访问次数`。数据访存字节数计入 ModRM 数据操作数、栈读写，以及 IVT 投递的 6 个栈字节与 4 个原始 IVT 字节（不计指令取指字节）。每次端口访问加 1。`exec_insn_count`/`exec_cycle_count`（公开为 `tatum_embed_cpu_insn_count`/`cycle_count`）在 `NULL` 时返回 0。
+- 失败步绝不推进任一计数。reset 清零两个计数。
+
+### 2.6 架构状态快照（TC-478 / ADR-0285 D5）
+
+- `TatumEmbedCpuState` 包含 `struct_size`、`bits`、`ip`、`flags`（低 16 位）、`gpr[16]`（原始 64 位槽位）、`seg[4]`、`halted`、`insn_count` 与 `cycle_count`。`tatum_embed_cpu_state_init` 清零结构并设置 `struct_size = sizeof(TatumEmbedCpuState)`。
+- `struct_size` 沿用配置结构约定：`0` 表示当前尺寸；较小的非零值只读写前导若干字节（`set_state` 缺失的尾部字段按 0 读取，`get_state` 不写这些字节）；大于 `sizeof` 时返回 `-1`。
+- `tatum_embed_cpu_set_state` 校验 `bits == 句柄 bits` 且 `halted` 属于 `{0, 1}`，把 `ip` 截断到模式宽度，原样复制 `gpr`/`seg`，并在步/回调进行中（`in_step`）以 `-1` 拒绝且不改状态。内存、profile、段式模式、A20、回调与 `initial_sp` 归宿主所有，`get_state`/`set_state` 不触碰；reset 保留回调并清零计数。
 
 ## 3. 寄存器模型
 
@@ -121,6 +148,12 @@ TC-477（ADR-0284）在同一引擎上增加嵌入 Phase 2 能力：`ExecCpu` �
 | `Jcc rel8` | `70..7F cb` | JO/NO/JB/JAE/JZ/JNZ/JBE/JA/JS/JNS/JP/JNP/JL/JGE/JLE/JG | 不变 |
 | `CALL rel16` / `RET` | `E8 cw` / `C3` | 16 位栈 | 不变 |
 | `PUSH` / `POP` r16 | `50+r` / `58+r` | 段寄存器形式不在本批 | 不变 |
+| `IN` / `OUT` `AL`\|`AX`\|`EAX`, `imm8` | `E4`–`E7` | 宿主端口钩子；宽度 1/2/4（§2.3） | 不变 |
+| `IN` / `OUT` `AL`\|`AX`\|`EAX`, `DX` | `EC`–`EF` | 宿主端口钩子；端口取 `DX` 低 16 位 | 不变 |
+| `INT imm8` / `INT3` | `CD ib` / `CC` | 宿主陷阱或实模式 IVT 帧（段式 16 位） | IVT 投递清 IF/TF |
+| `IRET` | `CF` | 仅段式 16 位；弹出 IP/CS/FLAGS | 从栈恢复 |
+| `STI` / `CLI` | `FB` / `FA` | 全模式；只切换 IF | IF |
+| `SYSCALL` | `0F 05` | 仅 64 位宿主陷阱 | 不变 |
 
 ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`、`[BP+DI]`、`[SI]`、`[DI]`、`[BP]`、`[BX]`），disp8/disp16 有符号扩展；mod=11 为寄存器直接寻址。不支持 SIB、REX、前缀、立即数扩展与 32/64 位寻址。**（TC-160 已扩展：见 §6.2；本段描述的是 TC-159 的 16 位子集，作为历史记录保留。）**
 
@@ -144,12 +177,17 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 - `CPUID` 消耗 2 字节，按输入 `EAX`/`ECX` 写入完整 32 位 `EAX`/`EBX`/`ECX`/`EDX`（16 位实模式同样写完整 32 位），不改标志。无配置时所有叶返回全零。有配置时，叶 0 在存在任意叶 7 特性位时返回最大基本叶 `7`（否则 `1`），厂商串取自 `CpuDef.vendor`（`GenuineIntel`/`AuthenticAMD`/`TatumGeneric`）；叶 1 返回确定性签名 `(family << 8) | (model << 4) | stepping` 与特性位；叶 7 子叶 0 返回 D4 特性位（其他子叶为零）；`0x80000000` 返回 `0x80000001`；`0x80000001` 返回扩展位；其他叶返回零（ADR-0284 D4）。
 - `CpuDef` 增加 `unsigned char vendor`（`0` generic、`1` intel、`2` amd），由 `tools/cpus.dat` 生成；ISA 级条目的 vendor 为 `0`。`src/lang_cpu_tables.h`/`.c` 由 `tools/gen_cpu_tables.py` 重新生成。
 
+### 6.4 Phase 3 指令（TC-478 / ADR-0285）
+
+- 操作码与语义取自 SDM Vol.2 的 `IN`、`OUT`、`INT n`、`INT3`、`IRET`、`STI`、`CLI`、`SYSCALL` 页：`IN`/`OUT` 端口宽度为 8/16/32（无 64 位形式，忽略 `REX.W`），`INT`/`INT3` 压入 `FLAGS`/`CS`/`IP` 并清 `IF`/`TF`（SDM Vol.1 §6.4），`IRET` 恢复全部 16 个标志位，`SYSCALL` 仅 64 位。
+- `IN`/`OUT` 自 8086 起存在，陷阱/标志指令在各模式下均为基线；不新增 `CpuDef` 特性键或配置门控，`#UD` 门控保持不变（从不查询陷阱回调）。
+
 ## 7. 未支持指令与诊断口径
 
 - 新增 `DB012`（error）：`T` 遇到白名单外指令、截断指令、不支持的前缀或越界内存访问；TC-159 阶段也用于非 16 位位宽。文案区分原因。
 - 新增 `DB013`（error）：`G` 连续执行超过步数上限（1,000,000 条）——防止死循环把交互器挂住；停在断点或 HLT 不算失败。
 - 失败时 `IP` 不变、寄存器（含标志位）与内存不变；打印一条诊断后返回命令态。
-- `ExecResult` 在既有值 `0..4` 之后追加 `EXEC_ERR_MEM_RANGE = 5`（ADR-0281）；`exec_result_message(EXEC_ERR_MEM_RANGE)` 返回 `memory access outside configured flat memory`。其后追加 `EXEC_ERR_UD = 6`（ADR-0284）；`exec_result_message(EXEC_ERR_UD)` 返回 `undefined instruction for configured CPU profile`。嵌入 API 将这些码原样返回为 `TATUM_EMBED_EXEC_*`。
+- `ExecResult` 在既有值 `0..4` 之后追加 `EXEC_ERR_MEM_RANGE = 5`（ADR-0281）；`exec_result_message(EXEC_ERR_MEM_RANGE)` 返回 `memory access outside configured flat memory`。其后追加 `EXEC_ERR_UD = 6`（ADR-0284）；`exec_result_message(EXEC_ERR_UD)` 返回 `undefined instruction for configured CPU profile`。ADR-0285 再追加 `EXEC_ERR_IRQ_MASKED = 7`；`exec_result_message(EXEC_ERR_IRQ_MASKED)` 返回 `interrupt masked by IF=0`。嵌入 API 将这些码原样返回为 `TATUM_EMBED_EXEC_*`。
 - `U` 对同一字节仍按反汇编器口径显示（可能是合法 x86），两者不矛盾：`U` 回答「这是什么指令」，`T` 回答「本引擎能不能执行」。
 
 ## 8. tatum-dbg 命令契约
@@ -196,6 +234,7 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 | C 单测 `test_exec` | 未支持指令、截断、不支持前缀与失败路径零副作用 | CPU 快照逐字段不变 |
 | C 单测 `test_tatum_embed` | 嵌入 API 汇编/反汇编包装、可配置平坦内存（VGA `0xB8000`、越界回滚）与提交时合并写回调 | ADR-0281 契约 + 与 CLI 逐字节对照 + SDM 推导状态 |
 | C 单测 `test_exec` / `test_tatum_embed` | CPU 配置门控/`EXEC_ERR_UD` 回滚、各配置的 `CPUID` 叶、段式实模式默认/超越/A20、公开解剖字节段 | ADR-0284 D2–D5 + SDM Vol.2 `CPUID`/ModRM 表 + `tools/cpus.dat` 闭包 |
+| C 单测 `test_exec` / `test_tatum_embed` | 端口 I/O 钩子与宽度/拒绝、陷阱覆盖与 IVT 帧/`IRET`/`STI`/`CLI`/`SYSCALL`、`inject_irq` 掩码/唤醒/回滚、全模式 halted、确定性计数、状态快照与 `struct_size` 前缀 | ADR-0285 D2–D5 + SDM Vol.1 §6.4 / Vol.2 指令页 + 手工推导 |
 | Python 黑盒 `unit_tests_dbg.py` | `R`/`T` 既有用例、`G` 到 HLT、断点与 DB013 步数上限 | 逐行 stdout + stderr 码 + rc |
 | 回归 | Debug/Release 全量 CTest、`tatum` 全部 Golden、诊断码门禁 | 零变化 |
 
@@ -205,6 +244,7 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 
 1. **TC-159（已落地）**：`src/exec.{h,c}`、16 位白名单、`R`/`T`、DB012。
 2. **TC-160（本批第二批）**：32/64 位整数子集（REX、SIB、disp32）、`G` 连续执行与断点、DB013 步数上限；卡 `.ai/task-cards/TC-160-...`。
-3. **TC-475（已落地）**：`exec_init_mem` 可配置平坦内存、边界校验/回滚与提交时写回调，用于无头嵌入 API（ADR-0281，§2.1）。嵌入 Phase 3（端口、陷阱、IRQ、周期计数、状态快照）需独立 L2 ADR。
+3. **TC-475（已落地）**：`exec_init_mem` 可配置平坦内存、边界校验/回滚与提交时写回调，用于无头嵌入 API（ADR-0281，§2.1）。
 4. **TC-477（已落地）**：编码解剖、CPU 配置门控/`CPUID`、段式实模式与 A20（ADR-0284，§2.2、§6.3）。
-5. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。
+5. **TC-478（已落地）**：嵌入 Phase 3——端口 I/O 钩子、陷阱覆盖、实模式 IVT 帧/`IRET`/`STI`/`CLI`/`SYSCALL`、`inject_irq`、确定性计数、全模式 halted 与状态快照（ADR-0285，§2.3–§2.6、§6.4）。
+6. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。

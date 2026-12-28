@@ -631,3 +631,7 @@
 - **BSD `__.SYMDEF SORTED` 没有尾部偏移数组**：标准 FreeBSD/LLVM 布局是 `u32 ranlib 字节数` → 按符号名排序的 `(strx u32, member_header_off u32)` 项 → `u32 字符串表字节数` → NUL 结尾字符串；ADR 文字里的「member-header offset array terminated by 0」应理解为 ranlib 项自带成员头偏移，而不是在末尾再写一个 0。`tatum-ar` 读写均按标准布局，并用真实 BSD 归档/LLVM ArchiveWriter 行为核对。出处：TC-466 Slice C。
 
 - **生成器结构体加字段后，`tests/check_insn_tables.py` 的合成 128 位掩码用例硬编码旧行格式**：给 `CpuDef` 增 `vendor` 并让 `ISA_DEFS` 输出第四字段后，`insn_tables_gen` 报 `128-bit mask source lacks '{"zzfeat115", ..., 64},'`；该用例在临时目录追加合成 `[isa]` 行并比对生成源码字面量，需把期望更新为 `..., 64, 0},`（ISA 级 vendor 恒为 0）。出处：TC-477 实施轮（`tests/check_insn_tables.py` 的白名单偏离记在卡内）。
+
+- **`ExecCpu.gpr[]` 只有 16 个槽位（AX..DI + R8..R15），而 `EXEC_R8..EXEC_R15` 枚举值是 14..21**：`exec.h` 的 `exec_reg_index` 编号空间把 CS..FLAGS 排在 8..13，测试里写 `g_cpu.gpr[EXEC_R11]` 会越界写（Debug 下直接崩溃且无 FAIL 输出）；R8–R15 在 `gpr` 中固定为 `gpr[8..15]`，测试直接用常量下标或经 `exec_reg_set`。出处：TC-478 Slice B 实施轮（`tests/unit/test_exec.c`）。
+
+- **`exec_step` 的写回调只在 `old_byte != new_byte` 时投递**：测试用写回调验证 `inject_irq`/`set_state` 重入时，若目标内存与待写值相同（如 EAX=0 写已为 0 的地址、压栈返回 IP 的低/高字节含 0），回调不会触发，相关 `reentrant_*_rc` 保持 0 而被误判为未拒绝；夹具需保证写入值每个字节都非零/与旧值不同，并显式断言回调次数。出处：TC-478 Slice C/D 实施轮（`tests/unit/test_tatum_embed.c`）。

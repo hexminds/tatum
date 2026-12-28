@@ -34,6 +34,7 @@ extern "C" {
 #define TATUM_EMBED_EXEC_HALTED 4
 #define TATUM_EMBED_EXEC_MEM_RANGE 5
 #define TATUM_EMBED_EXEC_UD 6
+#define TATUM_EMBED_EXEC_IRQ_MASKED 7
 
 /* Register indices (locked to EXEC_* in exec.h). */
 #define TATUM_EMBED_REG_AX 0
@@ -266,6 +267,80 @@ int tatum_embed_cpu_a20(const TatumEmbedCpu *cpu);
 
 /* fn == NULL disables callbacks. Re-entrant step() from callback is rejected. */
 void tatum_embed_cpu_set_mem_write_cb(TatumEmbedCpu *cpu, TatumEmbedMemWriteFn fn, void *user);
+
+/*
+ * Port I/O hooks (ADR-0285 D2). in_fn receives (user, port, width) and its
+ * return value is masked to width bytes into AL/AX/EAX; out_fn receives
+ * (user, port, width, accumulator & width_mask). Width is 1 for AL forms and
+ * 2 or 4 for AX/EAX forms. A NULL callback for the executed direction rejects
+ * the step with TATUM_EMBED_EXEC_UNSUPPORTED. Replaces both atomically;
+ * NULL, NULL clears; preserved by reset.
+ */
+typedef uint32_t (*TatumEmbedPortInFn)(void *user, uint16_t port, int width);
+typedef void (*TatumEmbedPortOutFn)(void *user, uint16_t port, int width, uint32_t value);
+void tatum_embed_cpu_set_port_cb(TatumEmbedCpu *cpu, TatumEmbedPortInFn in_fn,
+                                 TatumEmbedPortOutFn out_fn, void *user);
+
+/*
+ * Architectural CPU state snapshot (ADR-0285 D5). Memory, profile, segmented
+ * mode, A20, callbacks and initial_sp are host-owned and not part of the
+ * snapshot. struct_size follows the config convention: 0 = current version;
+ * a smaller non-zero size reads/writes only that many leading bytes (missing
+ * trailing fields read as zero for set_state and are not written by
+ * get_state); larger than sizeof(TatumEmbedCpuState) is rejected with -1.
+ */
+typedef struct {
+    size_t struct_size; /* 0 = current version, or sizeof via init */
+    int bits;
+    uint64_t ip;
+    uint16_t flags;
+    uint64_t gpr[16];
+    uint16_t seg[4];
+    int halted;
+    uint64_t insn_count;
+    uint64_t cycle_count;
+} TatumEmbedCpuState;
+
+/* Zeroes the struct and sets struct_size = sizeof(TatumEmbedCpuState). */
+void tatum_embed_cpu_state_init(TatumEmbedCpuState *state);
+
+/* Copies architectural state verbatim; 0 ok / -1 NULL or bad struct_size. */
+int tatum_embed_cpu_get_state(const TatumEmbedCpu *cpu, TatumEmbedCpuState *state);
+
+/*
+ * Atomically restores state: validates bits == handle bits, halted in {0,1},
+ * struct_size, and rejects calls while a step/callback is in progress
+ * (in_step) with -1 and no state change. ip is masked to mode width; gpr
+ * slots are copied raw.
+ */
+int tatum_embed_cpu_set_state(TatumEmbedCpu *cpu, const TatumEmbedCpuState *state);
+
+/*
+ * Host trap override (ADR-0285 D3). fn(user, kind, vector) is consulted for
+ * INT n / INT3 (kind TATUM_EMBED_TRAP_INT) and 64-bit SYSCALL (kind
+ * TATUM_EMBED_TRAP_SYSCALL, vector 0). A non-zero return means handled: no
+ * IVT frame, no flag/register change, IP advances. NULL or 0 falls back to
+ * real-mode IVT delivery (INT in segmented 16-bit) or unsupported. Preserved
+ * by reset.
+ */
+#define TATUM_EMBED_TRAP_INT 0
+#define TATUM_EMBED_TRAP_SYSCALL 1
+typedef int (*TatumEmbedTrapFn)(void *user, int kind, int vector);
+void tatum_embed_cpu_set_trap_cb(TatumEmbedCpu *cpu, TatumEmbedTrapFn fn, void *user);
+
+/*
+ * Injects one interrupt vector into a segmented 16-bit real-mode CPU
+ * (ADR-0285 D4). Returns TATUM_EMBED_EXEC_OK after delivering the IVT frame
+ * and clearing halted, TATUM_EMBED_EXEC_IRQ_MASKED when IF == 0 (no state
+ * change), TATUM_EMBED_EXEC_MEM_RANGE on stack/IVT bounds failure (full
+ * rollback), or -1 for NULL, out-of-range vector, wrong mode, or re-entry.
+ * Never changes insn_count/cycle_count.
+ */
+int tatum_embed_cpu_inject_irq(TatumEmbedCpu *cpu, int vector);
+
+/* Deterministic counters (ADR-0285 D4); return 0 on NULL. */
+uint64_t tatum_embed_cpu_insn_count(const TatumEmbedCpu *cpu);
+uint64_t tatum_embed_cpu_cycle_count(const TatumEmbedCpu *cpu);
 
 #ifdef __cplusplus
 }

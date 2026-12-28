@@ -50,6 +50,9 @@ EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_BITS == EXEC_ERR_BITS);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_HALTED == EXEC_ERR_HALTED);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_MEM_RANGE == EXEC_ERR_MEM_RANGE);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_UD == EXEC_ERR_UD);
+EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_IRQ_MASKED == EXEC_ERR_IRQ_MASKED);
+EMBED_STATIC_ASSERT(TATUM_EMBED_TRAP_INT == EXEC_TRAP_INT);
+EMBED_STATIC_ASSERT(TATUM_EMBED_TRAP_SYSCALL == EXEC_TRAP_SYSCALL);
 
 EMBED_STATIC_ASSERT(TATUM_EMBED_REG_AX == EXEC_AX);
 EMBED_STATIC_ASSERT(TATUM_EMBED_REG_DI == EXEC_DI);
@@ -544,6 +547,11 @@ int tatum_embed_cpu_reset(TatumEmbedCpu *cpu, uint64_t org) {
     }
     ExecMemWriteFn cb = cpu->cpu.on_mem_write;
     void *cb_user = cpu->cpu.on_mem_write_user;
+    ExecPortInFn port_in = cpu->cpu.on_port_in;
+    ExecPortOutFn port_out = cpu->cpu.on_port_out;
+    void *port_user = cpu->cpu.on_port_user;
+    ExecTrapFn trap = cpu->cpu.on_trap;
+    void *trap_user = cpu->cpu.on_trap_user;
     const CpuDef *profile = cpu->cpu.profile;
     bool segmented = cpu->cpu.segmented;
     bool a20_enabled = cpu->cpu.a20_enabled;
@@ -551,6 +559,8 @@ int tatum_embed_cpu_reset(TatumEmbedCpu *cpu, uint64_t org) {
         return -1;
     }
     exec_set_mem_write_cb(&cpu->cpu, cb, cb_user);
+    exec_set_port_cb(&cpu->cpu, port_in, port_out, port_user);
+    exec_set_trap_cb(&cpu->cpu, trap, trap_user);
     cpu->cpu.profile = profile;
     cpu->cpu.segmented = segmented;
     cpu->cpu.a20_enabled = a20_enabled;
@@ -657,4 +667,111 @@ void tatum_embed_cpu_set_mem_write_cb(TatumEmbedCpu *cpu, TatumEmbedMemWriteFn f
         return;
     }
     exec_set_mem_write_cb(&cpu->cpu, (ExecMemWriteFn)fn, user);
+}
+
+void tatum_embed_cpu_set_port_cb(TatumEmbedCpu *cpu, TatumEmbedPortInFn in_fn,
+                                 TatumEmbedPortOutFn out_fn, void *user) {
+    if (!cpu) {
+        return;
+    }
+    exec_set_port_cb(&cpu->cpu, (ExecPortInFn)in_fn, (ExecPortOutFn)out_fn, user);
+}
+
+void tatum_embed_cpu_set_trap_cb(TatumEmbedCpu *cpu, TatumEmbedTrapFn fn, void *user) {
+    if (!cpu) {
+        return;
+    }
+    exec_set_trap_cb(&cpu->cpu, (ExecTrapFn)fn, user);
+}
+
+int tatum_embed_cpu_inject_irq(TatumEmbedCpu *cpu, int vector) {
+    if (!cpu) {
+        return -1;
+    }
+    return exec_inject_irq(&cpu->cpu, vector);
+}
+
+uint64_t tatum_embed_cpu_insn_count(const TatumEmbedCpu *cpu) {
+    return cpu ? exec_insn_count(&cpu->cpu) : 0;
+}
+
+uint64_t tatum_embed_cpu_cycle_count(const TatumEmbedCpu *cpu) {
+    return cpu ? exec_cycle_count(&cpu->cpu) : 0;
+}
+
+static bool state_span(size_t struct_size, size_t *n) {
+    if (struct_size == 0) {
+        *n = sizeof(TatumEmbedCpuState);
+        return true;
+    }
+    if (struct_size > sizeof(TatumEmbedCpuState)) {
+        return false;
+    }
+    *n = struct_size;
+    return true;
+}
+
+void tatum_embed_cpu_state_init(TatumEmbedCpuState *state) {
+    if (!state) {
+        return;
+    }
+    memset(state, 0, sizeof(*state));
+    state->struct_size = sizeof(*state);
+}
+
+int tatum_embed_cpu_get_state(const TatumEmbedCpu *cpu, TatumEmbedCpuState *state) {
+    size_t n = 0, req;
+    TatumEmbedCpuState full;
+    if (!cpu || !state) {
+        return -1;
+    }
+    req = state->struct_size;
+    if (!state_span(req, &n)) {
+        return -1;
+    }
+    memset(&full, 0, sizeof full);
+    full.struct_size = sizeof full;
+    full.bits = cpu->cpu.bits;
+    full.ip = cpu->cpu.ip;
+    full.flags = (uint16_t)(cpu->cpu.flags & 0xFFFFu);
+    memcpy(full.gpr, cpu->cpu.gpr, sizeof full.gpr);
+    memcpy(full.seg, cpu->cpu.seg, sizeof full.seg);
+    full.halted = cpu->cpu.halted ? 1 : 0;
+    full.insn_count = cpu->cpu.insn_count;
+    full.cycle_count = cpu->cpu.cycle_count;
+    memcpy(state, &full, n);
+    if (req != 0 && n >= sizeof(size_t)) {
+        state->struct_size = req; /* keep caller's smaller prefix size */
+    }
+    return 0;
+}
+
+int tatum_embed_cpu_set_state(TatumEmbedCpu *cpu, const TatumEmbedCpuState *state) {
+    size_t n = 0;
+    TatumEmbedCpuState full;
+    if (!cpu || !state) {
+        return -1;
+    }
+    if (cpu->cpu.in_step) {
+        return -1;
+    }
+    if (!state_span(state->struct_size, &n)) {
+        return -1;
+    }
+    memset(&full, 0, sizeof full);
+    memcpy(&full, state, n);
+    if (full.bits != cpu->cpu.bits) {
+        return -1;
+    }
+    if (full.halted != 0 && full.halted != 1) {
+        return -1;
+    }
+    cpu->cpu.ip = full.ip & mode_mask(cpu->cpu.bits);
+    cpu->cpu.flags = (uint16_t)(full.flags & 0xFFFFu);
+    memcpy(cpu->cpu.gpr, full.gpr, sizeof full.gpr);
+    memcpy(cpu->cpu.seg, full.seg, sizeof full.seg);
+    cpu->cpu.halted = full.halted != 0;
+    cpu->cpu.insn_count = full.insn_count;
+    cpu->cpu.cycle_count = full.cycle_count;
+    return 0;
 }

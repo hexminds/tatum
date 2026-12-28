@@ -2,7 +2,7 @@
 card_id: TC-478
 title: Headless C11 embedding API Phase 3 (port I/O hooks, real-mode traps, IRQ injection, counters and state snapshot)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -212,6 +212,16 @@ Normative decisions are `ADR-0285` D1–D6.
   Slice C IRQ/counters/halted, Slice D snapshot), run
   `python tools/verify.py --only "test_exec|test_tatum_embed"`, record the failed check counts
   in this card and the session, then implement green.
+  - Slice A red: link failed with undefined `exec_set_port_cb` / `tatum_embed_cpu_set_port_cb`
+    (new tests referenced the missing public/internal symbols; 0 test binaries produced).
+  - Slice B red: compile failed on `TATUM_EMBED_TRAP_INT` undeclared and implicit
+    `tatum_embed_cpu_set_trap_cb`; `test_exec` link failed on `exec_set_trap_cb`.
+  - Slice C red: compile failed on `TATUM_EMBED_EXEC_IRQ_MASKED` undeclared and implicit
+    `tatum_embed_cpu_inject_irq`/`insn_count`/`cycle_count`/`exec_inject_irq`/counter accessors.
+  - Slice D red: compile failed on `TatumEmbedCpuState`/`tatum_embed_cpu_state_init`/
+    `get_state`/`set_state` undeclared.
+  - Each slice went green with `python tools/verify.py --only "test_exec|test_tatum_embed"`
+    before moving to the next slice (0 failures, 0 warnings in the new code).
 - Cases: port forms/widths/callbacks/`NULL` rejection; host-handled and IVT-delivered
   `INT`/`INT3`, `IRET`, `STI`/`CLI`, `SYSCALL` handled/unhandled/wrong mode; `inject_irq`
   masked/delivered/woken/rollback; counter model examples; snapshot validation and round-trip;
@@ -222,26 +232,26 @@ Normative decisions are `ADR-0285` D1–D6.
 
 ## Acceptance
 
-- [ ] `ADR-0285` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0285` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_arch_docs.py` passes; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-port/non-trap/non-injected paths verified
-- [ ] Controlled docs bumped once each (`design-execution-engine.md` §1.2 non-goal amendment,
+- [x] Byte-identical outputs for existing non-port/non-trap/non-injected paths verified
+- [x] Controlled docs bumped once each (`design-execution-engine.md` §1.2 non-goal amendment,
       `high-level-design.md`); zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-478`, `handoff-practices.md` updated or explicitly "none"
+- [x] Card `Done`, session cites `TC-478`, `handoff-practices.md` updated or explicitly "none"
 - [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
 
 ## Documents to Sync
 
-- [ ] `docs/design-execution-engine.md` (`+0.1`): §1.2 non-goals amendment, §2/§5 port/trap/IRQ/
-      counter/snapshot semantics, §6 whitelist table additions, §7 result code
-      `EXEC_ERR_IRQ_MASKED`, §10 phased plan
-- [ ] `docs/high-level-design.md` (`+0.1`): `tatum_embed` Phase 3 surface
-- [ ] `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0285-*.md` + `docs/adr/README.md` (promotion round only)
-- [ ] zh-Hans mirrors of the bumped docs synced or baseline-registered
+- [x] `docs/design-execution-engine.md` (`+0.1`, 0.11 -> 0.12): §1.2 non-goals amendment,
+      §2.3–§2.6 port/trap/IRQ/counter/snapshot semantics, §6 whitelist table + §6.4 additions,
+      §7 result code `EXEC_ERR_IRQ_MASKED`, §9 verification row, §10 phased plan
+- [x] `docs/high-level-design.md` (`+0.1`, 0.68 -> 0.69): `tatum_embed` Phase 3 surface
+- [x] `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0285-*.md` + `docs/adr/README.md` (already promoted in the confirmation round)
+- [x] zh-Hans mirrors of the bumped docs synced (both at 0.12 / 0.69, no baseline entry)
 
 ## Actual Changes / Deviations (fill in when done)
 
@@ -253,3 +263,31 @@ Normative decisions are `ADR-0285` D1–D6.
   modes; `TatumEmbedCpuState` architectural snapshot/restore with `struct_size` compatibility.
 - 2026-12-29 confirmation round: owner accepted `ADR-0285` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`); implementation may start.
+- 2026-12-29 implementation round (Slices A–D, red-then-green):
+  - `src/exec.h`/`src/exec.c`: port callbacks and `E4`–`E7`/`EC`–`EF` arms; trap callbacks and
+    `CD`/`CC`/`CF`/`FA`/`FB`/`0F 05` arms plus shared `ivt_deliver`; `exec_inject_irq`,
+    `EXEC_ERR_IRQ_MASKED = 7` + message, `insn_count`/`cycle_count` + accessors, halted check in
+    all modes, data-byte/port-access step accounting committed only on `EXEC_OK`; refactored
+    commit-time write delivery into `commit_step_writes` shared by step and IRQ injection.
+  - `include/tatum/tatum_embed.h`/`src/tatum_embed.c`: `TatumEmbedPortInFn`/`OutFn`/
+    `TatumEmbedTrapFn`, trap kind macros, `set_port_cb`/`set_trap_cb`, `inject_irq`, counter
+    accessors, `TatumEmbedCpuState` + `state_init`/`get_state`/`set_state`; reset preserves port
+    and trap callbacks; static asserts lock trap kinds and `IRQ_MASKED` to `exec.h`.
+  - Tests: `test_exec.c` adds `port_io_hooks_and_rejection`, `traps_ivt_and_flags`,
+    `irq_injection_and_halted_and_counters`; `test_tatum_embed.c` adds
+    `cpu_port_hooks_public_contract`, `cpu_trap_hook_public_contract`,
+    `cpu_irq_counters_public_contract`, `cpu_state_snapshot_and_restore`.
+  - Deviations:
+    1. Card verification note wrote "SS:SP = 0x2000:0xFFF8 after push" together with write
+       addresses `[0xFFF2..0xFFF7]`; implemented standard SDM push order (`FLAGS`, `CS`, `IP`)
+       so initial `SP=0xFFF8` yields final `SP=0xFFF2` and writes at `0xFFF2..0xFFF7`. Tests
+       pin that derivation.
+    2. `get_state` keeps the caller's smaller non-zero `struct_size` value in the output struct
+       (instead of overwriting it with `sizeof`) so the header field matches the prefix written.
+    3. `ivt_deliver` counts the 4 raw IVT bytes as data bytes in addition to the 6 stack bytes
+       written through `mem_put_seg`, giving `int 21h` = 1 + 6 + 4 = 11 cycles.
+    4. `exec_set_port_cb`/`exec_set_trap_cb`/`state_init` are NULL-safe no-ops (not specified,
+       follows existing adapter style).
+  - Verification: per-slice red recorded above; targeted `verify.py --only
+    "test_exec|test_tatum_embed"` green; full `python tools/verify.py --force` green; docs/gates
+    green (see session `SESSION-20261229-12`).

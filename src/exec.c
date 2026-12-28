@@ -83,6 +83,23 @@ void exec_set_mem_write_cb(ExecCpu *cpu, ExecMemWriteFn fn, void *user) {
     cpu->on_mem_write_user = user;
 }
 
+void exec_set_port_cb(ExecCpu *cpu, ExecPortInFn in_fn, ExecPortOutFn out_fn, void *user) {
+    if (!cpu) {
+        return;
+    }
+    cpu->on_port_in = in_fn;
+    cpu->on_port_out = out_fn;
+    cpu->on_port_user = user;
+}
+
+void exec_set_trap_cb(ExecCpu *cpu, ExecTrapFn fn, void *user) {
+    if (!cpu) {
+        return;
+    }
+    cpu->on_trap = fn;
+    cpu->on_trap_user = user;
+}
+
 static uint64_t width_mask(int w) {
     return w == 8 ? 0xFFFFFFFFFFFFFFFFULL : w == 4 ? 0xFFFFFFFFULL : w == 2 ? 0xFFFFULL : 0xFFULL;
 }
@@ -142,6 +159,7 @@ static uint64_t mem_get(ExecCpu *c, uint64_t a, int w) {
         for (int i = 0; i < w; i++) {
             v |= (uint64_t)c->mem[(a + (uint64_t)i) & 0xFFFF] << (8 * i);
         }
+        c->step_data_bytes += (uint64_t)w;
         return v;
     }
     if (!mem_range_ok(c, a, w)) {
@@ -153,6 +171,7 @@ static uint64_t mem_get(ExecCpu *c, uint64_t a, int w) {
     for (int i = 0; i < w; i++) {
         v |= (uint64_t)c->mem[a + (uint64_t)i] << (8 * i);
     }
+    c->step_data_bytes += (uint64_t)w;
     return v;
 }
 
@@ -179,6 +198,7 @@ static void mem_put(ExecCpu *c, uint64_t a, int w, uint64_t v) {
         c->n_step_writes++;
         c->mem[addr] = new_b;
     }
+    c->step_data_bytes += (uint64_t)w;
 }
 
 /* ================================================================
@@ -314,6 +334,7 @@ static uint64_t mem_get_seg(ExecCpu *c, int seg_idx, uint16_t off, int w) {
             return 0;
         }
         v |= (uint64_t)c->mem[a] << (8 * i);
+        c->step_data_bytes += 1;
     }
     return v;
 }
@@ -348,6 +369,7 @@ static void mem_put_seg(ExecCpu *c, int seg_idx, uint16_t off, int w, uint64_t v
         c->n_step_writes++;
         c->mem[a] = new_b;
     }
+    c->step_data_bytes += (uint64_t)w;
 }
 
 static uint64_t stack_get(ExecCpu *c, const StepMode *md, uint64_t sp, int w) {
@@ -365,6 +387,48 @@ static void stack_put(ExecCpu *c, const StepMode *md, uint64_t sp, int w, uint64
         return;
     }
     mem_put(c, sp, w, v);
+}
+
+/* Real-mode IVT delivery (ADR-0285 D3 rule 2): push FLAGS, CS, IP on the SS
+ * stack, clear IF/TF, load CS:IP from the raw linear IVT at vector*4. Every
+ * stack/IVT byte is range-checked before the first write so a failure leaves
+ * CPU state, memory and the write log untouched. Returns the new IP. */
+static bool ivt_deliver(ExecCpu *c, int vector, uint64_t ret_ip, uint64_t *out_ip) {
+    uint16_t sp = (uint16_t)reg_get(c, EXEC_SP, 2);
+    uint16_t offs[3] = {(uint16_t)(sp - 2), (uint16_t)(sp - 4), (uint16_t)(sp - 6)};
+    uint64_t ivt = (uint64_t)(unsigned)vector * 4u;
+    uint16_t new_ip, new_cs, vals[3];
+
+    for (int k = 0; k < 3; k++) {
+        for (int i = 0; i < 2; i++) {
+            uint64_t a = seg_lin(c, 3, (uint16_t)(offs[k] + (uint16_t)i));
+            if (!mem_range_ok(c, a, 1)) {
+                return false;
+            }
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        if (!mem_range_ok(c, ivt + (uint64_t)i, 1)) {
+            return false;
+        }
+    }
+    if (c->n_step_writes + 6 > EXEC_STEP_WRITE_CAP) {
+        return false;
+    }
+    new_ip = (uint16_t)(c->mem[ivt] | ((uint16_t)c->mem[ivt + 1] << 8));
+    new_cs = (uint16_t)(c->mem[ivt + 2] | ((uint16_t)c->mem[ivt + 3] << 8));
+    c->step_data_bytes += 4; /* raw linear IVT reads count as data bytes */
+    vals[0] = c->flags;
+    vals[1] = c->seg[0];
+    vals[2] = (uint16_t)ret_ip;
+    for (int k = 0; k < 3; k++) {
+        mem_put_seg(c, 3, offs[k], 2, vals[k]);
+    }
+    reg_set(c, EXEC_SP, 2, (uint16_t)(sp - 6));
+    c->flags = (uint16_t)(c->flags & ~(uint16_t)((1u << EXEC_F_IF) | (1u << EXEC_F_TF)));
+    c->seg[0] = new_cs;
+    *out_ip = new_ip;
+    return true;
 }
 
 /* Image fetch bounds: inside loaded image span, and every byte < mem_size.
@@ -822,6 +886,37 @@ static void cpuid_eval(const CpuDef *p, uint32_t leaf, uint32_t subleaf, uint32_
     }
 }
 
+/* Commit the per-step write log to on_mem_write (coalesced, first-touch
+ * order, only changed bytes) and clear it. */
+static void commit_step_writes(ExecCpu *cpu) {
+    if (cpu->on_mem_write) {
+        for (size_t i = 0; i < cpu->n_step_writes; i++) {
+            uint64_t addr = cpu->step_writes[i].addr;
+            bool seen = false;
+            for (size_t j = 0; j < i; j++) {
+                if (cpu->step_writes[j].addr == addr) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (seen) {
+                continue;
+            }
+            uint8_t old_b = cpu->step_writes[i].old_byte;
+            uint8_t new_b = cpu->step_writes[i].new_byte;
+            for (size_t k = i + 1; k < cpu->n_step_writes; k++) {
+                if (cpu->step_writes[k].addr == addr) {
+                    new_b = cpu->step_writes[k].new_byte;
+                }
+            }
+            if (old_b != new_b) {
+                cpu->on_mem_write(cpu->on_mem_write_user, addr, old_b, new_b);
+            }
+        }
+    }
+    cpu->n_step_writes = 0;
+}
+
 static ExecResult exec_step_core(ExecCpu *cpu) {
     ExecCpu *c = cpu;
     uint64_t snap_gpr[EXEC_GPR_COUNT];
@@ -865,8 +960,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     memset(&md, 0, sizeof md);
     md.bits = cpu->bits;
     md.seg_override = -1;
-    if (md.bits == 16 && cpu->halted) {
-        return EXEC_ERR_HALTED;
+    if (cpu->halted) {
+        return EXEC_ERR_HALTED; /* halted enforcement in all modes (ADR-0285 D4) */
     }
 
     memcpy(snap_gpr, cpu->gpr, sizeof snap_gpr);
@@ -876,6 +971,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     snap_halted = cpu->halted;
     cpu->n_step_writes = 0;
     cpu->step_err = EXEC_OK;
+    cpu->step_data_bytes = 0;
+    cpu->step_port_accesses = 0;
 
     /* CPU profile gate (ADR-0284 D3): the mode baseline key is required for
      * every whitelisted instruction; per-instruction keys are checked at
@@ -1149,6 +1246,126 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
 
+    case 0xE4:
+    case 0xE5:
+    case 0xE6:
+    case 0xE7: { /* IN/OUT AL|AX|EAX, imm8 (ADR-0285 D2) */
+        int is_out = (op & 2) != 0;
+        int width8 = (op & 1) == 0;
+        int w = width8 ? 1 : (md.bits == 16 || md.op66 ? 2 : 4);
+        uint64_t port;
+        NEED(1);
+        port = fetch_le(c, &ip, 1, md.bits);
+        if (is_out) {
+            if (!c->on_port_out) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            c->on_port_out(c->on_port_user, (uint16_t)port, w,
+                           (uint32_t)(reg_get(c, 0, w) & width_mask(w)));
+        } else {
+            uint32_t v;
+            if (!c->on_port_in) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            v = c->on_port_in(c->on_port_user, (uint16_t)port, w);
+            reg_set(c, 0, w, v);
+        }
+        c->step_port_accesses++;
+        break;
+    }
+    case 0xEC:
+    case 0xED:
+    case 0xEE:
+    case 0xEF: { /* IN/OUT AL|AX|EAX, DX */
+        int is_out = (op & 2) != 0;
+        int width8 = (op & 1) == 0;
+        int w = width8 ? 1 : (md.bits == 16 || md.op66 ? 2 : 4);
+        uint16_t port = (uint16_t)(reg_get(c, EXEC_DX, 2) & 0xFFFFu);
+        if (is_out) {
+            if (!c->on_port_out) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            c->on_port_out(c->on_port_user, port, w, (uint32_t)(reg_get(c, 0, w) & width_mask(w)));
+        } else {
+            uint32_t v;
+            if (!c->on_port_in) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            v = c->on_port_in(c->on_port_user, port, w);
+            reg_set(c, 0, w, v);
+        }
+        c->step_port_accesses++;
+        break;
+    }
+
+    case 0xCD: { /* INT imm8 (ADR-0285 D3) */
+        uint64_t v, nip = 0;
+        int vector;
+        NEED(1);
+        v = fetch_le(c, &ip, 1, md.bits);
+        vector = (int)(v & 0xFF);
+        if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_INT, vector) != 0) {
+            break; /* host handled: IP already advanced */
+        }
+        if (!(c->segmented && md.bits == 16)) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        if (!ivt_deliver(c, vector, ip, &nip)) {
+            r = EXEC_ERR_MEM_RANGE;
+            goto done;
+        }
+        ip = nip;
+        break;
+    }
+    case 0xCC: { /* INT3 (vector 3) */
+        uint64_t nip = 0;
+        if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_INT, 3) != 0) {
+            break;
+        }
+        if (!(c->segmented && md.bits == 16)) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        if (!ivt_deliver(c, 3, ip, &nip)) {
+            r = EXEC_ERR_MEM_RANGE;
+            goto done;
+        }
+        ip = nip;
+        break;
+    }
+    case 0xCF: { /* IRET (segmented 16-bit only) */
+        uint16_t sp;
+        uint64_t nip, ncs, nfl;
+        if (!(c->segmented && md.bits == 16)) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        sp = (uint16_t)reg_get(c, EXEC_SP, 2);
+        nip = stack_get(c, &md, sp, 2);
+        ncs = stack_get(c, &md, (uint16_t)(sp + 2), 2);
+        nfl = stack_get(c, &md, (uint16_t)(sp + 4), 2);
+        if (c->step_err != EXEC_OK) {
+            r = c->step_err;
+            goto done;
+        }
+        reg_set(c, EXEC_SP, 2, (uint16_t)(sp + 6));
+        c->seg[0] = (uint16_t)ncs;
+        c->flags = (uint16_t)nfl;
+        ip = (uint16_t)nip;
+        break;
+    }
+    case 0xFA: /* CLI */
+        set_flag(c, EXEC_F_IF, 0);
+        break;
+    case 0xFB: /* STI */
+        set_flag(c, EXEC_F_IF, 1);
+        break;
+
     case 0xEB: { /* JMP rel8 */
         uint64_t d;
         NEED(1);
@@ -1188,6 +1405,17 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             cpu->gpr[EXEC_CX] = ecx;
             cpu->gpr[EXEC_DX] = edx;
             break;
+        }
+        if (cc == 0x05) { /* SYSCALL (64-bit host trap only, ADR-0285 D3) */
+            if (md.bits != 64) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_SYSCALL, 0) != 0) {
+                break; /* host handled: IP already advanced by 2 */
+            }
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
         }
         if (md.bits == 16) {
             r = EXEC_ERR_UNSUPPORTED;
@@ -1315,6 +1543,8 @@ done:
         cpu->ip = snap_ip;
         cpu->halted = snap_halted;
         cpu->step_err = EXEC_OK;
+        cpu->step_data_bytes = 0;
+        cpu->step_port_accesses = 0;
         return r;
     }
     if (md.bits == 16) {
@@ -1324,32 +1554,13 @@ done:
     } else {
         cpu->ip = ip;
     }
-    if (cpu->on_mem_write) {
-        for (size_t i = 0; i < cpu->n_step_writes; i++) {
-            uint64_t addr = cpu->step_writes[i].addr;
-            bool seen = false;
-            for (size_t j = 0; j < i; j++) {
-                if (cpu->step_writes[j].addr == addr) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (seen) {
-                continue;
-            }
-            uint8_t old_b = cpu->step_writes[i].old_byte;
-            uint8_t new_b = cpu->step_writes[i].new_byte;
-            for (size_t k = i + 1; k < cpu->n_step_writes; k++) {
-                if (cpu->step_writes[k].addr == addr) {
-                    new_b = cpu->step_writes[k].new_byte;
-                }
-            }
-            if (old_b != new_b) {
-                cpu->on_mem_write(cpu->on_mem_write_user, addr, old_b, new_b);
-            }
-        }
-    }
-    cpu->n_step_writes = 0;
+    commit_step_writes(cpu);
+    /* Counters advance only on EXEC_OK (ADR-0285 D4 rule 6):
+     * 1 base + data-memory bytes + port accesses. */
+    cpu->insn_count += 1;
+    cpu->cycle_count += 1 + cpu->step_data_bytes + cpu->step_port_accesses;
+    cpu->step_data_bytes = 0;
+    cpu->step_port_accesses = 0;
     return r;
 }
 
@@ -1365,6 +1576,62 @@ ExecResult exec_step(ExecCpu *cpu) {
     cpu->in_step = false;
     return r;
 }
+
+int exec_inject_irq(ExecCpu *cpu, int vector) {
+    uint64_t snap_ip, snap_sp, new_ip = 0;
+    uint16_t snap_flags, snap_seg[4];
+    bool snap_halted;
+
+    if (!cpu || !cpu->mem || !cpu->segmented || cpu->bits != 16) {
+        return -1;
+    }
+    if (vector < 0 || vector > 255) {
+        return -1;
+    }
+    if (cpu->in_step) {
+        return -1;
+    }
+    if ((cpu->flags & (uint16_t)(1u << EXEC_F_IF)) == 0) {
+        return EXEC_ERR_IRQ_MASKED;
+    }
+    cpu->in_step = true;
+    snap_ip = cpu->ip;
+    snap_flags = cpu->flags;
+    memcpy(snap_seg, cpu->seg, sizeof snap_seg);
+    snap_sp = cpu->gpr[EXEC_SP];
+    snap_halted = cpu->halted;
+    cpu->n_step_writes = 0;
+    cpu->step_err = EXEC_OK;
+    cpu->step_data_bytes = 0;
+    cpu->step_port_accesses = 0;
+    if (!ivt_deliver(cpu, vector, cpu->ip, &new_ip)) {
+        for (size_t k = cpu->n_step_writes; k > 0; k--) {
+            cpu->mem[cpu->step_writes[k - 1].addr] = cpu->step_writes[k - 1].old_byte;
+        }
+        cpu->n_step_writes = 0;
+        cpu->ip = snap_ip;
+        cpu->flags = snap_flags;
+        memcpy(cpu->seg, snap_seg, sizeof snap_seg);
+        cpu->gpr[EXEC_SP] = snap_sp;
+        cpu->halted = snap_halted;
+        cpu->step_err = EXEC_OK;
+        cpu->step_data_bytes = 0;
+        cpu->step_port_accesses = 0;
+        cpu->in_step = false;
+        return EXEC_ERR_MEM_RANGE;
+    }
+    cpu->ip = (uint16_t)new_ip;
+    cpu->halted = false; /* wake HLT (ADR-0285 D4 rule 3) */
+    commit_step_writes(cpu);
+    cpu->step_data_bytes = 0;
+    cpu->step_port_accesses = 0;
+    cpu->step_err = EXEC_OK;
+    cpu->in_step = false;
+    return EXEC_OK;
+}
+
+uint64_t exec_insn_count(const ExecCpu *cpu) { return cpu ? cpu->insn_count : 0; }
+uint64_t exec_cycle_count(const ExecCpu *cpu) { return cpu ? cpu->cycle_count : 0; }
 
 /* ================================================================
  * Diagnostics text and register access
@@ -1386,6 +1653,8 @@ const char *exec_result_message(ExecResult r) {
         return "memory access outside configured flat memory";
     case EXEC_ERR_UD:
         return "undefined instruction for configured CPU profile";
+    case EXEC_ERR_IRQ_MASKED:
+        return "interrupt masked by IF=0";
     default:
         return "execution error";
     }

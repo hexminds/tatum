@@ -58,17 +58,28 @@ enum {
 
 typedef enum {
     EXEC_OK = 0,
-    EXEC_ERR_UNSUPPORTED, /* 白名单外操作码或 ModRM 扩展 */
-    EXEC_ERR_TRUNCATED,   /* 指令或立即数/位移超出镜像 */
-    EXEC_ERR_BITS,        /* 本批只执行 16 位 */
-    EXEC_ERR_HALTED,      /* 已停机，不再取指 */
-    EXEC_ERR_MEM_RANGE,   /* 访存超出配置的平坦内存 mem_size */
-    EXEC_ERR_UD           /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
+    EXEC_ERR_UNSUPPORTED,   /* 白名单外操作码或 ModRM 扩展 */
+    EXEC_ERR_TRUNCATED,     /* 指令或立即数/位移超出镜像 */
+    EXEC_ERR_BITS,          /* 本批只执行 16 位 */
+    EXEC_ERR_HALTED,        /* 已停机，不再取指 */
+    EXEC_ERR_MEM_RANGE,     /* 访存超出配置的平坦内存 mem_size */
+    EXEC_ERR_UD,            /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
+    EXEC_ERR_IRQ_MASKED = 7 /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
 } ExecResult;
 
 #define EXEC_STEP_WRITE_CAP 256u
 
 typedef void (*ExecMemWriteFn)(void *user, uint64_t addr, uint8_t old_byte, uint8_t new_byte);
+
+/* Port I/O hooks (ADR-0285 D2): IN/OUT callbacks installed by the host. */
+typedef uint32_t (*ExecPortInFn)(void *user, uint16_t port, int width);
+typedef void (*ExecPortOutFn)(void *user, uint16_t port, int width, uint32_t value);
+
+/* Trap callback kinds (ADR-0285 D3), locked to TATUM_EMBED_TRAP_*. */
+enum { EXEC_TRAP_INT = 0, EXEC_TRAP_SYSCALL = 1 };
+
+/* Host trap override: non-zero means handled (no IVT frame). */
+typedef int (*ExecTrapFn)(void *user, int kind, int vector);
 
 typedef struct {
     uint64_t addr;
@@ -93,6 +104,15 @@ typedef struct {
     bool halted;
     ExecMemWriteFn on_mem_write; /* 可选单步写回调（NULL 时不投递） */
     void *on_mem_write_user;
+    ExecPortInFn on_port_in; /* 可选端口读回调（NULL 时 IN 报 EXEC_ERR_UNSUPPORTED） */
+    ExecPortOutFn on_port_out;
+    void *on_port_user;
+    ExecTrapFn on_trap; /* 可选陷阱覆盖回调（NULL 或返回 0 走默认路径） */
+    void *on_trap_user;
+    uint64_t insn_count;         /* 成功指令数（ADR-0285 D4） */
+    uint64_t cycle_count;        /* 确定性周期近似：1 + 数据访存字节 + 端口访问 */
+    uint64_t step_data_bytes;    /* 当前步数据访存字节（成功时提交） */
+    uint64_t step_port_accesses; /* 当前步端口访问次数（成功时提交） */
     ExecWriteSlot step_writes[EXEC_STEP_WRITE_CAP]; /* 当前步原始写入日志（回滚/合并用） */
     size_t n_step_writes;
     bool in_step;        /* 防重入 step 守卫 */
@@ -111,6 +131,21 @@ void exec_load_image(ExecCpu *cpu, const uint8_t *bytes, size_t len);
 
 /* 可选的指令写入回调注册（仅 exec_step 成功时投递，exec_load_image/内存 poke 不触发）。 */
 void exec_set_mem_write_cb(ExecCpu *cpu, ExecMemWriteFn fn, void *user);
+
+/* 端口 I/O 回调注册（ADR-0285 D2）；NULL, NULL 清除，reset 需由调用方保留。 */
+void exec_set_port_cb(ExecCpu *cpu, ExecPortInFn in_fn, ExecPortOutFn out_fn, void *user);
+
+/* 陷阱覆盖回调注册（ADR-0285 D3）。 */
+void exec_set_trap_cb(ExecCpu *cpu, ExecTrapFn fn, void *user);
+
+/* 注入中断向量（ADR-0285 D4）：仅 segmented 16 位；IF=0 返回 EXEC_ERR_IRQ_MASKED；
+ * 成功投递 IVT 帧、清 halted 并提交写回调；越界回滚返回 EXEC_ERR_MEM_RANGE；
+ * 参数非法或重入返回 -1。不改动 insn_count/cycle_count。 */
+int exec_inject_irq(ExecCpu *cpu, int vector);
+
+/* 成功指令数与确定性周期计数（NULL 返回 0）。 */
+uint64_t exec_insn_count(const ExecCpu *cpu);
+uint64_t exec_cycle_count(const ExecCpu *cpu);
 
 /* 执行一条指令（16/32/64 位）。失败时 IP、寄存器、标志与内存全部不变。 */
 ExecResult exec_step(ExecCpu *cpu);
