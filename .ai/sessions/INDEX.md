@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 460 份：当前 289 份，归档 171 份。
+> 收录 461 份：当前 290 份，归档 171 份。
 
-### 2026-12（289 份）
+### 2026-12（290 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-03` | TC-464 P30 Batch 3B implementation — PE ASLR / DLL exports and ELF64 PIE / -shared | [SESSION-20261229-03.md](SESSION-20261229-03.md) |
 | 2026-12-29 | `SESSION-20261229-02` | Align session-start reading mode with matum — .ai/STATUS.md quick view, development-status.md on de… | [SESSION-20261229-02.md](SESSION-20261229-02.md) |
 | 2026-12-29 | `SESSION-20261229-01` | P30 Batch 3B acceptance — ADR-0280 Accepted, TC-464 Confirmed (docs-only round) | [SESSION-20261229-01.md](SESSION-20261229-01.md) |
 | 2026-12-28 | `SESSION-20261228-22` | Full task-card status audit — 283 delivered cards reconciled to Done, board now has zero Active car… | [SESSION-20261228-22.md](SESSION-20261228-22.md) |

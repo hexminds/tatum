@@ -1,10 +1,10 @@
 ---
 title: tatum-link 命令手册（PE32+/PE32、ELF64/ELF32、Mach-O、OMF/MZ 链接器）
 doc_id: REF-LINK
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 source_of_truth: false
 ---
 
@@ -36,6 +36,12 @@ tatum-link [options] object...
 | `-g`、`--emit-symtab` | 发出 `.debug_*` 节与 `.symtab`/`.strtab`（仅静态 64 位 ELF 输出） |
 | `-h`、`--help` | 打印用法并退出 0 |
 | `--version` | 打印版本并退出 0 |
+| `-shared` | PE32/PE32+：发出 DLL（`IMAGE_FILE_DLL`、`.edata` 导出，隐含 `--reloc`）；ELF64：发出带导出 `.dynsym` 的 `ET_DYN` 共享对象 |
+| `-pie` | 仅 ELF64：`ET_DYN` 位置无关可执行文件（必须 `-e`） |
+| `--reloc` | 仅 PE：发出 `.reloc` 基址重定位表（ASLR） |
+| `--export <name>` | 导出符号（可重复、保持顺序；PE DLL 或 ELF64 `-shared`） |
+| `--def <file>` | 从 MSVC `.def` 子集读取 PE DLL 导出（配合 `-shared`） |
+| `--soname <name>` | 仅 ELF64 `-shared`/`-pie`：`DT_SONAME` 字符串 |
 
 `-l`、`-L` 与 `--section-first` 可重复。输入格式与位宽**从第一个对象的魔数嗅探**——没有 `-f`/`--format` 选项；对象文件决定目标。
 
@@ -125,6 +131,17 @@ binary 入口保持可选。
 ### 3.6 `-g` / `--emit-symtab`
 
 - 在输出中发出 `.debug_*` 节与 `.symtab`/`.strtab`。仅静态 64 位 ELF 输出——32 位、动态、非 ELF 或 `binary` 输出均被拒绝（`LK009`）。
+
+### 3.7 `-shared`、`-pie`、`--reloc`、`--export`、`--def`、`--soname`（ADR-0280）
+
+- **`-shared`** —— PE32/PE32+：发出带 `IMAGE_FILE_DLL` 与 `.edata` 导出目录的 DLL，隐含 `--reloc`；ELF64：发出 `ET_DYN` 共享对象。无 `--export`/`--def` 时 PE DLL 的导出目录为空；ELF64 `-shared` 在未给 `--export` 时导出全部 `STB_GLOBAL`/`STB_WEAK` 已定义符号。
+- **`-pie`** —— 仅 ELF64：`ET_DYN` 不可抢占可执行文件；必须 `-e`。`-shared` 与 `-pie` 互斥（`LK009`）。
+- **`--reloc`** —— PE32/PE32+：追加 `.reloc` 表（数据目录 5），对绝对 VA 重定位写 `DIR64`（PE32+）或 `HIGHLOW`（PE32）条目，并清除 `IMAGE_FILE_RELOCS_STRIPPED`。无绝对重定位时 PE 输出与原先逐字节一致。
+- **`--export <name>`** —— 可重复、保持顺序。PE DLL：以同名导出已定义符号；ELF64 `-shared`：限定导出的动态符号集。`--export` 需要 PE 或 ELF64 `-shared`（`LK009`）。
+- **`--def <file>`** —— 仅 PE DLL（配合 `-shared`）：MSVC `.def` 子集，支持 `LIBRARY`、`EXPORTS`、`;` 注释与 `name[=internal][ @ordinal][ DATA]`；未指定序号的导出按从 1 开始的最小空闲序号分配；转发导出（`file.func`）被拒绝（`LK034`）。
+- **`--soname <name>`** —— 仅 ELF64 `-shared`/`-pie`：`DT_SONAME`（`-shared` 默认取输出文件名基本名；`-pie` 仅在显式给出时写入）。
+- 门控（`LK009`，退出码 2）：这些选项对 Mach-O、OMF、KEX、`--oformat=binary`、`-T`/`--script`、`--keep-section` 拒绝；`--reloc`/`--def` 对 ELF 拒绝；`-pie`/`--soname` 对 PE 拒绝；无 PE `-shared` 的 `--def`；无 PE/ELF64 `-shared` 的 `--export`；ELF32 上的 `-shared`；与 `-shared`/`-pie`/`--reloc` 同用的 `--lma-base`/`--section-first`；无 `-shared`/`-pie` 的 `--soname`。
+- `-shared`/`-pie` 中无法表达为动态重定位的重定位报告 `LK035`；未定义的入口/导出报告 `LK010`。
 
 ## 4. 示例
 
@@ -237,11 +254,13 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 | `LK031` | 链接脚本无法打开或存在语法错误（报告路径与行号） |
 | `LK032` | 链接脚本语义错误（缺失/重复命令、重复输出节、非法表达式/`ALIGN`、未认领输入、混用 PROGBITS/NOBITS、keep-section 路由或 stem 冲突） |
 | `LK033` | 链接脚本布局冲突（显式 VMA 未对齐、VMA/LMA 重叠、`. =` 回退） |
+| `LK034` | 导出定义无效（`.def` 语法错误、导出名或序号非法或重复、转发导出、`--export`/`--def` 目标冲突、`--soname` 非法） |
+| `LK035` | `-shared`/`-pie` 输出中无法表达为动态重定位的重定位类型 |
 
 ## 6. 已知限制
 
 - 不**生产**归档库（那是 `tatum-ar`）；链接器只读取。
-- `-g` 的 `.symtab`/`.strtab` 之外无调试信息，无异常/展开表，无增量链接，无 ASLR。
+- `-g` 的 `.symtab`/`.strtab` 之外无调试信息，无异常/展开表，无增量链接。ASLR 为可选（`--reloc` / PE `-shared`）；ELF64 `-shared`/`-pie` 不发出 `DT_HASH`/`DT_GNU_HASH`，无版本脚本或可见性属性，也不支持转发 PE 导出（`LK034`）。
 - PE：无按序号导入，无延迟加载；Mach-O：无惰性绑定，无链式 fixup，无 arm64。
 - 16 位 OMF：无远公共符号，无 4 GByte 段，无 DOS 扩展器输出；32 位 OMF：无 `LOC=11` 48 位指针，32 位模块中无 16 位节。
 - ELF/Mach-O 动态链接**只导入函数**；数据与 TLS 符号导入报告 `LK017`。

@@ -1,10 +1,10 @@
 ---
 title: Tatum Toolchain Capabilities
 doc_id: REF-TOOLCHAINS
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-29
 source_of_truth: false
 ---
 
@@ -109,6 +109,7 @@ The cross-linker reads relocatable objects produced by `tatum -f` and emits exec
 - `--oformat=binary` emits a flat raw image (no headers) from ELF or COFF objects only, image base `0`.
 - `-g` / `--emit-symtab` emits a symbol table for static 64-bit ELF output.
 - `-T`/`--script` selects a declarative linker-script subset (static ELF64/ELF32 or `--oformat=binary`); `--keep-section` retains a named section with `__start_<stem>`/`__stop_<stem>` boundary symbols (ADR-0279).
+- `-shared` (PE DLL with `.edata` exports, or ELF64 `ET_DYN` shared object), `-pie` (ELF64 `ET_DYN` executable), `--reloc` (PE `.reloc` ASLR table), `--export`/`--def` (export lists) and `--soname` (ELF `DT_SONAME`) cover P30 Batch 3B (ADR-0280); `LK034`/`LK035` report bad export definitions and unsupported dynamic relocations.
 
 Formats must not be mixed within one link (`LK013`), nor 16/32/64-bit objects (`LK023`). Authority: [`reference/tatum-link.md`](tatum-link.md), [`design-linker.md`](../design-linker.md).
 

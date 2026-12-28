@@ -642,6 +642,8 @@ DIAG_CODE(LK030, error, 静态库成员不是与目标格式匹配的目标文�
 DIAG_CODE(LK031, error, 链接脚本打不开或存在语法错误（报告脚本路径与行号）)
 DIAG_CODE(LK032, error, 链接脚本语义错误（ENTRY/SECTIONS 重复或缺失、输出节重复、表达式未定义符号或除零、ALIGN 非法、输入节未被脚本规则覆盖、PROGBITS 与 NOBITS 混用、--keep-section 名称未放入同名输出节或边界符号词干冲突）)
 DIAG_CODE(LK033, error, 链接脚本布局冲突（显式 VMA 未对齐、VMA 或 LMA 区间重叠、节内 `. =` 回退）)
+DIAG_CODE(LK034, error, 导出定义无效（.def 语法错误、导出名或序号非法或重复、转发导出、--export/--def 目标冲突或 --soname 非法）)
+DIAG_CODE(LK035, error, -shared/-pie 输出中不支持的重定位类型（无法表达为动态重定位）)
 DIAG_CODE(AR001, error, tatum-ar 命令行选项或子命令非法)
 DIAG_CODE(AR002, error, 输入目标文件打不开或不是合法 OMF/COFF/ELF64 目标文件)
 DIAG_CODE(AR003, error, 归档文件打不开或写入失败)

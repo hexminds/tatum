@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.58
+version: 0.59
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 category: guide
 source_of_truth: false
 ---
@@ -2403,6 +2403,12 @@ tatum-link -o app -e _start -l system app.o
 | `--dynamic-linker <path>` | ELF 解释器，64 位默认 `/lib64/ld-linux-x86-64.so.2`，32 位默认 `/lib/ld-linux.so.2`；Mach-O 下报 `LK009` |
 | `-T`、`--script <file>` | 声明式链接脚本子集（`ENTRY`、`SECTIONS`、每节 VMA/LMA、`AT`、`ALIGN`、表达式）；仅静态 ELF64/ELF32 或 ELF/COFF 的 `--oformat=binary` |
 | `--keep-section <name>` | 按真实名字保留指定输入节并合成 `__start_<stem>`/`__stop_<stem>` 边界符号；可重复 |
+| `-shared` | PE32/PE32+：带 `IMAGE_FILE_DLL` 与 `.edata` 导出的 DLL（隐含 `--reloc`）；ELF64：带导出 `.dynsym` 的 `ET_DYN` 共享对象 |
+| `-pie` | 仅 ELF64：`ET_DYN` 位置无关可执行文件，必须 `-e` |
+| `--reloc` | 仅 PE：`.reloc` 基址重定位表（ASLR）并清除 `IMAGE_FILE_RELOCS_STRIPPED` |
+| `--export <name>` | 导出符号；可重复；PE DLL 或 ELF64 `-shared`（ELF 省略时导出全部全局/弱定义） |
+| `--def <file>` | 配合 `-shared` 从 MSVC `.def` 子集（`LIBRARY`、`EXPORTS`、`name[=internal][ @ordinal][ DATA]`）读取 PE DLL 导出 |
+| `--soname <name>` | 仅 ELF64 `-shared`/`-pie`：`DT_SONAME`（`-shared` 默认取输出文件名基本名） |
 
 ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64`
 → `/lib/x86_64-linux-gnu` → `/usr/lib/x86_64-linux-gnu`
@@ -2426,8 +2432,10 @@ Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；
 诊断前缀 `LK`，输出到 stderr。不支持 CRT、归档库、调试信息、
-ASLR、PIE、copy relocation、符号版本、
-惰性绑定与 16 位；Mach-O 的惰性绑定、
+copy relocation、符号版本、惰性绑定与 16 位；
+PE ASLR（`--reloc`）、PE DLL 导出（`-shared`、`--export`、`--def`）与 ELF64
+`-shared`/`-pie` 已按选项表支持（无 `DT_HASH`/`DT_GNU_HASH`，无版本脚本；
+不支持的重定位报 `LK035`，非法导出定义报 `LK034`）；Mach-O 的惰性绑定、
 `chained fixups` 与 arm64 见 ADR-0219 D5 的后续阶段。
 32 位 Mach-O 只做结构验证，现代 macOS 不提供 i386 运行时。
 

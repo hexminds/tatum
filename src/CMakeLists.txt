@@ -196,6 +196,7 @@ add_executable(tatum-link
     link/link_kex.c
     link/link_sha256.c
     link/link_script.c
+    link/link_export.c
     opts.c)
 target_link_libraries(tatum-link PRIVATE tatum_util)
 target_compile_definitions(tatum-link PRIVATE TATUM_VERSION="${PROJECT_VERSION}")

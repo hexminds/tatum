@@ -201,6 +201,31 @@ typedef struct {
     uint32_t slot_off;
 } LinkGotEntry;
 
+/* Export table entry (ADR-0280 D1/D3/TC-464): PE DLL exports and the ELF64
+ * --export filter. ordinal is 0 until link_export_finalize() assigns it. */
+typedef struct {
+    char *name;       /* exported name (owned) */
+    char *internal;   /* internal symbol name (owned) */
+    uint32_t ordinal; /* PE ordinal, 0 = unassigned */
+} LinkExport;
+
+/* Dynamic symbol exported by ELF64 -shared (ADR-0280 D4). */
+typedef struct {
+    char *name;        /* owned */
+    uint32_t symidx;   /* index into .dynsym */
+    uint32_t name_off; /* .dynstr offset, filled by link_elf_fixup() */
+    int bind;          /* 0 local, 1 global, 2 weak (LinkSym convention) */
+    int type;          /* 0 unknown, 1 OBJECT, 2 FUNC */
+} LinkDynExport;
+
+/* One .rela.dyn entry computed by link_elf_fixup() (ADR-0280 D4). */
+typedef struct {
+    uint64_t offset; /* r_offset: field VA */
+    uint32_t type;   /* R_X86_64_RELATIVE(8) / R_X86_64_64(1) / GLOB_DAT(6) */
+    uint32_t symidx; /* .dynsym index for type 1/6; 0 for RELATIVE */
+    int64_t addend;
+} LinkDynReloc;
+
 typedef struct {
     LinkOutSection *secs;
     size_t n_secs, cap_secs;
@@ -267,6 +292,22 @@ typedef struct {
     char **keep_section;
     size_t n_keep_section;
     bool script_mode;
+    /* P30 Batch 3B (ADR-0280 / TC-464): PE ASLR / DLL exports and ELF64
+     * PIE / -shared. */
+    bool pe_shared;    /* -shared on PE: DLL with .edata, implies pe_reloc */
+    bool pe_reloc;     /* --reloc (or -shared): emit .reloc and clear RELOCS_STRIPPED */
+    bool elf_shared;   /* -shared on ELF64: ET_DYN with exported .dynsym */
+    bool elf_pie;      /* -pie on ELF64: ET_DYN non-preemptible executable */
+    char *soname;      /* ELF DT_SONAME (owned; NULL = omitted) */
+    char *pe_dll_name; /* PE export directory DLL name (owned) */
+    LinkExport *exports;
+    size_t n_exports, cap_exports;
+    bool exports_finalized; /* PE ordinal assignment + symbol check done */
+    LinkDynExport *dyn_exports;
+    size_t n_dyn_exports, cap_dyn_exports;
+    LinkDynReloc *dyn_relocs; /* computed .rela.dyn entries (count + fill) */
+    size_t n_dyn_relocs;
+    size_t n_rela_relative; /* leading R_X86_64_RELATIVE entries (DT_RELACOUNT) */
 } LinkImage;
 
 /* Parsed linker script AST (opaque outside link_script.c). */
@@ -501,5 +542,13 @@ void link_script_synth_resolve(LinkImage *img);
 bool link_elf_build_script(const LinkImage *img, SBuf *out);
 bool link_script_bin_layout(LinkImage *img, const char *entry);
 bool link_script_bin_build(const LinkImage *img, SBuf *out);
+
+/* Export table and PE export directory (ADR-0280 D1/D3, link_export.c). */
+bool link_export_add(LinkImage *img, const char *name, const char *internal, uint32_t ordinal);
+bool link_export_load_def(LinkImage *img, const char *path);
+bool link_export_finalize(LinkImage *img);
+bool link_pe_edata_build(LinkImage *img);
+bool link_export_is_named(const LinkImage *img, const char *name);
+bool link_export_name_in_list(const LinkImage *img, const char *name);
 
 #endif /* TATUM_LINK_INTERNAL_H */

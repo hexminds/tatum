@@ -1,10 +1,10 @@
 ---
 title: tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
 doc_id: REF-LINK
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 source_of_truth: false
 ---
 
@@ -36,6 +36,12 @@ tatum-link [options] object...
 | `-g`, `--emit-symtab` | Emit `.debug_*` sections and `.symtab`/`.strtab` (static 64-bit ELF output only) |
 | `-h`, `--help` | Print usage and exit 0 |
 | `--version` | Print version and exit 0 |
+| `-shared` | PE32/PE32+: emit a DLL (`IMAGE_FILE_DLL`, `.edata` exports, implies `--reloc`); ELF64: emit an `ET_DYN` shared object with exported `.dynsym` |
+| `-pie` | ELF64 only: `ET_DYN` position-independent executable (`-e` required) |
+| `--reloc` | PE only: emit a `.reloc` base relocation table (ASLR) |
+| `--export <name>` | Export a symbol (repeatable, order-preserving; PE DLL or ELF64 `-shared`) |
+| `--def <file>` | PE DLL exports from an MSVC `.def` subset (with `-shared`) |
+| `--soname <name>` | ELF64 `-shared`/`-pie` only: `DT_SONAME` string |
 
 `-l`, `-L` and `--section-first` are repeatable. The input format and bit width are **sniffed from the first object's magic bytes** — there is no `-f`/`--format` option; the object files determine the target.
 
@@ -128,6 +134,36 @@ OMF/KEX and dynamic ELF (`LK009`).
 ### 3.6 `-g` / `--emit-symtab`
 
 - Emits `.debug_*` sections and `.symtab`/`.strtab` in the output. Static 64-bit ELF output only — rejected for 32-bit, dynamic, non-ELF or `binary` output (`LK009`).
+
+### 3.7 `-shared`, `-pie`, `--reloc`, `--export`, `--def`, `--soname` (ADR-0280)
+
+- **`-shared`** — PE32/PE32+: emit a DLL with `IMAGE_FILE_DLL` and an `.edata`
+  export directory; implies `--reloc`. ELF64: emit an `ET_DYN` shared object.
+  Without `--export`/`--def` the PE DLL has an empty export directory; for
+  ELF64 `-shared` the exported `.dynsym` contains all `STB_GLOBAL`/`STB_WEAK`
+  defined symbols unless `--export` restricts the set.
+- **`-pie`** — ELF64 only: `ET_DYN` non-preemptible executable; `-e` is
+  required. `-shared` and `-pie` are mutually exclusive (`LK009`).
+- **`--reloc`** — PE32/PE32+: append a `.reloc` table (data directory 5) with
+  `DIR64` (PE32+) or `HIGHLOW` (PE32) entries for absolute-VA relocations and
+  clear `IMAGE_FILE_RELOCS_STRIPPED`. Without absolute relocations or
+  `--reloc` the PE stays byte-identical.
+- **`--export <name>`** — repeatable, order-preserving. PE DLL: export the
+  defined symbol under the same name; ELF64 `-shared`: restrict the exported
+  dynamic symbol set. `--export` needs PE or ELF64 `-shared` (`LK009`).
+- **`--def <file>`** — PE DLL only (with `-shared`): MSVC `.def` subset with
+  `LIBRARY`, `EXPORTS`, `;` comments and `name[=internal][ @ordinal][ DATA]`;
+  unassigned ordinals take the lowest unused number from 1; forwarded exports
+  (`file.func`) are rejected (`LK034`).
+- **`--soname <name>`** — ELF64 `-shared`/`-pie` only: `DT_SONAME` (for
+  `-shared` it defaults to the output basename; `-pie` omits it unless given).
+- Gating (`LK009`, exit 2): the options are rejected for Mach-O, OMF, KEX,
+  `--oformat=binary`, `-T`/`--script`, `--keep-section`; `--reloc`/`--def` for
+  ELF; `-pie`/`--soname` for PE; `--def` without PE `-shared`; `--export`
+  without PE/ELF64 `-shared`; `-shared` on ELF32; `--lma-base`/`--section-first`
+  with `-shared`/`-pie`/`--reloc`; `--soname` without `-shared`/`-pie`.
+- Unsupported relocations in `-shared`/`-pie` report `LK035`; undefined
+  entries/exports report `LK010`.
 
 ## 4. Examples
 
@@ -240,11 +276,13 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 | `LK031` | Linker script cannot be opened or has a syntax error (path and line reported) |
 | `LK032` | Linker script semantic error (missing/duplicate commands, duplicate output section, bad expression/`ALIGN`, unclaimed input, mixed PROGBITS/NOBITS, keep-section routing or stem collision) |
 | `LK033` | Linker script layout conflict (misaligned explicit VMA, VMA/LMA overlap, backwards `. =`) |
+| `LK034` | Invalid export definition (`.def` syntax, invalid/duplicate export name or ordinal, forwarded export, conflicting `--export`/`--def` target, invalid `--soname`) |
+| `LK035` | Relocation type cannot be expressed as a dynamic relocation in `-shared`/`-pie` output |
 
 ## 6. Known limitations
 
 - No archive-library **production** (that is `tatum-ar`); the linker only reads.
-- No debug info beyond `-g`'s `.symtab`/`.strtab`, no exception/unwind tables, no incremental linking, no ASLR.
+- No debug info beyond `-g`'s `.symtab`/`.strtab`, no exception/unwind tables, no incremental linking. ASLR is opt-in (`--reloc` / PE `-shared`); ELF64 `-shared`/`-pie` emit no `DT_HASH`/`DT_GNU_HASH`, no version scripts or visibility attributes, and no forwarded PE exports (`LK034`).
 - PE: no ordinal imports, no delay loading; Mach-O: no lazy binding, no chained fixups, no arm64.
 - 16-bit OMF: no far commons, no 4 GByte segments, no DOS-extender output; 32-bit OMF: no `LOC=11` 48-bit pointers, no 16-bit sections in 32-bit modules.
 - ELF/Mach-O dynamic linking imports **functions only**; data and TLS symbol imports report `LK017`.

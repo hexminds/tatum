@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.58
+version: 0.59
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 category: guide
 source_of_truth: false
 ---
@@ -2427,6 +2427,12 @@ tatum-link -o app -e _start -l system app.o
 | `--dynamic-linker <path>` | ELF interpreter, 64-bit default `/lib64/ld-linux-x86-64.so.2`, 32-bit default `/lib/ld-linux.so.2`; reports `LK009` for Mach-O |
 | `-T`, `--script <file>` | Declarative linker script subset (`ENTRY`, `SECTIONS`, per-section VMA/LMA, `AT`, `ALIGN`, expressions); static ELF64/ELF32 or ELF/COFF `--oformat=binary` only |
 | `--keep-section <name>` | Keep a named input section under its real name and synthesize `__start_<stem>`/`__stop_<stem>` boundary symbols; repeatable |
+| `-shared` | PE32/PE32+: DLL with `IMAGE_FILE_DLL` and `.edata` exports (implies `--reloc`); ELF64: `ET_DYN` shared object with exported `.dynsym` |
+| `-pie` | ELF64 only: `ET_DYN` position-independent executable, `-e` required |
+| `--reloc` | PE only: `.reloc` base relocation table (ASLR) and clear `IMAGE_FILE_RELOCS_STRIPPED` |
+| `--export <name>` | Export a symbol; repeatable; PE DLL or ELF64 `-shared` (ELF exports all global/weak definitions when omitted) |
+| `--def <file>` | PE DLL exports from an MSVC `.def` subset (`LIBRARY`, `EXPORTS`, `name[=internal][ @ordinal][ DATA]`) with `-shared` |
+| `--soname <name>` | ELF64 `-shared`/`-pie` only: `DT_SONAME` (defaults to the output basename for `-shared`) |
 
 ELF shared-library search order: `-L` directories → `/lib64` → `/usr/lib64` →
 `/lib` → `/usr/lib` for 64-bit, or `/lib/i386-linux-gnu` →
@@ -2451,11 +2457,14 @@ static image also records `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib` so macOS
 `dyld` accepts `LC_MAIN`).
 
 Exit codes: `0` success, `1` link error, `2` usage error; diagnostics use the
-`LK` prefix and go to stderr. CRT, archive libraries, debug information, ASLR,
-PIE, copy relocations, symbol versions, lazy binding and 16-bit are
-unsupported; Mach-O lazy binding, `chained fixups` and arm64 belong to later
-phases in ADR-0219 D5. 32-bit Mach-O is structural verification only — modern
-macOS provides no i386 runtime.
+`LK` prefix and go to stderr. CRT, archive libraries, debug information, copy
+relocations, symbol versions, lazy binding and 16-bit are unsupported; PE ASLR
+(`--reloc`), PE DLL exports (`-shared`, `--export`, `--def`) and ELF64
+`-shared`/`-pie` are supported as described in the option table (no
+`DT_HASH`/`DT_GNU_HASH`, no version scripts; unsupported relocations report
+`LK035`, bad export definitions `LK034`); Mach-O lazy binding, `chained fixups`
+and arm64 belong to later phases in ADR-0219 D5. 32-bit Mach-O is structural
+verification only — modern macOS provides no i386 runtime.
 
 ---
 

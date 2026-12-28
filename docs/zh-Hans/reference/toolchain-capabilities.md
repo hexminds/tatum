@@ -1,10 +1,10 @@
 ---
 title: Tatum 工具链能力现状
 doc_id: REF-TOOLCHAINS
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-29
 source_of_truth: false
 ---
 
@@ -109,6 +109,7 @@ Tatum 本身就是工具链（汇编器、链接器、归档器、符号检查�
 - `--oformat=binary` 仅由 ELF 或 COFF 对象生成扁平原始镜像（无头部），镜像基址为 `0`。
 - `-g` / `--emit-symtab` 为静态 64 位 ELF 输出生成符号表。
 - `-T`/`--script` 选择声明式链接脚本子集（静态 ELF64/ELF32 或 `--oformat=binary`）；`--keep-section` 保留指定节并合成 `__start_<stem>`/`__stop_<stem>` 边界符号（ADR-0279）。
+- `-shared`（PE DLL 带 `.edata` 导出，或 ELF64 `ET_DYN` 共享对象）、`-pie`（ELF64 `ET_DYN` 可执行文件）、`--reloc`（PE `.reloc` ASLR 表）、`--export`/`--def`（导出列表）与 `--soname`（ELF `DT_SONAME`）覆盖 P30 Batch 3B（ADR-0280）；`LK034`/`LK035` 报告非法导出定义与不支持的动态重定位。
 
 单次链接内不得混用格式（`LK013`），亦不得混用 16/32/64 位对象（`LK023`）。权威出处：[`reference/tatum-link.md`](tatum-link.md)、[`design-linker.md`](../design-linker.md)。
 

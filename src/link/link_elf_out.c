@@ -39,10 +39,10 @@ enum {
     ELF_PF_R = 0x4
 };
 
-static const char *const k_order[] = {".interp",       ".text",         ".plt",    ".rodata",
-                                      ".tatum.symtab", ".tatum.strtab", ".data",   ".got",
-                                      ".got.plt",      ".dynsym",       ".dynstr", ".rela.plt",
-                                      ".rel.plt",      ".dynamic",      ".bss"};
+static const char *const k_order[] = {".interp",       ".text",         ".plt",     ".rodata",
+                                      ".tatum.symtab", ".tatum.strtab", ".data",    ".got",
+                                      ".got.plt",      ".dynsym",       ".dynstr",  ".rela.plt",
+                                      ".rel.plt",      ".rela.dyn",     ".dynamic", ".bss"};
 #define ORDER_N (sizeof k_order / sizeof k_order[0])
 #define RW_FIRST 6 /* ".data" 在 k_order 中的下标 */
 
@@ -55,7 +55,9 @@ static int sec_by_name(const LinkImage *img, const char *name) {
     return -1;
 }
 
-static bool elf_dynamic(const LinkImage *img) { return img->n_imports > 0; }
+static bool elf_dynamic(const LinkImage *img) {
+    return img->n_imports > 0 || img->elf_shared || img->elf_pie;
+}
 
 /* 按固定顺序收集要写出的节；.text 与有内容的节都保留。
  * --keep-section 节按可写性分别插入 RX 组 .rodata 之后与 RW 组 .data 之后
@@ -118,8 +120,11 @@ static uint32_t phnum_for(const LinkImage *img, bool rw) {
     if (rw) {
         n++;
     }
+    if (img->n_imports > 0) {
+        n++; /* PT_INTERP (only with imports; ADR-0280 D4) */
+    }
     if (elf_dynamic(img)) {
-        n += 2; /* PT_INTERP + PT_DYNAMIC */
+        n++; /* PT_DYNAMIC */
     }
     return n;
 }
@@ -245,6 +250,246 @@ static bool elf_got_prepare(LinkImage *img) {
     return true;
 }
 
+/* ---------------- P30 Batch 3B: ET_DYN -shared / -pie (ADR-0280 D4) ---------------- */
+
+#define ELF_R_X86_64_64 1
+#define ELF_R_X86_64_GLOB_DAT 6
+#define ELF_R_X86_64_RELATIVE 8
+
+typedef enum { ELF_DR_NONE = 0, ELF_DR_RELATIVE, ELF_DR_SYM64, ELF_DR_BAD } ElfDynRelKind;
+
+static int elf_import_index(const LinkImage *img, const char *name) {
+    if (!name) {
+        return -1;
+    }
+    for (size_t i = 0; i < img->n_imports; i++) {
+        if (img->imports[i].name && strcmp(img->imports[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static int elf_dyn_export_index(const LinkImage *img, const char *name) {
+    if (!name) {
+        return -1;
+    }
+    for (size_t i = 0; i < img->n_dyn_exports; i++) {
+        if (strcmp(img->dyn_exports[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static bool elf_dyn_export_add(LinkImage *img, const char *name, int bind, int type) {
+    if (img->n_dyn_exports == img->cap_dyn_exports) {
+        size_t cap = img->cap_dyn_exports ? img->cap_dyn_exports * 2 : 8;
+        img->dyn_exports =
+            (LinkDynExport *)tatum_xrealloc(img->dyn_exports, cap * sizeof *img->dyn_exports);
+        img->cap_dyn_exports = cap;
+    }
+    LinkDynExport *e = &img->dyn_exports[img->n_dyn_exports];
+    memset(e, 0, sizeof *e);
+    e->name = str_dup(name);
+    e->symidx = (uint32_t)(img->n_imports + img->n_dyn_exports + 1);
+    e->bind = bind;
+    e->type = type;
+    img->n_dyn_exports++;
+    return true;
+}
+
+/* Collect the ELF64 -shared exported symbol set (ADR-0280 D4): the --export
+ * list when given, otherwise all STB_GLOBAL/STB_WEAK defined input symbols. */
+static bool elf_collect_dyn_exports(LinkImage *img) {
+    if (!img->elf_shared) {
+        return true;
+    }
+    if (img->n_exports > 0) {
+        for (size_t k = 0; k < img->n_exports; k++) {
+            const char *name = img->exports[k].name;
+            int si = link_sym_find(img, name);
+            if (si < 0 || img->syms[si].sec == -1) {
+                diag_error_c("LK010", "tatum-link", 0, "exported symbol '%s' is not defined", name);
+                return false;
+            }
+            const LinkSym *s = &img->syms[si];
+            int bind = s->bind == 0 ? 1 : s->bind;
+            elf_dyn_export_add(img, name, bind, s->type);
+        }
+        return true;
+    }
+    for (size_t i = 0; i < img->n_syms; i++) {
+        const LinkSym *s = &img->syms[i];
+        if (s->sec == -1) {
+            continue;
+        }
+        if (s->bind == 0) {
+            continue;
+        }
+        if (elf_import_index(img, s->name) >= 0) {
+            continue;
+        }
+        elf_dyn_export_add(img, s->name, s->bind, s->type);
+    }
+    return true;
+}
+
+static ElfDynRelKind elf_classify_dyn_reloc(const LinkImage *img, const LinkReloc *r) {
+    if (!(img->elf_shared || img->elf_pie)) {
+        return ELF_DR_NONE;
+    }
+    switch (r->kind) {
+    case LINK_R_PC32:
+    case LINK_R_PLT32:
+    case LINK_R_GOTPC32:
+    case LINK_R_GOTOFF64:
+    case LINK_R_GOTPCREL:
+        return ELF_DR_NONE; /* resolved statically (GOT slots handled separately) */
+    case LINK_R_ADDR64:
+    case LINK_R_ADDR32:
+    case LINK_R_ABS32S: {
+        if (img->elf_shared && r->kind == LINK_R_ABS32S) {
+            return ELF_DR_BAD; /* no 32-bit dynamic relocation form in -shared */
+        }
+        if (!r->sym) {
+            return ELF_DR_NONE;
+        }
+        int si = link_sym_find(img, r->sym);
+        if (si < 0 || img->syms[si].sec == -1) {
+            return ELF_DR_NONE; /* left to the LK005 path in relocs_apply */
+        }
+        if (elf_import_index(img, r->sym) >= 0) {
+            return r->kind == LINK_R_ADDR64 ? ELF_DR_SYM64 : ELF_DR_BAD;
+        }
+        if (img->elf_pie) {
+            return ELF_DR_RELATIVE;
+        }
+        if (elf_dyn_export_index(img, r->sym) >= 0) {
+            return ELF_DR_SYM64;
+        }
+        return ELF_DR_RELATIVE;
+    }
+    default:
+        return ELF_DR_BAD;
+    }
+}
+
+static uint32_t elf_sec_shndx(const LinkImage *img, int sec) {
+    int ord[ORDER_N];
+    size_t n = collect(img, ord);
+    for (size_t i = 0; i < n; i++) {
+        if (ord[i] == sec) {
+            return (uint32_t)(i + 1);
+        }
+    }
+    return 0;
+}
+
+static bool elf_append_zeros(LinkImage *img, const char *name, uint32_t flags, uint32_t align,
+                             size_t total) {
+    int idx = sec_by_name(img, name);
+    if (idx < 0) {
+        idx = link_section_find_or_add(img, name, flags, align, false);
+        if (idx < 0) {
+            diag_error_c("LK008", "tatum-link", 0, "cannot create %s", name);
+            return false;
+        }
+    }
+    LinkOutSection *s = &img->secs[idx];
+    if (s->size < total) {
+        if (!link_section_append(img, idx, NULL, total - s->size, align)) {
+            diag_error_c("LK008", "tatum-link", 0, "cannot grow %s", name);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Size the dynamic sections for -shared/-pie (after imports_resolve and
+ * elf_got_prepare, before the layout pass) and validate relocation kinds. */
+static bool elf_dyn_prepare(LinkImage *img) {
+    if (!(img->elf_shared || img->elf_pie)) {
+        return true;
+    }
+    if (!elf_collect_dyn_exports(img)) {
+        return false;
+    }
+    size_t n_rel = 0;
+    size_t n_relative = 0;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        const LinkOutSection *s = &img->secs[i];
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            ElfDynRelKind k = elf_classify_dyn_reloc(img, &s->relocs[r]);
+            if (k == ELF_DR_BAD) {
+                diag_error_c("LK035", "tatum-link", 0,
+                             "relocation kind in '%s' cannot be expressed in -shared/-pie output",
+                             s->name);
+                return false;
+            }
+            if (k == ELF_DR_RELATIVE || k == ELF_DR_SYM64) {
+                n_rel++;
+                if (k == ELF_DR_RELATIVE) {
+                    n_relative++;
+                }
+            }
+        }
+    }
+    if (img->elf_shared) {
+        for (size_t i = 0; i < img->n_got_entries; i++) {
+            if (elf_dyn_export_index(img, img->got_entries[i].sym) >= 0) {
+                n_rel++;
+            }
+        }
+    }
+    img->n_dyn_relocs = n_rel;
+    img->n_rela_relative = n_relative;
+
+    size_t n_dynsym = img->n_imports + img->n_dyn_exports + 1;
+    size_t dynsym_size = n_dynsym * 24;
+    size_t dynstr_size = 1;
+    for (size_t i = 0; i < img->n_imports; i++) {
+        dynstr_size += strlen(img->imports[i].name) + 1;
+    }
+    for (size_t i = 0; i < img->n_needed; i++) {
+        dynstr_size += strlen(img->needed[i]) + 1;
+    }
+    for (size_t i = 0; i < img->n_dyn_exports; i++) {
+        dynstr_size += strlen(img->dyn_exports[i].name) + 1;
+    }
+    if (img->soname) {
+        dynstr_size += strlen(img->soname) + 1;
+    }
+    size_t dyn_entries = img->n_needed;
+    if (img->n_imports > 0) {
+        dyn_entries += 4; /* PLTGOT, PLTRELSZ, PLTREL, JMPREL */
+    }
+    dyn_entries += 4; /* STRTAB, SYMTAB, STRSZ, SYMENT */
+    if (img->soname) {
+        dyn_entries += 1; /* DT_SONAME */
+    }
+    if (img->elf_pie) {
+        dyn_entries += 1; /* DT_FLAGS_1 */
+    }
+    if (n_rel > 0) {
+        dyn_entries += 4; /* DT_RELA family */
+    }
+    dyn_entries += 3; /* DT_BIND_NOW, DT_FLAGS, DT_NULL */
+    size_t dyn_size = dyn_entries * 16;
+
+    if (!elf_append_zeros(img, ".dynsym", ELF_SHF_ALLOC, 8, dynsym_size) ||
+        !elf_append_zeros(img, ".dynstr", ELF_SHF_ALLOC, 1, dynstr_size) ||
+        !elf_append_zeros(img, ".dynamic", ELF_SHF_ALLOC | ELF_SHF_WRITE, 8, dyn_size)) {
+        return false;
+    }
+    if (n_rel > 0) {
+        if (!elf_append_zeros(img, ".rela.dyn", ELF_SHF_ALLOC, 8, n_rel * 24)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
     if (!link_keep_validate_stems(img)) {
         return false;
@@ -259,7 +504,12 @@ bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
     if (!elf_got_prepare(img)) {
         return false;
     }
-    if (elf_dynamic(img)) {
+    if (img->elf_shared || img->elf_pie) {
+        if (!elf_dyn_prepare(img)) {
+            return false;
+        }
+    }
+    if (img->n_imports > 0) {
         int ip = sec_by_name(img, ".interp");
         if (ip < 0) {
             const char *path =
@@ -300,23 +550,31 @@ bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
         }
         link_synth_resolve(img);
     }
-    int si = link_sym_find(img, entry);
-    if (si < 0 || img->syms[si].sec < 0) {
-        diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined", entry);
+    if (entry && entry[0]) {
+        int si = link_sym_find(img, entry);
+        if (si < 0 || img->syms[si].sec < 0) {
+            diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined", entry);
+            return false;
+        }
+        const LinkSym *s = &img->syms[si];
+        uint64_t off = (uint64_t)img->secs[s->sec].rva + s->off;
+        if (off > 0xFFFFFFFFull) {
+            diag_error_c("LK008", "tatum-link", 0, "entry address overflows");
+            return false;
+        }
+        img->entry_rva = (uint32_t)off;
+    } else if (img->elf_shared) {
+        img->entry_rva = 0; /* -shared: e_entry is 0 unless -e is given */
+    } else {
+        diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined",
+                     entry ? entry : "");
         return false;
     }
-    const LinkSym *s = &img->syms[si];
-    uint64_t off = (uint64_t)img->secs[s->sec].rva + s->off;
-    if (off > 0xFFFFFFFFull) {
-        diag_error_c("LK008", "tatum-link", 0, "entry address overflows");
-        return false;
-    }
-    img->entry_rva = (uint32_t)off;
     return true;
 }
 
 bool link_elf_fixup(LinkImage *img) {
-    if (img->n_imports == 0) {
+    if (!elf_dynamic(img)) {
         return true;
     }
     bool is32 = img->bits == 32;
@@ -330,7 +588,8 @@ bool link_elf_fixup(LinkImage *img) {
     int dynstr = sec_by_name(img, ".dynstr");
     int rela = sec_by_name(img, is32 ? ".rel.plt" : ".rela.plt");
     int dyn = sec_by_name(img, ".dynamic");
-    if (plt < 0 || got < 0 || dynsym < 0 || dynstr < 0 || rela < 0 || dyn < 0) {
+    if (dynsym < 0 || dynstr < 0 || dyn < 0 ||
+        (img->n_imports > 0 && (plt < 0 || got < 0 || rela < 0))) {
         diag_error_c("LK008", "tatum-link", 0, "missing dynamic sections");
         return false;
     }
@@ -364,6 +623,32 @@ bool link_elf_fixup(LinkImage *img) {
         cur += (uint32_t)len;
     }
 
+    /* ADR-0280 D4: exported dynamic symbol names and DT_SONAME. */
+    for (size_t k = 0; k < img->n_dyn_exports; k++) {
+        LinkDynExport *de = &img->dyn_exports[k];
+        de->name_off = cur;
+        size_t len = strlen(de->name) + 1;
+        if ((size_t)cur + len > ds->size) {
+            free(need_off);
+            diag_error_c("LK008", "tatum-link", 0, ".dynstr is too small");
+            return false;
+        }
+        memcpy(ds->data + cur, de->name, len);
+        cur += (uint32_t)len;
+    }
+    uint32_t soname_off = 0;
+    if (img->soname) {
+        soname_off = cur;
+        size_t len = strlen(img->soname) + 1;
+        if ((size_t)cur + len > ds->size) {
+            free(need_off);
+            diag_error_c("LK008", "tatum-link", 0, ".dynstr is too small");
+            return false;
+        }
+        memcpy(ds->data + cur, img->soname, len);
+        cur += (uint32_t)len;
+    }
+
     LinkOutSection *sym = &img->secs[dynsym];
     for (size_t i = 0; i < n; i++) {
         uint8_t *e = sym->data + (i + 1) * sym_sz;
@@ -383,42 +668,157 @@ bool link_elf_fixup(LinkImage *img) {
         }
     }
 
-    LinkOutSection *rl = &img->secs[rela];
-    LinkOutSection *gt = &img->secs[got];
-    LinkOutSection *pt = &img->secs[plt];
-    for (size_t i = 0; i < n; i++) {
-        uint64_t slot = img->image_base + gt->rva + (i + 3) * slot_sz;
-        uint8_t *e = rl->data + i * rel_sz;
-        if (is32) {
-            link_wr32(e + 0, (uint32_t)slot);
-            link_wr32(e + 4, ((uint32_t)(i + 1) << 8) | 7); /* JMP_SLOT */
-        } else {
-            link_wr64(e + 0, slot);
-            link_wr64(e + 8, ((uint64_t)(i + 1) << 32) | 7); /* JUMP_SLOT */
-            link_wr64(e + 16, 0);
+    /* ADR-0280 D4: exported dynamic symbols (.dynsym, ELF64 only). */
+    for (size_t k = 0; k < img->n_dyn_exports && !is32; k++) {
+        const LinkDynExport *de = &img->dyn_exports[k];
+        uint8_t *e = sym->data + (size_t)de->symidx * sym_sz;
+        link_wr32(e + 0, de->name_off);
+        int sbind = de->bind == 2 ? 2 : 1; /* STB_WEAK / STB_GLOBAL */
+        int styp = de->type == 1 ? 1 : (de->type == 2 ? 2 : 0);
+        e[4] = (uint8_t)((sbind << 4) | styp);
+        e[5] = 0;
+        uint16_t shndx = 0;
+        uint64_t value = 0;
+        int si = link_sym_find(img, de->name);
+        if (si >= 0) {
+            const LinkSym *ls = &img->syms[si];
+            if (ls->sec == -2) {
+                shndx = 0xFFF1; /* SHN_ABS */
+                value = ls->off;
+            } else if (ls->sec >= 0) {
+                shndx = (uint16_t)elf_sec_shndx(img, ls->sec);
+                value = link_sym_vma(img, ls);
+            }
         }
+        link_wr16(e + 6, shndx);
+        link_wr64(e + 8, value);
+        link_wr64(e + 16, 0);
+    }
 
-        uint32_t thunk = img->imports[i].thunk_off;
-        if ((size_t)thunk + 6 > pt->size) {
+    LinkOutSection *gt = got >= 0 ? &img->secs[got] : NULL;
+    LinkOutSection *rl = NULL;
+    if (n > 0) {
+        rl = &img->secs[rela];
+        LinkOutSection *pt = &img->secs[plt];
+        for (size_t i = 0; i < n; i++) {
+            uint64_t slot = img->image_base + gt->rva + (i + 3) * slot_sz;
+            uint8_t *e = rl->data + i * rel_sz;
+            if (is32) {
+                link_wr32(e + 0, (uint32_t)slot);
+                link_wr32(e + 4, ((uint32_t)(i + 1) << 8) | 7); /* JMP_SLOT */
+            } else {
+                link_wr64(e + 0, slot);
+                link_wr64(e + 8, ((uint64_t)(i + 1) << 32) | 7); /* JUMP_SLOT */
+                link_wr64(e + 16, 0);
+            }
+
+            uint32_t thunk = img->imports[i].thunk_off;
+            if ((size_t)thunk + 6 > pt->size) {
+                free(need_off);
+                diag_error_c("LK008", "tatum-link", 0, ".plt thunk is out of range");
+                return false;
+            }
+            if (is32) {
+                if (slot > 0xFFFFFFFFull) {
+                    free(need_off);
+                    diag_error_c("LK008", "tatum-link", 0, "GOT slot overflows 32 bits");
+                    return false;
+                }
+                link_wr32(pt->data + thunk + 2, (uint32_t)slot);
+            } else {
+                int64_t disp = (int64_t)slot - (int64_t)(img->image_base + pt->rva + thunk + 6);
+                if (disp < INT32_MIN || disp > INT32_MAX) {
+                    free(need_off);
+                    diag_error_c("LK008", "tatum-link", 0, "PLT displacement overflows");
+                    return false;
+                }
+                link_wr32(pt->data + thunk + 2, (uint32_t)(int32_t)disp);
+            }
+        }
+    }
+
+    /* ADR-0280 D4: .rela.dyn entries. R_X86_64_RELATIVE entries come first so
+     * DT_RELACOUNT covers them, then R_X86_64_64, then GLOB_DAT for exported
+     * GOT slots. */
+    LinkOutSection *rd = NULL;
+    if (img->n_dyn_relocs > 0) {
+        int rdi = sec_by_name(img, ".rela.dyn");
+        if (rdi < 0) {
             free(need_off);
-            diag_error_c("LK008", "tatum-link", 0, ".plt thunk is out of range");
+            diag_error_c("LK008", "tatum-link", 0, "missing .rela.dyn section");
             return false;
         }
-        if (is32) {
-            if (slot > 0xFFFFFFFFull) {
-                free(need_off);
-                diag_error_c("LK008", "tatum-link", 0, "GOT slot overflows 32 bits");
-                return false;
+        rd = &img->secs[rdi];
+        size_t pos = 0;
+        for (size_t i = 0; i < img->n_secs; i++) {
+            LinkOutSection *s = &img->secs[i];
+            for (size_t r = 0; r < s->n_relocs; r++) {
+                LinkReloc *rel = &s->relocs[r];
+                if (elf_classify_dyn_reloc(img, rel) != ELF_DR_RELATIVE) {
+                    continue;
+                }
+                int si = link_sym_find(img, rel->sym);
+                if (si < 0) {
+                    continue;
+                }
+                int64_t S = (int64_t)link_sym_vma(img, &img->syms[si]);
+                uint64_t field = link_sec_vma(img, (int)i) + rel->offset;
+                uint8_t *e = rd->data + pos * 24;
+                link_wr64(e + 0, field);
+                link_wr64(e + 8, (uint64_t)ELF_R_X86_64_RELATIVE);
+                link_wr64(e + 16, (uint64_t)(S + rel->addend));
+                pos++;
             }
-            link_wr32(pt->data + thunk + 2, (uint32_t)slot);
-        } else {
-            int64_t disp = (int64_t)slot - (int64_t)(img->image_base + pt->rva + thunk + 6);
-            if (disp < INT32_MIN || disp > INT32_MAX) {
-                free(need_off);
-                diag_error_c("LK008", "tatum-link", 0, "PLT displacement overflows");
-                return false;
+        }
+        for (size_t i = 0; i < img->n_secs; i++) {
+            LinkOutSection *s = &img->secs[i];
+            for (size_t r = 0; r < s->n_relocs; r++) {
+                LinkReloc *rel = &s->relocs[r];
+                if (elf_classify_dyn_reloc(img, rel) != ELF_DR_SYM64) {
+                    continue;
+                }
+                uint32_t symidx = 0;
+                int imp = elf_import_index(img, rel->sym);
+                if (imp >= 0) {
+                    symidx = (uint32_t)imp + 1;
+                } else {
+                    int di = elf_dyn_export_index(img, rel->sym);
+                    if (di < 0) {
+                        continue;
+                    }
+                    symidx = img->dyn_exports[di].symidx;
+                }
+                uint64_t field = link_sec_vma(img, (int)i) + rel->offset;
+                uint8_t *e = rd->data + pos * 24;
+                link_wr64(e + 0, field);
+                link_wr64(e + 8, ((uint64_t)symidx << 32) | ELF_R_X86_64_64);
+                link_wr64(e + 16, (uint64_t)rel->addend);
+                pos++;
             }
-            link_wr32(pt->data + thunk + 2, (uint32_t)(int32_t)disp);
+        }
+        if (img->elf_shared && img->n_got_entries > 0) {
+            int gi = sec_by_name(img, ".got");
+            if (gi >= 0) {
+                for (size_t k = 0; k < img->n_got_entries; k++) {
+                    int di = elf_dyn_export_index(img, img->got_entries[k].sym);
+                    if (di < 0) {
+                        continue;
+                    }
+                    uint64_t slot_va =
+                        link_sec_vma(img, gi) + (uint64_t)img->got_entries[k].slot_off;
+                    uint8_t *e = rd->data + pos * 24;
+                    link_wr64(e + 0, slot_va);
+                    link_wr64(e + 8, ((uint64_t)img->dyn_exports[di].symidx << 32) |
+                                         ELF_R_X86_64_GLOB_DAT);
+                    link_wr64(e + 16, 0);
+                    pos++;
+                }
+            }
+        }
+        if (pos != img->n_dyn_relocs) {
+            free(need_off);
+            diag_error_c("LK008", "tatum-link", 0, ".rela.dyn entry count mismatch");
+            return false;
         }
     }
 
@@ -439,14 +839,30 @@ bool link_elf_fixup(LinkImage *img) {
     for (size_t i = 0; i < img->n_needed; i++) {
         DYN_ENTRY(1 /* DT_NEEDED */, need_off[i]);
     }
-    DYN_ENTRY(3 /* DT_PLTGOT */, img->image_base + gt->rva);
+    if (img->soname) {
+        DYN_ENTRY(14 /* DT_SONAME */, soname_off);
+    }
+    if (n > 0) {
+        DYN_ENTRY(3 /* DT_PLTGOT */, img->image_base + gt->rva);
+    }
     DYN_ENTRY(5 /* DT_STRTAB */, img->image_base + ds->rva);
     DYN_ENTRY(6 /* DT_SYMTAB */, img->image_base + sym->rva);
     DYN_ENTRY(10 /* DT_STRSZ */, ds->size);
     DYN_ENTRY(11 /* DT_SYMENT */, sym_sz);
-    DYN_ENTRY(2 /* DT_PLTRELSZ */, rl->size);
-    DYN_ENTRY(20 /* DT_PLTREL */, is32 ? 17 /* DT_REL */ : 7 /* DT_RELA */);
-    DYN_ENTRY(23 /* DT_JMPREL */, img->image_base + rl->rva);
+    if (n > 0) {
+        DYN_ENTRY(2 /* DT_PLTRELSZ */, rl->size);
+        DYN_ENTRY(20 /* DT_PLTREL */, is32 ? 17 /* DT_REL */ : 7 /* DT_RELA */);
+        DYN_ENTRY(23 /* DT_JMPREL */, img->image_base + rl->rva);
+    }
+    if (rd) {
+        DYN_ENTRY(7 /* DT_RELA */, img->image_base + rd->rva);
+        DYN_ENTRY(8 /* DT_RELASZ */, rd->size);
+        DYN_ENTRY(9 /* DT_RELAENT */, 24);
+        DYN_ENTRY(0x6FFFFFF9 /* DT_RELACOUNT */, img->n_rela_relative);
+    }
+    if (img->elf_pie) {
+        DYN_ENTRY(0x6FFFFFFB /* DT_FLAGS_1 */, 0x08000000 /* DF_1_PIE */);
+    }
     DYN_ENTRY(24 /* DT_BIND_NOW */, 0);
     DYN_ENTRY(30 /* DT_FLAGS */, 8 /* DF_BIND_NOW */);
     DYN_ENTRY(0 /* DT_NULL */, 0);
@@ -989,7 +1405,8 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
     uint64_t shstr_off = data_end;
     uint64_t shoff = link_align_up((uint32_t)(shstr_off + shstr.len), is32 ? 4 : 8);
 
-    uint16_t nsh = (uint16_t)(n + 2); /* NULL + 节 + .shstrtab */
+    uint16_t nsh = (uint16_t)(n + 2);                           /* NULL + 节 + .shstrtab */
+    uint16_t etype = (img->elf_shared || img->elf_pie) ? 3 : 2; /* ET_DYN / ET_EXEC */
     uint8_t eh[64];
     size_t eh_len;
     memset(eh, 0, sizeof eh);
@@ -998,10 +1415,10 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
     eh[2] = 'L';
     eh[3] = 'F';
     if (is32) {
-        eh[4] = 1;             /* ELFCLASS32 */
-        eh[5] = 1;             /* ELFDATA2LSB */
-        eh[6] = 1;             /* EV_CURRENT */
-        link_wr16(eh + 16, 2); /* ET_EXEC */
+        eh[4] = 1; /* ELFCLASS32 */
+        eh[5] = 1; /* ELFDATA2LSB */
+        eh[6] = 1; /* EV_CURRENT */
+        link_wr16(eh + 16, etype);
         link_wr16(eh + 18, 3); /* EM_386 */
         link_wr32(eh + 20, 1);
         link_wr32(eh + 24, (uint32_t)(img->image_base + img->entry_rva));
@@ -1016,10 +1433,10 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
         link_wr16(eh + 50, (uint16_t)(n + 1));
         eh_len = 52;
     } else {
-        eh[4] = 2;              /* ELFCLASS64 */
-        eh[5] = 1;              /* ELFDATA2LSB */
-        eh[6] = 1;              /* EV_CURRENT */
-        link_wr16(eh + 16, 2);  /* ET_EXEC */
+        eh[4] = 2; /* ELFCLASS64 */
+        eh[5] = 1; /* ELFDATA2LSB */
+        eh[6] = 1; /* EV_CURRENT */
+        link_wr16(eh + 16, etype);
         link_wr16(eh + 18, 62); /* EM_X86_64 */
         link_wr32(eh + 20, 1);
         link_wr64(eh + 24, img->image_base + img->entry_rva);
@@ -1104,6 +1521,10 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
         } else if (strcmp(s->name, ".dynstr") == 0) {
             type = ELF_SHT_STRTAB;
         } else if (strcmp(s->name, ".rela.plt") == 0) {
+            type = ELF_SHT_RELA;
+            link = dynsym >= 0 ? shidx[dynsym] : 0;
+            entsize = 24;
+        } else if (strcmp(s->name, ".rela.dyn") == 0) {
             type = ELF_SHT_RELA;
             link = dynsym >= 0 ? shidx[dynsym] : 0;
             entsize = 24;

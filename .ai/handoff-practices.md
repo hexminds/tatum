@@ -607,3 +607,11 @@
 - **PowerShell 批量重写卡文件的坑（行尾与尾部空行）**：`Set-Content -Encoding utf8NoBOM` 会写出 CRLF，`.gitattributes`（`eol=lf`）会告警；改用 `[System.IO.File]::ReadAllText` → `-split "`\n"` → `[System.IO.File]::WriteAllText(path, text, [System.Text.UTF8Encoding]::new($false))`，且**不要无条件在末尾补 `\n`**（会给原本无尾换行的文件多出一个空行，diff 从 +450 变 +664）。改完用 `git diff --numstat` 逐文件核对应为 `2 1` 或 `1 1`。出处：SESSION-20261228-22。
 
 - **`docs/development-status.md` 已逼近 24 KB 上限（约 24,553 / 24,576 字节）**：任何新行只要增加超过约 20 字节就会让 `check_context_budget` 判红（该门禁把「里程碑状态快照（按需查）」限在 24 KB）。给 status 加内容时同时压缩旧文案或把已交付历史细节移入 `development-log.md`，不要改 `tools/check_context_budget.py` 的上限；改完用 `[System.Text.Encoding]::UTF8.GetByteCount` 量实际字节数。出处：SESSION-20261229-01（ADR-0280 / TC-464 接受轮）。
+
+- **`check_docs`/`mirror_parity` 对「英文源升版而 zh-Hans 镜像未升版」的文档会判红（除非该路径在 `tests/zh_hans_mirror_baseline.txt` 基线中）**：改英文受控文档（`guide-user-manual.md`、`reference/tatum-link.md`、`reference/toolchain-capabilities.md` 等）升版时，若它的 zh-Hans 镜像不在基线中，必须同步更新镜像内容并让 `version`/`last_reviewed` 与英文源一致；只升英文会在 `verify.py --gates-only` 的 `check_docs` 与 `check_mirror_parity` 两项同时失败。出处：SESSION-20261229-03（TC-464）。
+
+- **新增 `src/link/*.c` 模块后 `check_arch_docs` 要求登记进 `docs/high-level-design.md` 的模块清单**：只在 `src/CMakeLists.txt` 加文件不够，`check_arch_docs` 会报 `src/link/link_export.c is not documented in docs/high-level-design.md`；把文件名写进 HLD 的 `link` 条目并同步升版即可。出处：SESSION-20261229-03（TC-464）。
+
+- **`tests/gen_diag_codes.py` 有僵尸码检查：新增诊断码必须先有调用点再生成**：只往 `src/diag_codes.def` 加一行（无 `diag_error_c` 调用）时生成器报 `FAIL 僵尸码（无任何调用点使用）` 并拒绝写出表与 `docs/diagnostics.md`；先把代码里的调用点写完，再跑 `python tests/gen_diag_codes.py`（`--check` 应报 `OK N 个码 / 覆盖率 X/X`）。出处：SESSION-20261229-03（TC-464 的 LK034/LK035）。
+
+- **共享内部结构体（如 `LinkImage`）加字段后若只增量构建了单个目标，其它测试二进制是旧布局**：本次只 `python tools/build.py -t tatum-link` 后跑 ctest，6 个 link 单元测试失败/崩（rc=3 或 SEGFAULT），`python tools/build.py` 还显示 `ninja: no work to do`；`Remove-Item -Recurse -Force build\debug` 后重建，15/15 全绿。判据与处理同 TC-475 清理构建树条目：改共享内部结构体后一律清树重建再信测试结果。出处：SESSION-20261229-03（TC-464）。

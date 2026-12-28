@@ -5,16 +5,14 @@
 
 ## Overview
 
-- **Task cards**: 472 (Confirmed 1, Done 471)
-- **Sessions**: 460 (latest: [SESSION-20261229-02](sessions/SESSION-20261229-02.md))
+- **Task cards**: 472 (Done 472)
+- **Sessions**: 461 (latest: [SESSION-20261229-03](sessions/SESSION-20261229-03.md))
 - **ADRs**: 281
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-| Card | Status | Level | Title |
-| --- | --- | --- | --- |
-| [TC-464](task-cards/TC-464-p30-3b-pie-aslr-shared.md) | Confirmed | L2 | P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link |
+None.
 
 ## Recent 5 Task Cards
 
@@ -30,8 +28,8 @@
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-03](sessions/SESSION-20261229-03.md) | TC-464 P30 Batch 3B implementation — PE ASLR / DLL exports and ELF64 PIE / -shared |
 | 2026-12-29 | [SESSION-20261229-02](sessions/SESSION-20261229-02.md) | Align session-start reading mode with matum — .ai/STATUS.md quick view, development-status.md on de… |
 | 2026-12-29 | [SESSION-20261229-01](sessions/SESSION-20261229-01.md) | P30 Batch 3B acceptance — ADR-0280 Accepted, TC-464 Confirmed (docs-only round) |
 | 2026-12-28 | [SESSION-20261228-22](sessions/SESSION-20261228-22.md) | Full task-card status audit — 283 delivered cards reconciled to Done, board now has zero Active car… |
 | 2026-12-28 | [SESSION-20261228-21](sessions/SESSION-20261228-21.md) | Bookkeeping close-out — reconcile delivered-but-Confirmed cards, verify BUG-076/077, send TC-475 co… |
-| 2026-12-28 | [SESSION-20261228-20](sessions/SESSION-20261228-20.md) | TC-475 Headless C11 embedding API Phase 1 — finish implementation, docs sync, full T3 green |

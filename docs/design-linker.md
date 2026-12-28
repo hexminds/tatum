@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: true
 ---
@@ -736,3 +736,68 @@ inputs, and rejects `-l`, `--dynamic-linker`, `-g`, `--lma-base`,
 `--section-first`, PE/Mach-O/OMF/KEX; ELF output requires `-e` or `ENTRY`
 (`LK009`). `-e` overrides `ENTRY`. Unit `test_link_script` and E2E
 `link_script_e2e` cover parser, layout, ELF/binary bytes and negative paths.
+
+## 25. PE ASLR / DLL exports and ELF64 PIE / `-shared` (ADR-0280 / TC-464)
+
+`tatum-link` gains the P30 Batch 3B contract (normative decisions in
+[ADR-0280](adr/0280-pie-aslr-and-shared-libraries.md) D1–D5):
+
+- **Options** (single-dash `-shared`/`-pie` are accepted as GNU ld style):
+  `-shared` (PE32/PE32+: DLL with `.edata`, implies `--reloc`; ELF64: `ET_DYN`
+  shared object with exported `.dynsym`), `-pie` (ELF64 only, `ET_DYN`
+  non-preemptible executable; `-e` required), `--reloc` (PE only: `.reloc`
+  table), `--export <name>` (repeatable, order-preserving; PE DLL or ELF64
+  `-shared` export filter), `--def <file>` (PE DLL only, MSVC `.def` subset),
+  `--soname <name>` (ELF64 `-shared`/`-pie` only; `DT_SONAME`).
+- **Gating (`LK009`, exit 2)**: the new options are rejected for Mach-O, OMF,
+  KEX, `--oformat=binary`, `-T`/`--script` and `--keep-section`; `--reloc`/
+  `--def` for ELF; `-pie`/`--soname` for PE; `--def` without PE `-shared`;
+  `--export` without PE or ELF64 `-shared`; `-shared` for ELF32; `--lma-base`
+  and `--section-first` with `-shared`/`-pie`/`--reloc`; `--soname` without
+  `-shared`/`-pie` on ELF output. Without the new options every PE/ELF output stays
+  byte-identical.
+- **PE `.reloc`**: appended after `.idata` (readable initialized data,
+  alignment 4; data directory 5). Blocks hold `IMAGE_REL_BASED_DIR64` (10) for
+  `LINK_R_ADDR64` on PE32+ and `IMAGE_REL_BASED_HIGHLOW` (3) for
+  `LINK_R_ADDR32` on PE32, sorted by ascending page RVA then offset, 8-byte
+  block header (`Page RVA`, `Block Size = 8 + 2*n` with zero padding for an
+  odd count). `IMAGE_FILE_RELOCS_STRIPPED` (0x0001) is cleared when `.reloc`
+  is emitted; `IMAGE_FILE_DLL` (0x2000) is added for `-shared`. Without
+  `--reloc`/`-shared` (or with no absolute-VA relocation entries) the
+  characteristics stay as before (`0x0023` / `0x0103`).
+- **PE `.edata`**: appended after `.idata` before `.reloc` (readable
+  initialized data, alignment 4; data directory 0). `IMAGE_EXPORT_DIRECTORY`
+  (40 bytes) followed by EAT (32-bit RVA per ordinal slot, gap slots 0), ENPT
+  (names sorted ascending), EORDT (16-bit indices into the EAT) and the DLL
+  name (`output base + .dll`) + export name strings. `Base` is the lowest
+  ordinal; unassigned exports take the lowest unused ordinal starting at 1.
+  The `.def` subset accepts `LIBRARY`, `EXPORTS`, `;` comments and
+  `name[=internal][ @ordinal][ DATA]`; forwarded exports (internal name with
+  `.`) are rejected with `LK034`. Exported symbols are resolved against input
+  symbols during `link_export_finalize` (undefined → `LK010`).
+- **ELF64 `ET_DYN`**: `e_type = ET_DYN` for `-shared` and `-pie`; default
+  `image_base` 0 (load-address-relative). `elf_dynamic()` is true when
+  `n_imports > 0 || elf_shared || elf_pie`. `-shared` emits `.dynsym` entries
+  for all `STB_GLOBAL`/`STB_WEAK` defined input symbols (or the `--export`
+  subset) with base-relative `st_value` and `st_shndx` mapped to the output
+  section; `-pie` keeps only imported symbols in `.dynsym`. `.rela.dyn`
+  (24-byte `Elf64_Rela`) is inserted before `.dynamic`; `R_X86_64_RELATIVE`
+  entries come first (`DT_RELACOUNT`), then `R_X86_64_64` (exported/imported
+  symbols) and `R_X86_64_GLOB_DAT` for exported GOT slots in `-shared`.
+  `DT_SONAME` (`-shared` defaults to the output basename; `-pie` only with
+  `--soname`), `DT_FLAGS_1`/`DF_1_PIE` for `-pie`, `DT_RELA`/`DT_RELASZ`/
+  `DT_RELAENT`/`DT_RELACOUNT` when `.rela.dyn` is non-empty. `PT_INTERP` is
+  present only when `n_imports > 0`. `-pie` entry comes from `-e`; `-shared`
+  entry is 0 unless `-e` is given. `-shared` raises `LK035` for a relocation
+  kind that cannot be expressed dynamically (`R_X86_64_32S` and 16/8-bit
+  absolute kinds); `-pie` turns `R_X86_64_64/32/32S` against defined symbols
+  into `R_X86_64_RELATIVE`.
+- **Diagnostics**: `LK034` (malformed `.def`, invalid/duplicate export name or
+  ordinal, forwarded export, conflicting `--export`/`--def` target, invalid
+  `--soname`), `LK035` (unsupported relocation in `-shared`/`-pie`). Reused:
+  `LK009` (gating), `LK010` (undefined entry/export).
+- **Verification**: unit `test_link_export` (`.def` parsing, ordinal
+  assignment, `.edata`/`.reloc` bytes and negative paths) and E2E
+  `reloc_export_e2e` (structural checks on every host; Windows DLL load, Linux
+  static PIE execution). `docs/diagnostics.md` and `docs/test-cases.md` are
+  regenerated.

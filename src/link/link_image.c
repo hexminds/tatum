@@ -96,6 +96,18 @@ void link_image_free(LinkImage *img) {
     free(img->tatum_symtab_chunks);
     free(img->tatum_strtab_chunks);
     free(img->bind_data);
+    for (size_t i = 0; i < img->n_exports; i++) {
+        free(img->exports[i].name);
+        free(img->exports[i].internal);
+    }
+    free(img->exports);
+    for (size_t i = 0; i < img->n_dyn_exports; i++) {
+        free(img->dyn_exports[i].name);
+    }
+    free(img->dyn_exports);
+    free(img->dyn_relocs);
+    free(img->soname);
+    free(img->pe_dll_name);
     memset(img, 0, sizeof *img);
 }
 

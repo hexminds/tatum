@@ -456,6 +456,13 @@ static void usage(void) {
         "                            boundaries (repeatable)\n"
         "  -g, --emit-symtab         emit .debug_* sections and .symtab/.strtab\n"
         "                            (static 64-bit ELF output only)\n"
+        "  -shared                   PE: emit DLL with .edata exports; ELF64: ET_DYN\n"
+        "                            shared object; implies --reloc for PE\n"
+        "  -pie                      ELF64 only: ET_DYN position-independent executable\n"
+        "  --reloc                   PE only: emit .reloc base relocation table (ASLR)\n"
+        "  --export <name>           export symbol (repeatable; PE DLL or ELF64 -shared)\n"
+        "  --def <file>              PE DLL exports from an MSVC .def subset (with -shared)\n"
+        "  --soname <name>           ELF64 -shared/-pie: DT_SONAME string\n"
         "  -h, --help                show this help\n"
         "  --version                 show version\n");
 }
@@ -491,6 +498,13 @@ typedef struct {
     bool binary_output;
     bool kex_output;
     bool emit_debug;
+    bool shared;          /* -shared: PE DLL or ELF64 ET_DYN shared object */
+    bool pie;             /* -pie: ELF64 ET_DYN executable */
+    bool reloc;           /* --reloc: PE base relocation table */
+    StrList export_names; /* --export (repeatable, order-preserving) */
+    const char *def_file; /* --def */
+    const char *soname;   /* --soname */
+    bool soname_given;
 } LinkCli;
 
 static void link_cli_init(LinkCli *o) {
@@ -506,18 +520,21 @@ static void link_cli_free(LinkCli *o) {
     strlist_free(&o->paths);
     strlist_free(&o->section_first);
     strlist_free(&o->keep_section);
+    strlist_free(&o->export_names);
 }
 
 /* 解析命令行。返回 0 = 继续，3 = 已输出帮助/版本（调用方按成功退出），
  * 2 = 用法错误。 */
-static int link_cli_parse(LinkCli *o, int argc, char **argv) {
+static int link_cli_parse_argv(LinkCli *o, int argc, char **argv) {
     static const OptSpec specs[] = {
         {"output", 'o', true},      {"entry", 'e', true},        {"library", 'l', true},
         {"libpath", 'L', true},     {"subsystem", 0, true},      {"image-base", 0, true},
         {"lma-base", 0, true},      {"dynamic-linker", 0, true}, {"oformat", 0, true},
         {"section-first", 0, true}, {"keep-section", 0, true},   {"emit-symtab", 'g', false},
         {"help", 'h', false},       {"version", 0, false},       {"target", 0, true},
-        {"script", 'T', true},
+        {"script", 'T', true},      {"shared", 0, false},        {"pie", 0, false},
+        {"reloc", 0, false},        {"export", 0, true},         {"def", 0, true},
+        {"soname", 0, true},
     };
 
     OptParser p;
@@ -623,9 +640,44 @@ static int link_cli_parse(LinkCli *o, int argc, char **argv) {
             o->script = r.arg;
         } else if (strcmp(name, "emit-symtab") == 0) {
             o->emit_debug = true;
+        } else if (strcmp(name, "shared") == 0) {
+            o->shared = true;
+        } else if (strcmp(name, "pie") == 0) {
+            o->pie = true;
+        } else if (strcmp(name, "reloc") == 0) {
+            o->reloc = true;
+        } else if (strcmp(name, "export") == 0) {
+            if (!r.arg || !r.arg[0]) {
+                diag_error_c("LK034", "tatum-link", 0, "invalid --export name");
+                return 2;
+            }
+            strlist_add(&o->export_names, r.arg);
+        } else if (strcmp(name, "def") == 0) {
+            o->def_file = r.arg;
+        } else if (strcmp(name, "soname") == 0) {
+            o->soname = r.arg;
+            o->soname_given = true;
         }
     }
     return 0;
+}
+
+/* GNU ld style -shared / -pie are single-dash long options (ADR-0280 D1):
+ * normalise them to --shared / --pie for the common option parser. */
+static int link_cli_parse(LinkCli *o, int argc, char **argv) {
+    char **av = (char **)tatum_xmalloc((size_t)(argc > 0 ? argc : 1) * sizeof *av);
+    for (int i = 0; i < argc; i++) {
+        if (strcmp(argv[i], "-shared") == 0) {
+            av[i] = (char *)"--shared";
+        } else if (strcmp(argv[i], "-pie") == 0) {
+            av[i] = (char *)"--pie";
+        } else {
+            av[i] = argv[i];
+        }
+    }
+    int rc = link_cli_parse_argv(o, argc, av);
+    free(av);
+    return rc;
 }
 
 /* 校验选项组合并补出格式相关的默认值。返回 0 = 继续，1 = 输入混合，
@@ -635,7 +687,7 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
     if (!o->output) {
         diag_error_c("LK009", "tatum-link", 0, "missing -o output");
         usage_error = true;
-    } else if (!o->entry && !o->binary_output && !o->script) {
+    } else if (!o->entry && !o->binary_output && !o->script && !o->shared) {
         diag_error_c("LK009", "tatum-link", 0, "missing -e entry symbol");
         usage_error = true;
     } else if (o->inputs.n == 0) {
@@ -661,6 +713,80 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
     }
     if (mixed) {
         return 1;
+    }
+    /* P30 Batch 3B gating (ADR-0280 D1): -shared / -pie / --reloc / --export /
+     * --def / --soname option combinations. */
+    {
+        bool newopts = o->shared || o->pie || o->reloc || o->export_names.n > 0 || o->def_file ||
+                       o->soname_given;
+        if (newopts) {
+            if (o->shared && o->pie) {
+                diag_error_c("LK009", "tatum-link", 0, "-shared and -pie are mutually exclusive");
+                usage_error = true;
+            }
+            if (fmt == FMT_MACHO || fmt == FMT_OMF || o->kex_output || o->binary_output ||
+                o->script || o->keep_section.n > 0) {
+                diag_error_c("LK009", "tatum-link", 0,
+                             "-shared, -pie, --reloc, --export, --def and --soname are not valid "
+                             "for this output format or mode");
+                usage_error = true;
+            }
+            if (fmt == FMT_ELF && (o->reloc || o->def_file)) {
+                diag_error_c("LK009", "tatum-link", 0,
+                             "--reloc and --def are only valid for PE output");
+                usage_error = true;
+            }
+            if (o->pie && !(fmt == FMT_ELF && bits == 64)) {
+                diag_error_c("LK009", "tatum-link", 0, "-pie is only valid for 64-bit ELF output");
+                usage_error = true;
+            }
+            if (fmt == FMT_COFF && o->soname_given) {
+                diag_error_c("LK009", "tatum-link", 0, "--soname is only valid for ELF output");
+                usage_error = true;
+            }
+            if (fmt == FMT_ELF && o->soname_given && !(o->shared || o->pie)) {
+                diag_error_c("LK009", "tatum-link", 0,
+                             "--soname requires ELF64 -shared or -pie output");
+                usage_error = true;
+            }
+            if (o->shared && fmt == FMT_ELF && bits != 64) {
+                diag_error_c("LK009", "tatum-link", 0, "-shared on ELF requires 64-bit ELF output");
+                usage_error = true;
+            }
+            if (o->def_file && !(fmt == FMT_COFF && o->shared)) {
+                diag_error_c("LK009", "tatum-link", 0, "--def requires PE -shared output");
+                usage_error = true;
+            }
+            if (o->export_names.n > 0 && !(o->shared && (fmt == FMT_COFF || fmt == FMT_ELF))) {
+                diag_error_c("LK009", "tatum-link", 0,
+                             "--export requires PE -shared or ELF64 -shared output");
+                usage_error = true;
+            }
+            if ((o->shared || o->pie || o->reloc) &&
+                (o->lma_base_given || o->section_first.n > 0)) {
+                diag_error_c("LK009", "tatum-link", 0,
+                             "--lma-base and --section-first cannot be combined with -shared, -pie "
+                             "or --reloc");
+                usage_error = true;
+            }
+            if (o->soname_given) {
+                bool bad = !o->soname || !o->soname[0] || strlen(o->soname) > 255;
+                if (!bad) {
+                    for (const char *sp = o->soname; *sp; sp++) {
+                        unsigned char c = (unsigned char)*sp;
+                        if (c <= 0x20 || c == 0x7f) {
+                            bad = true;
+                            break;
+                        }
+                    }
+                }
+                if (bad) {
+                    diag_error_c("LK034", "tatum-link", 0, "invalid --soname '%s'",
+                                 o->soname ? o->soname : "");
+                    usage_error = true;
+                }
+            }
+        }
     }
     if (o->kex_output &&
         (fmt != FMT_COFF || bits != 64 || !o->image_base_given || (o->image_base & 0xFFF) ||
@@ -765,6 +891,8 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
     if (!usage_error && !o->image_base_given) {
         if (o->binary_output) {
             o->image_base = 0;
+        } else if (fmt == FMT_ELF && (o->shared || o->pie)) {
+            o->image_base = 0; /* ADR-0280 D4: load-address-relative ET_DYN */
         } else if (fmt == FMT_COFF) {
             o->image_base = bits == 32 ? 0x400000 : 0x140000000ull;
         } else if (fmt == FMT_ELF) {
@@ -798,8 +926,43 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
 }
 
 /* 按选项初始化 LinkImage（LMA、调试节、--section-first、--keep-section 与 -T）。 */
-static bool link_prepare_image(LinkCli *o, LinkImage *img) {
+static bool link_prepare_image(LinkCli *o, LinkImage *img, InputFmt fmt) {
     link_image_init(img, o->image_base);
+    if (o->shared) {
+        if (fmt == FMT_COFF) {
+            img->pe_shared = true;
+            img->pe_reloc = true; /* -shared implies --reloc for PE (ADR-0280 D1) */
+        } else if (fmt == FMT_ELF) {
+            img->elf_shared = true;
+        }
+    }
+    if (o->pie) {
+        img->elf_pie = true;
+    }
+    if (o->reloc) {
+        img->pe_reloc = true;
+    }
+    if (img->elf_shared || img->elf_pie) {
+        if (o->soname) {
+            img->soname = str_dup(o->soname);
+        } else if (img->elf_shared) {
+            img->soname = str_dup(base_name(o->output));
+        }
+    }
+    if (img->pe_shared) {
+        const char *bn = base_name(o->output);
+        img->pe_dll_name = has_dll_suffix(bn) ? str_dup(bn) : join3(bn, ".dll", "");
+    }
+    for (size_t i = 0; i < o->export_names.n; i++) {
+        if (!link_export_add(img, o->export_names.items[i], o->export_names.items[i], 0)) {
+            return false;
+        }
+    }
+    if (o->def_file) {
+        if (!link_export_load_def(img, o->def_file)) {
+            return false;
+        }
+    }
     if (o->lma_base_given) {
         img->lma_base = o->lma_base;
         img->has_lma = true;
@@ -1336,7 +1499,7 @@ static int link_main_run(int argc, char **argv) {
     }
     if (rc == 0) {
         LinkImage img;
-        if (!link_prepare_image(&o, &img)) {
+        if (!link_prepare_image(&o, &img, fmt)) {
             rc = (diag_error_count() > 0) ? 1 : 2;
         } else if (!link_script_entry_check(&o, &img)) {
             rc = 2;

@@ -211,6 +211,16 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(link_script_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # PE ASLR / DLL exports and ELF64 PIE / -shared end-to-end (TC-464 / ADR-0280):
+    # structural checks on every host plus host-loader checks (Windows DLL,
+    # Linux static PIE).
+    add_test(NAME reloc_export_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/reloc_export_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(reloc_export_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # COFF COMDAT 端到端（TC-462 / ADR-0278 D2）：tatum -f win64 汇编带
     # comdat=/leader=/assoc= 声明的对象，交给 tatum-link 核对选择规则 1-6
     # （nodup→LK004、any→保留第一份、same_size/exact 不匹配→LK004、

@@ -8,17 +8,22 @@
 #include <stdlib.h>
 #include <string.h>
 
-static size_t build_order(const LinkImage *img, size_t *order) {
-    static const char *fixed[] = {".text", ".rdata", ".tatum.symtab", ".tatum.strtab",
-                                  ".data", ".bss",   ".idata"};
+static size_t build_order(const LinkImage *img, size_t *order, bool placeholders) {
+    static const char *fixed[] = {".text", ".rdata", ".tatum.symtab", ".tatum.strtab", ".data",
+                                  ".bss",  ".idata", ".edata",        ".reloc"};
     bool *used = (bool *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *used);
     memset(used, 0, (img->n_secs ? img->n_secs : 1) * sizeof *used);
     size_t n = 0;
     for (size_t f = 0; f < sizeof fixed / sizeof fixed[0]; f++) {
         for (size_t i = 0; i < img->n_secs; i++) {
             if (!used[i] && strcmp(img->secs[i].name, fixed[f]) == 0) {
-                /* 空节不写进 PE；.text 例外，保留以保证 BaseOfCode 有效。 */
-                if (img->secs[i].size > 0 || strcmp(img->secs[i].name, ".text") == 0) {
+                /* 空节不写进 PE；.text 例外，保留以保证 BaseOfCode 有效。
+                 * .edata/.reloc (ADR-0280) are included whenever present so the
+                 * layout passes can assign their rvas before their contents exist; the
+                 * final build (placeholders == false) drops them again when empty. */
+                if (img->secs[i].size > 0 || strcmp(img->secs[i].name, ".text") == 0 ||
+                    (placeholders && (strcmp(img->secs[i].name, ".edata") == 0 ||
+                                      strcmp(img->secs[i].name, ".reloc") == 0))) {
                     order[n++] = i;
                 }
                 used[i] = true;
@@ -41,7 +46,8 @@ static uint32_t fixed_flags(const char *name, bool bss) {
         return 0x60000020u;
     }
     if (strcmp(name, ".rdata") == 0 || strcmp(name, ".pdata") == 0 || strcmp(name, ".xdata") == 0 ||
-        strcmp(name, ".tatum.symtab") == 0 || strcmp(name, ".tatum.strtab") == 0) {
+        strcmp(name, ".tatum.symtab") == 0 || strcmp(name, ".tatum.strtab") == 0 ||
+        strcmp(name, ".edata") == 0 || strcmp(name, ".reloc") == 0) {
         return 0x40000040u;
     }
     if (strcmp(name, ".bss") == 0 || bss) {
@@ -55,7 +61,7 @@ static int pe_section_number(const LinkImage *img, int sec_idx) {
         return -1;
     }
     size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
-    size_t n = build_order(img, order);
+    size_t n = build_order(img, order, false);
     int num = -1;
     for (size_t k = 0; k < n; k++) {
         if ((int)order[k] == sec_idx) {
@@ -93,18 +99,8 @@ static void ensure_sections(LinkImage *img) {
     }
 }
 
-bool link_layout(LinkImage *img, const char *entry) {
-    ensure_sections(img);
-    size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
-    size_t n = build_order(img, order);
-    if (n > 96) {
-        diag_error_c("LK008", "tatum-link", 0, "too many sections for PE (%u)", (unsigned)n);
-        free(order);
-        return false;
-    }
-    uint32_t optsz = img->bits == 32 ? 0xE0 : 0xF0;
-    uint32_t headers = 0x40 + 4 + 20 + optsz + 40 * (uint32_t)n;
-    img->size_of_headers = link_align_up(headers, 0x200);
+/* Assign section RVAs / file offsets in build order (PE layout pass). */
+static bool pe_assign_offsets(LinkImage *img, const size_t *order, size_t n) {
     uint32_t rva_cursor = 0x1000;
     uint32_t file_cursor = img->size_of_headers;
     for (size_t k = 0; k < n; k++) {
@@ -124,8 +120,163 @@ bool link_layout(LinkImage *img, const char *entry) {
     img->size_of_image = link_align_up(rva_cursor, 0x1000);
     if (img->size_of_image < rva_cursor) {
         diag_error_c("LK008", "tatum-link", 0, "image layout overflows 32 bits");
+        return false;
+    }
+    return true;
+}
+
+typedef struct {
+    uint32_t page;
+    uint16_t off;
+    uint16_t type;
+} PeRelocEntry;
+
+static int cmp_pe_reloc(const void *a, const void *b) {
+    const PeRelocEntry *x = (const PeRelocEntry *)a;
+    const PeRelocEntry *y = (const PeRelocEntry *)b;
+    if (x->page != y->page) {
+        return x->page < y->page ? -1 : 1;
+    }
+    if (x->off != y->off) {
+        return x->off < y->off ? -1 : 1;
+    }
+    return 0;
+}
+
+/* Build the .reloc base relocation table (ADR-0280 D2) from absolute-VA
+ * relocations: ADDR64 -> DIR64 (10) on PE32+, ADDR32 -> HIGHLOW (3) on PE32.
+ * Blocks are ordered by ascending page RVA and offset; odd entry counts are
+ * padded with a zero entry. */
+static bool pe_reloc_build(LinkImage *img) {
+    int idx = -1;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if (strcmp(img->secs[i].name, ".reloc") == 0) {
+            idx = (int)i;
+            break;
+        }
+    }
+    if (idx < 0) {
+        diag_error_c("LK008", "tatum-link", 0, "missing .reloc section");
+        return false;
+    }
+    LinkOutSection *rs = &img->secs[idx];
+    size_t cap = 0;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        cap += img->secs[i].n_relocs;
+    }
+    PeRelocEntry *ents = (PeRelocEntry *)tatum_xmalloc((cap ? cap : 1) * sizeof *ents);
+    size_t n = 0;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        const LinkOutSection *s = &img->secs[i];
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            const LinkReloc *rel = &s->relocs[r];
+            uint16_t type;
+            if (img->bits == 64 && rel->kind == LINK_R_ADDR64) {
+                type = 10; /* IMAGE_REL_BASED_DIR64 */
+            } else if (img->bits == 32 && rel->kind == LINK_R_ADDR32) {
+                type = 3; /* IMAGE_REL_BASED_HIGHLOW */
+            } else {
+                continue;
+            }
+            uint32_t va_off = s->rva + rel->offset;
+            ents[n].page = va_off & ~0xFFFu;
+            ents[n].off = (uint16_t)(va_off & 0xFFFu);
+            ents[n].type = type;
+            n++;
+        }
+    }
+    if (n > 1) {
+        qsort(ents, n, sizeof *ents, cmp_pe_reloc);
+    }
+    size_t total = 0;
+    for (size_t i = 0; i < n;) {
+        size_t j = i;
+        while (j < n && ents[j].page == ents[i].page) {
+            j++;
+        }
+        size_t cnt = j - i;
+        total += 8 + 2 * cnt + ((cnt & 1u) ? 2 : 0);
+        i = j;
+    }
+    uint8_t *buf = (uint8_t *)tatum_xmalloc(total ? total : 1);
+    memset(buf, 0, total ? total : 1);
+    size_t pos = 0;
+    for (size_t i = 0; i < n;) {
+        size_t j = i;
+        while (j < n && ents[j].page == ents[i].page) {
+            j++;
+        }
+        size_t cnt = j - i;
+        size_t block = 8 + 2 * cnt + ((cnt & 1u) ? 2 : 0);
+        link_wr32(buf + pos, ents[i].page);
+        link_wr32(buf + pos + 4, (uint32_t)block);
+        for (size_t k = 0; k < cnt; k++) {
+            uint16_t e = (uint16_t)((ents[i + k].type << 12) | ents[i + k].off);
+            link_wr16(buf + pos + 8 + k * 2, e);
+        }
+        pos += block;
+        i = j;
+    }
+    free(ents);
+    free(rs->data);
+    rs->data = buf;
+    rs->size = total;
+    return true;
+}
+
+bool link_layout(LinkImage *img, const char *entry) {
+    ensure_sections(img);
+    if (img->pe_shared) {
+        link_section_find_or_add(img, ".edata", 0x40000040u, 4, false);
+    }
+    if (img->pe_reloc) {
+        link_section_find_or_add(img, ".reloc", 0x40000040u, 4, false);
+    }
+    size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
+    size_t n = build_order(img, order, true);
+    if (n > 96) {
+        diag_error_c("LK008", "tatum-link", 0, "too many sections for PE (%u)", (unsigned)n);
         free(order);
         return false;
+    }
+    uint32_t optsz = img->bits == 32 ? 0xE0 : 0xF0;
+    uint32_t headers = 0x40 + 4 + 20 + optsz + 40 * (uint32_t)n;
+    img->size_of_headers = link_align_up(headers, 0x200);
+    if (!pe_assign_offsets(img, order, n)) {
+        free(order);
+        return false;
+    }
+    if (img->pe_shared) {
+        if (!link_export_finalize(img)) {
+            free(order);
+            return false;
+        }
+        if (!link_pe_edata_build(img)) {
+            free(order);
+            return false;
+        }
+    }
+    if (img->pe_reloc) {
+        if (!pe_reloc_build(img)) {
+            free(order);
+            return false;
+        }
+    }
+    if (img->pe_shared || img->pe_reloc) {
+        /* Sizes of .edata/.reloc are now known: recompute the layout and
+         * rebuild the two contents against the final section RVAs. */
+        if (!pe_assign_offsets(img, order, n)) {
+            free(order);
+            return false;
+        }
+        if (img->pe_shared && !link_pe_edata_build(img)) {
+            free(order);
+            return false;
+        }
+        if (img->pe_reloc && !pe_reloc_build(img)) {
+            free(order);
+            return false;
+        }
     }
     if (img->coff) {
         if (!link_tatum_merge(img)) {
@@ -134,20 +285,29 @@ bool link_layout(LinkImage *img, const char *entry) {
         }
         link_synth_resolve(img);
     }
-    int si = link_sym_find(img, entry);
-    if (si < 0 || img->syms[si].sec < 0) {
-        diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined", entry);
+    if (entry && entry[0]) {
+        int si = link_sym_find(img, entry);
+        if (si < 0 || img->syms[si].sec < 0) {
+            diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined", entry);
+            free(order);
+            return false;
+        }
+        const LinkSym *s = &img->syms[si];
+        uint64_t rva = (uint64_t)img->secs[s->sec].rva + s->off;
+        if (rva > 0xFFFFFFFFull) {
+            diag_error_c("LK008", "tatum-link", 0, "entry address overflows");
+            free(order);
+            return false;
+        }
+        img->entry_rva = (uint32_t)rva;
+    } else if (img->pe_shared) {
+        img->entry_rva = 0; /* DLL: -e is optional (ADR-0280 D1) */
+    } else {
+        diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined",
+                     entry ? entry : "");
         free(order);
         return false;
     }
-    const LinkSym *s = &img->syms[si];
-    uint64_t rva = (uint64_t)img->secs[s->sec].rva + s->off;
-    if (rva > 0xFFFFFFFFull) {
-        diag_error_c("LK008", "tatum-link", 0, "entry address overflows");
-        free(order);
-        return false;
-    }
-    img->entry_rva = (uint32_t)rva;
     free(order);
     return true;
 }
@@ -308,7 +468,7 @@ static void put_zero(SBuf *b, size_t n) {
 
 bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
     size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
-    size_t n = build_order(img, order);
+    size_t n = build_order(img, order, false);
     if (n > 96) {
         free(order);
         return false;
@@ -319,6 +479,8 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
     uint32_t base_of_code = 0;
     const LinkOutSection *idata = NULL;
     const LinkOutSection *pdata = NULL;
+    const LinkOutSection *edata = NULL;
+    const LinkOutSection *reloc = NULL;
     for (size_t k = 0; k < n; k++) {
         const LinkOutSection *s = &img->secs[order[k]];
         if (s->bss) {
@@ -336,6 +498,12 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
         }
         if (strcmp(s->name, ".pdata") == 0) {
             pdata = s;
+        }
+        if (strcmp(s->name, ".edata") == 0) {
+            edata = s;
+        }
+        if (strcmp(s->name, ".reloc") == 0) {
+            reloc = s;
         }
     }
 
@@ -363,8 +531,16 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
     link_wr32(coff + 8, 0);
     link_wr32(coff + 12, 0);
     link_wr16(coff + 16, is32 ? 0xE0 : 0xF0);
-    link_wr16(coff + 18, is32 ? 0x0103 /* EXECUTABLE | 32BIT | RELOCS_STRIPPED */
-                              : 0x0023);
+    {
+        uint16_t chars = is32 ? 0x0102u : 0x0022u; /* EXECUTABLE | (32BIT / LAA) */
+        if (!reloc || reloc->size == 0) {
+            chars |= 0x0001u; /* IMAGE_FILE_RELOCS_STRIPPED */
+        }
+        if (img->pe_shared) {
+            chars |= 0x2000u; /* IMAGE_FILE_DLL */
+        }
+        link_wr16(coff + 18, chars);
+    }
     sbuf_putn(out, (const char *)coff, sizeof coff);
 
     uint8_t opt[0xF0];
@@ -428,6 +604,14 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
     if (!is32 && pdata && pdata->size > 0) {
         link_wr32(opt + dd + 8 * 3, pdata->rva);
         link_wr32(opt + dd + 8 * 3 + 4, (uint32_t)pdata->size);
+    }
+    if (edata && edata->size > 0) {
+        link_wr32(opt + dd + 8 * 0, edata->rva);
+        link_wr32(opt + dd + 8 * 0 + 4, (uint32_t)edata->size);
+    }
+    if (reloc && reloc->size > 0) {
+        link_wr32(opt + dd + 8 * 5, reloc->rva);
+        link_wr32(opt + dd + 8 * 5 + 4, (uint32_t)reloc->size);
     }
     sbuf_putn(out, (const char *)opt, is32 ? 0xE0 : 0xF0);
 

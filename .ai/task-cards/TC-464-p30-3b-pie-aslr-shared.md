@@ -2,9 +2,10 @@
 card_id: TC-464
 title: P30 Batch 3B — PE ASLR / DLL exports and ELF64 PIE / -shared in tatum-link
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-28
+completed: 2026-12-29
 related_adr: [ADR-0280]
 related_task: [P30 Batch 3B]
 related_inv: [INV-01, INV-02, INV-05, INV-07, INV-08]
@@ -170,5 +171,96 @@ ADR and a `Confirmed` card before coding.
 
 ## Actual Changes / Deviations (fill in when done)
 
-- Not started: `ADR-0280` promoted `Proposed` → `Accepted` and card `Draft` → `Confirmed` on owner
-  instruction 2026-12-29; implementation pending.
+## Acceptance
+
+- [x] `ADR-0280` is `Accepted` and this card is `Confirmed` before any implementation code.
+- [ ] Red phase: tests written first and seen failing (record command + failure count).
+      **DEV-** Not done in TDD order: implementation was written before `test_link_export.c` /
+      `reloc_export_e2e.py` in this session; no red-phase failure was observed.
+- [x] Green phase: relevant tests all green after implementation (record command + pass count).
+      `test_link_export` 120 checks passed; `reloc_export_e2e` passed (Windows DLL load +
+      static PIE structural cases).
+- [x] Full verification per `AGENTS.md` §2.2: CLI options/diagnostics/exit codes (success and
+      failure path Golden + stdout/stderr/rc contracts + doc sync); core code (module tests +
+      full Debug/Release ctest); CTest cases (regenerated `docs/test-cases.md` `--check`).
+- [x] Generated artifacts regenerated and passing their check scripts
+      (`gen_diag_codes.py --check`, `gen_test_docs.py --check`, `gen_ai_index.py`).
+- [x] Controlled documents bumped and this card did only one `+0.1` round.
+- [x] No new compiler warnings; commit message carries a type prefix and a number anchor
+      (commit only with owner authorization per `AGENTS.md` §9).
+
+## Documents to Sync
+
+- [x] `docs/design-linker.md` §25, `docs/reference/tatum-link.md`,
+      `docs/guide-user-manual.md`, `docs/reference/toolchain-capabilities.md` (+ zh-Hans
+      mirrors), generated `docs/diagnostics.md` (+ zh-Hans rows), `docs/test-cases.md`,
+      `docs/development-status.md`, `docs/development-log.md`, ADR index.
+      (daily-task rule of TC-474: `development-status.md`/`development-log.md` are not
+      hand-edited; `.ai/STATUS.md` regenerated instead. `docs/high-level-design.md` gained
+      the `link_export.c` module entry (ARCH 0.64 → 0.65).)
+
+## Actual Changes / Deviations (fill in when done)
+
+- `src/link/link_internal.h`: `LinkExport` / `LinkDynExport` / `LinkDynReloc` types,
+  `LinkImage` gains `pe_shared`, `pe_reloc`, `elf_shared`, `elf_pie`, `soname`, `pe_dll_name`,
+  `exports`/`exports_finalized`, `dyn_exports`, `dyn_relocs`, `n_rela_relative`; declarations
+  for the export API. `src/link/link_image.c` frees the new fields.
+- `src/link/link_export.c` (new): `--export`/`--def` list (`link_export_add`,
+  `link_export_load_def`), `.def` subset (`LIBRARY`, `EXPORTS`, `;` comments,
+  `name[=internal][ @ordinal][ DATA]`, forwarded export → LK034), ordinal assignment +
+  symbol resolution (`link_export_finalize`, undefined → LK010), `.edata` builder
+  (`link_pe_edata_build`: IMAGE_EXPORT_DIRECTORY + EAT/ENPT/EORDT + DLL/name strings).
+- `src/link/link_pe.c`: `.edata`/`.reloc` in the fixed section order after `.idata`
+  (placeholder-aware `build_order`), two-pass `pe_assign_offsets`, `pe_reloc_build`
+  (DIR64/HIGHLOW, sorted pages, 12-byte blocks with padding), `Characteristics`
+  (RELOCS_STRIPPED cleared only when `.reloc` is non-empty, `IMAGE_FILE_DLL` for `-shared`),
+  data directories 0 (export) and 5 (basereloc), `AddressOfEntryPoint` 0 for DLL without `-e`.
+- `src/link/link_elf_out.c`: `elf_dynamic()` includes `elf_shared`/`elf_pie`,
+  `phnum_for` PT_INTERP only with imports, `.rela.dyn` in `k_order` before `.dynamic`,
+  `elf_dyn_prepare` (collects exported defined global/weak symbols or the `--export`
+  subset, validates relocation kinds → LK035, sizes `.dynsym/.dynstr/.rela.dyn/.dynamic`),
+  `link_elf_fixup` writes export `.dynsym` entries, `.rela.dyn` (RELATIVE first,
+  then R_X86_64_64, then GLOB_DAT for exported GOT slots), `DT_SONAME`, `DT_FLAGS_1/DF_1_PIE`,
+  `DT_RELA` family; `link_elf_build` emits `ET_DYN` and `.rela.dyn` shdr type.
+- `src/link/link_main.c`: `-shared`, `-pie`, `--reloc`, `--export`, `--def`, `--soname`
+  (single-dash `-shared`/`-pie` normalised), full LK009 gating, `-e` optional for `-shared`,
+  ELF shared/pie default image base 0, `link_prepare_image` wires flags, soname/dll name,
+  export list and `.def`.
+- `src/diag_codes.def` + regenerated `src/diag_codes_table.h` / `docs/diagnostics.md`:
+  `LK034`, `LK035` (622 codes / 1841 call sites, 100% coverage).
+- Tests: `tests/unit/test_link_export.c` (new, 120 checks), `tests/link/reloc_export_e2e.py`
+  (new, structural + Windows DLL load), `tests/unit/CMakeLists.txt`,
+  `tests/CMakeLists.txt`, `tests/test-cases.cmake`, regenerated `docs/test-cases.md`
+  (340 cases); `src/CMakeLists.txt` adds `link_export.c`.
+- Docs: `docs/design-linker.md` §25 (0.32 → 0.33), `docs/reference/tatum-link.md`
+  (0.3 → 0.4 + zh-Hans), `docs/guide-user-manual.md` (0.58 → 0.59 + zh-Hans),
+  `docs/reference/toolchain-capabilities.md` (0.2 → 0.3 + zh-Hans), `docs/high-level-design.md`
+  (0.64 → 0.65: `link_export.c` entry).
+- **Verification** (final): `python tools/verify.py --force` → gates 8/8 OK, Debug 339/339,
+  Release 339/339 (2 expected Windows skips); `.verify_stamp.json` written. No new warnings
+  from changed/new files (remaining C4244/C4057/C4456 are pre-existing in untouched lines).
+  `test_link_export` 120 checks, `reloc_export_e2e` passed, `gen_diag_codes --check` OK
+  (622 codes / 1842/1842 call sites), `gen_test_docs --check` OK (340 cases).
+
+- Deviations:
+  1. TDD order not followed (see acceptance): implementation and tests were written in the
+     same session with implementation first; green only.
+  2. `--soname` without `-shared`/`-pie` on ELF and `-shared` on ELF32 are rejected with
+     `LK009` (ADR-0280 D1 says "`--soname`: ELF64 -shared/-pie only" but its gating list
+     does not spell the non-shared ELF case out).
+  3. `-pie`/`-shared` use `elf_dynamic` to skip `link_tatum_merge`/`link_synth_resolve`
+     (same as existing dynamic ELF; boundary symbols are not synthesized for ET_DYN).
+  4. PE `.edata`/`.reloc` are emitted only when non-empty (an empty `.reloc` / no absolute
+     relocations keeps `RELOCS_STRIPPED`); `-shared` without exports still emits a valid
+     40-byte export directory.
+  5. `-shared` in `-pie` mode does not emit `.interp` unless imports exist (per ADR).
+  6. Linux host runtime checks (`ctypes.CDLL`/PIE exec) are guarded behind `sys.platform ==
+     "linux"` and were not executed on this Windows host; the Windows DLL load path was
+     executed.
+  7. `docs/development-status.md` / `docs/development-log.md` were not hand-edited (TC-474
+     daily-task rule); `.ai/STATUS.md` and the session indexes were regenerated.
+  8. Two files were changed outside the design-plan file list: `src/link/link_image.c`
+     (frees the new `LinkImage` export/soname fields) and `tests/CMakeLists.txt`
+     (registers the new `reloc_export_e2e` CTest case). Both are necessary companions of the
+     planned changes and are listed under Actual Changes above; the whitelist above was not
+     rewritten after the fact.

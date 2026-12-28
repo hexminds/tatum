@@ -2460,11 +2460,27 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME test_link_export
+    GROUP "单元测试"
+    PURPOSE "验证 tatum-link 导出表与 PE 基址重定位（TC-464 / ADR-0280）：.def 子集解析（LIBRARY/EXPORTS/注释/name=internal/@ordinal/DATA）、未指定序号按最小空闲分配、导出名或序号重复与非法名 LK034、未定义导出符号 LK010、转发导出与格式错误 LK034、.edata 的 IMAGE_EXPORT_DIRECTORY 字段与按名排序的 EAT/ENPT/EORDT/字符串布局、.reloc 的 DIR64 块头/页 RVA/偶奇填充与 PE32 的 HIGHLOW、Characteristics 的 DLL 与 RELOCS_STRIPPED 位及数据目录 0/5"
+    CONDITIONS "tests/unit/test_link_export.c 直接编译 src/link 下的非 main 源文件，输入为内存中构造的节、符号与 LinkImage，.def 临时文件写在当前目录后删除，不依赖外部工具"
+    RESULTS "通过：全部检查通过；失败：.def 解析、序号分配、.edata/.reloc 字节或诊断码与期望不符"
+)
+
+tatum_case_descr(
     NAME link_script_e2e
     GROUP "检查脚本"
     PURPOSE "链接脚本与 --keep-section 端到端（TC-463 / ADR-0279）：用 tatum -f elf64/elf32/win64 现场汇编夹具并链接，逐字节核对高半 VMA 低 LMA 的每节 PT_LOAD、页同余文件偏移、节头顺序、入口与 VMA 重定位、ELF32 脚本、平二进制 AT() 空隙与 VMA 重定位、--keep-section 原名保留与 __start_/__stop_ 边界符号、两次链接一致及负例 LK031/LK032/LK033/LK008/LK009/LK010/LK004"
     CONDITIONS "tests/link/script_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden 与诊断码断言，不设运行断言"
     RESULTS "通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：ELF/二进制布局、重定位回填、边界符号或诊断码与期望不符"
+)
+
+tatum_case_descr(
+    NAME reloc_export_e2e
+    GROUP "检查脚本"
+    PURPOSE "PE ASLR / DLL 导出与 ELF64 PIE / -shared 端到端（TC-464 / ADR-0280）：用 tatum -f win64/win32/elf64 现场汇编夹具并链接，核对 ELF64 -shared 的 ET_DYN/导出 .dynsym（st_value 为基址相对 VMA、st_shndx 映射输出节）/R_X86_64_64 与 RELATIVE/.rela.dyn/DT_SONAME/DT_RELA*、--export 过滤与 --soname 覆盖、-pie 的 e_entry/DF_1_PIE/无 PT_INTERP/仅导入 .dynsym、PE DLL 的 IMAGE_FILE_DLL 与 RELOCS_STRIPPED、.edata 的导出目录与 EAT/ENPT/EORDT、按名排序、序数基与间隙、.reloc 的 DIR64/HIGHLOW 块、数据目录 0/5、PE 两次链接一致，以及负例 LK035/LK034/LK010/LK009；Windows 宿主另加载 DLL 调用导出，Linux 宿主运行静态 PIE"
+    CONDITIONS "tests/link/reloc_export_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构断言在所有宿主运行，DLL 加载仅 Windows 宿主、静态 PIE 执行仅 Linux 宿主"
+    RESULTS "通过：退出码 0，结构断言与负例诊断码/退出码一致，宿主加载/运行通过；失败：头字段、导出目录、重定位表或诊断码与期望不符"
 )
 
 tatum_case_descr(
