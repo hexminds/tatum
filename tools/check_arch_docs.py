@@ -18,6 +18,8 @@ import re
 import sys
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "src"
 CMAKE_FILE = SRC_DIR / "CMakeLists.txt"

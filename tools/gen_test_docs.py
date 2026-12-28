@@ -17,6 +17,8 @@ import re
 import sys
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "test-cases.cmake"
 DOC = ROOT / "docs" / "test-cases.md"

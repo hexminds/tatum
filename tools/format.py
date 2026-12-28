@@ -22,6 +22,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 ROOT = Path(__file__).resolve().parent.parent
 
 # 生成物：由 tools/ 下的生成器逐字节产出，重排会让生成器 --check 变红。

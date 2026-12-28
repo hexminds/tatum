@@ -26,6 +26,8 @@ import tempfile
 import wave
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 SAMPLE_RATE = 44100
 NOTE_SECONDS = 0.16
 GAP_SECONDS = 0.04

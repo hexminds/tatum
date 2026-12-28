@@ -21,6 +21,22 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Single source of truth: docs/process/environment-reproducibility.md.
+PYTHON_MIN = (3, 10)
+if sys.version_info < PYTHON_MIN:
+    print(
+        f"[FATAL] Python {'.'.join(map(str, PYTHON_MIN))}+ required to run tatum tools; "
+        f"current is {'.'.join(map(str, sys.version_info[:3]))} at {sys.executable}.",
+        file=sys.stderr,
+    )
+    print(
+        "Install a 3.10+ interpreter and ensure `python`/`python3` resolves to it: "
+        "docs/process/environment-reproducibility.md.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
 LOCAL_CONFIG_NAME = ".tatum.local.json"
 VSWHERE = Path(
     r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"

@@ -22,6 +22,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 OUT_HDR = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.h"
 OUT_SRC = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.c"
 

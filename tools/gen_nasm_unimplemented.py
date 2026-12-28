@@ -28,6 +28,8 @@ import re
 import sys
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 TATUM_DAT = TOOLS_DIR / "insns.dat"
