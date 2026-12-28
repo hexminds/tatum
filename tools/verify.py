@@ -67,14 +67,14 @@ def _is_doc_only_path(rel: str) -> bool:
     )
 
 
-def _compute_code_fingerprint() -> tuple[str, str]:
-    """Compute a deterministic SHA-256 over HEAD and all non-doc workspace changes."""
+def _compute_code_fingerprint(base_ref: str = "HEAD") -> tuple[str, str]:
+    """Compute a deterministic SHA-256 over all non-doc workspace changes vs base_ref."""
     head = _git_stdout(["rev-parse", "HEAD"]).strip() or "UNKNOWN"
     h = hashlib.sha256()
-    h.update(f"head={head}\nplatform={sys.platform}\n".encode("utf-8"))
+    h.update(f"platform={sys.platform}\n".encode("utf-8"))
 
     changed: set[str] = set()
-    for cmd in (["diff", "--name-only", "HEAD"], ["ls-files", "--others", "--exclude-standard"]):
+    for cmd in (["diff", "--name-only", base_ref], ["ls-files", "--others", "--exclude-standard"]):
         for line in _git_stdout(cmd).splitlines():
             s = line.strip()
             if s:
@@ -91,6 +91,24 @@ def _compute_code_fingerprint() -> tuple[str, str]:
             h.update(f"deleted:{rel}\n".encode("utf-8"))
 
     return h.hexdigest(), head
+
+
+def _stamp_is_valid(stamp: dict, requested_tier: str) -> tuple[bool, str]:
+    if TIER_RANK.get(str(stamp.get("tier", "")), 0) < TIER_RANK[requested_tier]:
+        return False, ""
+    stamped_head = str(stamp.get("head", "")).strip()
+    if not stamped_head or stamped_head == "UNKNOWN":
+        return False, ""
+    chk = subprocess.run(
+        ["git", "cat-file", "-e", f"{stamped_head}^{{commit}}"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        check=False,
+    )
+    if chk.returncode != 0:
+        return False, ""
+    fp_vs_stamped, _ = _compute_code_fingerprint(base_ref=stamped_head)
+    return fp_vs_stamped == stamp.get("fingerprint"), fp_vs_stamped
 
 
 def _load_stamp() -> dict | None:
@@ -187,17 +205,15 @@ def main(argv: list[str] | None = None) -> int:
         fp, head = _compute_code_fingerprint()
         if not args.force:
             stamp = _load_stamp()
-            if (
-                stamp is not None
-                and stamp.get("fingerprint") == fp
-                and TIER_RANK.get(str(stamp.get("tier", "")), 0) >= TIER_RANK["t3"]
-            ):
-                print(
-                    f"[SKIP] Code/test fingerprint unchanged since last {stamp['tier']} pass "
-                    f"({stamp.get('timestamp', 'unknown')}, sha256={fp[:12]}); "
-                    "reusing verification result (pass --force to re-run)."
-                )
-                return 0
+            if stamp is not None:
+                ok_stamp, matched_fp = _stamp_is_valid(stamp, "t3")
+                if ok_stamp:
+                    print(
+                        f"[SKIP] Code/test contents unchanged since last {stamp['tier']} pass "
+                        f"({stamp.get('timestamp', 'unknown')}, sha256={matched_fp[:12]}); "
+                        "reusing verification result (pass --force to re-run)."
+                    )
+                    return 0
 
     build_argv: list[str] = []
     if args.only:

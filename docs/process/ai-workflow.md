@@ -1,10 +1,10 @@
 ---
 title: AI Collaboration Workflow
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-28
 source_of_truth: true
 ---
 
@@ -105,13 +105,8 @@ Ten steps (plus step 0, a hard gate):
 7. **Develop**: follow [`AGENTS.md`](../../AGENTS.md) §2.2 and [`tdd-policy.md`](tdd-policy.md);
    instruction data must be cross-checked against both NASM and iced-x86; new configuration must update
    defaults, merge logic, docs, and tests together.
-8. **Wrap up**: append this batch to [`development-log.md`](../development-log.md), rewrite
-   [`development-status.md`](../development-status.md) in full, and sync the design/specification
-   documents; run the full Debug and Release test suites (except for documentation-only work, see
-   [`../testing.md`](../testing.md) §1.1) and check against
-   [`definition-of-done.md`](definition-of-done.md).
-9. **Commit**: verify `git diff` has no unrelated changes; the commit message carries a type prefix and
-   a number anchor; commit authorization is in [`AGENTS.md`](../../AGENTS.md) §9.
+8. **Wrap up**: update the task card and write the session handoff, regenerate `.ai/STATUS.md` and indexes via `python tools/gen_ai_index.py` (daily L0/L1/L2 tasks do **not** manually edit `development-status.md` or `development-log.md`), and sync affected design/specification docs. Run **one** full T3 `python tools/verify.py` when code is frozen (not again after Handoff doc edits; see [`../testing.md`](../testing.md) §1.1) and check against [`definition-of-done.md`](definition-of-done.md).
+9. **Commit**: verify `git diff` has no unrelated changes; the commit message carries a type prefix and a number anchor; commit authorization is in [`AGENTS.md`](../../AGENTS.md) §9. **When the user replies "commit" and code/tests have not changed since the green T3 run, run `git add` + `git commit` directly (do NOT re-run `verify.py` or `ctest`).**
 10. **Report**: output per [`definition-of-done.md`](definition-of-done.md) §7; confirm every open item
     has been written into the status "open items" table and the matching log entry.
 
