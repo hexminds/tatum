@@ -5,31 +5,33 @@
 
 ## Overview
 
-- **Task cards**: 476 (Done 476)
-- **Sessions**: 468 (latest: [SESSION-20261229-10](sessions/SESSION-20261229-10.md))
-- **ADRs**: 284
+- **Task cards**: 477 (Confirmed 1, Done 476)
+- **Sessions**: 469 (latest: [SESSION-20261229-11](sessions/SESSION-20261229-11.md))
+- **ADRs**: 285
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-None.
+| Card | Status | Level | Title |
+| --- | --- | --- | --- |
+| [TC-478](task-cards/TC-478-headless-c11-embedding-api-phase3.md) | Confirmed | L2 | Headless C11 embedding API Phase 3 (port I/O hooks, real-mode traps, IRQ injection, counters and state snapshot) |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-478](task-cards/TC-478-headless-c11-embedding-api-phase3.md) | Confirmed | L2 | 2026-12-29 | Headless C11 embedding API Phase 3 (port I/O hooks, real-mode traps, IRQ injection, counters and state snapshot) |
 | [TC-477](task-cards/TC-477-headless-c11-embedding-api-phase2.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 2 (encoding anatomy, CPU profile gating/CPUID, segmented real mode and A20) |
 | [TC-476](task-cards/TC-476-p30-closeout-doc-sync.md) | Done | L1 | 2026-12-29 | P30 closeout doc sync — plan outcomes, design-frontends wrt ..tpoff, roadmap P26-M2/P30, milestone status snapshot |
 | [TC-475](task-cards/TC-475-headless-c11-embedding-api-phase1.md) | Done | L2 | 2026-12-28 | Headless C11 embedding API Phase 1 (tatum_embed target, in-memory asm/disasm, flat-memory ExecCpu and write tracking) |
 | [TC-474](task-cards/TC-474-auto-status-board.md) | Done | L1 | 2026-12-28 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md |
-| [TC-473](task-cards/TC-473-verify-gates-only-and-stamp-cache.md) | Done | L1 | 2026-12-28 | Eliminate redundant full test runs via --gates-only and .verify_stamp.json cache |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-11](sessions/SESSION-20261229-11.md) | Embedding API Phase 3 scoping — ADR-0285 draft + TC-478 card |
 | 2026-12-29 | [SESSION-20261229-10](sessions/SESSION-20261229-10.md) | TC-477 implementation — embedding Phase 2 (anatomy, CPU profile gating/CPUID, segmented real mode/A… |
 | 2026-12-29 | [SESSION-20261229-09](sessions/SESSION-20261229-09.md) | Embedding API Phase 2 scoping — ADR-0284 draft + TC-477 card |
 | 2026-12-29 | [SESSION-20261229-08](sessions/SESSION-20261229-08.md) | P30 closeout doc sync — plan outcomes, design-frontends wrt ..tpoff, roadmap P26-M2/P30, milestone… |
 | 2026-12-29 | [SESSION-20261229-07](sessions/SESSION-20261229-07.md) | TC-466 implementation — P30 Batch 3D data/TLS imports and Mach-O/OMF tools |
-| 2026-12-29 | [SESSION-20261229-06](sessions/SESSION-20261229-06.md) | P30 Batch 3D scoping — ADR-0283 draft + TC-466 card |
