@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 EXPECTED_HOOKS_PATH = ".githooks"
 
 

@@ -19,6 +19,8 @@ from pathlib import Path
 
 from gen_cpu_tables import FEATURES, feat_init, feat_mask
 
+import env_config  # noqa: F401
+
 TOOLS_DIR = Path(__file__).resolve().parent
 DAT_PATH = TOOLS_DIR / "insns.dat"
 OUT_HDR = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"

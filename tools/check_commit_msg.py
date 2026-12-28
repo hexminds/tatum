@@ -25,6 +25,8 @@ import re
 import sys
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 TYPES = (
     "feat",
     "fix",

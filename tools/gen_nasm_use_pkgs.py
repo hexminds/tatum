@@ -12,6 +12,8 @@
 import argparse
 from pathlib import Path
 
+import env_config  # noqa: F401
+
 PKGS = ["altreg", "smartalign", "fp", "ifunc", "masm", "vtern"]
 ROOT = Path(__file__).resolve().parents[1]
 

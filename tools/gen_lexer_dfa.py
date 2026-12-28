@@ -20,6 +20,8 @@ import os
 import re
 import sys
 
+import env_config  # noqa: F401
+
 VALID_CLASSES = {
     "newline", "ws", "slash", "star", "backslash", "quote", "backtick",
     "semi", "meta",

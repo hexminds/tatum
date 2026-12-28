@@ -1,10 +1,10 @@
 ---
 title: 环境与首次构建
 doc_id: ONBOARDING-ENV
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 source_of_truth: false
 ---
 
@@ -19,7 +19,7 @@ source_of_truth: false
 | Git | 任意近版 | 克隆、提交、钩子 | 必需 |
 | C 编译器 | MSVC 2019+ / GCC 9+ / Clang 10+ | 编译 C11 | 必需 |
 | CMake | ≥ 3.21 | 构建 | 必需 |
-| Python | 3.9+ | 生成器与检查脚本，只用标准库 | 必需 |
+| Python | 3.10+ | 生成器与检查脚本，只用标准库 | 必需 |
 | NASM | 3.02 左右 | `tests/compare_nasm/`、语料对拍 | 可选；缺失时相关用例 SKIP 77 |
 | iced-x86 | Python 包 | 反汇编核对 | 可选；缺失时相关用例 SKIP 77 |
 | Node.js | 22+ | 文档中心、词法差分、演示器无头冒烟 | 可选 |

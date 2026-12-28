@@ -1,10 +1,10 @@
 ---
 title: 开发环境隔离与体检机制
 doc_id: REF-DEV-ENV
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-28
 category: process
 source_of_truth: false
 ---
@@ -45,7 +45,7 @@ source_of_truth: false
 
 | 检查项 | 级别 | 防护的问题 |
 | --- | --- | --- |
-| `python` | 必选（`FAIL`） | 解释器缺失或 `< 3.9`；Windows Store `python3.exe` 空壳别名 |
+| `python` | 必选（`FAIL`） | 解释器缺失或 `< 3.10`；Windows Store `python3.exe` 空壳别名 |
 | `local_config` | 可选（`WARN`） | `.tatum.local.json` JSON 语法错误 |
 | `env_poison_vars` | 可选（`WARN`） | 代理或 `PYTHONPATH`/`PYTHONHOME` shim 污染 CMake 或 `unit_python` |
 | `env_duplicate_case` | 可选（`WARN`） | 大小写重复环境变量（如 `HTTP_PROXY` + `http_proxy`） |
