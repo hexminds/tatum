@@ -1,7 +1,7 @@
 ---
 title: Tatum 工具链能力现状
 doc_id: REF-TOOLCHAINS
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-26
@@ -108,6 +108,7 @@ Tatum 本身就是工具链（汇编器、链接器、归档器、符号检查�
 - `--target=kex` 由 AMD64 COFF 对象生成静态 KEX v2 可执行文件（需 `--image-base` 与 `-e`）。
 - `--oformat=binary` 仅由 ELF 或 COFF 对象生成扁平原始镜像（无头部），镜像基址为 `0`。
 - `-g` / `--emit-symtab` 为静态 64 位 ELF 输出生成符号表。
+- `-T`/`--script` 选择声明式链接脚本子集（静态 ELF64/ELF32 或 `--oformat=binary`）；`--keep-section` 保留指定节并合成 `__start_<stem>`/`__stop_<stem>` 边界符号（ADR-0279）。
 
 单次链接内不得混用格式（`LK013`），亦不得混用 16/32/64 位对象（`LK023`）。权威出处：[`reference/tatum-link.md`](tatum-link.md)、[`design-linker.md`](../design-linker.md)。
 

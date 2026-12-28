@@ -67,7 +67,17 @@ static size_t bin_collect(const LinkImage *img, size_t *order) {
             }
         }
     }
-    /* 3. 其余非空节，按出现顺序兜底。 */
+    /* 3. --keep-section 列表，按命令行顺序置于其余兜底节之前（ADR-0279 D5）。 */
+    for (size_t f = 0; f < img->n_keep_section; f++) {
+        for (size_t i = 0; i < img->n_secs; i++) {
+            if (!used[i] && img->secs[i].size > 0 &&
+                strcmp(img->secs[i].name, img->keep_section[f]) == 0) {
+                order[n++] = i;
+                used[i] = true;
+            }
+        }
+    }
+    /* 4. 其余非空节，按出现顺序兜底。 */
     for (size_t i = 0; i < img->n_secs; i++) {
         if (!used[i] && img->secs[i].size > 0) {
             order[n++] = i;
@@ -79,6 +89,12 @@ static size_t bin_collect(const LinkImage *img, size_t *order) {
 }
 
 bool link_bin_layout(LinkImage *img, const char *entry) {
+    if (img->script_mode) {
+        return link_script_bin_layout(img, entry);
+    }
+    if (!link_keep_validate_stems(img)) {
+        return false;
+    }
     /* --section-first 名字必须命中某个输入节，否则响亮报错（ADR-0246 D4）。 */
     for (size_t f = 0; f < img->n_section_first; f++) {
         if (bin_sec_by_name(img, img->section_first[f]) < 0) {
@@ -145,6 +161,9 @@ bool link_bin_layout(LinkImage *img, const char *entry) {
 }
 
 bool link_bin_build(const LinkImage *img, SBuf *out) {
+    if (img->script_mode) {
+        return link_script_bin_build(img, out);
+    }
     size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
     size_t n = bin_collect(img, order);
     uint32_t written = 0;

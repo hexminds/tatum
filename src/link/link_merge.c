@@ -110,6 +110,10 @@ bool link_tatum_merge(LinkImage *img) {
 }
 
 void link_synth_resolve(LinkImage *img) {
+    if (img->script_mode) {
+        link_script_synth_resolve(img);
+        return;
+    }
     bool any = false;
     for (size_t i = 0; i < img->n_syms; i++) {
         if (img->syms[i].synth && !img->syms[i].common) {
@@ -173,6 +177,34 @@ void link_synth_resolve(LinkImage *img) {
     }
     cursor = bse;
 
+    /* --keep-section boundary symbols (ADR-0279 D5). */
+    char keep_start[64][300], keep_stop[64][300];
+    uint64_t keep_s[64], keep_e[64];
+    size_t n_keep = img->n_keep_section < 64 ? img->n_keep_section : 64;
+    for (size_t k = 0; k < n_keep; k++) {
+        char stem[256];
+        keep_start[k][0] = '\0';
+        keep_stop[k][0] = '\0';
+        if (!link_keep_stem(img->keep_section[k], stem, sizeof stem)) {
+            continue;
+        }
+        snprintf(keep_start[k], sizeof keep_start[k], "__start_%s", stem);
+        snprintf(keep_stop[k], sizeof keep_stop[k], "__stop_%s", stem);
+        int kidx = -1;
+        for (size_t i = 0; i < img->n_secs; i++) {
+            if (strcmp(img->secs[i].name, img->keep_section[k]) == 0) {
+                kidx = (int)i;
+                break;
+            }
+        }
+        if (kidx >= 0) {
+            keep_s[k] = link_sec_vma(img, kidx);
+            keep_e[k] = keep_s[k] + img->secs[kidx].size;
+        } else {
+            keep_s[k] = keep_e[k] = cursor;
+        }
+    }
+
     for (size_t i = 0; i < img->n_syms; i++) {
         LinkSym *s = &img->syms[i];
         if (!s->synth || s->common) {
@@ -207,6 +239,16 @@ void link_synth_resolve(LinkImage *img) {
             v = stre;
         } else {
             v = cursor; /* _end / __kernel_end */
+            for (size_t k = 0; k < n_keep; k++) {
+                if (keep_start[k][0] && strcmp(s->name, keep_start[k]) == 0) {
+                    v = keep_s[k];
+                    break;
+                }
+                if (keep_stop[k][0] && strcmp(s->name, keep_stop[k]) == 0) {
+                    v = keep_e[k];
+                    break;
+                }
+            }
         }
         s->sec = -2;
         s->off = v;

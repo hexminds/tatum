@@ -72,6 +72,12 @@ typedef struct {
     uint32_t rva;
     uint32_t file_off;
     uint32_t raw_size;
+    /* Linker-script address model (ADR-0279 D4): valid when img->script_mode.
+     * claimed records whether any input claimed this output section as
+     * PROGBITS (1) or NOBITS (2), to reject mixing with LK032. */
+    uint64_t vma;
+    uint64_t lma;
+    uint8_t claimed;
     LinkReloc *relocs;
     size_t n_relocs;
     size_t cap_relocs;
@@ -219,6 +225,7 @@ typedef struct {
     uint64_t lma_base;
     bool has_lma;
     uint32_t entry_rva;
+    uint64_t entry_vma; /* full 64-bit entry address in script mode */
     /* 16 位 OMF 的入口：输出节下标与该节内偏移（ADR-0223）。 */
     int entry_sec;
     uint32_t entry_off;
@@ -255,7 +262,15 @@ typedef struct {
     LinkTatumChunk *tatum_strtab_chunks;
     size_t n_tatum_strtab_chunks, cap_tatum_strtab_chunks;
     bool tatum_merged;
+    /* Declarative linker script and --keep-section (ADR-0279 / TC-463). */
+    struct LinkScript *script;
+    char **keep_section;
+    size_t n_keep_section;
+    bool script_mode;
 } LinkImage;
+
+/* Parsed linker script AST (opaque outside link_script.c). */
+typedef struct LinkScript LinkScript;
 
 /* 一个已加载 DLL 的导出名集合。 */
 typedef struct {
@@ -459,5 +474,32 @@ void link_wr16(uint8_t *p, uint16_t v);
 void link_wr32(uint8_t *p, uint32_t v);
 void link_wr64(uint8_t *p, uint64_t v);
 uint32_t link_align_up(uint32_t v, uint32_t a);
+
+/* Declarative linker script subset (ADR-0279 / TC-463). */
+bool link_script_parse_mem(const char *path, const char *text, LinkScript **out);
+bool link_script_load(const char *path, LinkImage *img);
+void link_script_attach(LinkImage *img, LinkScript *s);
+void link_script_free(LinkScript *s);
+const char *link_script_entry(const LinkScript *s);
+bool link_script_has_entry(const LinkScript *s);
+size_t link_script_outsec_count(const LinkScript *s);
+const char *link_script_outsec_name(const LinkScript *s, size_t idx);
+bool link_script_eval(const LinkScript *s, const char *expr, uint64_t dot, uint64_t *out);
+bool link_keep_section_add(LinkImage *img, const char *name);
+bool link_keep_validate_stems(const LinkImage *img);
+bool link_keep_stem(const char *name, char *out, size_t cap);
+bool link_keep_boundary_name(const LinkImage *img, const char *name);
+bool link_sec_keep_name(const LinkImage *img, const char *name);
+int link_script_route(const LinkImage *img, const char *in_name, const char *canon);
+bool link_script_claim(LinkImage *img, int out_idx, uint32_t flags, uint32_t align, bool bss);
+bool link_script_precreate(LinkImage *img);
+bool link_script_layout(LinkImage *img, const char *entry);
+uint64_t link_sec_vma(const LinkImage *img, int sec);
+uint64_t link_sec_lma(const LinkImage *img, int sec);
+uint64_t link_sym_vma(const LinkImage *img, const LinkSym *sym);
+void link_script_synth_resolve(LinkImage *img);
+bool link_elf_build_script(const LinkImage *img, SBuf *out);
+bool link_script_bin_layout(LinkImage *img, const char *entry);
+bool link_script_bin_build(const LinkImage *img, SBuf *out);
 
 #endif /* TATUM_LINK_INTERNAL_H */

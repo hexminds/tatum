@@ -1546,6 +1546,38 @@ static void test_macho64_errors(void) {
     lang_obj_free(&obj);
 }
 
+static void test_macho64_pc32_addend_tail(void) {
+    /* BUG-075: RIP-relative memory operand with trailing immediate bytes.
+     * resolve_rip_fixes() stores addend = field - 4 - tail; Mach-O has no
+     * addend field, so the writer must store field - tail in the section. */
+    LangObj obj;
+    macho64_ok("extern value\n"
+               "section .text\n"
+               "    add dword [rel value], 1\n"
+               "    mov dword [rel value], 7\n"
+               "    add dword [rel value], 100000\n"
+               "    mov ebx, dword [rel value]\n",
+               &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 4);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PC32);
+    CHECK_I64(obj.secs[0].relocs[0].addend, -5);
+    CHECK_I64(obj.secs[0].relocs[1].addend, -8);
+    CHECK_I64(obj.secs[0].relocs[2].addend, -8);
+    CHECK_I64(obj.secs[0].relocs[3].addend, -4);
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_macho64(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+    const unsigned char *s0 = p + 104;
+    const unsigned char *body = p + rd_u32(s0 + 48);
+    CHECK_I64((int32_t)rd_u32(body + obj.secs[0].relocs[0].offset), -1);
+    CHECK_I64((int32_t)rd_u32(body + obj.secs[0].relocs[1].offset), -4);
+    CHECK_I64((int32_t)rd_u32(body + obj.secs[0].relocs[2].offset), -4);
+    CHECK_I64((int32_t)rd_u32(body + obj.secs[0].relocs[3].offset), 0);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 /* ---------- 符号 type 指令（ADR-0046） ---------- */
 
 static void test_symbol_type(void) {
@@ -2305,6 +2337,7 @@ static void run_tests(void) {
     test_macho64_full_chain();
     test_macho64_sections_and_type();
     test_macho64_errors();
+    test_macho64_pc32_addend_tail();
     test_elf32_writer_minimal();
     test_elf32_full_chain();
     test_win32_writer_minimal();

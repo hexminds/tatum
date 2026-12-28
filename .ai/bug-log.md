@@ -1048,17 +1048,28 @@
 - **Verification**: Unit red (2 of 132 checks: `link.vmaddr >= data.vmaddr + data.vmsize` in the `__data`+5000 B `__bss` and `__bss`-only cases) → green 132/132; `macho64_e2e` red (`__LINKEDIT vmaddr overlaps __DATA`) → green with both new `__bss` fixtures exiting 42 on macOS 11.7.11; the matum `b100.s` probe now shows `__LINKEDIT vmaddr 0x100002000 fileoff 4096` and exits 42.
 - **Lesson**: A Mach-O segment has two independent progressions across a zerofill section — virtual (`vmsize`) and file (`filesize`); a single offset variable that feeds both fields is only correct while no `__bss` exists.
 
-## BUG-075 `check_insn_tables.py` fails in temp dir because `env_config.py` is not copied (`insn_tables_gen`)
+## BUG-075 Mach-O PC32 addend not written back to section bytes (`[rel sym]` + trailing immediate tail bytes)
+
+- **Date**: 2026-12-28
+- **Category**: Product bug (Mach-O object writer; implicit addend for PC-relative relocations).
+- **Symptom**: `add dword [rel value], 1` / `mov dword [rel value], 7` / `add dword [rel value], 100000` assembled with `-f macho64` and linked by `tatum-link` wrote to `value + tail` (1 or 4 bytes past) instead of `value`; `mov ebx, dword [rel value]` (no trailing immediate) was correct. matum TC-0189 / MAC-09 `tests/asm/inline_asm` produced `1234 / 1490` instead of `1234 / 1235`.
+- **Trigger**: Any RIP-relative memory operand with trailing immediate bytes (`tail > 0`) in a Mach-O object (macho64 or macho32).
+- **Root Cause**: `src/lang_asm_mem_encode.c` `resolve_rip_fixes()` computes `addend = field - 4 - tail`, but `src/lang_obj_macho.c` emitted only `r_address`/`r_info` without writing `rel->addend` into section bytes. `src/link/link_macho.c` reads the field and subtracts 4 for pcrel relocations, recovering `field - 4` (tail = 0). Same root cause as `BUG-054` (COFF64 `REL32_1..5`, fixed by `TC-368` / `5db76ad9`), left over in the Mach-O writer.
+- **Fix**: **Fixed (TC-472, 2026-12-28)** — `src/lang_obj_macho.c` `macho_write()` builds a per-section copy of section bytes and patches 4-byte PC-relative `SIGNED`/`BRANCH` fields to `rel->addend + 4 = field - tail` before emitting section data (`tail == 0` leaves bytes unchanged). Out-of-range or out-of-bounds fields report `OB002`. `docs/design-object-files.md` §8.3/§9.1 updated.
+- **Verification**: Red `test_lang_obj` 3/936 checks failed (field `0` vs `-1`/`-4`/`-4`) and `macho64_e2e` failed (`PC32 field 0, want -1`); green `test_lang_obj` 936/936, `macho64_e2e` with 4 new fixtures (object field bytes `-1`/`-4`/`-4`/`0`; macOS exit codes 211/114/7/210 = `(1235, 101234, 7, 1234) & 0xFF`), full Debug/Release CTest.
+- **Lesson**: For object formats with implicit addends, every writer path must be checked against the linker's addend decoding rule; fixing one writer (`BUG-054` COFF64) does not close sibling writers (Mach-O 64/32).
+- **Tracking card**: `.ai/task-cards/TC-472-macho-pc32-addend-tail.md` (`Confirmed`, 2026-12-28, L0); inbox `.ai/inbox/MATUM-TC0189-tatum-macho-pc32-addend-tail.md`.
+
+## BUG-076 `check_insn_tables.py` fails in temp dir because `env_config.py` is not copied (`insn_tables_gen`)
 
 - **Date**: 2026-12-28
 - **Category**: Test/tooling regression (introduced by `TC-471` / `88fa4546`).
 - **Symptom**: CTest `insn_tables_gen` fails with `ModuleNotFoundError: No module named 'env_config'` when `check_insn_tables.py` runs `gen_insn_tables.py` / `gen_cpu_tables.py` inside a temporary `tools/` copy.
-- **Root Cause**: `TC-471` added `import env_config` to `tools/gen_cpu_tables.py`, while `check_insn_tables.py` copies only generator scripts into the temp directory without `tools/env_config.py`.
-- **Status**: `Open` (logged during `TC-472` baseline verification; out of scope for `TC-472`).
+- **Status**: `Open` (logged during `TC-473` baseline verification; check if resolved by upstream `e96740f0`).
 
-## BUG-076 `test_pass_cli_replace_existing` fails on Windows with `IO004` (`unit_python`)
+## BUG-077 `test_pass_cli_replace_existing` fails on Windows with `IO004` (`unit_python`)
 
 - **Date**: 2026-12-28
 - **Category**: Test/platform issue (`tests/unit_tests/__init__.py`).
 - **Symptom**: CTest `unit_python` fails in `TestGolden.test_pass_cli_replace_existing` with `tatum: error[IO004]: cannot write output file 'tests/golden/_temp_preexist_*.out'` (exit code 1).
-- **Status**: `Open` (logged during `TC-472` baseline verification; out of scope for `TC-472`).
+- **Status**: `Open` (logged during `TC-473` baseline verification; out of scope for `TC-473`).

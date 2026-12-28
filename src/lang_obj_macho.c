@@ -295,6 +295,72 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
         return false;
     }
 
+    /* BUG-075: Mach-O relocations carry no addend field; the linker reads
+     * the section field and subtracts 4 for PC-relative relocations
+     * (src/link/link_macho.c). resolve_rip_fixes() stores
+     * addend = field - 4 - tail, so the section field must carry
+     * field - tail = rel->addend + 4. tail == 0 leaves existing bytes
+     * unchanged. Work on a per-section copy to keep obj->secs immutable. */
+    unsigned char **body = (unsigned char **)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *body);
+    for (size_t i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        body[i] = NULL;
+        if (s->type != LANG_SEC_NOBITS && s->bytes.len > 0) {
+            body[i] = (unsigned char *)obj_xmalloc(s->bytes.len);
+            memcpy(body[i], s->bytes.data, s->bytes.len);
+        }
+    }
+    for (size_t i = 0; ok && i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        for (size_t r = 0; ok && r < s->n_relocs; r++) {
+            const LangObjReloc *rel = &s->relocs[r];
+            uint32_t rtype = 0;
+            bool pcrel = false;
+            uint32_t length = 0;
+            if (!(is64 ? macho_reloc_type(rel->type, &rtype, &pcrel, &length)
+                       : macho_reloc_type32(rel->type, &pcrel, &length))) {
+                continue; /* unmapped type is reported in step 5 */
+            }
+            if (!pcrel || length != MACHO_RELOC_LEN_4 ||
+                (rel->type != LANG_R_X86_64_PC32 && rel->type != LANG_R_X86_64_PLT32)) {
+                continue;
+            }
+            int64_t want = rel->addend + 4;
+            if (!body[i] || (size_t)rel->offset + 4 > s->bytes.len || want < INT32_MIN ||
+                want > INT32_MAX) {
+                diag_error_c("OB002", NULL, 0,
+                             "PC32 addend out of range for relocation offset %u in section '%s'",
+                             rel->offset, s->name);
+                ok = false;
+                break;
+            }
+            int32_t cur = (int32_t)((uint32_t)body[i][rel->offset] |
+                                    ((uint32_t)body[i][rel->offset + 1] << 8) |
+                                    ((uint32_t)body[i][rel->offset + 2] << 16) |
+                                    ((uint32_t)body[i][rel->offset + 3] << 24));
+            if (cur != (int32_t)want) {
+                body[i][rel->offset + 0] = (unsigned char)(want & 0xFF);
+                body[i][rel->offset + 1] = (unsigned char)((want >> 8) & 0xFF);
+                body[i][rel->offset + 2] = (unsigned char)((want >> 16) & 0xFF);
+                body[i][rel->offset + 3] = (unsigned char)((want >> 24) & 0xFF);
+            }
+        }
+    }
+    if (!ok) {
+        for (size_t i = 0; i < n_secs; i++) {
+            free(body[i]);
+        }
+        free(body);
+        free(macho_idx);
+        free(sec_addr);
+        free(sec_off);
+        free(sec_name);
+        free(seg_name);
+        free(sec_flags);
+        free(sec_reloff);
+        return false;
+    }
+
     /* 1. 头 */
     objfmt_put_u32(out, is64 ? MACHO_MAGIC_64 : MACHO_MAGIC_32);
     objfmt_put_u32(out, (uint32_t)(is64 ? MACHO_CPU_TYPE_X86_64 : MACHO_CPU_TYPE_I386));
@@ -367,7 +433,7 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
         while (out->len < sec_off[i]) {
             objfmt_put_u8(out, 0);
         }
-        sbuf_putn(out, s->bytes.data, s->bytes.len);
+        sbuf_putn(out, body[i] ? body[i] : s->bytes.data, s->bytes.len);
     }
 
     /* 5. 重定位：r_address 为节内偏移；目标为节符号时走「本地」形式
@@ -490,6 +556,10 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
         free(strx);
     }
 
+    for (size_t i = 0; i < n_secs; i++) {
+        free(body[i]);
+    }
+    free(body);
     free(macho_idx);
     free(sec_addr);
     free(sec_off);

@@ -451,6 +451,9 @@ static void usage(void) {
         "  --target=kex              static KEX v2 from AMD64 COFF; requires --image-base and -e\n"
         "  --section-first <name>    place section first, keep its name (repeatable,\n"
         "                            binary output only)\n"
+        "  -T, --script <file>       declarative linker script (static ELF or binary)\n"
+        "  --keep-section <name>     retain named input section with __start_/__stop_\n"
+        "                            boundaries (repeatable)\n"
         "  -g, --emit-symtab         emit .debug_* sections and .symtab/.strtab\n"
         "                            (static 64-bit ELF output only)\n"
         "  -h, --help                show this help\n"
@@ -473,8 +476,10 @@ typedef struct {
     StrList libs;
     StrList paths;
     StrList section_first;
+    StrList keep_section;
     const char *output;
     const char *entry;
+    const char *script;
     uint64_t image_base;
     uint64_t lma_base;
     uint16_t subsystem;
@@ -500,6 +505,7 @@ static void link_cli_free(LinkCli *o) {
     strlist_free(&o->libs);
     strlist_free(&o->paths);
     strlist_free(&o->section_first);
+    strlist_free(&o->keep_section);
 }
 
 /* 解析命令行。返回 0 = 继续，3 = 已输出帮助/版本（调用方按成功退出），
@@ -509,8 +515,9 @@ static int link_cli_parse(LinkCli *o, int argc, char **argv) {
         {"output", 'o', true},      {"entry", 'e', true},        {"library", 'l', true},
         {"libpath", 'L', true},     {"subsystem", 0, true},      {"image-base", 0, true},
         {"lma-base", 0, true},      {"dynamic-linker", 0, true}, {"oformat", 0, true},
-        {"section-first", 0, true}, {"emit-symtab", 'g', false}, {"help", 'h', false},
-        {"version", 0, false},      {"target", 0, true},
+        {"section-first", 0, true}, {"keep-section", 0, true},   {"emit-symtab", 'g', false},
+        {"help", 'h', false},       {"version", 0, false},       {"target", 0, true},
+        {"script", 'T', true},
     };
 
     OptParser p;
@@ -585,6 +592,35 @@ static int link_cli_parse(LinkCli *o, int argc, char **argv) {
             o->binary_output = true;
         } else if (strcmp(name, "section-first") == 0) {
             strlist_add(&o->section_first, r.arg);
+        } else if (strcmp(name, "keep-section") == 0) {
+            if (!r.arg || !r.arg[0] || strlen(r.arg) > 255) {
+                diag_error_c("LK009", "tatum-link", 0, "invalid --keep-section name");
+                return 2;
+            }
+            for (const char *p = r.arg; *p; p++) {
+                unsigned char c = (unsigned char)*p;
+                if (c <= ' ' || c == 0x7F) {
+                    diag_error_c("LK009", "tatum-link", 0, "invalid --keep-section name '%s'",
+                                 r.arg);
+                    return 2;
+                }
+            }
+            bool dup = false;
+            for (size_t i = 0; i < o->keep_section.n; i++) {
+                if (strcmp(o->keep_section.items[i], r.arg) == 0) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                strlist_add(&o->keep_section, r.arg);
+            }
+        } else if (strcmp(name, "script") == 0) {
+            if (o->script) {
+                diag_error_c("LK009", "tatum-link", 0, "only one -T/--script is allowed");
+                return 2;
+            }
+            o->script = r.arg;
         } else if (strcmp(name, "emit-symtab") == 0) {
             o->emit_debug = true;
         }
@@ -599,7 +635,7 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
     if (!o->output) {
         diag_error_c("LK009", "tatum-link", 0, "missing -o output");
         usage_error = true;
-    } else if (!o->entry && !o->binary_output) {
+    } else if (!o->entry && !o->binary_output && !o->script) {
         diag_error_c("LK009", "tatum-link", 0, "missing -e entry symbol");
         usage_error = true;
     } else if (o->inputs.n == 0) {
@@ -635,6 +671,22 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
             "LK009", "tatum-link", 0,
             "--target=kex requires AMD64 COFF, a page-aligned user image base and static options");
         return 2;
+    }
+    if (o->script || o->keep_section.n > 0) {
+        bool fmt_allowed =
+            fmt == FMT_ELF || (o->binary_output && (fmt == FMT_ELF || fmt == FMT_COFF));
+        if (!fmt_allowed || o->libs.n > 0 || o->dynamic_linker_given || o->kex_output) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "-T/--script and --keep-section require static ELF or binary output with "
+                         "ELF/COFF objects");
+            usage_error = true;
+        } else if (o->script && (o->emit_debug || o->lma_base_given || o->section_first.n > 0 ||
+                                 o->subsystem_given)) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "-T/--script cannot be combined with -g, --lma-base, --section-first or "
+                         "--subsystem");
+            usage_error = true;
+        }
     }
     if (fmt == FMT_ELF && o->subsystem_given) {
         diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
@@ -745,8 +797,8 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
     return usage_error ? 2 : 0;
 }
 
-/* 按选项初始化 LinkImage（LMA、调试节与 --section-first）。 */
-static void link_prepare_image(LinkCli *o, LinkImage *img) {
+/* 按选项初始化 LinkImage（LMA、调试节、--section-first、--keep-section 与 -T）。 */
+static bool link_prepare_image(LinkCli *o, LinkImage *img) {
     link_image_init(img, o->image_base);
     if (o->lma_base_given) {
         img->lma_base = o->lma_base;
@@ -763,6 +815,30 @@ static void link_prepare_image(LinkCli *o, LinkImage *img) {
             img->section_first[i] = str_dup(o->section_first.items[i]);
         }
     }
+    for (size_t i = 0; i < o->keep_section.n; i++) {
+        if (!link_keep_section_add(img, o->keep_section.items[i])) {
+            return false;
+        }
+    }
+    if (o->script) {
+        if (!link_script_load(o->script, img)) {
+            return false;
+        }
+        if (!link_script_precreate(img)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* -T 下静态 ELF 必须有 -e 或脚本 ENTRY（ADR-0279 D1）。 */
+static bool link_script_entry_check(const LinkCli *o, const LinkImage *img) {
+    if (o->script && !o->binary_output && !o->entry && !link_script_has_entry(img->script)) {
+        diag_error_c("LK009", "tatum-link", 0,
+                     "-T requires -e or ENTRY() in the linker script for ELF output");
+        return false;
+    }
+    return true;
 }
 
 /* --oformat=binary + ELF 输入。 */
@@ -1160,8 +1236,48 @@ static bool link_run_pe(LinkCli *o, LinkImage *img) {
     return ok;
 }
 
+/* Declarative linker script pipeline (ADR-0279 D6/D7). */
+static bool link_run_script(LinkCli *o, LinkImage *img, InputFmt fmt) {
+    bool coff = fmt == FMT_COFF;
+    bool ok = true;
+    for (size_t i = 0; ok && i < o->inputs.n; i++) {
+        ok = coff ? link_coff_load_file(o->inputs.items[i], img)
+                  : link_elf_load_file(o->inputs.items[i], img);
+    }
+    if (ok && coff) {
+        ok = link_coff_flush(img);
+    }
+    if (ok) {
+        if (o->binary_output) {
+            ok = link_script_bin_layout(img, o->entry);
+        } else {
+            ok = link_script_layout(img, o->entry);
+        }
+    }
+    if (ok) {
+        ok = link_tatum_merge(img);
+        if (ok) {
+            link_synth_resolve(img);
+        }
+    }
+    if (ok) {
+        ok = coff ? link_imports_resolve(img, NULL, 0) : link_elf_imports_resolve(img, NULL, 0);
+    }
+    if (ok) {
+        ok = coff ? link_relocs_apply(img) : link_elf_relocs_apply(img);
+    }
+    if (ok) {
+        ok = o->binary_output ? link_bin_write_file(img, o->output)
+                              : link_elf_write_file(img, o->output);
+    }
+    return ok;
+}
+
 /* 按输入格式分发到对应的链接流水线。 */
 static bool link_dispatch(LinkCli *o, LinkImage *img, InputFmt fmt, unsigned bits) {
+    if (img->script_mode) {
+        return link_run_script(o, img, fmt);
+    }
     if (o->kex_output) {
         bool ok = true;
         img->kex = true;
@@ -1220,10 +1336,16 @@ static int link_main_run(int argc, char **argv) {
     }
     if (rc == 0) {
         LinkImage img;
-        link_prepare_image(&o, &img);
-        bool ok = link_dispatch(&o, &img, fmt, bits);
-        link_image_free(&img);
-        rc = ok ? 0 : 1;
+        if (!link_prepare_image(&o, &img)) {
+            rc = (diag_error_count() > 0) ? 1 : 2;
+        } else if (!link_script_entry_check(&o, &img)) {
+            rc = 2;
+            link_image_free(&img);
+        } else {
+            bool ok = link_dispatch(&o, &img, fmt, bits);
+            link_image_free(&img);
+            rc = ok ? 0 : 1;
+        }
     } else if (rc == 3) {
         /* 帮助/版本已打印：按成功退出。 */
         rc = 0;

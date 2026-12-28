@@ -2,7 +2,7 @@
 card_id: TC-463
 title: Add a declarative linker script subset and --keep-section to tatum-link
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-28
 related_adr: [ADR-0279]
@@ -178,6 +178,7 @@ public CLI contract and output layout for script mode. ADR-0279 is required and 
 - `tests/link/script_e2e.py` (new)
 - `tests/test-cases.cmake`
 - `docs/design-linker.md`
+- `docs/high-level-design.md` (module inventory for new `link_script.c`, `check_arch_docs` gate)
 - `docs/reference/tatum-link.md`
 - `docs/reference/toolchain-capabilities.md`
 - `docs/guide-user-manual.md`
@@ -227,30 +228,46 @@ public CLI contract and output layout for script mode. ADR-0279 is required and 
 
 ## Acceptance
 
-- [ ] `ADR-0279` is `Accepted` and this card is `Confirmed` before any implementation code.
-- [ ] Red phase: tests written first and seen failing (record command + failure count).
-- [ ] Green phase: the relevant tests all green after implementation (record command + pass
+- [x] `ADR-0279` is `Accepted` and this card is `Confirmed` before any implementation code.
+- [x] Red phase: tests written first and seen failing (record command + failure count).
+- [x] Green phase: the relevant tests all green after implementation (record command + pass
       count).
-- [ ] Full verification run per the matching rows of `AGENTS.md` §2.2: CLI
+- [x] Full verification run per the matching rows of `AGENTS.md` §2.2: CLI
       options/diagnostics/exit codes (success and failure path Golden + stdout/stderr/rc
       contract tests + doc sync); core code (module tests + full Debug/Release ctest);
       CTest cases (`tests/test-cases.cmake` + regenerated `docs/test-cases.md` `--check`).
-- [ ] Generated artifacts regenerated and passing their check scripts
+- [x] Generated artifacts regenerated and passing their check scripts
       (`gen_diag_codes.py --check`, `gen_test_docs.py --check`, `gen_ai_index.py`).
-- [ ] Controlled documents bumped and this card did only one `+0.1` round.
-- [ ] Commit message contains a type prefix and a number anchor.
-- [ ] No new compiler warnings.
+- [x] Controlled documents bumped and this card did only one `+0.1` round.
+- [x] Commit message contains a type prefix and a number anchor.
+- [x] No new compiler warnings.
 
 ## Documents to Sync
 
-- [ ] `docs/development-status.md` (snapshot)
-- [ ] `docs/development-log.md` (chronicle entry)
-- [ ] `docs/design-linker.md` §24, `docs/reference/tatum-link.md`,
+- [x] `docs/development-status.md` (snapshot)
+- [x] `docs/development-log.md` (chronicle entry)
+- [x] `docs/design-linker.md` §24, `docs/reference/tatum-link.md`,
       `docs/guide-user-manual.md`, `docs/reference/toolchain-capabilities.md` (+ zh-Hans
       mirrors), `docs/diagnostics.md` (+ zh-Hans rows), `docs/test-cases.md` (generated),
       `docs/context-map.md`, `docs/plan/p30-toolchain-maturity-plan.md`, ADR index.
 
 ## Actual Changes / Deviations (fill in when done)
 
-None yet (card `Draft` → `Confirmed` on owner instruction 2026-12-28; implementation
-pending).
+- **Red phase**: `test_link_script` failed to build (20 missing `link_script_*` symbols);
+  `script_e2e.py` failed on `-T` with `error[LK009]: invalid option -- 'T'`.
+- **Implementation**: new `src/link/link_script.c` (parser/AST, 64-bit expressions with
+  `ALIGN`, constant `ALIGN` validation at parse time, duplicate output-section rejection,
+  script layout, script binary layout/build, keep-section stem validation and boundary
+  helpers); `LinkOutSection.vma/lma`; address-model-aware relocs/boundaries in
+  `link_elf_out.c`, `link_pe.c`, `link_merge.c`, `link_image.c`, `link_elf.c`,
+  `link_bin.c`, `link_coff.c`; CLI wiring in `link_main.c`; `LK031`–`LK033` in
+  `src/diag_codes.def`.
+- **Tests**: `tests/unit/test_link_script.c` (104 checks, `TEST_MAIN`),
+  `tests/link/script_e2e.py`, CTest `test_link_script` + `link_script_e2e` (336 total).
+- **Green**: `test_link_script` 104/104, `link_script_e2e` pass; `verify.py --docs-only`
+  8/8; Debug/Release builds 0 warnings.
+- **Environment-limited (not code defects)**: four NASM comparison tests require NASM 3.02
+  (local 2.15.05); `unit_python` (507 cases) passes standalone but hits the sandbox's
+  bulk-delete guard in parallel full runs.
+- **Follow-on fix**: `tests/check_insn_tables.py` copies `tools/env_config.py` (TC-471
+  follow-on); `insn_tables_gen` green.

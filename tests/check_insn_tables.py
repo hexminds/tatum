@@ -37,8 +37,8 @@ SOURCE = ROOT / "src" / "lang_insn_tables.c"
 CPU_HEADER = ROOT / "src" / "lang_cpu_tables.h"
 CPU_SOURCE = ROOT / "src" / "lang_cpu_tables.c"
 
-GEN_FILES = ("gen_insn_tables.py", "gen_cpu_tables.py", "insns.dat",
-             "cpus.dat", "regs.dat", "xref_access.dat")
+GEN_FILES = ("gen_insn_tables.py", "gen_cpu_tables.py", "env_config.py",
+             "insns.dat", "cpus.dat", "regs.dat", "xref_access.dat")
 
 # 追加的合成数据行不是真实指令，访问分类表里自然没有它们；生成器要求
 # 「可访存的形式必须有访问类」（ADR-0065 D3），这里按行的操作数个数补

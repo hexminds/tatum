@@ -201,6 +201,16 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(bin_e2e PROPERTIES TIMEOUT 120)
 
+    # Linker script and --keep-section end-to-end (TC-463 / ADR-0279):
+    # static ELF64/ELF32 and flat-binary layouts from declarative scripts,
+    # VMA/LMA split, symbol assignments, boundary symbols and diagnostics.
+    add_test(NAME link_script_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/script_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(link_script_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # COFF COMDAT 端到端（TC-462 / ADR-0278 D2）：tatum -f win64 汇编带
     # comdat=/leader=/assoc= 声明的对象，交给 tatum-link 核对选择规则 1-6
     # （nodup→LK004、any→保留第一份、same_size/exact 不匹配→LK004、

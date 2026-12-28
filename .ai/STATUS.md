@@ -5,17 +5,16 @@
 
 ## Overview
 
-- **Task cards**: 469 (Confirmed 236, Done 175, Completed 57, Complete 1)
-- **Sessions**: 451 (latest: [SESSION-20261228-15](sessions/SESSION-20261228-15.md))
-- **ADRs**: 279
-- **Open bugs**: 2 (BUG-075, BUG-076)
+- **Task cards**: 471 (Confirmed 235, Done 177, Completed 57, Complete 1, Draft 1)
+- **Sessions**: 454 (latest: [SESSION-20261228-18](sessions/SESSION-20261228-18.md))
+- **ADRs**: 280
+- **Open bugs**: 2 (BUG-076, BUG-077)
 
 ## Active Task Cards
 
 | Card | Status | Level | Title |
 | --- | --- | --- | --- |
 | [TC-469](task-cards/TC-469-macho-bss-linkedit-overlap.md) | Confirmed | L0 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present |
-| [TC-463](task-cards/TC-463-p30-3a-linker-script.md) | Confirmed | L2 | Add a declarative linker script subset and --keep-section to tatum-link |
 | [TC-459](task-cards/TC-459-ci-green-windows-utf8-and-sanitizer-dynamic-link.md) | Confirmed | L1 | Make the 3-OS CI matrix and the sanitizer job green — UTF-8 stdout on the Windows runners and no static link in the sanitizer tree |
 | [TC-457](task-cards/TC-457-adr-promotion-and-lang-doc-sync.md) | Confirmed | L2 | Promote ADR-0256 and ADR-0261 to Accepted, supersede ADR-0244, and sync the lang specification with the delivered #ident/#sym and compile-time string features |
 | [TC-456](task-cards/TC-456-t0-gate-and-unit-shards.md) | Confirmed | L1 | Wire check_arch_docs into the T0 gate and add sharded parallelism to unit_python |
@@ -24,23 +23,24 @@
 | [TC-453](task-cards/TC-453-macho-sdk-tbd-stub.md) | Confirmed | L2 | Resolve macOS system libraries from SDK .tbd text stubs |
 | [TC-452](task-cards/TC-452-static-macho-dyld-info.md) | Confirmed | L2 | Emit empty LC_DYLD_INFO_ONLY in static MH_EXECUTE images for macOS dyld |
 | [TC-451](task-cards/TC-451-macho-seg-fileoff.md) | Confirmed | L2 | Align Mach-O LC_SEGMENT[_64].fileoff to maximum section alignment |
+| [TC-450](task-cards/TC-450-appleclang-zero-warnings.md) | Confirmed | L1 | Eliminate all AppleClang 11 compilation warnings across C sources and unit tests |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
-| [TC-473](task-cards/TC-473-auto-status-board.md) | Done | L1 | 2026-12-28 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md |
-| [TC-472](task-cards/TC-472-verify-gates-only-and-stamp-cache.md) | Done | L1 | 2026-12-28 | Eliminate redundant full test runs via --gates-only and .verify_stamp.json cache |
+| [TC-474](task-cards/TC-474-auto-status-board.md) | Done | L1 | 2026-12-28 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md |
+| [TC-473](task-cards/TC-473-verify-gates-only-and-stamp-cache.md) | Done | L1 | 2026-12-28 | Eliminate redundant full test runs via --gates-only and .verify_stamp.json cache |
+| [TC-472](task-cards/TC-472-macho-pc32-addend-tail.md) | Done | L0 | 2026-12-28 | Fix Mach-O PC32 addend writeback for RIP-relative operands with trailing immediates |
 | [TC-471](task-cards/TC-471-enforce-python-startup-gate.md) | Done | L1 | 2026-12-28 | Enforce python>=3.10 startup gate in all tools entry points (sync matum ab8387f) |
 | [TC-470](task-cards/TC-470-python-min-version-sync.md) | Done | L0 | 2026-12-28 | Sync python min version >=3.10 from matum TC-0195 |
-| [TC-469](task-cards/TC-469-macho-bss-linkedit-overlap.md) | Confirmed | L0 | 2026-12-28 | Fix Mach-O __LINKEDIT vmaddr overlap with __DATA when __bss zerofill is present |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
-| 2026-12-28 | [SESSION-20261228-15](sessions/SESSION-20261228-15.md) |  |
-| 2026-12-28 | [SESSION-20261228-14](sessions/SESSION-20261228-14.md) |  |
-| 2026-12-28 | [SESSION-20261228-13](sessions/SESSION-20261228-13.md) | P30 Batch 3A draft — ADR-0279 linker script subset and --keep-section, TC-463 |
-| 2026-12-28 | [SESSION-20261228-12](sessions/SESSION-20261228-12.md) | Session Handoff — 2026-12-28 (12): Mach-O `__LINKEDIT` overlap with zerofill `__DATA` |
-| 2026-12-28 | [SESSION-20261228-11](sessions/SESSION-20261228-11.md) | TC-468 implementation — deferred COFF COMDAT merge (BUG-073, LARGEST single copy) |
+| 2026-12-28 | [SESSION-20261228-18](sessions/SESSION-20261228-18.md) |  |
+| 2026-12-28 | [SESSION-20261228-17](sessions/SESSION-20261228-17.md) |  |
+| 2026-12-28 | [SESSION-20261228-16](sessions/SESSION-20261228-16.md) | TC-472 (BUG-075) — Mach-O PC32 implicit addend writeback for trailing immediates |
+| 2026-12-28 | [SESSION-20261228-15](sessions/SESSION-20261228-15.md) | P30 Batch 3B draft — ADR-0280 Proposed and TC-464 Draft |
+| 2026-12-28 | [SESSION-20261228-14](sessions/SESSION-20261228-14.md) | P30 Batch 3A implementation — TC-463 linker script subset and --keep-section |

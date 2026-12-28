@@ -89,5 +89,5 @@ CMakeUserPresets.json
 /examples/boot64/boot64.img
 /examples/boot64/serial.out
 
-# Local verify.py code-fingerprint stamp (TC-472; machine-local, never tracked)
+# Local verify.py code-fingerprint stamp (TC-473; machine-local, never tracked)
 /.verify_stamp.json

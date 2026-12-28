@@ -592,11 +592,24 @@ static bool coff_merge_node(LinkImage *img, CoffPending *node) {
             continue;
         }
         const char *canon = coff_canon(sec->name, sec->flags);
-        if (link_sec_is_first(img, sec->name)) {
-            canon = sec->name;
-        }
         uint32_t align = coff_align(sec->flags);
-        int merged = link_section_find_or_add(img, canon, out_flags(canon), align, sec->bss);
+        int merged = -1;
+        if (img->script_mode) {
+            int routed = link_script_route(img, sec->name, canon);
+            if (routed >= 0) {
+                if (!link_script_claim(img, routed, out_flags(canon), align, sec->bss)) {
+                    ok = false;
+                    break;
+                }
+                merged = routed;
+            }
+        }
+        if (merged < 0) {
+            if (link_sec_keep_name(img, sec->name)) {
+                canon = sec->name;
+            }
+            merged = link_section_find_or_add(img, canon, out_flags(canon), align, sec->bss);
+        }
         sec->merged = merged;
         sec->base = link_align_up((uint32_t)img->secs[merged].size, align);
         if (!link_section_append(img, merged, sec->bss ? NULL : sec->bytes, sec->size, align)) {

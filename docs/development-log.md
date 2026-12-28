@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.533
+version: 0.534
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-28
@@ -9125,11 +9125,37 @@ Owner instruction on 2026-12-28: `ADR-0279` promoted `Proposed` → `Accepted` (
 and `TC-463` moved `Draft` → `Confirmed`, before any implementation code. Draft round
 committed as `adb4553f`; ADR index 1.252, status 2.349; implementation is next.
 
-## 2026-12-28 · Tri-repo closeout optimization — `--gates-only` and `.verify_stamp.json` (TC-472)
+## 2026-12-28 · P30 Batch 3A implementation — TC-463 (linker script subset + `--keep-section`)
 
-Added `--gates-only`, `--force`, and deterministic `.verify_stamp.json` code-fingerprint
-caching to `tools/verify.py`, ignored `/.verify_stamp.json` in `.gitignore`, and documented
-the two-phase closeout workflow in `AGENTS.md` (0.22 → 0.23), `docs/process/dev-test-playbook.md`
-(0.4 → 0.5) and `docs/zh-Hans/process/dev-test-playbook.md` (aligned 0.5). Logged two
-pre-existing Windows baseline failures (`BUG-075` `insn_tables_gen` missing `env_config.py`
-copy from `TC-471`, `BUG-076` `unit_python/test_pass_cli_replace_existing` `IO004`).
+- **Scope**: implemented `ADR-0279` in `src/link/link_script.c` (lexer/parser/AST, 64-bit
+  expression evaluator with `ALIGN`, constant-folded `ALIGN` validation, duplicate output
+  section rejection, script layout, flat-binary layout/build, `--keep-section` stem
+  validation and boundary helpers) plus hooks in `link_internal.h`, `link_image.c`,
+  `link_merge.c`, `link_elf.c`, `link_elf_out.c`, `link_bin.c`, `link_coff.c`, `link_pe.c`,
+  `link_main.c` (`-T`/`--script`, `--keep-section`, gating) and `src/diag_codes.def`
+  (`LK031`–`LK033`). `LinkOutSection` gains `vma`/`lma`; relocation and boundary resolution
+  are address-model-aware; without the new options all outputs stay byte-identical.
+- **Tests**: new `tests/unit/test_link_script.c` (104 checks, `TEST_MAIN`) and
+  `tests/link/script_e2e.py` (ELF64/ELF32 multi-segment VMA/LMA, flat binary, keep-section,
+  `LK004`/`LK008`/`LK009`/`LK010`/`LK031`/`LK032`/`LK033` negative paths); registered as
+  `test_link_script` and `link_script_e2e` in `tests/unit/CMakeLists.txt`,
+  `tests/CMakeLists.txt`, `tests/test-cases.cmake`; CTest 334 → 336.
+- **Fix**: `tests/check_insn_tables.py` `GEN_FILES` now copies `tools/env_config.py` (a
+  `TC-471` follow-on: the generator temp copy could not import `env_config`).
+- **Docs**: `design-linker.md` §24 (v0.32), `reference/tatum-link.md` (v0.3) + zh-Hans mirror,
+  generated `docs/diagnostics.md` (620 codes / 1802 call sites), generated
+  `docs/test-cases.md` (337 cases), `high-level-design.md` (v0.63), `development-status.md`
+  (v2.351), `plan/p30-toolchain-maturity-plan.md` (v0.6), `TC-463` (`Done`).
+- **Verification**: Debug/Release builds 0 warnings; `test_link_script` 104/104 and
+  `link_script_e2e` pass; `tools/verify.py --docs-only` 8/8; full Debug/Release CTest run on
+  the local macOS 11.7.11 host — only environment-limited failures remain: the four NASM
+  comparison cases need NASM 3.02 (local NASM is 2.15.05, whose COFF writer lacks symbol
+  types) and `unit_python` fails only under the sandbox's bulk-delete guard in parallel runs
+  (passes standalone, 507 cases).
+
+## 2026-12-28 · TC-472 (BUG-075) — Mach-O PC32 implicit addend writeback for trailing immediates
+
+- Fixed the Mach-O sibling of `BUG-054` reported by matum TC-0189 / MAC-09: `resolve_rip_fixes()` emitted `addend = field - 4 - tail`, but `src/lang_obj_macho.c` wrote only `r_address`/`r_info` into section bytes, and `src/link/link_macho.c` recovers `addend = field - 4` — losing `-tail`. RIP-relative operands with trailing immediate bytes (`add dword [rel value], 1`, `mov dword [rel value], 7`, `add dword [rel value], 100000`) wrote `value + tail` instead of `value`.
+- `src/lang_obj_macho.c` `macho_write()` now patches a per-section byte copy of 4-byte PC-relative `SIGNED`/`BRANCH` fields to `rel->addend + 4 = field - tail` (tail == 0 leaves existing bytes unchanged), with `OB002` range/bounds guard; macho64 and macho32 share the path. `docs/design-object-files.md` §8.3/§9.1 updated (v0.36); `docs/diagnostics.md` regenerated (1803/1803 call sites, 620 codes).
+- Red: `test_lang_obj` 3/936 checks failed (field 0 vs -1/-4/-4), `macho64_e2e` failed (`PC32 field 0, want -1`). Green: `test_lang_obj` 936/936, `macho64_e2e` 4 new fixtures (object field -1/-4/-4/0; macOS exit codes 211/114/7/210 = `(1235, 101234, 7, 1234) & 0xFF`), full Debug/Release CTest 336/336 with NASM 3.02 baseline. `BUG-075` registered; receipt written to `matum/.ai/inbox/`; inbox item deleted.
+- Commits earlier in the day: `323dd0ee` (TC-463, owner-authorized), `5499e908` (ADR-0280 Proposed + TC-464 Draft, owner-authorized). TC-472 left uncommitted pending authorization.

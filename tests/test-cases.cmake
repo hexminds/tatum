@@ -2445,6 +2445,22 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME test_link_script
+    GROUP "单元测试"
+    PURPOSE "验证 tatum-link 链接脚本解析、表达式求值、布局与 --keep-section（TC-463 / ADR-0279）：注释/数字/模式/赋值语法与 LK031、缺失或重复 ENTRY/SECTIONS、重复输出节、非法 ALIGN、除零与未定义符号 LK032、显式 VMA 对齐与 VMA/LMA 重叠 LK033、32 位溢出 LK008、脚本赋值与强符号冲突 LK004、--keep-section 词干净化与边界符号解析及词干冲突 LK032、脚本平二进制按 LMA 排布"
+    CONDITIONS "tests/unit/test_link_script.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的节与脚本文本，不依赖外部工具"
+    RESULTS "通过：全部检查通过；失败：解析、表达式、VMA/LMA、符号或诊断码与期望不符，多为脚本布局回归"
+)
+
+tatum_case_descr(
+    NAME link_script_e2e
+    GROUP "检查脚本"
+    PURPOSE "链接脚本与 --keep-section 端到端（TC-463 / ADR-0279）：用 tatum -f elf64/elf32/win64 现场汇编夹具并链接，逐字节核对高半 VMA 低 LMA 的每节 PT_LOAD、页同余文件偏移、节头顺序、入口与 VMA 重定位、ELF32 脚本、平二进制 AT() 空隙与 VMA 重定位、--keep-section 原名保留与 __start_/__stop_ 边界符号、两次链接一致及负例 LK031/LK032/LK033/LK008/LK009/LK010/LK004"
+    CONDITIONS "tests/link/script_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden 与诊断码断言，不设运行断言"
+    RESULTS "通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：ELF/二进制布局、重定位回填、边界符号或诊断码与期望不符"
+)
+
+tatum_case_descr(
     NAME link_coff_comdat_e2e
     GROUP "检查脚本"
     PURPOSE "COFF COMDAT 端到端（TC-462 / ADR-0278 D2）：用 tatum -f win64 汇编带 `section name(comdat=<选择>, leader=<符号>, assoc=<节>)` 声明的对象，交给 tatum-link 逐条核对 COFF COMDAT 选择规则 1-6——nodup 重复报 LK004（退出码 1）、any 丢弃重复段并保留第一份、same_size 同大小成功而不同大小报 LK004、exact 内容相同成功而内容不同报 LK004、largest 保留较大者、assoc 关联节随主 COMDAT 一起丢弃且内容只出现一次；另核对非 COMDAT 重复定义仍报 LK004 与同一输入两次链接逐字节一致"

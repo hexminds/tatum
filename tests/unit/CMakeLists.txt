@@ -31,8 +31,9 @@ set(TATUM_LINK_TEST_SOURCES
     ${PROJECT_SOURCE_DIR}/src/link/link_lib.c
     ${PROJECT_SOURCE_DIR}/src/link/link_mz.c
     ${PROJECT_SOURCE_DIR}/src/link/link_bin.c
-    ${PROJECT_SOURCE_DIR}/src/link/link_sha256.c)
-foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn test_link_macho test_link_macho_dyn test_link_omf test_link_bin)
+    ${PROJECT_SOURCE_DIR}/src/link/link_sha256.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_script.c)
+foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn test_link_macho test_link_macho_dyn test_link_omf test_link_bin test_link_script)
     add_executable(${t} ${t}.c ${TATUM_LINK_TEST_SOURCES})
     target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/link)
     target_link_libraries(${t} PRIVATE tatum_util)

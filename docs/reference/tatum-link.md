@@ -1,10 +1,10 @@
 ---
 title: tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
 doc_id: REF-LINK
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-28
 source_of_truth: false
 ---
 
@@ -31,6 +31,8 @@ tatum-link [options] object...
 | `--dynamic-linker <path>` | ELF interpreter path |
 | `--oformat <fmt>` | Output format; only `binary` (flat raw image) |
 | `--section-first <name>` | Place a section first, keeping its name (repeatable, binary output only) |
+| `-T`, `--script <file>` | Declarative linker script (static ELF64/ELF32 or `--oformat=binary` with ELF/COFF inputs; at most one) |
+| `--keep-section <name>` | Retain a named input section under its real name and synthesize `__start_<stem>`/`__stop_<stem>` boundaries (repeatable) |
 | `-g`, `--emit-symtab` | Emit `.debug_*` sections and `.symtab`/`.strtab` (static 64-bit ELF output only) |
 | `-h`, `--help` | Print usage and exit 0 |
 | `--version` | Print version and exit 0 |
@@ -83,7 +85,47 @@ The meaning of `-l <name>` depends on the target format:
 - `--section-first <name>` (repeatable) places the named section first and keeps its name; binary output only. Invalid elsewhere (`LK009`).
 - `binary` output does not accept `-l`, `--subsystem`, `--lma-base`, `--dynamic-linker` or `--emit-symtab` (`LK009`).
 
-### 3.5 `-g` / `--emit-symtab`
+### 3.5 `-T` / `--script` and `--keep-section`
+
+`-T <file>` selects a declarative layout subset (ADR-0279, [design-linker.md](../design-linker.md) §24):
+
+```text
+ENTRY(_start)
+SECTIONS {
+  . = 0x400000;
+  .text 0xFFFFFFFF80001000 : { *(.text) }
+  stack_top = . + 0x2000;
+  .rodata : { *(.rodata) }
+  .data AT(0x100000) : { *(.data) }
+  .bss : { *(.bss) }
+}
+```
+
+Supported: `ENTRY(sym)`, `SECTIONS` with per-output VMA, `AT(LMA)`, `ALIGN(N)`,
+first-match input patterns (`*(.text .text.* *)`), `.`/symbol assignments and
+64-bit unsigned expressions (`ALIGN`, unary `+/-`, `* / % + - << >> & ^ |`).
+Explicit VMAs must satisfy the effective alignment (`LK033`); VMA/LMA ranges
+must not overlap (`LK033`); unclaimed input sections fail with `LK032`.
+Script symbols are absolute (`SHN_ABS`), conflict with strong input definitions
+via `LK004`, and `-e` overrides `ENTRY`. Static ELF emits one `PT_LOAD` per
+non-empty output section with page-congruent file offsets; flat binary writes
+non-NOBITS sections by ascending LMA using VMA for relocations and symbols.
+
+Gating: `-T` requires static ELF64/ELF32 or `--oformat=binary` with ELF/COFF
+inputs, and rejects `-l`, `--dynamic-linker`, `-g`, `--lma-base`,
+`--section-first`, PE/Mach-O/OMF/KEX (`LK009`, exit 2). ELF output requires `-e`
+or `ENTRY` (`LK009`); binary entry stays optional.
+
+`--keep-section <name>` (repeatable, order-preserving) keeps an input section
+under its real name in flat binary or static ELF output and synthesizes
+`__start_<stem>` / `__stop_<stem>` boundary symbols on demand (PROVIDE
+semantics; stem drops a leading `.` and maps other non-`[A-Za-z0-9_]` to `_`,
+e.g. `.drivers` → `__start_drivers`/`__stop_drivers`). Two names sharing a stem
+report `LK032`. With `-T`, the script must route `*(<name>)` to an output
+section named `<name>` (`LK032`). `--keep-section` is rejected for PE/Mach-O/
+OMF/KEX and dynamic ELF (`LK009`).
+
+### 3.6 `-g` / `--emit-symtab`
 
 - Emits `.debug_*` sections and `.symtab`/`.strtab` in the output. Static 64-bit ELF output only — rejected for 32-bit, dynamic, non-ELF or `binary` output (`LK009`).
 
@@ -195,6 +237,9 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 | `LK028` | `.COM` constraint violated (multiple segments, or entry past 64 KiB) |
 | `LK029` | Static library cannot be opened or is not a valid archive |
 | `LK030` | Static library member does not match the target format |
+| `LK031` | Linker script cannot be opened or has a syntax error (path and line reported) |
+| `LK032` | Linker script semantic error (missing/duplicate commands, duplicate output section, bad expression/`ALIGN`, unclaimed input, mixed PROGBITS/NOBITS, keep-section routing or stem collision) |
+| `LK033` | Linker script layout conflict (misaligned explicit VMA, VMA/LMA overlap, backwards `. =`) |
 
 ## 6. Known limitations
 
@@ -203,6 +248,7 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 - PE: no ordinal imports, no delay loading; Mach-O: no lazy binding, no chained fixups, no arm64.
 - 16-bit OMF: no far commons, no 4 GByte segments, no DOS-extender output; 32-bit OMF: no `LOC=11` 48-bit pointers, no 16-bit sections in 32-bit modules.
 - ELF/Mach-O dynamic linking imports **functions only**; data and TLS symbol imports report `LK017`.
+- `-T` supports only the ADR-0279 subset: no `MEMORY`, `PROVIDE`, `KEEP()`, `SORT`, `ASSERT`, `ADDR`/`SIZEOF`, input-symbol expressions, GOT/PLT relocations or dynamic output.
 - The `--subsystem windows` GUI setting changes the header only; it does not provide a WinMain entry or any CRT startup.
 
 ## 7. References

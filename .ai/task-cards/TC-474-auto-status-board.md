@@ -1,5 +1,5 @@
 ---
-card_id: TC-473
+card_id: TC-474
 title: Replace manual development-status.md closeout with auto-generated .ai/STATUS.md
 level: L1
 status: Done
@@ -11,7 +11,7 @@ related_adr: []
 related_task: [matum TC-0198, atalanta TC-060]
 ---
 
-# TC-473 Auto-Generated `.ai/STATUS.md` & Zero-Manual-Status Daily Closeout
+# TC-474 Auto-Generated `.ai/STATUS.md` & Zero-Manual-Status Daily Closeout
 
 ## Goal
 
@@ -24,7 +24,7 @@ Eliminate the recurring time and token cost of manually trimming `docs/developme
    - `tools/check_context_budget.py`: add `.ai/STATUS.md` (6 KB cap) to `RULES`; switch `boot_files()` to read `.ai/STATUS.md` instead of `docs/development-status.md`.
    - `AGENTS.md`: update §2 startup reading and §9 closeout to use `.ai/STATUS.md` + latest `SESSION` and remove daily manual edits to `docs/development-status.md` / `docs/development-log.md` (keeping `AGENTS.md` <= 16 KB).
    - `docs/process/dev-test-playbook.md` and `docs/zh-Hans/process/dev-test-playbook.md`: update Stage 1 and Stage 6 closeout to use `.ai/STATUS.md` via `python tools/gen_ai_index.py`.
-   - `.ai/STATUS.md`, `.ai/task-cards/INDEX.md`, `.ai/sessions/SESSION-20261228-15.md`, `.ai/sessions/INDEX.md`: generated outputs and handoff.
+   - `.ai/STATUS.md`, `.ai/task-cards/INDEX.md`, `.ai/sessions/SESSION-20261228-18.md`, `.ai/sessions/INDEX.md`: generated outputs and handoff.
 2. **Approach**:
    - Keep `.ai/STATUS.md` bounded to counts + active non-Done cards + recent 5 cards + recent 5 sessions + Open bug IDs (~2 KB forever).
    - Keep `docs/development-status.md` intact as a milestone-level snapshot (updated only on milestone transitions, read on demand).
@@ -47,9 +47,9 @@ Eliminate the recurring time and token cost of manually trimming `docs/developme
 - `docs/process/dev-test-playbook.md`
 - `docs/zh-Hans/process/dev-test-playbook.md`
 - `.ai/STATUS.md`
-- `.ai/task-cards/TC-473-auto-status-board.md`
+- `.ai/task-cards/TC-474-auto-status-board.md`
 - `.ai/task-cards/INDEX.md`
-- `.ai/sessions/SESSION-20261228-15.md`
+- `.ai/sessions/SESSION-20261228-18.md`
 - `.ai/sessions/INDEX.md`
 
 ## Acceptance

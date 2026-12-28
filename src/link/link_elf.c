@@ -233,10 +233,11 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
         map[i].out = -1;
     }
 
-    /* --section-first（ADR-0246 D4）：需要真实节名时解析段名字符串表。 */
+    /* --section-first / --keep-section / -T / -g 需要真实节名时解析段名字符串表。 */
     const uint8_t *shstr = NULL;
     size_t shstr_size = 0;
-    if (img->n_section_first > 0) {
+    if (img->n_section_first > 0 || img->n_keep_section > 0 || img->script_mode ||
+        img->emit_debug) {
         uint16_t shstrndx = link_rd16(data + 50);
         if (shstrndx != 0 && shstrndx < shnum &&
             in_range(shoff, (size_t)shstrndx * shentsize + shentsize, len)) {
@@ -266,20 +267,29 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
             free(map);
             return false;
         }
-        const char *canon = elf_canon(sh);
-        const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
-        if (in_name && link_sec_is_first(img, in_name)) {
-            canon = in_name;
-        }
         uint32_t align = sh32_align(sh);
         if (align == 0) {
             align = 1;
         }
         bool bss = type == ELF_SHT_NOBITS;
-        int out = link_section_find_or_add(img, canon, sh32_flags(sh), align, bss);
+        const char *canon = elf_canon(sh);
+        const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
+        int out = -1;
+        if (img->script_mode) {
+            int routed = link_script_route(img, in_name, canon);
+            if (routed >= 0) {
+                if (!link_script_claim(img, routed, sh32_flags(sh), align, bss)) {
+                    free(map);
+                    return false;
+                }
+                out = routed;
+            }
+        }
         if (out < 0) {
-            free(map);
-            return false;
+            if (in_name && link_sec_keep_name(img, in_name)) {
+                canon = in_name;
+            }
+            out = link_section_find_or_add(img, canon, sh32_flags(sh), align, bss);
         }
         uint64_t base = link_align_up((uint32_t)img->secs[out].size, align);
         if (!link_section_append(img, out, bss ? NULL : data + sh32_off(sh), size, align)) {
@@ -591,17 +601,30 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len, LinkIm
             free(map);
             return false;
         }
-        const char *canon = elf_canon(sh);
-        const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
-        if (in_name && link_sec_is_first(img, in_name)) {
-            canon = in_name;
-        }
         uint32_t align = (uint32_t)sh_align(sh);
         if (align == 0) {
             align = 1;
         }
         bool bss = type == ELF_SHT_NOBITS;
-        int out = link_section_find_or_add(img, canon, (uint32_t)sh_flags(sh), align, bss);
+        const char *canon = elf_canon(sh);
+        const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
+        int out = -1;
+        if (img->script_mode) {
+            int routed = link_script_route(img, in_name, canon);
+            if (routed >= 0) {
+                if (!link_script_claim(img, routed, (uint32_t)sh_flags(sh), align, bss)) {
+                    free(map);
+                    return false;
+                }
+                out = routed;
+            }
+        }
+        if (out < 0) {
+            if (in_name && link_sec_keep_name(img, in_name)) {
+                canon = in_name;
+            }
+            out = link_section_find_or_add(img, canon, (uint32_t)sh_flags(sh), align, bss);
+        }
         if (out < 0) {
             free(map);
             return false;
