@@ -1073,3 +1073,13 @@
 - **Category**: Test/platform issue (`tests/unit_tests/__init__.py`).
 - **Symptom**: CTest `unit_python` fails in `TestGolden.test_pass_cli_replace_existing` with `tatum: error[IO004]: cannot write output file 'tests/golden/_temp_preexist_*.out'` (exit code 1).
 - **Status**: `Closed` (verified 2026-12-28, SESSION-20261228-21). Matches the transient parallel-CTest `IO004` already characterized in `.ai/handoff-practices.md` (re-run the case solo before suspecting product code; solo re-run passed). The clean-tree TC-475 T3 run passed full Debug/Release 337/337 including this case, and the targeted `unit_python` run on `55690a58` Debug passes. No product-code defect; no code change.
+
+## BUG-078 `bits 16` legacy-SSE rows emit the wrong `66` operand-size prefix (`rdrand`/`rdseed`/`movbe`, ...)
+
+- **Date**: 2026-12-29
+- **Category**: Product bug (assembler; legacy-SSE prefix emission in `emit_legacy_modrm`).
+- **Symptom**: in `bits 16`, `rdrand ax` assembles to `66 0f c7 f0` while NASM 3.02 emits `0f c7 f0`, and `rdrand eax` assembles to `0f c7 f0` while NASM emits `66 0f c7 f0` (same inversion for `rdseed`; `movbe ax, [bx]` → tatum `66 0f 38 f0 07` vs NASM `0f 38 f0 07`; `movbe eax, [ebx]` → tatum `67 0f 38 f0 03` vs NASM `67 66 0f 38 f0 03`). `bits 32` and `bits 64` agree with NASM for all of these.
+- **Trigger**: any legacy-SSE row (`SSE.66`/`SSE.NP`/...) assembled in `bits 16` where the `66` byte selects operand size instead of being a mandatory SSE prefix.
+- **Root Cause**: `emit_legacy_modrm()` (`src/lang_asm_encode_legacy.c:646-654`) writes the forced `pp` prefix byte unconditionally; `tools/insns.dat:1715-1720` models `rdrand`/`rdseed` `r16` as `SSE.66` and `r32` as `SSE.NP`, so in 16-bit mode the operand-size prefix is inverted instead of being decided by `want_size_prefix()`.
+- **Status**: `Open` — confirmed 2026-12-29 during `ADR-0290`/`TC-483` scoping; out of Phase 8 scope (executor work). No fix card yet.
+- **Lesson**: when verifying new instruction fixtures in `bits 16`, compare tatum bytes with NASM 3.02; do not assume `SSE.66`/`SSE.NP` rows are mode-aware.

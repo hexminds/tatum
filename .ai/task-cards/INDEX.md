@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 481 张：Done 481。
+> 收录 482 张：Done 481、Draft 1。
 
 ## By Status
 
@@ -491,3 +491,9 @@
 | TC-480 | Headless C11 embedding API Phase 5 (real-mode arithmetic, rotates, string/REP and loop completion with #DE delivery) | L2 | 2026-12-29 | [TC-480-headless-c11-embedding-api-phase5.md](TC-480-headless-c11-embedding-api-phase5.md) |
 | TC-481 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-481-headless-c11-embedding-api-phase6.md](TC-481-headless-c11-embedding-api-phase6.md) |
 | TC-482 | Headless C11 embedding API Phase 7 (386/486/686 bit-manipulation, conditional and exchange integer groups with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-482-headless-c11-embedding-api-phase7.md](TC-482-headless-c11-embedding-api-phase7.md) |
+
+### Draft（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-483 | Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-483-headless-c11-embedding-api-phase8.md](TC-483-headless-c11-embedding-api-phase8.md) |

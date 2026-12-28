@@ -5,10 +5,10 @@
 
 ## Overview
 
-- **Task cards**: 481 (Done 481)
-- **Sessions**: 479 (latest: [SESSION-20261229-21](sessions/SESSION-20261229-21.md))
-- **ADRs**: 289
-- **Open bugs**: 0 (none)
+- **Task cards**: 482 (Done 481, Draft 1)
+- **Sessions**: 480 (latest: [SESSION-20261229-22](sessions/SESSION-20261229-22.md))
+- **ADRs**: 290
+- **Open bugs**: 1 (BUG-078)
 
 ## Active Task Cards
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-483](task-cards/TC-483-headless-c11-embedding-api-phase8.md) | Draft | L2 | 2026-12-29 | Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating) |
 | [TC-482](task-cards/TC-482-headless-c11-embedding-api-phase7.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 7 (386/486/686 bit-manipulation, conditional and exchange integer groups with per-instruction CPU profile gating) |
 | [TC-481](task-cards/TC-481-headless-c11-embedding-api-phase6.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) |
 | [TC-480](task-cards/TC-480-headless-c11-embedding-api-phase5.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 5 (real-mode arithmetic, rotates, string/REP and loop completion with #DE delivery) |
 | [TC-479](task-cards/TC-479-headless-c11-embedding-api-phase4.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 4 (real-mode #UD delivery, flag/segment instructions and integer ALU completion) |
-| [TC-478](task-cards/TC-478-headless-c11-embedding-api-phase3.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 3 (port I/O hooks, real-mode traps, IRQ injection, counters and state snapshot) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-22](sessions/SESSION-20261229-22.md) | Embedding API Phase 8 scoping — ADR-0290 draft + TC-483 card |
 | 2026-12-29 | [SESSION-20261229-21](sessions/SESSION-20261229-21.md) | Embedding API Phase 7 implementation — TC-482 Slices A–C (conditional, bit-manipulation and exchang… |
 | 2026-12-29 | [SESSION-20261229-20](sessions/SESSION-20261229-20.md) | Embedding API Phase 7 scoping — ADR-0289 draft + TC-482 card |
 | 2026-12-29 | [SESSION-20261229-19](sessions/SESSION-20261229-19.md) | Embedding API Phase 6 implementation — TC-481 Slices A–C (186/386 integer forms and per-instruction… |
 | 2026-12-29 | [SESSION-20261229-18](sessions/SESSION-20261229-18.md) | Embedding API Phase 6 scoping — ADR-0288 draft + TC-481 card |
-| 2026-12-29 | [SESSION-20261229-17](sessions/SESSION-20261229-17.md) | Embedding API Phase 5 implementation — Slices A–D (TC-480 / ADR-0287) |
