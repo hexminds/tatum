@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.14
+version: 0.15
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -30,6 +30,8 @@ TC-478（ADR-0285）在同一引擎上增加嵌入 Phase 3 能力：宿主端口
 TC-479（ADR-0286）在同一引擎上增加嵌入 Phase 4 能力：整数 ALU 补全（`AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`、`SHL`/`SHR`/`SAR`、`LEA`、group-1 立即数）、`PUSHF`/`POPF`、`INTO`、段寄存器 `MOV`/`PUSH`/`POP`，以及经 IVT 向量 6 的实模式 `#UD` 投递与新增结果码 `EXEC_ERR_FAULT`（§2.7、§6.5）。
 
 TC-480（ADR-0287）在同一引擎上增加嵌入 Phase 5 能力：`ADC`/`SBB`/`XCHG`、带可移植 128 位辅助函数的 `MUL`/`IMUL`/`DIV`/`IDIV` 与 `#DE`（`EXEC_ERR_DIVIDE = 9`，段式 16 位经 IVT 向量 0 投递并返回 `EXEC_ERR_FAULT`）、`CBW`/`CWD`/`CWDE`/`CDQ`/`CDQE`/`CQO`、`CLC`/`STC`/`CMC`、循环移位（`ROL`/`ROR`/`RCL`/`RCR`）、带 `REP`/`REPE`/`REPNE` 的字符串指令与 `CLD`/`STD`、`LOOP`/`LOOPE`/`LOOPNE`/`JCXZ`/`JECXZ`/`JRCXZ` 以及 `RET imm16`；单步写日志容量由 256 字节提升到 4096 字节（§2.8、§6.6）。
+
+TC-481（ADR-0288）在同一引擎上增加嵌入 Phase 6 能力：8086 基线补充项 `LAHF`/`SAHF`/`XLAT`、186/386 整数形式 `PUSHA`/`POPA`（仅 16/32 位）、`PUSH imm`、`ENTER`/`LEAVE`、二/三操作数 `IMUL` 与 `MOVZX`/`MOVSX`，以及按指令 CPU 配置门控（186 形式要求 `i80186`，386 形式要求 `i386`，`CPUID` 的 `i486` 检查并入同一辅助宏）（§2.9、§6.7）。
 
 ### 1.2 明确不做
 
@@ -105,7 +107,7 @@ TC-480（ADR-0287）在同一引擎上增加嵌入 Phase 5 能力：`ADC`/`SBB`/
 - **`PUSHF`/`POPF`**（`9C`/`9D`）：栈槽为 `md.stack_w`（16 位模式或带 `66` 时为 2，32 位为 4，64 位为 8）；`PUSHF` 压入零扩展的 16 位 `FLAGS`；`POPF` 将弹出的低 16 位写入 `FLAGS`（包含 `IF`/`TF`/`DF` 在内的全部 16 个建模位，无特权检查）并使 `SP` 前进一个栈槽。周期 = `1 + 槽宽`。
 - **`INTO`**（`CE`）：`OF=0` 为单字节空操作；64 位模式下该操作码非法（`EXEC_ERR_UNSUPPORTED`，零状态变化）；`OF=1` 时经共享的 `int_deliver` 辅助函数按 `INT 4` 处理（先查陷阱回调 `EXEC_TRAP_INT` 向量 4，否则段式 16 位 IVT 帧压入下一条 `IP`，再否则不支持）。
 - **段寄存器**：`8C /r`（`MOV r/m16, Sreg`）与 `8E /r`（`MOV Sreg, r/m16`）无论 `66`/`REX.W` 都固定 16 位操作数；`8C` 接受 reg 0..3，`8E` 接受 ES/SS/DS（reg 1 加载 CS 不支持），FS/GS/保留 reg 字段返回 `EXEC_ERR_UNSUPPORTED`。`PUSH ES/CS/SS/DS`（`06/0E/16/1E`）与 `POP ES/SS/DS`（`07/17/1F`）仅存在于 16/32 位模式（64 位返回 `EXEC_ERR_UNSUPPORTED`）；压栈/出栈按 `md.stack_w` 零扩展的 16 位段值处理，加载 `SS` 不建模单指令中断影子。FS/GS 形式仍不在范围。
-- **实模式 `#UD` 投递**（`EXEC_ERR_FAULT = 8`、`TATUM_EMBED_EXEC_FAULT`）：两处 `#UD` 站点（模式基线配置门控与 `CPUID` 的 `i486` 门控）都走 `raise_ud(c, snap_ip, &new_ip)`。段式 16 位模式下经 IVT 向量 6 投递（`FLAGS`/`CS`/出错指令起始 `snap_ip` 压入 `SS` 栈，清 `IF`/`TF`，从 `IVT[6]` 装载 `IP`/`CS`），忽略 `IF` 且从不查询陷阱回调；该步返回 `EXEC_ERR_FAULT`，将 6 个帧字节按首次触达顺序提交给写回调，`insn_count`/`cycle_count` 不变。平坦与 32/64 位模式保持 `EXEC_ERR_UD` 且零状态变化。栈越界返回 `EXEC_ERR_MEM_RANGE` 并完整回滚、不触发回调；白名单外操作码与非法形式不投递。
+- **实模式 `#UD` 投递**（`EXEC_ERR_FAULT = 8`、`TATUM_EMBED_EXEC_FAULT`）：全部 `#UD` 站点（模式基线配置门控、`CPUID` 的 `i486` 门控与 Phase 6 按指令门控，§2.9）都走 `raise_ud(c, snap_ip, &new_ip)`。段式 16 位模式下经 IVT 向量 6 投递（`FLAGS`/`CS`/出错指令起始 `snap_ip` 压入 `SS` 栈，清 `IF`/`TF`，从 `IVT[6]` 装载 `IP`/`CS`），忽略 `IF` 且从不查询陷阱回调；该步返回 `EXEC_ERR_FAULT`，将 6 个帧字节按首次触达顺序提交给写回调，`insn_count`/`cycle_count` 不变。平坦与 32/64 位模式保持 `EXEC_ERR_UD` 且零状态变化。栈越界返回 `EXEC_ERR_MEM_RANGE` 并完整回滚、不触发回调；白名单外操作码与非法形式不投递。
 
 ### 2.8 Phase 5 指令语义（TC-480 / ADR-0287）
 
@@ -115,6 +117,16 @@ TC-480（ADR-0287）在同一引擎上增加嵌入 Phase 5 能力：`ADC`/`SBB`/
 - **循环移位**：`C0/C1`、`D0/D1`、`D2/D3` 的 `/0..3` 实现 `ROL`/`ROR`/`RCL`/`RCR`；计数先按 5 位掩码（64 位为 6 位），`RCL`/`RCR` 再对 `(操作数位数 + 1)` 取模。计数为 0 时数值与标志不变（目的操作数仍被访问）；`CF` 为最后移出位，`SF`/`ZF`/`AF`/`PF` 不变，`OF` 仅在计数为 1 时更新（`ROL`/`RCL`：`MSB(result) ^ CF`；`ROR`/`RCR`：`MSB(result) ^ MSB-1(result)`）。`/6` 与 `REX.R` 仍不支持。
 - **字符串与 `REP`**：`F2`/`F3` 前缀在所有模式（含 16 位）解析，后出现者生效，且仅对 `A4..A7`/`AA..AF` 合法；其他操作码带 REP 返回 `EXEC_ERR_UNSUPPORTED` 且零状态变化。`CLD`/`STD` 切换 `DF`；`MOVS`/`CMPS`/`STOS`/`LODS`/`SCAS` 使用模式地址宽度（`SI`/`DI`/`CX` 16/32/64）、操作数宽度（`md.width`，字节形式为 1），源为 `DS`（段式 16 位可被段超越覆盖）、目的为 `ES`，按操作数宽度前进/后退。非 `REP` 形式无论 `CX` 为何都执行一次；`REP` 计数为 0 时不访存；`F3` 对 `CMPS`/`SCAS` 在 `ZF=1` 时重复，`F2` 在 `ZF=0` 时重复，`MOVS`/`STOS`/`LODS` 无条件重复。`CMPS`/`SCAS` 每次比较设置标志，其余字符串指令不改标志。一条 `REP` 指令计为一条指令，周期为 `1 + 数据字节数`；写日志容量为 4096 字节（4000 字节的 `rep stosw` 可通过，4097 字节及以上以 `EXEC_ERR_UNSUPPORTED` 失败并完整回滚）。
 - **循环与 `RET imm16`**：`E0`/`E1`/`E2`（`LOOPNE`/`LOOPE`/`LOOP`）不改标志地递减模式宽度计数器，新计数非零时按 `rel8` 分支（`E0`/`E1` 还分别要求 `ZF=0`/`ZF=1`）；`E3`（`JCXZ`/`JECXZ`/`JRCXZ`）在计数器为零时按 `rel8` 分支且不修改计数器；`C2` 按 `md.stack_w` 弹出返回地址并把零扩展的 `imm16` 加到 `SP`；`RETF`（`CB`/`CA`）仍不支持。
+
+### 2.9 Phase 6 指令语义（TC-481 / ADR-0288）
+
+- **8086 基线补充项**：`LAHF`（`9F`）把 `AH` 写为 `SF:ZF:0:AF:0:PF:1:CF`（位 7 `SF`、位 6 `ZF`、位 5 `0`、位 4 `AF`、位 3 `0`、位 2 `PF`、位 1 `1`、位 0 `CF`），忽略 `REX`；`SAHF`（`9E`）从 `AH[7,6,4,2,0]` 载入 `SF`/`ZF`/`AF`/`PF`/`CF`，`OF`/`TF`/`IF`/`DF` 不变；`XLAT`/`XLATB`（`D7`）按模式地址宽度读取 `AL = [seg:BX/EBX/RBX + AL]`（16 位偏移回绕，默认 `DS`，段式 16 位支持段超越前缀；平坦/32/64 位以计算出的偏移作为线性地址），计 1 个数据字节。三者对所有模式（含 64 位）都是基线（无 `LAHF_LM` 门控），不改其他标志。
+- **`PUSHA`/`POPA`**（`60`/`61`）：仅 16/32 位模式；64 位返回 `EXEC_ERR_UNSUPPORTED` 且零状态变化。操作数宽度 `md.width`（16 位或带 `66` 为 2，否则 4），栈槽 `md.stack_w`，栈指针宽度 `sp_w = md.bits == 16 ? 2 : 8`（16 位回绕）。`PUSHA` 依次压入 `AX`/`EAX`、`CX`/`ECX`、`DX`/`EDX`、`BX`/`EBX`、原始 `SP`/`ESP`（指令前取值）、`BP`/`EBP`、`SI`/`ESI`、`DI`/`EDI`；`POPA` 依次弹出 `DI`、`SI`、`BP`，丢弃 `SP` 槽，再弹 `BX`、`DX`、`CX`、`AX`。标志不变；8 个槽（`8 × md.stack_w` 数据字节）经写日志记录。
+- **`PUSH imm`**（`6A ib`、`68 iw/id`）：`6A` 读 1 字节；`68` 在 `md.width == 2` 时读 2 字节，否则读 4 字节（64 位模式符号扩展到 64 位）；数值符号扩展到 `md.stack_w` 后按 `md.stack_w` 压栈。标志不变。
+- **`ENTER`/`LEAVE`**（`C8 iw ib` / `C9`）：帧宽度为 `md.stack_w`（64 位模式为 8，带 `66` 为 2）。`ENTER`：`alloc = imm16`，`level = imm8 & 31`；压入 `BP`/`EBP`/`RBP`；`frame_temp = SP`；若 `level > 0`，重复 `level - 1` 次 `BP = (BP - md.stack_w)`（按帧宽度掩码）并压入 `BP` 处的 `md.stack_w` 字节值（段式 16 位经 `SS` 相对栈辅助函数），然后压入 `frame_temp`；置 `BP = frame_temp`；`SP -= alloc`（16 位回绕）。最坏情况 `level == 31` 写 `(1 + 30 + 1) × 8 = 256` 字节，在 4096 字节写日志内。`LEAVE`：`SP := BP`，弹出 `md.stack_w` 字节到 `BP`，`SP += md.stack_w`。标志不变。
+- **二/三操作数 `IMUL`**（`0F AF /r`、`69 iw/id`、`6B ib`）：目的 `rm.reg` 按 `md.width`（2/4/8，无 8 位形式）接收有符号乘积低半部；`69` 在 `md.width == 2` 时读 2 字节立即数，否则读 4 字节（64 位模式符号扩展到 64 位），`6B` 读 1 字节并符号扩展到 `md.width`。完整有符号乘积放不进 `md.width`（高半部不是低半部的符号扩展）时 `CF = OF = 1`；`SF`/`ZF`/`AF`/`PF` 不变。64 位乘积使用 `mul_s64`，16/32 位使用 `int64_t`。
+- **`MOVZX`/`MOVSX`**（`0F B6/B7/BE/BF`）：目的 `rm.reg` 按 `md.width`（16、32 或 `REX.W` 64；`66` 选 16）；源宽度固定为 1（`B6`/`BE`）或 2（`B7`/`BF`），与 `md.width` 无关；寄存器源遵循常规 8 位寄存器组规则（无 `REX` 时 `AH`–`BH`，有 `REX` 时 `R8B`–`R15B`）；`B6`/`B7` 零扩展，`BE`/`BF` 符号扩展；标志不变。16 位 `0F` 拒绝收窄，使这五个操作码在 16 位模式也能译码。
+- **按指令 CPU 配置门控**（`exec_step_core` 中的 `GATE_FEAT` 宏，ADR-0288 D4）：`60`/`61`/`68`/`6A`/`69`/`6B`/`C8`/`C9` 要求 `CPU_FEAT_I80186`；`0F AF`/`0F B6`/`0F B7`/`0F BE`/`0F BF` 要求 `CPU_FEAT_I386`；`9E`/`9F`/`D7` 只需模式基线。门控在取到操作码（以及 `0F` 第二字节）之后、读取 ModRM/立即数与操作数访存之前执行：操作码字节本身截断仍返回 `EXEC_ERR_TRUNCATED`，而过旧配置下缺失的 ModRM/立即数字节会返回 `#UD`/`EXEC_ERR_UD`（或投递向量 6 帧）；64 位模式下非法的 `60`/`61` 在门控之前返回 `EXEC_ERR_UNSUPPORTED`。`CPUID` 的 `i486` 检查使用同一宏。`profile == NULL` 或 `"all"` 时不做门控。
 
 ## 3. 寄存器模型
 
@@ -142,7 +154,9 @@ TC-480（ADR-0287）在同一引擎上增加嵌入 Phase 5 能力：`ADC`/`SBB`/
 - `NOT`：不改任何标志。`NEG`：标志同 `SUB 0 - operand`，`CF = (operand != 0)`。
 - `SHL` / `SHR` / `SAR`：`CF` 为最后移出位，`SF`/`ZF`/`PF` 随结果，`AF` 不变；`OF` 仅在计数为 1 时更新（`SHL`：`MSB(result) ^ CF`，`SHR`：`MSB(original)`，`SAR`：0）；掩码后计数为 0 时数值与标志都不变（SDM Vol.2 `SAL`/`SAR`/`SHL`/`SHR` 页）。
 - `ROL` / `ROR` / `RCL` / `RCR`：`CF` 为最后移出位，`SF`/`ZF`/`AF`/`PF` 不变；`OF` 仅在计数为 1 时更新（`ROL`/`RCL`：`MSB(result) ^ CF`，`ROR`/`RCR`：`MSB(result) ^ MSB-1(result)`）；掩码/取模后计数为 0 时数值与标志都不变（§2.8）。
-- `MUL` / `IMUL`：`CF=OF` 表示低半部溢出（无符号：高半部非零；有符号：高半部不是低半部的符号扩展）；`SF`/`ZF`/`AF`/`PF` 不变。`DIV` / `IDIV`：成功时标志不变；`#DE` 触发向量 0。
+- `MUL` / `IMUL`：`CF=OF` 表示低半部溢出（无符号：高半部非零；有符号：高半部不是低半部的符号扩展）；`SF`/`ZF`/`AF`/`PF` 不变。`DIV` / `IDIV`：成功时标志不变；`#DE` 触发向量 0。二/三操作数 `IMUL`（`0F AF`、`69`、`6B`）按 `md.width` 的有符号乘积遵循同一 `CF`/`OF` 规则，且 `SF`/`ZF`/`AF`/`PF` 不变（§2.9）。
+- `LAHF`：不改标志，把固定模式 `SF:ZF:0:AF:0:PF:1:CF` 写入 `AH`。`SAHF`：仅从 `AH` 载入 `SF`/`ZF`/`AF`/`PF`/`CF`；`OF`/`TF`/`IF`/`DF` 不变。
+- `XLAT`/`XLATB`、`PUSHA`/`POPA`、`PUSH imm`、`ENTER`/`LEAVE`、`MOVZX`/`MOVSX`：不改标志。
 - `CLC` / `STC` / `CMC` 只改 `CF`；`CLD` / `STD` 只改 `DF`；`STI` / `CLI` 只改 `IF`。
 - `CMPS` / `SCAS`：标志同两操作数做 `SUB`（`REP` 下取最后一次比较）；`MOVS` / `STOS` / `LODS` 不改标志。
 - `LEA`、`PUSHF`、段寄存器 `MOV`/`PUSH`/`POP`、`OF=0` 的 `INTO`：不改标志；`POPF` 从栈恢复全部 16 位；`OF=1` 的 `INTO` 在 IVT 投递时与 `INT` 一样清 `IF`/`TF`。
@@ -202,6 +216,14 @@ TC-480（ADR-0287）在同一引擎上增加嵌入 Phase 5 能力：`ADC`/`SBB`/
 | `LOOP` / `LOOPE` / `LOOPNE` | `E2` / `E1` / `E0` | 模式宽度计数器；`rel8` | 不变 |
 | `JCXZ` / `JECXZ` / `JRCXZ` | `E3` | 模式宽度计数器；`rel8` | 不变 |
 | `RET imm16` | `C2 iw` | 栈槽 2/4/8 字节；`SP += imm16` | 不变 |
+| `LAHF` / `SAHF` | `9F` / `9E` | 全模式；`AH = SF:ZF:0:AF:0:PF:1:CF` / 从 `AH` 载入五个标志 | 不变 / SF,ZF,AF,PF,CF |
+| `XLAT`/`XLATB` | `D7` | `AL = [seg:BX/EBX/RBX + AL]`；段式 16 位支持超越 | 不变 |
+| `PUSHA` / `POPA` | `60` / `61` | 仅 16/32 位；64 位 `EXEC_ERR_UNSUPPORTED`；`66` 选 16 位 | 不变 |
+| `PUSH imm` | `6A ib`, `68 iw/id` | 186；符号扩展到栈槽宽度 | 不变 |
+| `ENTER` / `LEAVE` | `C8 iw ib` / `C9` | 186；嵌套层级 `imm8 & 31`；帧宽度 = 栈槽 | 不变 |
+| `IMUL r, r/m` | `0F AF /r` | 386；有符号乘积，无 8 位形式 | 按 §4 |
+| `IMUL r, r/m, imm` | `69 iw/id`, `6B ib` | 186；有符号乘积，无 8 位形式 | 按 §4 |
+| `MOVZX` / `MOVSX` | `0F B6/B7/BE/BF` | 386；目的 `md.width`，源 8/16 位 | 不变 |
 
 ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`、`[BP+DI]`、`[SI]`、`[DI]`、`[BP]`、`[BX]`），disp8/disp16 有符号扩展；mod=11 为寄存器直接寻址。不支持 SIB、REX、前缀、立即数扩展与 32/64 位寻址。**（TC-160 已扩展：见 §6.2；本段描述的是 TC-159 的 16 位子集，作为历史记录保留。）**
 
@@ -221,7 +243,7 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 
 ### 6.3 CPU 配置门控与 `CPUID`（TC-477 / ADR-0284）
 
-- `ExecCpu.profile`（`NULL` 表示不受限）按 `CpuDef.feat` 对每个白名单步做门控：每条指令都要求模式基线（16 位 `i8086`、32 位 `i386`、64 位 `x86-64`），当前白名单唯一的非基线指令是 `CPUID`（`0F A2`），要求 `i486`（对应 `tools/insns.dat:2603`）。检查失败在任何状态变更前返回 `EXEC_ERR_UD`（`TATUM_EMBED_EXEC_UD = 6`）；`exec_result_message(EXEC_ERR_UD)` 返回 `undefined instruction for configured CPU profile`。
+- `ExecCpu.profile`（`NULL` 表示不受限）按 `CpuDef.feat` 对每个白名单步做门控：每条指令都要求模式基线（16 位 `i8086`、32 位 `i386`、64 位 `x86-64`）；非基线指令通过 `GATE_FEAT` 检查各自的键（`CPUID` -> `i486`；Phase 6 形式 -> `i80186`/`i386`，§6.7；与 `tools/insns.dat` 一致）。检查失败在任何状态变更前返回 `EXEC_ERR_UD`（`TATUM_EMBED_EXEC_UD = 6`）（段式 16 位模式经向量 6 投递并返回 `EXEC_ERR_FAULT`，§2.7）；`exec_result_message(EXEC_ERR_UD)` 返回 `undefined instruction for configured CPU profile`。
 - `CPUID` 消耗 2 字节，按输入 `EAX`/`ECX` 写入完整 32 位 `EAX`/`EBX`/`ECX`/`EDX`（16 位实模式同样写完整 32 位），不改标志。无配置时所有叶返回全零。有配置时，叶 0 在存在任意叶 7 特性位时返回最大基本叶 `7`（否则 `1`），厂商串取自 `CpuDef.vendor`（`GenuineIntel`/`AuthenticAMD`/`TatumGeneric`）；叶 1 返回确定性签名 `(family << 8) | (model << 4) | stepping` 与特性位；叶 7 子叶 0 返回 D4 特性位（其他子叶为零）；`0x80000000` 返回 `0x80000001`；`0x80000001` 返回扩展位；其他叶返回零（ADR-0284 D4）。
 - `CpuDef` 增加 `unsigned char vendor`（`0` generic、`1` intel、`2` amd），由 `tools/cpus.dat` 生成；ISA 级条目的 vendor 为 `0`。`src/lang_cpu_tables.h`/`.c` 由 `tools/gen_cpu_tables.py` 重新生成。
 
@@ -244,6 +266,13 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 - 接受 group-1 `/2` `/3`（`ADC`/`SBB`）与 `F6/F7 /4..7`（`MUL`/`IMUL`/`DIV`/`IDIV`）；opcode 扩展 group 上的 `REX.R` 与循环移位 `/6` 仍不支持且零状态变化。
 - `#DE` 走共享的 `raise_fault(c, 0, snap_ip, ...)` 路径：段式 16 位投递向量 0 并返回 `EXEC_ERR_FAULT`；其他模式返回 `EXEC_ERR_DIVIDE`（`9`）。`exec_result_message(EXEC_ERR_DIVIDE)` 返回 `divide error (no real-mode IVT delivery)`。
 - `F2`/`F3` 前缀解析覆盖全模式；非字符串指令带 REP 与 `F0` LOCK 仍不支持。写日志容量为 4096 字节（`EXEC_STEP_WRITE_CAP`）。
+
+### 6.7 Phase 6 指令（TC-481 / ADR-0288）
+
+- 操作码与语义取自 SDM Vol.2 的 `LAHF`/`SAHF`/`XLAT`/`PUSHA`/`POPA`/`PUSH`/`ENTER`/`LEAVE`/`IMUL`/`MOVZX`/`MOVSX` 页；`LAHF` 为 `9F`，`SAHF` 为 `9E`。
+- `LAHF`/`SAHF`/`XLAT` 在所有模式下都是 8086 基线（无额外配置键；64 位 `LAHF`/`SAHF` 假定存在 `LAHF_LM`，`tools/cpus.dat` 中所有 x86-64 配置都满足）。`PUSHA`/`POPA` 仅存在于 16/32 位模式；64 位模式下 `60`/`61` 返回 `EXEC_ERR_UNSUPPORTED`。
+- 186/386 形式复用既有 `CpuDef` 键而不新增：`CPU_FEAT_I80186` 对应 `60`/`61`/`68`/`6A`/`69`/`6B`/`C8`/`C9`，`CPU_FEAT_I386` 对应 `0F AF`/`0F B6`/`0F B7`/`0F BE`/`0F BF`（`tools/cpus.dat` 已把 `i80186` 建模为 `i286`/`i386` 的父级）。`8086` 配置下所有 186/386 形式触发 `#UD`；`80186`/`i286` 配置下 186 形式可执行、386 形式触发 `#UD`；`i386` 及更新配置接受全部形式。
+- 门控时机与优先级：`GATE_FEAT` 在取到操作码（以及 `0F` 第二字节）之后、`DECODE_RM`/立即数读取之前执行；操作码字节缺失返回 `EXEC_ERR_TRUNCATED`，而过旧配置下缺失的 ModRM/立即数字节与操作数访存边界不会被触及，该步返回 `#UD`/`EXEC_ERR_UD`（段式 16 位模式投递向量 6 并返回 `EXEC_ERR_FAULT`）。`CPUID` 的 `i486` 检查使用同一辅助宏。
 
 ## 7. 未支持指令与诊断口径
 
@@ -300,6 +329,7 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 | C 单测 `test_exec` / `test_tatum_embed` | 端口 I/O 钩子与宽度/拒绝、陷阱覆盖与 IVT 帧/`IRET`/`STI`/`CLI`/`SYSCALL`、`inject_irq` 掩码/唤醒/回滚、全模式 halted、确定性计数、状态快照与 `struct_size` 前缀 | ADR-0285 D2–D5 + SDM Vol.1 §6.4 / Vol.2 指令页 + 手工推导 |
 | C 单测 `test_exec` / `test_tatum_embed` | 整数 ALU 补全（`AND`/`OR`/`XOR`/`TEST`/`NOT`/`NEG`、移位、`LEA`、group-1）、`PUSHF`/`POPF`、`INTO`、段寄存器 `MOV`/`PUSH`/`POP`、实模式 `#UD` 投递与 `EXEC_ERR_FAULT` | ADR-0286 D1–D4 + SDM Vol.2 指令页 + NASM 3.02 字节核对 + 手工推导 |
 | C 单测 `test_exec` / `test_tatum_embed` | Phase 5：`ADC`/`SBB`/`XCHG`、带可移植 128 位辅助函数的 `MUL`/`IMUL`/`DIV`/`IDIV` 与 `#DE`（平坦 + 段式向量 0）、`98`/`99`、`CLC`/`STC`/`CMC`、循环移位、带 `REP`/`DF` 的字符串指令与 4096 字节写日志上限、`LOOPcc`/`JCXZ`、`RET imm16` | ADR-0287 D1–D4 + SDM Vol.2 指令页 + NASM 3.02 字节核对 + 手工推导 |
+| C 单测 `test_exec` / `test_tatum_embed` | Phase 6：`LAHF`/`SAHF`/`XLAT`、`PUSHA`/`POPA`（16/32 位与 64 位拒收）、`PUSH imm`、`ENTER` 层级 0/1/2、`LEAVE`、二/三操作数 `IMUL`、`MOVZX`/`MOVSX`、按指令配置门控（`i80186`/`i386`）与截断优先级、段式向量 6 投递 | ADR-0288 D1–D4 + SDM Vol.2 指令页 + NASM 3.02 字节核对 + 手工推导 |
 | Python 黑盒 `unit_tests_dbg.py` | `R`/`T` 既有用例、`G` 到 HLT、断点与 DB013 步数上限 | 逐行 stdout + stderr 码 + rc |
 | 回归 | Debug/Release 全量 CTest、`tatum` 全部 Golden、诊断码门禁 | 零变化 |
 
@@ -314,4 +344,5 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 5. **TC-478（已落地）**：嵌入 Phase 3——端口 I/O 钩子、陷阱覆盖、实模式 IVT 帧/`IRET`/`STI`/`CLI`/`SYSCALL`、`inject_irq`、确定性计数、全模式 halted 与状态快照（ADR-0285，§2.3–§2.6、§6.4）。
 6. **TC-479（已落地）**：嵌入 Phase 4——整数 ALU 补全、`PUSHF`/`POPF`、`INTO`、段寄存器指令与实模式 `#UD` 投递（ADR-0286，§2.7、§6.5）。
 7. **TC-480（已落地）**：嵌入 Phase 5——`ADC`/`SBB`/`XCHG`、带 `#DE` 的 `MUL`/`IMUL`/`DIV`/`IDIV`、转换与标志、循环移位、带 `REP`/`DF` 的字符串指令、`LOOPcc`/`JCXZ` 与 `RET imm16`；写日志容量 4096 字节（ADR-0287，§2.8、§6.6）。
-8. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。
+8. **TC-481（已落地）**：嵌入 Phase 6——`LAHF`/`SAHF`/`XLAT`、`PUSHA`/`POPA`、`PUSH imm`、`ENTER`/`LEAVE`、二/三操作数 `IMUL`、`MOVZX`/`MOVSX` 与按指令 CPU 配置门控（ADR-0288，§2.9、§6.7）。
+9. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。

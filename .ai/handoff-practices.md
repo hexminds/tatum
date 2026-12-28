@@ -657,3 +657,9 @@
 - **16 位模式下 `0x0F` 转义分支目前只放行 `CPUID`，其余全部拒收**：`src/exec.c` 的 `case 0x0F` 在 `md.bits == 16` 时先于 Jcc 区间检查直接返回 `EXEC_ERR_UNSUPPORTED`；要支持 `0F AF`/`0F B6`/`B7`/`BE`/`BF` 必须收窄该拒绝，同时保持 `0F 05`（仅 64 位）与 `0F 80..8F`（仅 32/64 位）的既有模式限制。出处：TC-481 / ADR-0288 起草轮。
 
 - **按指令 CPU profile 门控复用 `i80186`/`i386` 既有键，不要按 `i286` 门控 186 指令**：`tools/cpus.dat` 里 `i80186` 是 `i286`/`i386` 的父级（`CPU_FEAT_I80186` = bit 43），`PUSHA`/`POPA`/`PUSH imm`/`ENTER`/`LEAVE`/`IMUL imm` 在 80186 已存在；门控键必须与 `tools/insns.dat` 的汇编期要求一致（`60/61/68/6A/69/6B/C8/C9` → `i80186`，`0F AF/B6/B7/BE/BF` → `i386`，`9E/9F/D7` 无额外键）。`PUSHA`/`POPA` 在 64 位模式非法（`insns.dat` 标 `n64`，NASM 报 instruction not supported in 64-bit mode），应返回 `EXEC_ERR_UNSUPPORTED`。出处：TC-481 / ADR-0288 起草轮。
+
+- **64 位模式下 `md.width` 默认是 4，栈类指令要用 `md.stack_w` 作操作宽度**：`exec_step_core` 的前缀解析在 64 位模式无 `REX.W` 时把 `md.width` 设为 4（普通指令的 32 位默认操作数宽度），而 `ENTER`/`LEAVE`/`PUSH`/`POP`/`CALL`/`RET` 的默认操作数是 64 位，等于 `md.stack_w`（8，带 `66` 为 2）。写 `ENTER`/`LEAVE` 时若用 `md.width` 读写 `BP`，64 位模式会把帧指针/栈指针截成 32 位（表现为 `BP` 变成 `0x00000000FFFFFFF0`）。出处：TC-481 Slice B 实施轮。
+
+- **`tatum_embed` 的写回调只对「值确实改变」的字节触发**：公开层在提交单步写日志时比较新旧字节，相同值不发事件。因此对全零内存执行 16 位 `PUSHA`（8 个 2 字节槽 = 16 字节）只产生 9 次回调（8 个低字节 + 原始 `SP` 的 2 个字节）。写公开层测试期望时先按值变化过滤，不要照搬 `test_exec` 的写字节总数。出处：TC-481 Slice C 实施轮（`tests/unit/test_tatum_embed.c`）。
+
+- **`setup_seg(0x10100, ...)` 的 16 位初始 `IP` 是 `0x0100` 而不是 0**：`exec_init_mem` 把 `org` 低 16 位写入 `ip`；段式测试里 `CS=0x1000` 配合 `org=0x10100` 时，指令后 `ip` 期望应为 `0x0102`（不是 2），中断帧里的故障 `IP` 也是 `0x0100`。出处：TC-481 Slice A 实施轮（`tests/unit/test_exec.c`）。

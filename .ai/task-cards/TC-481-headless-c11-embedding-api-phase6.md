@@ -2,7 +2,7 @@
 card_id: TC-481
 title: Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -225,16 +225,17 @@ Normative decisions are `ADR-0288` D1–D5.
 
 ## Acceptance
 
-- [ ] `ADR-0288` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0288` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_arch_docs.py` passes; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-Phase-6 paths verified
-- [ ] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.9/§4/§6.7/§9/§10,
+- [x] Byte-identical outputs for existing non-Phase-6 paths verified
+- [x] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.9/§4/§6.7/§9/§10,
       `high-level-design.md`); zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-481`, `handoff-practices.md` updated or explicitly "none"
-- [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
+- [x] Card `Done`, session cites `TC-481`, `handoff-practices.md` updated or explicitly "none"
+- [ ] Commit(s) only with owner authorization (`AGENTS.md` §9) — implementation commit pending
+      owner authorization
 
 ## Documents to Sync
 
@@ -257,3 +258,30 @@ Normative decisions are `ADR-0288` D1–D5.
   BCD adjust and later ISA groups deferred (ADR-0288 D1/§5).
 - 2026-12-29 confirmation round: owner accepted `ADR-0288` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`) via "确认"; implementation may start.
+- 2026-12-29 implementation round (`src/exec.c`, `tests/unit/test_exec.c`,
+  `tests/unit/test_tatum_embed.c`, `tests/test-cases.cmake`, `docs/test-cases.md`,
+  `docs/design-execution-engine.md` 0.14 -> 0.15, `docs/high-level-design.md` 0.71 -> 0.72,
+  both `docs/zh-Hans/` mirrors, `.ai` records):
+  - Slice A red `32` of `1914` checks failed -> green after adding `9F`/`9E`/`D7` arms
+    (`LAHF`/`SAHF`/`XLAT`; `LAHF` ignores `REX`).
+  - Slice B red `177` checks failed -> green after adding `60`/`61`/`68`/`6A`/`69`/`6B`/`C8`/`C9`
+    arms, `0F AF`/`B6`/`B7`/`BE`/`BF` sub-arms, the `imul_prod` helper (`mul_s64` for 64-bit)
+    and narrowing the 16-bit `0F` rejection.
+  - Slice C red `54` checks failed -> green after adding the `GATE_FEAT` macro, gating
+    `60`/`61`/`68`/`6A`/`69`/`6B`/`C8`/`C9` on `CPU_FEAT_I80186` and
+    `0F AF`/`B6`/`B7`/`BE`/`BF` on `CPU_FEAT_I386`, and folding `CPUID`'s `i486` check onto it.
+  - Deviations: (1) `ENTER`/`LEAVE` frame width uses `md.stack_w` (8 in 64-bit mode) rather
+    than `md.width` (which defaults to 4 without `REX.W`); the ADR D3 wording "frame width
+    `md.stack_w`" already matches, and `PUSHA`/`POPA` use `md.width` only because they are
+    16/32-bit-only; (2) the public `tatum_embed` write callback suppresses bytes whose value
+    is unchanged, so the `PUSHA` callback count in the embed test is 9 rather than 16 (test
+    expectation only, no code change); (3) Phase 6 cases were added to the existing
+    `test_exec`/`test_tatum_embed` CTest entries (PURPOSE strings updated) rather than as new
+    CTest cases, so no new `tests/test-cases.cmake` entries were added; (4) `docs/zh-Hans/
+    high-level-design.md` has no build-layers bullet to mirror, only the embed bullet was
+    synced.
+  - Verification: targeted `python tools/verify.py --only "test_exec|test_tatum_embed"` green
+    (`test_exec` 2261 checks passed, `test_tatum_embed` 896 checks passed);
+    `python tools/gen_test_docs.py --check` OK;
+    `python tools/verify.py --docs-only` failed=0; full `python tools/verify.py --force`
+    (gates + Debug/Release build + CTest) recorded in `SESSION-20261229-19.md`.

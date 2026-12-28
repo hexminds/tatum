@@ -2,17 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 480 张：Confirmed 1、Done 479。
+> 收录 480 张：Done 480。
 
 ## By Status
 
-### Confirmed（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-481 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-481-headless-c11-embedding-api-phase6.md](TC-481-headless-c11-embedding-api-phase6.md) |
-
-### Done（479）
+### Done（480）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -495,3 +489,4 @@
 | TC-478 | Headless C11 embedding API Phase 3 (port I/O hooks, real-mode traps, IRQ injection, counters and state snapshot) | L2 | 2026-12-29 | [TC-478-headless-c11-embedding-api-phase3.md](TC-478-headless-c11-embedding-api-phase3.md) |
 | TC-479 | Headless C11 embedding API Phase 4 (real-mode #UD delivery, flag/segment instructions and integer ALU completion) | L2 | 2026-12-29 | [TC-479-headless-c11-embedding-api-phase4.md](TC-479-headless-c11-embedding-api-phase4.md) |
 | TC-480 | Headless C11 embedding API Phase 5 (real-mode arithmetic, rotates, string/REP and loop completion with #DE delivery) | L2 | 2026-12-29 | [TC-480-headless-c11-embedding-api-phase5.md](TC-480-headless-c11-embedding-api-phase5.md) |
+| TC-481 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-481-headless-c11-embedding-api-phase6.md](TC-481-headless-c11-embedding-api-phase6.md) |
