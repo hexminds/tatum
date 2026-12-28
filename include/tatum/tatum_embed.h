@@ -35,6 +35,7 @@ extern "C" {
 #define TATUM_EMBED_EXEC_MEM_RANGE 5
 #define TATUM_EMBED_EXEC_UD 6
 #define TATUM_EMBED_EXEC_IRQ_MASKED 7
+#define TATUM_EMBED_EXEC_FAULT 8
 
 /* Register indices (locked to EXEC_* in exec.h). */
 #define TATUM_EMBED_REG_AX 0
@@ -234,7 +235,10 @@ int tatum_embed_cpu_load_image(TatumEmbedCpu *cpu, const uint8_t *bytes, size_t 
 
 /*
  * Executes one instruction and returns TATUM_EMBED_EXEC_*.
- * On any non-OK result, IP, registers, flags, and memory are unchanged.
+ * On any non-OK result, IP, registers, flags, and memory are unchanged,
+ * except TATUM_EMBED_EXEC_FAULT which commits the delivered real-mode #UD
+ * frame (IVT vector 6, pushed faulting IP, cleared IF/TF) and leaves
+ * insn_count/cycle_count unchanged (ADR-0286 D4).
  */
 int tatum_embed_cpu_step(TatumEmbedCpu *cpu);
 const char *tatum_embed_exec_result_message(int result);

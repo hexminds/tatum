@@ -58,13 +58,14 @@ enum {
 
 typedef enum {
     EXEC_OK = 0,
-    EXEC_ERR_UNSUPPORTED,   /* 白名单外操作码或 ModRM 扩展 */
-    EXEC_ERR_TRUNCATED,     /* 指令或立即数/位移超出镜像 */
-    EXEC_ERR_BITS,          /* 本批只执行 16 位 */
-    EXEC_ERR_HALTED,        /* 已停机，不再取指 */
-    EXEC_ERR_MEM_RANGE,     /* 访存超出配置的平坦内存 mem_size */
-    EXEC_ERR_UD,            /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
-    EXEC_ERR_IRQ_MASKED = 7 /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
+    EXEC_ERR_UNSUPPORTED,    /* 白名单外操作码或 ModRM 扩展 */
+    EXEC_ERR_TRUNCATED,      /* 指令或立即数/位移超出镜像 */
+    EXEC_ERR_BITS,           /* 本批只执行 16 位 */
+    EXEC_ERR_HALTED,         /* 已停机，不再取指 */
+    EXEC_ERR_MEM_RANGE,      /* 访存超出配置的平坦内存 mem_size */
+    EXEC_ERR_UD,             /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
+    EXEC_ERR_IRQ_MASKED = 7, /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
+    EXEC_ERR_FAULT = 8       /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
 } ExecResult;
 
 #define EXEC_STEP_WRITE_CAP 256u
@@ -147,7 +148,9 @@ int exec_inject_irq(ExecCpu *cpu, int vector);
 uint64_t exec_insn_count(const ExecCpu *cpu);
 uint64_t exec_cycle_count(const ExecCpu *cpu);
 
-/* 执行一条指令（16/32/64 位）。失败时 IP、寄存器、标志与内存全部不变。 */
+/* Executes one instruction (16/32/64-bit). On failure IP, registers, flags
+ * and memory stay unchanged, except EXEC_ERR_FAULT which commits the
+ * delivered real-mode #UD frame (ADR-0286 D4). */
 ExecResult exec_step(ExecCpu *cpu);
 
 /* 诊断文案（DB012 的细分原因）。 */

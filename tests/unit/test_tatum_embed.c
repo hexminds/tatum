@@ -1513,6 +1513,182 @@ static void cpu_16bit_hlt_and_write_coalescing_and_reentry(void) {
     tatum_embed_cpu_free(cpu);
 }
 
+/* ---------------- TC-479 / ADR-0286 Phase 4 public contract ---------------- */
+
+static void cpu_phase4_fault_and_alu_public_contract(void) {
+    CHECK_I64(TATUM_EMBED_EXEC_FAULT, 8);
+    CHECK_STR(tatum_embed_exec_result_message(TATUM_EMBED_EXEC_FAULT),
+              "instruction fault delivered through real-mode IVT");
+
+    /* Segmented 16-bit + 8086 profile: CPUID raises #UD delivered via IVT[6]. */
+    {
+        TatumEmbedCpuConfig cfg;
+        tatum_embed_cpu_config_init(&cfg);
+        cfg.bits = 16;
+        cfg.org = 0x10100;
+        cfg.mem_size = 0x110000;
+        cfg.cpu_profile = "8086";
+        cfg.segmented = 1;
+        TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+        CHECK(cpu != NULL);
+        if (cpu) {
+            static const uint8_t cpuid[] = {0x0F, 0xA2};
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_CS, 0, 0x1000), 0);
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SS, 0, 0x2000), 0);
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SP, 0, 0xFFF8), 0);
+            CHECK_I64(tatum_embed_cpu_flag_set(cpu, TATUM_EMBED_F_IF, 1), 0);
+            CHECK_I64(tatum_embed_cpu_flag_set(cpu, TATUM_EMBED_F_TF, 1), 0);
+            CHECK_I64(tatum_embed_cpu_flag_set(cpu, TATUM_EMBED_F_ZF, 1), 0);
+            CHECK_I64(tatum_embed_cpu_flag_set(cpu, TATUM_EMBED_F_CF, 1), 0);
+            uint8_t ivt[4] = {0x00, 0x30, 0x00, 0x20}; /* IP=0x3000 CS=0x2000 */
+            CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x18, ivt, 4), 0);
+            uint8_t fill[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+            CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x2FFF2, fill, 6), 0);
+            CHECK_I64(tatum_embed_cpu_load_image(cpu, cpuid, sizeof cpuid), 0);
+            struct WriteLog wl;
+            memset(&wl, 0, sizeof wl);
+            wl.self = cpu;
+            wl.do_reenter = 1;
+            tatum_embed_cpu_set_mem_write_cb(cpu, on_write, &wl);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_FAULT);
+            CHECK_I64(wl.n, 6);
+            CHECK_I64(wl.reentrant_rc, TATUM_EMBED_EXEC_UNSUPPORTED);
+            if (wl.n >= 6) { /* first-touch order: FLAGS, CS, IP */
+                CHECK_I64(wl.addr[0], 0x2FFF6);
+                CHECK_I64(wl.new_b[0], 0x41);
+                CHECK_I64(wl.addr[1], 0x2FFF7);
+                CHECK_I64(wl.new_b[1], 0x03);
+                CHECK_I64(wl.addr[2], 0x2FFF4);
+                CHECK_I64(wl.new_b[2], 0x00);
+                CHECK_I64(wl.addr[3], 0x2FFF5);
+                CHECK_I64(wl.new_b[3], 0x10);
+                CHECK_I64(wl.addr[4], 0x2FFF2);
+                CHECK_I64(wl.new_b[4], 0x00);
+                CHECK_I64(wl.addr[5], 0x2FFF3);
+                CHECK_I64(wl.new_b[5], 0x01);
+            }
+            uint64_t ip = 0, cs = 0, sp = 0, flags = 0;
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_IP, 0, &ip);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_CS, 0, &cs);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_SP, 0, &sp);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_FLAGS, 0, &flags);
+            CHECK_I64(ip, 0x3000);
+            CHECK_I64(cs, 0x2000);
+            CHECK_I64(sp, 0xFFF2);
+            CHECK_I64(flags, 0x0041);
+            CHECK_I64(tatum_embed_cpu_insn_count(cpu), 0);
+            CHECK_I64(tatum_embed_cpu_cycle_count(cpu), 0);
+            uint8_t frame[6];
+            CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x2FFF2, frame, 6), 0);
+            static const uint8_t want_frame[] = {0x00, 0x01, 0x00, 0x10, 0x41, 0x03};
+            CHECK(memcmp(frame, want_frame, 6) == 0);
+
+            /* reset keeps profile/segmented/frame bytes; fault repeats. */
+            CHECK_I64(tatum_embed_cpu_reset(cpu, 0x10100), 0);
+            tatum_embed_cpu_set_mem_write_cb(cpu, NULL, NULL);
+            CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_IP, 0, &ip), 0);
+            CHECK_I64(ip, 0x0100);
+            CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x2FFF2, frame, 6), 0);
+            CHECK(memcmp(frame, want_frame, 6) == 0);
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_CS, 0, 0x1000), 0);
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SS, 0, 0x2000), 0);
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SP, 0, 0xFFF8), 0);
+            CHECK_I64(tatum_embed_cpu_load_image(cpu, cpuid, sizeof cpuid), 0);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_FAULT);
+            tatum_embed_cpu_free(cpu);
+        }
+    }
+    /* Flat 16-bit + 8086 profile keeps TATUM_EMBED_EXEC_UD. */
+    {
+        TatumEmbedCpuConfig cfg;
+        tatum_embed_cpu_config_init(&cfg);
+        cfg.bits = 16;
+        cfg.org = 0x100;
+        cfg.mem_size = 0x10000;
+        cfg.cpu_profile = "8086";
+        TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+        CHECK(cpu != NULL);
+        if (cpu) {
+            static const uint8_t cpuid[] = {0x0F, 0xA2};
+            CHECK_I64(tatum_embed_cpu_load_image(cpu, cpuid, sizeof cpuid), 0);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_UD);
+            uint64_t ip = 0;
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_IP, 0, &ip);
+            CHECK_I64(ip, 0x100);
+            tatum_embed_cpu_free(cpu);
+        }
+    }
+    /* 32-bit + 386 profile keeps TATUM_EMBED_EXEC_UD. */
+    {
+        TatumEmbedCpuConfig cfg;
+        tatum_embed_cpu_config_init(&cfg);
+        cfg.bits = 32;
+        cfg.org = 0x100;
+        cfg.mem_size = 0x10000;
+        cfg.cpu_profile = "386dx";
+        TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+        CHECK(cpu != NULL);
+        if (cpu) {
+            static const uint8_t cpuid[] = {0x0F, 0xA2};
+            CHECK_I64(tatum_embed_cpu_load_image(cpu, cpuid, sizeof cpuid), 0);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_UD);
+            tatum_embed_cpu_free(cpu);
+        }
+    }
+    /* Playground example instruction sequences run on the public API:
+     * mov rax,-1; and rax,0x5f; xor eax,eax; test al,1; add rdi,2;
+     * cmp rcx,2000; lea rsi,[rel +0x10] (NASM 3.02 encodings). */
+    {
+        TatumEmbedCpuConfig cfg;
+        tatum_embed_cpu_config_init(&cfg);
+        cfg.bits = 64;
+        cfg.org = 0x100;
+        cfg.mem_size = 0x10000;
+        TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+        CHECK(cpu != NULL);
+        if (cpu) {
+            static const uint8_t prog[] = {
+                0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, /* mov rax,-1 */
+                0x48, 0x83, 0xE0, 0x5F,                                     /* and rax,0x5f */
+                0x31, 0xC0,                                                 /* xor eax,eax */
+                0xA8, 0x01,                                                 /* test al,1 */
+                0x48, 0x83, 0xC7, 0x02,                                     /* add rdi,2 */
+                0x48, 0x81, 0xF9, 0xD0, 0x07, 0x00, 0x00,                   /* cmp rcx,2000 */
+                0x48, 0x8D, 0x35, 0x10, 0x00, 0x00, 0x00                    /* lea rsi,[rel+16] */
+            };
+            CHECK_I64(tatum_embed_cpu_load_image(cpu, prog, sizeof prog), 0);
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_DI, 0, 5), 0);
+            CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_CX, 0, 2000), 0);
+            uint64_t v = 0;
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &v);
+            CHECK(v == 0xFFFFFFFFFFFFFFFFULL);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &v);
+            CHECK_I64(v, 0x5F);
+            CHECK_I64(tatum_embed_cpu_flag_get(cpu, TATUM_EMBED_F_PF), 1);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &v);
+            CHECK_I64(v, 0);
+            CHECK_I64(tatum_embed_cpu_flag_get(cpu, TATUM_EMBED_F_ZF), 1);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+            CHECK_I64(tatum_embed_cpu_flag_get(cpu, TATUM_EMBED_F_ZF), 1);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_DI, 0, &v);
+            CHECK_I64(v, 7);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_CX, 0, &v);
+            CHECK_I64(v, 2000);
+            CHECK_I64(tatum_embed_cpu_flag_get(cpu, TATUM_EMBED_F_ZF), 1);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+            tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_SI, 0, &v);
+            CHECK_I64(v, 0x100 + 29 + 7 + 0x10); /* next IP 0x124 + 0x10 */
+            CHECK_I64(tatum_embed_cpu_insn_count(cpu), 7);
+            tatum_embed_cpu_free(cpu);
+        }
+    }
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -1529,6 +1705,7 @@ static void run_tests(void) {
     cpu_trap_hook_public_contract();
     cpu_irq_counters_public_contract();
     cpu_state_snapshot_and_restore();
+    cpu_phase4_fault_and_alu_public_contract();
 }
 
 TEST_MAIN()

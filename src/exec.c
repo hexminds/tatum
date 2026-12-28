@@ -244,6 +244,56 @@ static void sub_flags(ExecCpu *c, uint64_t a, uint64_t b, uint64_t d, int w) {
     set_flag(c, EXEC_F_AF, ((a ^ b ^ rv) & 0x10ULL) != 0);
 }
 
+/* Logic/test flags (ADR-0286 D2 rule 2): CF=0, OF=0, SF/ZF/PF from the
+ * result; AF is undefined in the SDM and stays unchanged. */
+static void logic_flags(ExecCpu *c, uint64_t result, int w) {
+    uint64_t m = width_mask(w), sign = 1ULL << (w * 8 - 1), rv = result & m;
+    set_flag(c, EXEC_F_CF, 0);
+    set_flag(c, EXEC_F_OF, 0);
+    set_flag(c, EXEC_F_SF, (rv & sign) != 0);
+    set_flag(c, EXEC_F_ZF, rv == 0);
+    set_flag(c, EXEC_F_PF, parity8((uint8_t)rv));
+}
+
+/* SHL (/4), SHR (/5), SAR (/7) core (ADR-0286 D2 rule 4). `count` is already
+ * masked to 5 bits (6 for 64-bit operands) and is non-zero. CF is the last
+ * bit shifted out; SF/ZF/PF follow the result; AF is unchanged; OF is updated
+ * only for count == 1. Counts at or above the operand size follow the same
+ * per-bit simulation (deterministic extension of SDM "undefined" cases). */
+static uint64_t shift_flags(ExecCpu *c, int kind, uint64_t v, int count, int w) {
+    uint64_t m = width_mask(w), rv = v & m, orig = rv, cf = 0;
+    uint64_t sign = 1ULL << (w * 8 - 1);
+
+    for (int i = 0; i < count; i++) {
+        if (kind == 0) { /* SHL */
+            cf = (rv & sign) != 0;
+            rv = (rv << 1) & m;
+        } else if (kind == 1) { /* SHR */
+            cf = (rv & 1) != 0;
+            rv >>= 1;
+        } else { /* SAR */
+            cf = (rv & 1) != 0;
+            rv = (rv >> 1) | (rv & sign);
+        }
+    }
+    set_flag(c, EXEC_F_CF, (int)cf);
+    set_flag(c, EXEC_F_SF, (rv & sign) != 0);
+    set_flag(c, EXEC_F_ZF, rv == 0);
+    set_flag(c, EXEC_F_PF, parity8((uint8_t)rv));
+    if (count == 1) {
+        int of;
+        if (kind == 0) {
+            of = ((rv & sign) != 0) ^ (cf != 0);
+        } else if (kind == 1) {
+            of = (orig & sign) != 0;
+        } else {
+            of = 0;
+        }
+        set_flag(c, EXEC_F_OF, of);
+    }
+    return rv;
+}
+
 static int bit(const ExecCpu *c, int b) { return (c->flags & (1u << b)) != 0; }
 
 /* SDM Vol.2 `Jcc` condition table (cc = op & 0xF). */
@@ -430,6 +480,42 @@ static bool ivt_deliver(ExecCpu *c, int vector, uint64_t ret_ip, uint64_t *out_i
     *out_ip = new_ip;
     return true;
 }
+
+/* Shared INT/INT3/INTO delivery (ADR-0285 D3 / ADR-0286 D3): consult the host
+ * trap override first; a non-zero return means handled (IP already advanced).
+ * Otherwise segmented 16-bit mode delivers the real-mode IVT frame; every
+ * other mode or vector is unsupported with zero state change. */
+static ExecResult int_deliver(ExecCpu *c, int vector, uint64_t *ip) {
+    uint64_t nip = 0;
+    if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_INT, vector) != 0) {
+        return EXEC_OK;
+    }
+    if (!(c->segmented && c->bits == 16)) {
+        return EXEC_ERR_UNSUPPORTED;
+    }
+    if (!ivt_deliver(c, vector, *ip, &nip)) {
+        return EXEC_ERR_MEM_RANGE;
+    }
+    *ip = nip;
+    return EXEC_OK;
+}
+
+/* Real-mode #UD delivery (ADR-0286 D4): only segmented 16-bit mode pushes the
+ * vector-6 frame (FLAGS/CS/faulting IP) and reports EXEC_ERR_FAULT; flat and
+ * 32/64-bit modes keep EXEC_ERR_UD with zero state change. */
+static ExecResult raise_ud(ExecCpu *c, uint64_t fault_ip, uint64_t *new_ip) {
+    if (c->segmented && c->bits == 16) {
+        if (!ivt_deliver(c, 6, fault_ip, new_ip)) {
+            return EXEC_ERR_MEM_RANGE;
+        }
+        return EXEC_ERR_FAULT;
+    }
+    return EXEC_ERR_UD;
+}
+
+/* Segment register mapping between ModRM/opcode numbering (0=ES, 1=CS,
+ * 2=SS, 3=DS) and ExecCpu.seg[] order (CS=0, DS=1, ES=2, SS=3). */
+static const int seg_slot[4] = {2, 0, 3, 1};
 
 /* Image fetch bounds: inside loaded image span, and every byte < mem_size.
  * 16-bit IP arithmetic wraps at 64 KiB (offset relative to low 16 bits of org). */
@@ -981,7 +1067,11 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         CpuFeat base =
             md.bits == 16 ? CPU_FEAT_I8086 : (md.bits == 32 ? CPU_FEAT_I386 : CPU_FEAT_X8664);
         if (!cpu_feat_contains(cpu->profile->feat, base)) {
-            r = EXEC_ERR_UD;
+            uint64_t nip = 0;
+            r = raise_ud(c, snap_ip, &nip);
+            if (r == EXEC_ERR_FAULT) {
+                ip = nip;
+            }
             goto done;
         }
     }
@@ -1185,6 +1275,210 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
 
+    case 0x08:
+    case 0x09:
+    case 0x0A:
+    case 0x0B:
+    case 0x20:
+    case 0x21:
+    case 0x22:
+    case 0x23:
+    case 0x30:
+    case 0x31:
+    case 0x32:
+    case 0x33: { /* OR/AND/XOR r/m, r and r, r/m (ADR-0286 D2) */
+        int width8 = (op & 1) == 0;
+        int to_rm = (op & 2) == 0;
+        int w = width8 ? 1 : md.width;
+        int family = op & 0xF8; /* 0x08 OR, 0x20 AND, 0x30 XOR */
+        ModRM rm;
+        uint64_t a, b, out;
+        DECODE_RM();
+        if (to_rm) {
+            a = rm_get(c, &rm, w, md.rex);
+            b = op_get(c, rm.reg, w, md.rex);
+        } else {
+            a = op_get(c, rm.reg, w, md.rex);
+            b = rm_get(c, &rm, w, md.rex);
+        }
+        out = family == 0x08 ? (a | b) : family == 0x20 ? (a & b) : (a ^ b);
+        logic_flags(c, out, w);
+        if (to_rm) {
+            rm_put(c, &rm, w, md.rex, out);
+        } else {
+            op_set(c, rm.reg, w, md.rex, out);
+        }
+        break;
+    }
+
+    case 0x0C:
+    case 0x0D:
+    case 0x24:
+    case 0x25:
+    case 0x34:
+    case 0x35: { /* OR/AND/XOR AL|AX|EAX|RAX, imm (ADR-0286 D2) */
+        int width8 = (op & 1) == 0;
+        int w = width8 ? 1 : md.width;
+        int family = op & 0xF8; /* 0x08 OR, 0x20 AND, 0x30 XOR */
+        int nb = width8 ? 1 : (md.width == 2 ? 2 : 4);
+        uint64_t a, b, out;
+        NEED(nb);
+        b = fetch_le(c, &ip, nb, md.bits);
+        if (!width8 && md.width == 8) {
+            b = sign_extend(b, 4);
+        }
+        a = reg_get(c, 0, w);
+        out = family == 0x08 ? (a | b) : family == 0x20 ? (a & b) : (a ^ b);
+        logic_flags(c, out, w);
+        reg_set(c, 0, w, out);
+        break;
+    }
+
+    case 0x80:
+    case 0x81:
+    case 0x83: { /* group 1: ADD/OR/AND/SUB/XOR/CMP r/m, imm (ADR-0286 D2) */
+        int w = op == 0x80 ? 1 : md.width;
+        ModRM rm;
+        uint64_t a, b, out;
+        int nb;
+        DECODE_RM();
+        if (rm.reg == 2 || rm.reg == 3 || rm.reg > 7) {
+            r = EXEC_ERR_UNSUPPORTED; /* ADC / SBB / reserved extension */
+            goto done;
+        }
+        nb = (op == 0x80 || op == 0x83) ? 1 : (md.width == 2 ? 2 : 4);
+        NEED(nb);
+        b = fetch_le(c, &ip, nb, md.bits);
+        if (op == 0x83) {
+            b = sign_extend(b, 1) & width_mask(w);
+        } else if (op == 0x81 && md.width == 8) {
+            b = sign_extend(b, 4);
+        }
+        a = rm_get(c, &rm, w, md.rex);
+        if (rm.reg == 0) {
+            out = a + b;
+            add_flags(c, a, b, out, w);
+        } else if (rm.reg == 5 || rm.reg == 7) {
+            out = a - b;
+            sub_flags(c, a, b, out, w);
+        } else {
+            out = rm.reg == 1 ? (a | b) : rm.reg == 4 ? (a & b) : (a ^ b);
+            logic_flags(c, out, w);
+        }
+        if (rm.reg != 7) {
+            rm_put(c, &rm, w, md.rex, out);
+        }
+        break;
+    }
+
+    case 0x84:
+    case 0x85: { /* TEST r/m, r (ADR-0286 D2) */
+        int w = op == 0x84 ? 1 : md.width;
+        ModRM rm;
+        uint64_t a, b;
+        DECODE_RM();
+        a = rm_get(c, &rm, w, md.rex);
+        b = op_get(c, rm.reg, w, md.rex);
+        logic_flags(c, a & b, w);
+        break;
+    }
+
+    case 0x8D: { /* LEA r, m (ADR-0286 D2 rule 5) */
+        ModRM rm;
+        DECODE_RM();
+        if (rm.mod == 3) {
+            r = EXEC_ERR_UNSUPPORTED; /* register form is not LEA */
+            goto done;
+        }
+        reg_set(c, rm.reg, md.width, rm.addr);
+        break;
+    }
+
+    case 0xA8:
+    case 0xA9: { /* TEST AL|AX|EAX|RAX, imm (ADR-0286 D2) */
+        int width8 = op == 0xA8;
+        int w = width8 ? 1 : md.width;
+        int nb = width8 ? 1 : (md.width == 2 ? 2 : 4);
+        uint64_t b;
+        NEED(nb);
+        b = fetch_le(c, &ip, nb, md.bits);
+        if (!width8 && md.width == 8) {
+            b = sign_extend(b, 4);
+        }
+        logic_flags(c, reg_get(c, 0, w) & b, w);
+        break;
+    }
+
+    case 0xC0:
+    case 0xC1:
+    case 0xD0:
+    case 0xD1:
+    case 0xD2:
+    case 0xD3: { /* SHL /4, SHR /5, SAR /7 (ADR-0286 D2 rule 4) */
+        int width8 = (op & 1) == 0;
+        int w = width8 ? 1 : md.width;
+        int from_imm = op <= 0xC1;
+        int from_cl = op >= 0xD2;
+        ModRM rm;
+        uint64_t a, out;
+        int count;
+        DECODE_RM();
+        if (rm.reg != 4 && rm.reg != 5 && rm.reg != 7) {
+            r = EXEC_ERR_UNSUPPORTED; /* rotates and /6 stay out of scope */
+            goto done;
+        }
+        if (from_imm) {
+            NEED(1);
+            count = (int)fetch_le(c, &ip, 1, md.bits);
+        } else if (from_cl) {
+            count = (int)(reg_get(c, EXEC_CX, 1) & 0xFFu);
+        } else {
+            count = 1;
+        }
+        a = rm_get(c, &rm, w, md.rex);
+        count &= (w == 8) ? 0x3F : 0x1F;
+        if (count == 0) {
+            break; /* masked count 0: value and flags unchanged */
+        }
+        out = shift_flags(c, rm.reg == 4 ? 0 : rm.reg == 5 ? 1 : 2, a, count, w);
+        rm_put(c, &rm, w, md.rex, out);
+        break;
+    }
+
+    case 0xF6:
+    case 0xF7: { /* TEST /0,/1; NOT /2; NEG /3 (ADR-0286 D2) */
+        int width8 = op == 0xF6;
+        int w = width8 ? 1 : md.width;
+        ModRM rm;
+        uint64_t a, out;
+        DECODE_RM();
+        if (rm.reg > 3) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        if (rm.reg <= 1) { /* TEST r/m, imm */
+            int nb = width8 ? 1 : (md.width == 2 ? 2 : 4);
+            uint64_t b;
+            NEED(nb);
+            b = fetch_le(c, &ip, nb, md.bits);
+            if (!width8 && md.width == 8) {
+                b = sign_extend(b, 4);
+            }
+            logic_flags(c, rm_get(c, &rm, w, md.rex) & b, w);
+            break;
+        }
+        a = rm_get(c, &rm, w, md.rex);
+        if (rm.reg == 2) { /* NOT */
+            out = ~a;
+        } else { /* NEG: flags as SUB 0 - operand, CF = (operand != 0) */
+            out = (uint64_t)0 - a;
+            sub_flags(c, 0, a, out, w);
+            set_flag(c, EXEC_F_CF, (a & width_mask(w)) != 0);
+        }
+        rm_put(c, &rm, w, md.rex, out);
+        break;
+    }
+
     /* INC/DEC r16/r32 short forms: 40..4F. In 64-bit mode these bytes are REX
      * prefixes consumed before the opcode fetch, so this arm cannot be reached. */
     case 0x40:
@@ -1303,39 +1597,102 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     }
 
     case 0xCD: { /* INT imm8 (ADR-0285 D3) */
-        uint64_t v, nip = 0;
+        uint64_t v;
         int vector;
         NEED(1);
         v = fetch_le(c, &ip, 1, md.bits);
         vector = (int)(v & 0xFF);
-        if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_INT, vector) != 0) {
-            break; /* host handled: IP already advanced */
-        }
-        if (!(c->segmented && md.bits == 16)) {
-            r = EXEC_ERR_UNSUPPORTED;
+        r = int_deliver(c, vector, &ip);
+        if (r != EXEC_OK) {
             goto done;
         }
-        if (!ivt_deliver(c, vector, ip, &nip)) {
-            r = EXEC_ERR_MEM_RANGE;
-            goto done;
-        }
-        ip = nip;
         break;
     }
-    case 0xCC: { /* INT3 (vector 3) */
-        uint64_t nip = 0;
-        if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_INT, 3) != 0) {
-            break;
+    case 0xCC: /* INT3 (vector 3) */
+        r = int_deliver(c, 3, &ip);
+        if (r != EXEC_OK) {
+            goto done;
         }
-        if (!(c->segmented && md.bits == 16)) {
+        break;
+    case 0xCE: { /* INTO (vector 4 on OF=1; ADR-0286 D3 rule 2) */
+        if (md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED; /* CE is invalid in 64-bit mode */
+            goto done;
+        }
+        if (!bit(c, EXEC_F_OF)) {
+            break; /* OF=0: one-byte no-op, flags unchanged */
+        }
+        r = int_deliver(c, 4, &ip);
+        if (r != EXEC_OK) {
+            goto done;
+        }
+        break;
+    }
+    case 0x9C: { /* PUSHF/PUSHFD/PUSHFQ (ADR-0286 D3 rule 1) */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t sp = reg_get(c, EXEC_SP, sp_w) - step;
+        stack_put(c, &md, sp, md.stack_w, (uint64_t)c->flags);
+        reg_set(c, EXEC_SP, sp_w, sp);
+        break;
+    }
+    case 0x9D: { /* POPF/POPFD/POPFQ: low 16 bits into FLAGS */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t sp = reg_get(c, EXEC_SP, sp_w);
+        c->flags = (uint16_t)stack_get(c, &md, sp, md.stack_w);
+        reg_set(c, EXEC_SP, sp_w, sp + step);
+        break;
+    }
+    case 0x8C: { /* MOV r/m16, Sreg (ADR-0286 D3 rule 3) */
+        ModRM rm;
+        DECODE_RM();
+        if (rm.reg > 3) {
+            r = EXEC_ERR_UNSUPPORTED; /* FS/GS/reserved */
+            goto done;
+        }
+        rm_put(c, &rm, 2, md.rex, c->seg[seg_slot[rm.reg]]);
+        break;
+    }
+    case 0x8E: { /* MOV Sreg, r/m16 (ADR-0286 D3 rule 3) */
+        ModRM rm;
+        DECODE_RM();
+        if (rm.reg > 3 || rm.reg == 1) {
+            r = EXEC_ERR_UNSUPPORTED; /* CS load and FS/GS/reserved */
+            goto done;
+        }
+        c->seg[seg_slot[rm.reg]] = (uint16_t)rm_get(c, &rm, 2, md.rex);
+        break;
+    }
+    case 0x06:
+    case 0x0E:
+    case 0x16:
+    case 0x1E: { /* PUSH ES/CS/SS/DS (ADR-0286 D3 rule 4) */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t sp;
+        if (md.bits == 64) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
-        if (!ivt_deliver(c, 3, ip, &nip)) {
-            r = EXEC_ERR_MEM_RANGE;
+        sp = reg_get(c, EXEC_SP, sp_w) - step;
+        stack_put(c, &md, sp, md.stack_w, c->seg[seg_slot[(op >> 3) & 3]]);
+        reg_set(c, EXEC_SP, sp_w, sp);
+        break;
+    }
+    case 0x07:
+    case 0x17:
+    case 0x1F: { /* POP ES/SS/DS (ADR-0286 D3 rule 4) */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t sp;
+        if (md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
-        ip = nip;
+        sp = reg_get(c, EXEC_SP, sp_w);
+        c->seg[seg_slot[(op >> 3) & 3]] = (uint16_t)stack_get(c, &md, sp, md.stack_w);
+        reg_set(c, EXEC_SP, sp_w, sp + step);
         break;
     }
     case 0xCF: { /* IRET (segmented 16-bit only) */
@@ -1393,7 +1750,11 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         FETCH8(cc);
         if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
             if (cpu->profile && !cpu_feat_contains(cpu->profile->feat, CPU_FEAT_I486)) {
-                r = EXEC_ERR_UD;
+                uint64_t nip = 0;
+                r = raise_ud(c, snap_ip, &nip);
+                if (r == EXEC_ERR_FAULT) {
+                    ip = nip;
+                }
                 goto done;
             }
             uint32_t eax, ebx, ecx, edx;
@@ -1532,6 +1893,17 @@ done:
     if (r == EXEC_OK && cpu->step_err != EXEC_OK) {
         r = cpu->step_err;
     }
+    if (r == EXEC_ERR_FAULT) {
+        /* Delivered #UD frame (ADR-0286 D4): the one non-OK result that commits
+         * state. Frame writes go to the write callbacks; no instruction
+         * completed, so insn_count/cycle_count stay unchanged. */
+        cpu->ip = (uint16_t)ip;
+        commit_step_writes(cpu);
+        cpu->step_err = EXEC_OK;
+        cpu->step_data_bytes = 0;
+        cpu->step_port_accesses = 0;
+        return r;
+    }
     if (r != EXEC_OK) {
         for (size_t k = cpu->n_step_writes; k > 0; k--) {
             cpu->mem[cpu->step_writes[k - 1].addr] = cpu->step_writes[k - 1].old_byte;
@@ -1655,6 +2027,8 @@ const char *exec_result_message(ExecResult r) {
         return "undefined instruction for configured CPU profile";
     case EXEC_ERR_IRQ_MASKED:
         return "interrupt masked by IF=0";
+    case EXEC_ERR_FAULT:
+        return "instruction fault delivered through real-mode IVT";
     default:
         return "execution error";
     }

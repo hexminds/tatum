@@ -1683,13 +1683,13 @@ source_of_truth: false
 
 ### test_exec
 
-- **测试目的**：验证 16 位离线执行引擎（ADR-0112 / TC-159）：白名单逐类指令的寄存器、内存与标志语义按 SDM Vol.2 指令页推导，ModRM 的 16 位寻址与 disp8/disp16，CALL/RET 栈行为，HLT 停机；未支持操作码、截断、非 16 位与停机后再单步都必须拒绝且 CPU 快照逐字段不变；寄存器名访问含 AH/SP/FLAGS；TC-477/ADR-0284 增加 CPU 配置门控与 EXEC_ERR_UD 回滚、CPUID 各叶、16 位段式实模式默认段/超越/A20 与失败回滚；TC-478/ADR-0285 增加端口 I/O 钩子（E4–E7/EC–EF 宽度与拒绝）、陷阱覆盖与实模式 IVT 帧/IRET/STI/CLI/SYSCALL、inject_irq 掩码/唤醒/回滚、全模式 halted 强制、确定性指令/周期计数与失败回滚
+- **测试目的**：验证 16 位离线执行引擎（ADR-0112 / TC-159）：白名单逐类指令的寄存器、内存与标志语义按 SDM Vol.2 指令页推导，ModRM 的 16 位寻址与 disp8/disp16，CALL/RET 栈行为，HLT 停机；未支持操作码、截断、非 16 位与停机后再单步都必须拒绝且 CPU 快照逐字段不变；寄存器名访问含 AH/SP/FLAGS；TC-477/ADR-0284 增加 CPU 配置门控与 EXEC_ERR_UD 回滚、CPUID 各叶、16 位段式实模式默认段/超越/A20 与失败回滚；TC-478/ADR-0285 增加端口 I/O 钩子（E4–E7/EC–EF 宽度与拒绝）、陷阱覆盖与实模式 IVT 帧/IRET/STI/CLI/SYSCALL、inject_irq 掩码/唤醒/回滚、全模式 halted 强制、确定性指令/周期计数与失败回滚；TC-479/ADR-0286 增加整数 ALU 补全（AND/OR/XOR/TEST/NOT/NEG、移位、LEA、group-1）、PUSHF/POPF、INTO、段寄存器 MOV/PUSH/POP 与实模式 #UD 投递（EXEC_ERR_FAULT）
 - **测试条件**：tests/unit/test_exec.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数；默认 64 KiB 或经 exec_init_mem 配置更大内存，镜像经 exec_load_image 装载
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号，表示语义、标志或失败路径回滚回归
 
 ### test_tatum_embed
 
-- **测试目的**：验证无头 C11 嵌入 API Phase 1（ADR-0281 / TC-475）：四种方言内存汇编的 flat binary、源行与 byte_offset 映射、cpu_profile 防注入校验、结构化诊断数组与上限、诊断上下文隔离、单条反汇编包装、可配置平坦内存执行（含 VGA 0xB8000 与越界 EXEC_ERR_MEM_RANGE）、失败步 CPU/内存不变、提交时合并内存写回调与重入保护；TC-477/ADR-0284 增加反汇编解剖字节段、CPU 配置字段校验与 CPUID、A20 访问器、16 位段式实模式翻译与 reset 保留配置；TC-478/ADR-0285 增加公开端口/陷阱回调、inject_irq 与计数访问器、TatumEmbedCpuState 状态快照（struct_size 前缀、校验、in_step 拒绝与宿主属性保留）
+- **测试目的**：验证无头 C11 嵌入 API Phase 1（ADR-0281 / TC-475）：四种方言内存汇编的 flat binary、源行与 byte_offset 映射、cpu_profile 防注入校验、结构化诊断数组与上限、诊断上下文隔离、单条反汇编包装、可配置平坦内存执行（含 VGA 0xB8000 与越界 EXEC_ERR_MEM_RANGE）、失败步 CPU/内存不变、提交时合并内存写回调与重入保护；TC-477/ADR-0284 增加反汇编解剖字节段、CPU 配置字段校验与 CPUID、A20 访问器、16 位段式实模式翻译与 reset 保留配置；TC-478/ADR-0285 增加公开端口/陷阱回调、inject_irq 与计数访问器、TatumEmbedCpuState 状态快照（struct_size 前缀、校验、in_step 拒绝与宿主属性保留）；TC-479/ADR-0286 增加 TATUM_EMBED_EXEC_FAULT 结果码与文案、实模式 #UD 投递与写回调/重入/reset 保留、平铺与 32 位保持 EXEC_ERR_UD、公开 API 示例指令序列
 - **测试条件**：tests/unit/test_tatum_embed.c 编译为独立可执行文件，链接 tatum_embed，只包含公开头与内部 diag.h（用于验证调用方诊断上下文不被串改），由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号并返回 1，表示嵌入 API 字节、映射、诊断或执行语义偏离 ADR-0281
 
