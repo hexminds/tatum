@@ -237,6 +237,10 @@
 - `/usr/lib/libSystem.B.dylib` 通过 `N_INDR`/reexport 暴露大量符号；只按 `N_SECT` 扫描会找不到 `_exit` 一类导入。`N_INDR` 首批按函数处理；`LC_DYSYMTAB` 外部定义区间不能作为唯一来源。出处：TC-310。
 - ad-hoc 签名的 `codeLimit` 必须等于签名数据起始文件偏移；页哈希只覆盖 `[0, codeLimit)`，签名自身不计入；签名数据与 `LC_CODE_SIGNATURE` 的 `dataoff` 需 16 字节对齐，SuperBlob 尾部可补零。出处：TC-310、`design-linker.md` §14。
 
+- NASM 3.02 的 ELF64 TLS 口径（2026-12-29 实测）：`section .tdata`/`.tbss` 自动带 `SHF_TLS`
+  （`0x403`，`.tdata` PROGBITS、`.tbss` NOBITS），TLS 节内定义的符号 `st_info = 0x16`
+  （GLOBAL|STT_TLS）；`..gottpoff` 产出 `R_X86_64_GOTTPOFF`（22，加数 -4）；NASM 3.02 **没有**
+  `..tpoff`（报 `symbol '..tpoff' not defined`），local-exec 在 tatum 里是扩展（ADR-0283 D5）。
 - 32 位 ELF 用 `SHT_REL`（8 字节项）而不是 `SHT_RELA`：加数在目标字段里，读取时先从合并后的节数据按宽度读出，再走 `S + A - P`；按 64 位 RELA 解析会把 `r_info` 当加数并错位。i386 的 `r_info = sym << 8 | type`。出处：TC-311、ADR-0222 D3、`design-linker.md` §15。
 - 同一个 `FF 25` 在 PE32 与 PE64 语义不同：PE32 是 `jmp dword ptr [abs32]`（6 字节，位移是 IAT 的绝对 VA），PE64 是 `jmp qword ptr [rip+disp32]`。ILT/IAT 槽宽也从 8 变 4，终止项同步；照抄 64 位槽宽会让 PE32 导入表整体错位。出处：TC-311、`link_import.c`。
 - Mach-O 32 用 `MH_MAGIC(0xFEEDFACE)`、`LC_SEGMENT`（56 字节命令 +

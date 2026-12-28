@@ -2,9 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 473 张：Done 473。
+> 收录 474 张：Confirmed 1、Done 473。
 
 ## By Status
+
+### Confirmed（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-466 | P30 Batch 3D — data/TLS imports and Mach-O/OMF binary tool coverage | L2 | 2026-12-29 | [TC-466-p30-3d-data-tls-imports-and-macho-omf-tools.md](TC-466-p30-3d-data-tls-imports-and-macho-omf-tools.md) |
 
 ### Done（473）
 

@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.257
+version: 1.259
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -329,6 +329,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0280](0280-pie-aslr-and-shared-libraries.md) | P30 Batch 3B: PE ASLR / DLL exports and ELF64 PIE / `-shared` in `tatum-link` (L2) | Accepted | — |
 | [ADR-0281](0281-headless-c11-embedding-api-phase1.md) | Headless C11 embedding API Phase 1 for `tatum-playground` (L2) | Accepted | — |
 | [ADR-0282](0282-p30-3c-cfi-unwind-and-debug-passthrough.md) | P30 Batch 3C: CFI unwind tables (`.eh_frame`) and multi-format `-g` debug passthrough in `tatum-link` (L2) | Accepted | — |
+| [ADR-0283](0283-p30-3d-data-tls-imports-and-macho-omf-tools.md) | P30 Batch 3D: data/TLS imports and Mach-O/OMF binary tool coverage (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
