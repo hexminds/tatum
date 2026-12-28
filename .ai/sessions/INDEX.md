@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 466 份：当前 295 份，归档 171 份。
+> 收录 467 份：当前 296 份，归档 171 份。
 
-### 2026-12（295 份）
+### 2026-12（296 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-09` | Embedding API Phase 2 scoping — ADR-0284 draft + TC-477 card | [SESSION-20261229-09.md](SESSION-20261229-09.md) |
 | 2026-12-29 | `SESSION-20261229-08` | P30 closeout doc sync — plan outcomes, design-frontends wrt ..tpoff, roadmap P26-M2/P30, milestone… | [SESSION-20261229-08.md](SESSION-20261229-08.md) |
 | 2026-12-29 | `SESSION-20261229-07` | TC-466 implementation — P30 Batch 3D data/TLS imports and Mach-O/OMF tools | [SESSION-20261229-07.md](SESSION-20261229-07.md) |
 | 2026-12-29 | `SESSION-20261229-06` | P30 Batch 3D scoping — ADR-0283 draft + TC-466 card | [SESSION-20261229-06.md](SESSION-20261229-06.md) |
