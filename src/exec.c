@@ -292,6 +292,24 @@ static void mul_s64(uint64_t a, uint64_t b, uint64_t *hi, uint64_t *lo) {
     }
 }
 
+/* Two-/three-operand IMUL signed product at width w (ADR-0288 D3): lo holds the
+ * low half, hi the upper half used for the CF/OF truncation test. */
+static void imul_prod(uint64_t a, uint64_t b, int w, uint64_t *lo, uint64_t *hi) {
+    if (w == 2) {
+        int32_t p = (int32_t)(int16_t)a * (int32_t)(int16_t)b;
+        uint32_t u = (uint32_t)p;
+        *lo = u & 0xFFFFu;
+        *hi = (u >> 16) & 0xFFFFu;
+    } else if (w == 4) {
+        int64_t p = (int64_t)(int32_t)a * (int64_t)(int32_t)b;
+        uint64_t u = (uint64_t)p;
+        *lo = u & 0xFFFFFFFFULL;
+        *hi = u >> 32;
+    } else {
+        mul_s64(a, b, hi, lo);
+    }
+}
+
 /* Portable unsigned 128/64 division; false on divisor 0 or quotient overflow. */
 static bool div_u128_u64(uint64_t hi, uint64_t lo, uint64_t d, uint64_t *q, uint64_t *r) {
     if (d == 0 || hi >= d) {
@@ -1340,6 +1358,20 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }                                                                                          \
     } while (0)
 
+/* Per-instruction CPU profile gate (ADR-0288 D4): a profile lacking the key
+ * raises #UD through the shared fault path; no profile means no gate. */
+#define GATE_FEAT(feat_bit)                                                                        \
+    do {                                                                                           \
+        if (cpu->profile && !cpu_feat_contains(cpu->profile->feat, (feat_bit))) {                  \
+            uint64_t nip_ = 0;                                                                     \
+            r = raise_ud(c, snap_ip, &nip_);                                                       \
+            if (r == EXEC_ERR_FAULT) {                                                             \
+                ip = nip_;                                                                         \
+            }                                                                                      \
+            goto done;                                                                             \
+        }                                                                                          \
+    } while (0)
+
     memset(&md, 0, sizeof md);
     md.bits = cpu->bits;
     md.seg_override = -1;
@@ -1359,7 +1391,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
     /* CPU profile gate (ADR-0284 D3): the mode baseline key is required for
      * every whitelisted instruction; per-instruction keys are checked at
-     * their arm (CPUID -> i486). Failure leaves state untouched. */
+     * their arm through GATE_FEAT (ADR-0288 D4). Failure leaves state
+     * untouched. */
     if (cpu->profile) {
         CpuFeat base =
             md.bits == 16 ? CPU_FEAT_I8086 : (md.bits == 32 ? CPU_FEAT_I386 : CPU_FEAT_X8664);
@@ -2267,6 +2300,33 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         reg_set(cpu, EXEC_DX, w, sgn ? width_mask(w) : 0);
         break;
     }
+    case 0x9F: { /* LAHF: AH = SF:ZF:0:AF:0:PF:1:CF (ADR-0288 D2) */
+        uint64_t ah = (bit(cpu, EXEC_F_SF) ? 0x80u : 0u) | (bit(cpu, EXEC_F_ZF) ? 0x40u : 0u) |
+                      (bit(cpu, EXEC_F_AF) ? 0x10u : 0u) | (bit(cpu, EXEC_F_PF) ? 0x04u : 0u) |
+                      0x02u | (bit(cpu, EXEC_F_CF) ? 0x01u : 0u);
+        cpu->gpr[EXEC_AX] = (cpu->gpr[EXEC_AX] & ~0xFF00ULL) | (ah << 8);
+        break;
+    }
+    case 0x9E: { /* SAHF: SF/ZF/AF/PF/CF from AH[7,6,4,2,0] (ADR-0288 D2) */
+        uint8_t ah = (uint8_t)((cpu->gpr[EXEC_AX] >> 8) & 0xFFu);
+        set_flag(cpu, EXEC_F_SF, (ah & 0x80u) != 0);
+        set_flag(cpu, EXEC_F_ZF, (ah & 0x40u) != 0);
+        set_flag(cpu, EXEC_F_AF, (ah & 0x10u) != 0);
+        set_flag(cpu, EXEC_F_PF, (ah & 0x04u) != 0);
+        set_flag(cpu, EXEC_F_CF, (ah & 0x01u) != 0);
+        break;
+    }
+    case 0xD7: { /* XLAT/XLATB: AL = [seg:BX/EBX/RBX + AL] (ADR-0288 D2) */
+        int addr_w = md.bits == 16 ? 2 : md.bits == 32 ? 4 : 8;
+        uint64_t base = reg_get(cpu, EXEC_BX, addr_w);
+        uint64_t al = op_get(cpu, 0, 1, 0);
+        uint64_t off = (base + al) & width_mask(addr_w);
+        int seg = md.seg_override >= 0 ? md.seg_override : 1; /* DS */
+        uint64_t v = (c->segmented && md.bits == 16) ? mem_get_seg(c, seg, (uint16_t)off, 1)
+                                                     : mem_get(c, off, 1);
+        op_set(cpu, 0, 1, 0, v);
+        break;
+    }
     case 0xF5: /* CMC */
         set_flag(cpu, EXEC_F_CF, !bit(cpu, EXEC_F_CF));
         break;
@@ -2418,14 +2478,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         NEED(1);
         FETCH8(cc);
         if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
-            if (cpu->profile && !cpu_feat_contains(cpu->profile->feat, CPU_FEAT_I486)) {
-                uint64_t nip = 0;
-                r = raise_ud(c, snap_ip, &nip);
-                if (r == EXEC_ERR_FAULT) {
-                    ip = nip;
-                }
-                goto done;
-            }
+            GATE_FEAT(CPU_FEAT_I486);
             uint32_t eax, ebx, ecx, edx;
             uint32_t leaf = (uint32_t)cpu->gpr[EXEC_AX];
             uint32_t subleaf = (uint32_t)cpu->gpr[EXEC_CX];
@@ -2434,6 +2487,34 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             cpu->gpr[EXEC_BX] = ebx;
             cpu->gpr[EXEC_CX] = ecx;
             cpu->gpr[EXEC_DX] = edx;
+            break;
+        }
+        if (cc == 0xB6 || cc == 0xB7 || cc == 0xBE || cc == 0xBF) {
+            /* MOVZX/MOVSX (ADR-0288 D3): dest md.width, source 8 or 16 bits. */
+            ModRM rm;
+            int src_w = (cc == 0xB6 || cc == 0xBE) ? 1 : 2;
+            uint64_t v;
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            v = rm_get(cpu, &rm, src_w, md.rex);
+            if (cc == 0xBE || cc == 0xBF) {
+                v = sign_extend(v, src_w);
+            }
+            op_set(cpu, rm.reg, md.width, md.rex, v);
+            break;
+        }
+        if (cc == 0xAF) { /* IMUL r, r/m (ADR-0288 D3) */
+            ModRM rm;
+            uint64_t a, b, lo, hi, expect_hi;
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            a = rm_get(cpu, &rm, md.width, md.rex);
+            b = op_get(cpu, rm.reg, md.width, md.rex);
+            imul_prod(b, a, md.width, &lo, &hi);
+            op_set(cpu, rm.reg, md.width, md.rex, lo);
+            expect_hi = (lo & (1ULL << (md.width * 8 - 1))) ? width_mask(md.width) : 0;
+            set_flag(cpu, EXEC_F_CF, hi != expect_hi);
+            set_flag(cpu, EXEC_F_OF, hi != expect_hi);
             break;
         }
         if (cc == 0x05) { /* SYSCALL (64-bit host trap only, ADR-0285 D3) */
@@ -2560,11 +2641,143 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         reg_set(cpu, EXEC_SP, sp_w, sp + step);
         break;
     }
+    case 0x60: { /* PUSHA (ADR-0288 D3): 16/32-bit modes only */
+        static const int order[8] = {EXEC_AX, EXEC_CX, EXEC_DX, EXEC_BX,
+                                     -1,      EXEC_BP, EXEC_SI, EXEC_DI};
+        int sp_w = md.bits == 16 ? 2 : 8;
+        int w = md.width;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t sp = reg_get(cpu, EXEC_SP, sp_w);
+        uint64_t orig_sp = sp;
+        if (md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        GATE_FEAT(CPU_FEAT_I80186);
+        for (int i = 0; i < 8; i++) {
+            uint64_t v = order[i] < 0 ? orig_sp : reg_get(cpu, order[i], w);
+            sp = (sp - step) & width_mask(sp_w);
+            stack_put(cpu, &md, sp, md.stack_w, v);
+        }
+        reg_set(cpu, EXEC_SP, sp_w, sp);
+        break;
+    }
+    case 0x61: { /* POPA (ADR-0288 D3): 16/32-bit modes only */
+        static const int order[8] = {EXEC_DI, EXEC_SI, EXEC_BP, -1,
+                                     EXEC_BX, EXEC_DX, EXEC_CX, EXEC_AX};
+        int sp_w = md.bits == 16 ? 2 : 8;
+        int w = md.width;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t sp = reg_get(cpu, EXEC_SP, sp_w);
+        if (md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        GATE_FEAT(CPU_FEAT_I80186);
+        for (int i = 0; i < 8; i++) {
+            uint64_t v = stack_get(cpu, &md, sp, md.stack_w);
+            sp = (sp + step) & width_mask(sp_w);
+            if (order[i] >= 0) {
+                reg_set(cpu, order[i], w, v);
+            }
+        }
+        reg_set(cpu, EXEC_SP, sp_w, sp);
+        break;
+    }
+    case 0x6A: { /* PUSH imm8 (ADR-0288 D3): sign-extended to the stack slot */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t v, sp;
+        GATE_FEAT(CPU_FEAT_I80186);
+        NEED(1);
+        v = fetch_le(c, &ip, 1, md.bits);
+        v = sign_extend(v, 1) & width_mask(md.stack_w);
+        sp = (reg_get(cpu, EXEC_SP, sp_w) - step) & width_mask(sp_w);
+        stack_put(cpu, &md, sp, md.stack_w, v);
+        reg_set(cpu, EXEC_SP, sp_w, sp);
+        break;
+    }
+    case 0x68: { /* PUSH imm16/imm32 (ADR-0288 D3) */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        int nb = md.width == 2 ? 2 : 4;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t v, sp;
+        GATE_FEAT(CPU_FEAT_I80186);
+        NEED(nb);
+        v = fetch_le(c, &ip, nb, md.bits);
+        if (nb == 4) {
+            v = sign_extend(v, 4);
+        }
+        v &= width_mask(md.stack_w);
+        sp = (reg_get(cpu, EXEC_SP, sp_w) - step) & width_mask(sp_w);
+        stack_put(cpu, &md, sp, md.stack_w, v);
+        reg_set(cpu, EXEC_SP, sp_w, sp);
+        break;
+    }
+    case 0x69:
+    case 0x6B: { /* IMUL r, r/m, imm16/32 or imm8 (ADR-0288 D3) */
+        ModRM rm;
+        int nb = op == 0x6B ? 1 : (md.width == 2 ? 2 : 4);
+        uint64_t imm, a, lo, hi, expect_hi;
+        GATE_FEAT(CPU_FEAT_I80186);
+        DECODE_RM();
+        NEED(nb);
+        imm = sign_extend(fetch_le(c, &ip, nb, md.bits), nb);
+        a = rm_get(cpu, &rm, md.width, md.rex);
+        imul_prod(a, imm, md.width, &lo, &hi);
+        op_set(cpu, rm.reg, md.width, md.rex, lo);
+        expect_hi = (lo & (1ULL << (md.width * 8 - 1))) ? width_mask(md.width) : 0;
+        set_flag(cpu, EXEC_F_CF, hi != expect_hi);
+        set_flag(cpu, EXEC_F_OF, hi != expect_hi);
+        break;
+    }
+    case 0xC8: { /* ENTER imm16, imm8 (ADR-0288 D3): frame width = stack slot */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        int w = md.stack_w;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t alloc, level, sp, bp, frame_temp;
+        GATE_FEAT(CPU_FEAT_I80186);
+        NEED(3);
+        alloc = fetch_le(c, &ip, 2, md.bits);
+        level = fetch_le(c, &ip, 1, md.bits) & 31u;
+        bp = reg_get(cpu, EXEC_BP, w);
+        sp = (reg_get(cpu, EXEC_SP, sp_w) - step) & width_mask(sp_w);
+        stack_put(cpu, &md, sp, md.stack_w, bp);
+        frame_temp = sp;
+        if (level > 0) {
+            for (uint64_t i = 1; i < level; i++) {
+                uint64_t v;
+                bp = (bp - step) & width_mask(w);
+                v = stack_get(cpu, &md, bp, md.stack_w);
+                sp = (sp - step) & width_mask(sp_w);
+                stack_put(cpu, &md, sp, md.stack_w, v);
+            }
+            sp = (sp - step) & width_mask(sp_w);
+            stack_put(cpu, &md, sp, md.stack_w, frame_temp);
+        }
+        reg_set(cpu, EXEC_BP, w, frame_temp);
+        sp = (sp - alloc) & width_mask(sp_w);
+        reg_set(cpu, EXEC_SP, sp_w, sp);
+        break;
+    }
+    case 0xC9: { /* LEAVE (ADR-0288 D3): frame width = stack slot */
+        int sp_w = md.bits == 16 ? 2 : 8;
+        int w = md.stack_w;
+        uint64_t step = (uint64_t)md.stack_w;
+        uint64_t sp, bp;
+        GATE_FEAT(CPU_FEAT_I80186);
+        sp = reg_get(cpu, EXEC_BP, w);
+        bp = stack_get(cpu, &md, sp, md.stack_w);
+        reg_set(cpu, EXEC_BP, w, bp);
+        reg_set(cpu, EXEC_SP, sp_w, (sp + step) & width_mask(sp_w));
+        break;
+    }
     default:
         r = EXEC_ERR_UNSUPPORTED;
         goto done;
     }
 
+#undef GATE_FEAT
 #undef DECODE_RM
 #undef FETCH8
 #undef NEED
