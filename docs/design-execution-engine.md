@@ -1,10 +1,10 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.9
+version: 0.10
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-28
 category: design
 source_of_truth: false
 ---
@@ -21,6 +21,8 @@ Adds **offline interpreted execution** to `tatum-dbg`: single-step (`T`), view a
 
 TC-159 implemented the 16-bit integer subset; TC-160 extends to **32/64-bit integers** and continuous execution with `G`. The register model (§3) has been defined up to 64 bits since TC-159, without overturning the state layout.
 
+TC-475 (ADR-0281) adds the headless C11 embedding surface over this engine (`tatum_embed`): `exec_init_mem` configures flat memory larger than 64 KiB, data and fetch accesses are bounds-checked against `mem_size`, failed steps roll back both CPU state and memory, and optional per-step write callbacks report coalesced byte changes committed only on `EXEC_OK` (§2.1). The flat model below is unchanged; segmented translation, port I/O and interrupts remain out of scope (§1.2).
+
 ### 1.2 Explicit non-goals
 
 | Not doing | Reason |
@@ -28,7 +30,7 @@ TC-159 implemented the 16-bit integer subset; TC-160 extends to **32/64-bit inte
 | JIT / calling host CPU execution | ADR-0112 §3: cross-platform determinism (INV-08) cannot be guaranteed |
 | Vector instructions (MMX/SSE/AVX/VEX/EVEX) | ADR-0112 §2 item 4: phased rollout, integers first |
 | System I/O, interrupts, protected mode, paging | Offline debugging needs no outside world; port instructions are always rejected |
-| Full 32/64-bit address space | Offline images are still only 64 KiB; memory access uses low 16 bits of address (high bits ignored), registers retain full width |
+| Full 32/64-bit address space | `tatum-dbg` images are still only 64 KiB (memory access wraps with low 16 bits); `tatum_embed` can configure a flat `mem_size >= 64 KiB` (default `0x110000`, covering VGA `0xA0000`/`0xB8000`) with strict bounds instead of wrapping (ADR-0281, §2.1); registers retain full width |
 | Segmented address translation | DOS DEBUG-style flat model: CS=DS=ES=SS=0, linear address = offset |
 | Floating point / x87 | Same as above, outside the integer subset |
 
@@ -43,12 +45,19 @@ Add a separate module `src/exec.{h,c}`:
 
 ## 2. Address and memory model
 
-- Memory is a 64 KiB flat array (`uint8_t mem[0x10000]`), and the index is the linear address.
+- In `tatum-dbg` the memory is a 64 KiB flat array (`uint8_t mem[0x10000]`), and the index is the linear address. The legacy `exec_init` path keeps `& 0xFFFF` wrap semantics for that 64 KiB window.
 - A flat image successfully assembled in `A` mode is copied into memory at the current `org`; reloaded after `O` / `B` switches.
-- Initial state: `IP = org`; `SP = 0xFFFE`; segment registers all 0; remaining `mem` bytes 0.
+- Initial state: `IP = org`; `SP = 0xFFFE` (32/64-bit: `0xFFFFFFFC` / `0xFFFFFFFFFFFFFFF8`); segment registers all 0; remaining `mem` bytes 0.
 - `R SP=...` can change the stack pointer; out-of-bounds writes (address ≥ 0x10000) are rejected with CPU state unchanged.
-- `T` fetches using the 16-bit truncated value of `IP`; memory accesses always wrap with `addr & 0xFFFF`.
+- 16-bit mode masks the 16-bit `IP` register after each step, not the memory index: `T` wraps `IP` arithmetic at 64 KiB while using the true flat address for fetch and data.
 - The stack grows toward lower addresses: `PUSH` decrements by 2 then writes, `POP` reads then increments by 2 (SDM Vol.2 `PUSH`/`POP` Operation section).
+
+### 2.1 Configurable flat memory and per-step write tracking (TC-475 / ADR-0281)
+
+- `exec_init_mem(cpu, bits, org, mem, mem_size)` accepts any `mem_size >= 64 KiB` (legacy `exec_init` delegates to it with `EXEC_MEM_SIZE = 0x10000` and keeps `wrap_64k`). `ExecCpu.image_start` and `image_len` are 64-bit; `exec_load_image` copies up to `min(len, mem_size - image_start)` bytes without wrapping (the public `tatum_embed_cpu_load_image` pre-checks so callers never see silent truncation).
+- **Bounds model**: instruction fetch requires bytes inside the loaded image `[image_start, image_start + image_len)` and `< mem_size` (otherwise `EXEC_ERR_TRUNCATED`); data/stack reads and writes require the full width inside `[0, mem_size)` regardless of `image_len` (VGA `0xB8000` and stack RAM outside the image stay reachable), otherwise `EXEC_ERR_MEM_RANGE`.
+- **No partial failed-step state change**: before the first byte of a multi-byte store is written, the full width is range-checked and recorded in the embedded per-step write log (`step_writes`, capacity 256 bytes, zero heap allocation). Any non-`EXEC_OK` exit restores the logged `old_byte`s directly and restores `gpr[]`/`seg[]`/`flags`/`ip`/`halted` from the pre-step snapshot, so failed steps are fully side-effect-free.
+- **Write callback**: `exec_set_mem_write_cb` (exposed as `tatum_embed_cpu_set_mem_write_cb`) delivers `fn(user, addr, old_byte, new_byte)` only after an `EXEC_OK` step, in first-touch order, one call per changed byte address (repeated writes to the same byte coalesce to the first `old_byte` and latest `new_byte`; `old_byte == new_byte` is suppressed). `exec_load_image`, host memory pokes/writes and disabled callbacks (`NULL`) emit nothing and change no results. Re-entrant `exec_step` from inside the callback returns `EXEC_ERR_UNSUPPORTED` without state change.
 
 ## 3. Register model
 
@@ -124,7 +133,8 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 
 - Add `DB012` (error): `T` encounters an off-whitelist instruction, truncated instruction, unsupported prefix or out-of-bounds memory access; during TC-159 it is also used for non-16-bit widths. The message distinguishes the cause.
 - Add `DB013` (error): `G` continuous execution exceeds the step cap (1,000,000 instructions) — prevents an infinite loop from hanging the interactive debugger; stopping at a breakpoint or HLT does not count as failure.
-- On failure `IP` is unchanged, registers and memory unchanged; one diagnostic is printed and control returns to command mode.
+- On failure `IP` is unchanged, registers (including flags) and memory unchanged; one diagnostic is printed and control returns to command mode.
+- `ExecResult` appends `EXEC_ERR_MEM_RANGE = 5` after the existing values `0..4` (ADR-0281); `exec_result_message(EXEC_ERR_MEM_RANGE)` returns `memory access outside configured flat memory`. The embedding API returns these codes verbatim as `TATUM_EMBED_EXEC_*`.
 - `U` still displays the same bytes per the disassembler's conventions (possibly a valid x86 instruction); the two are not contradictory: `U` answers "what instruction is this", `T` answers "can this engine execute it".
 
 ## 8. tatum-dbg command contract
@@ -169,6 +179,7 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 | --- | --- | --- |
 | C unit test `test_exec` | Register, memory and flag semantics of each whitelisted instruction class (16/32/64), ModRM/SIB and sign-extended immediates | SDM instruction-page semantics + manual derivation |
 | C unit test `test_exec` | Unsupported instructions, truncation, unsupported prefixes and zero side effects on failure paths | CPU snapshot unchanged field by field |
+| C unit test `test_tatum_embed` | Embedding API assembly/disassembly wrapper, configurable flat memory (VGA `0xB8000`, bounds rollback) and commit-only coalesced write callbacks | ADR-0281 contract + CLI byte comparison + SDM-derived state |
 | Python black-box `unit_tests_dbg.py` | Existing `R`/`T` cases, `G` to HLT, breakpoints and DB013 step cap | Line-by-line stdout + stderr code + rc |
 | Regression | Debug/Release full CTest, all `tatum` goldens, diagnostic-code gate | Zero change |
 
@@ -178,4 +189,5 @@ New tests must go red first then green; `tests/test-cases.cmake` and generated d
 
 1. **TC-159 (landed)**: `src/exec.{h,c}`, 16-bit whitelist, `R`/`T`, DB012.
 2. **TC-160 (second batch of this phase)**: 32/64-bit integer subset (REX, SIB, disp32), `G` continuous execution and breakpoints, DB013 step cap; card `.ai/task-cards/TC-160-...`.
-3. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.
+3. **TC-475 (landed)**: `exec_init_mem` configurable flat memory, bounds/rollback and commit-only write callbacks for the headless embedding API (ADR-0281, §2.1). Embedding Phases 2 (segmented translation, CPU-profile gating) and 3 (ports, traps, IRQ) need separate L2 ADRs.
+4. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.

@@ -591,6 +591,47 @@ static void exec_8bit_store_writes_one_byte(void) {
     CHECK_I64(g_mem[0x2003], 0xBB);
 }
 
+
+static uint8_t g_big_mem[0x20000];
+
+static void exec_init_mem_configurable_flat(void) {
+    ExecCpu c;
+    CHECK(EXEC_OK == 0);
+    CHECK(EXEC_ERR_UNSUPPORTED == 1);
+    CHECK(EXEC_ERR_TRUNCATED == 2);
+    CHECK(EXEC_ERR_BITS == 3);
+    CHECK(EXEC_ERR_HALTED == 4);
+    CHECK(EXEC_ERR_MEM_RANGE == 5);
+
+    memset(g_big_mem, 0xEE, sizeof g_big_mem);
+    memset(&c, 0x5A, sizeof c);
+    CHECK(!exec_init_mem(&c, 16, 0x100, g_big_mem, EXEC_MEM_SIZE - 1));
+    CHECK(!exec_init_mem(&c, 8, 0x100, g_big_mem, sizeof g_big_mem));
+    CHECK(!exec_init_mem(&c, 16, 0x100, NULL, sizeof g_big_mem));
+    CHECK(!exec_init_mem(NULL, 16, 0x100, g_big_mem, sizeof g_big_mem));
+
+    bool ok_init = exec_init_mem(&c, 32, 0x10000, g_big_mem, sizeof g_big_mem);
+    CHECK(ok_init);
+    if (!ok_init) {
+        return;
+    }
+    CHECK(c.mem_size == sizeof g_big_mem);
+    CHECK(c.image_start == 0x10000);
+    CHECK(c.ip == 0x10000);
+
+    /* mov eax, 1 (B8 01 00 00 00) loaded above 64 KiB must not wrap to 0. */
+    static const uint8_t code[] = {0xB8, 0x01, 0x00, 0x00, 0x00};
+    exec_load_image(&c, code, sizeof code);
+    CHECK(c.mem[0x10000] == 0xB8);
+    CHECK(c.mem[0] == 0xEE);
+    CHECK(c.image_len == sizeof code);
+
+    /* Legacy exec_init keeps EXEC_MEM_SIZE. */
+    exec_init(&c, 16, 0x100, g_mem);
+    CHECK(c.mem_size == EXEC_MEM_SIZE);
+    CHECK(c.image_start == 0x100);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -617,6 +658,7 @@ static void run_tests(void) {
     exec64_and_32_shared_flag_semantics();
     prefix_and_width_semantics();
     exec_8bit_store_writes_one_byte();
+    exec_init_mem_configurable_flat();
 }
 
 TEST_MAIN()

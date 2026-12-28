@@ -18,29 +18,69 @@
  * State and registers
  * ================================================================ */
 
-void exec_init(ExecCpu *cpu, int bits, uint16_t org, uint8_t *mem) {
+bool exec_init_mem(ExecCpu *cpu, int bits, uint64_t org, uint8_t *mem, size_t mem_size) {
+    if (!cpu) {
+        return false;
+    }
     memset(cpu, 0, sizeof *cpu);
+    if (!mem || (bits != 16 && bits != 32 && bits != 64) || mem_size < EXEC_MEM_SIZE) {
+        return false;
+    }
     cpu->bits = bits;
-    cpu->ip = org;
+    cpu->ip = bits == 16 ? (uint64_t)(uint16_t)org : org;
     cpu->gpr[EXEC_SP] = bits == 64 ? 0xFFFFFFFFFFFFFFF8ULL : bits == 32 ? 0xFFFFFFFCULL : 0xFFFE;
     cpu->mem = mem;
+    cpu->mem_size = mem_size;
     cpu->image_start = org;
     cpu->image_len = 0;
+    return true;
+}
+
+void exec_init(ExecCpu *cpu, int bits, uint16_t org, uint8_t *mem) {
+    (void)exec_init_mem(cpu, bits, org, mem, EXEC_MEM_SIZE);
+    if (cpu) {
+        cpu->wrap_64k = true; /* legacy 64 KiB wrap semantics for tatum-dbg */
+    }
 }
 
 void exec_load_image(ExecCpu *cpu, const uint8_t *bytes, size_t len) {
-    size_t i;
-
-    if (!cpu->mem) {
+    if (!cpu || !cpu->mem) {
         return;
     }
-    if (len > EXEC_MEM_SIZE) {
-        len = EXEC_MEM_SIZE;
+    if (cpu->wrap_64k) {
+        if (len > EXEC_MEM_SIZE) {
+            len = EXEC_MEM_SIZE;
+        }
+        if (bytes) {
+            for (size_t i = 0; i < len; i++) {
+                cpu->mem[(cpu->image_start + i) & 0xFFFF] = bytes[i];
+            }
+        } else {
+            len = 0;
+        }
+        cpu->image_len = (uint64_t)len;
+        return;
     }
-    for (i = 0; i < len; i++) {
-        cpu->mem[(cpu->image_start + (uint16_t)i) & 0xFFFF] = bytes[i];
+    size_t cap = cpu->image_start >= (uint64_t)cpu->mem_size
+                     ? 0
+                     : (size_t)((uint64_t)cpu->mem_size - cpu->image_start);
+    if (len > cap) {
+        len = cap;
     }
-    cpu->image_len = (uint16_t)len;
+    if (len > 0 && bytes) {
+        memcpy(cpu->mem + cpu->image_start, bytes, len);
+    } else {
+        len = 0;
+    }
+    cpu->image_len = (uint64_t)len;
+}
+
+void exec_set_mem_write_cb(ExecCpu *cpu, ExecMemWriteFn fn, void *user) {
+    if (!cpu) {
+        return;
+    }
+    cpu->on_mem_write = fn;
+    cpu->on_mem_write_user = user;
 }
 
 static uint64_t width_mask(int w) {
@@ -89,17 +129,55 @@ static void op_set(ExecCpu *c, int r, int w, int rex, uint64_t v) {
     }
 }
 
-static uint64_t mem_get(const ExecCpu *c, uint64_t a, int w) {
+static int mem_range_ok(const ExecCpu *c, uint64_t a, int w) {
+    if (w <= 0 || a >= (uint64_t)c->mem_size) {
+        return 0;
+    }
+    return (uint64_t)w <= (uint64_t)c->mem_size - a;
+}
+
+static uint64_t mem_get(ExecCpu *c, uint64_t a, int w) {
     uint64_t v = 0;
+    if (c->wrap_64k) {
+        for (int i = 0; i < w; i++) {
+            v |= (uint64_t)c->mem[(a + (uint64_t)i) & 0xFFFF] << (8 * i);
+        }
+        return v;
+    }
+    if (!mem_range_ok(c, a, w)) {
+        if (c->step_err == EXEC_OK) {
+            c->step_err = EXEC_ERR_MEM_RANGE;
+        }
+        return 0;
+    }
     for (int i = 0; i < w; i++) {
-        v |= (uint64_t)c->mem[(a + (uint64_t)i) & 0xFFFF] << (8 * i);
+        v |= (uint64_t)c->mem[a + (uint64_t)i] << (8 * i);
     }
     return v;
 }
 
 static void mem_put(ExecCpu *c, uint64_t a, int w, uint64_t v) {
+    if (!mem_range_ok(c, a, w) && !c->wrap_64k) {
+        if (c->step_err == EXEC_OK) {
+            c->step_err = EXEC_ERR_MEM_RANGE;
+        }
+        return;
+    }
+    if (c->n_step_writes + (size_t)w > EXEC_STEP_WRITE_CAP) {
+        if (c->step_err == EXEC_OK) {
+            c->step_err = EXEC_ERR_UNSUPPORTED; /* log capacity guard */
+        }
+        return;
+    }
     for (int i = 0; i < w; i++) {
-        c->mem[(a + (uint64_t)i) & 0xFFFF] = (uint8_t)(v >> (8 * i));
+        uint64_t addr = c->wrap_64k ? ((a + (uint64_t)i) & 0xFFFF) : (a + (uint64_t)i);
+        uint8_t old_b = c->mem[addr];
+        uint8_t new_b = (uint8_t)(v >> (8 * i));
+        c->step_writes[c->n_step_writes].addr = addr;
+        c->step_writes[c->n_step_writes].old_byte = old_b;
+        c->step_writes[c->n_step_writes].new_byte = new_b;
+        c->n_step_writes++;
+        c->mem[addr] = new_b;
     }
 }
 
@@ -210,23 +288,51 @@ typedef struct {
     uint64_t addr;
 } ModRM;
 
-/* Image bounds: 16-bit mode wraps at 64 KiB, wide modes use 64-bit offsets. */
+/* Image fetch bounds: inside loaded image span, and every byte < mem_size.
+ * 16-bit IP arithmetic wraps at 64 KiB (offset relative to low 16 bits of org). */
 static int image_ok(const ExecCpu *c, uint64_t ip, int n) {
-    if (c->bits == 16) {
-        uint32_t off = (uint16_t)((uint16_t)ip - c->image_start);
-        return (int)off + n <= (int)c->image_len;
+    if (!c->mem || n <= 0) {
+        return 0;
     }
-    {
+    if (c->wrap_64k) {
+        if (c->bits == 16) {
+            uint32_t off = (uint16_t)((uint16_t)ip - (uint16_t)c->image_start);
+            return (int)off + n <= (int)c->image_len;
+        }
         uint64_t off = ip - c->image_start;
         return off + (uint64_t)n <= c->image_len;
     }
+    if (c->mem_size < EXEC_MEM_SIZE) {
+        return 0;
+    }
+    if (c->bits == 16) {
+        uint64_t off = (uint64_t)(uint16_t)((uint16_t)ip - (uint16_t)c->image_start);
+        if (off > c->image_len || (uint64_t)n > c->image_len - off) {
+            return 0;
+        }
+        return (uint64_t)(uint16_t)ip < (uint64_t)c->mem_size;
+    }
+    if (ip < c->image_start) {
+        return 0;
+    }
+    uint64_t off = ip - c->image_start;
+    if (off > c->image_len || (uint64_t)n > c->image_len - off) {
+        return 0;
+    }
+    if (ip >= (uint64_t)c->mem_size || (uint64_t)n > (uint64_t)c->mem_size - ip) {
+        return 0;
+    }
+    return 1;
 }
 
 /* Little-endian immediate/displacement fetch (n = 1/2/4/8); IP wraps at 16 bits. */
 static uint64_t fetch_le(const ExecCpu *c, uint64_t *ip, int n, int bits) {
     uint64_t v = 0;
     for (int i = 0; i < n; i++) {
-        v |= (uint64_t)c->mem[(*ip + (uint64_t)i) & 0xFFFF] << (8 * i);
+        uint64_t idx = c->wrap_64k ? ((*ip + (uint64_t)i) & 0xFFFF)
+                                   : (bits == 16 ? (uint64_t)(uint16_t)(*ip + (uint64_t)i)
+                                                 : (*ip + (uint64_t)i));
+        v |= (uint64_t)c->mem[idx] << (8 * i);
     }
     *ip += (uint64_t)n;
     if (bits == 16) {
@@ -318,7 +424,7 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
             if (!image_ok(c, *ip, 1)) {
                 return 1;
             }
-            sib = c->mem[*ip & 0xFFFF];
+            sib = c->mem[c->wrap_64k ? (*ip & 0xFFFF) : *ip];
             (*ip)++;
             scale = 1 << (sib >> 6);
             index = ((sib >> 3) & 7) | (md->rex_x ? 8 : 0);
@@ -364,7 +470,7 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
 }
 
 /* Read/write a ModRM operand at operand width w (1 = 8-bit register bank). */
-static uint64_t rm_get(const ExecCpu *c, const ModRM *m, int w, int rex) {
+static uint64_t rm_get(ExecCpu *c, const ModRM *m, int w, int rex) {
     if (m->mod == 3) {
         return op_get(c, m->rm, w, rex);
     }
@@ -384,7 +490,12 @@ static void rm_put(ExecCpu *c, const ModRM *m, int w, int rex, uint64_t v) {
  * ================================================================ */
 
 static ExecResult exec_step_core(ExecCpu *cpu) {
-    const ExecCpu *c = cpu;
+    ExecCpu *c = cpu;
+    uint64_t snap_gpr[EXEC_GPR_COUNT];
+    uint16_t snap_seg[4];
+    uint16_t snap_flags;
+    uint64_t snap_ip = cpu->ip;
+    bool snap_halted = cpu->halted;
     ExecResult r = EXEC_OK;
     uint64_t ip = cpu->ip;
     StepMode md;
@@ -400,7 +511,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
 #define FETCH8(v)                                                                                  \
     do {                                                                                           \
-        (v) = c->mem[ip & 0xFFFF];                                                                 \
+        (v) = c->mem[c->wrap_64k ? (ip & 0xFFFF) : ip];                                            \
         ip++;                                                                                      \
         if (md.bits == 16) {                                                                       \
             ip = (uint16_t)ip;                                                                     \
@@ -424,13 +535,21 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         return EXEC_ERR_HALTED;
     }
 
+    memcpy(snap_gpr, cpu->gpr, sizeof snap_gpr);
+    memcpy(snap_seg, cpu->seg, sizeof snap_seg);
+    snap_flags = cpu->flags;
+    snap_ip = cpu->ip;
+    snap_halted = cpu->halted;
+    cpu->n_step_writes = 0;
+    cpu->step_err = EXEC_OK;
+
     /* Prefixes exist only in 32/64-bit modes; 16-bit mode reads the opcode
      * directly (0x40..4x are INC/DEC there, and 0x66/0x67 are unsupported). */
     if (md.bits != 16) {
         for (;;) {
             uint8_t p;
             NEED(1);
-            p = c->mem[ip & 0xFFFF];
+            p = c->mem[c->wrap_64k ? (ip & 0xFFFF) : ip];
             if (p == 0x66) {
                 ip++;
                 md.width = 2;
@@ -798,15 +917,54 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 #undef NEED
 
 done:
-    if (r == EXEC_OK) {
-        if (md.bits == 16) {
-            cpu->ip = (uint16_t)ip;
-        } else if (md.bits == 32) {
-            cpu->ip = ip & 0xFFFFFFFFULL;
-        } else {
-            cpu->ip = ip;
+    if (r == EXEC_OK && cpu->step_err != EXEC_OK) {
+        r = cpu->step_err;
+    }
+    if (r != EXEC_OK) {
+        for (size_t k = cpu->n_step_writes; k > 0; k--) {
+            cpu->mem[cpu->step_writes[k - 1].addr] = cpu->step_writes[k - 1].old_byte;
+        }
+        cpu->n_step_writes = 0;
+        memcpy(cpu->gpr, snap_gpr, sizeof snap_gpr);
+        memcpy(cpu->seg, snap_seg, sizeof snap_seg);
+        cpu->flags = snap_flags;
+        cpu->ip = snap_ip;
+        cpu->halted = snap_halted;
+        return r;
+    }
+    if (md.bits == 16) {
+        cpu->ip = (uint16_t)ip;
+    } else if (md.bits == 32) {
+        cpu->ip = ip & 0xFFFFFFFFULL;
+    } else {
+        cpu->ip = ip;
+    }
+    if (cpu->on_mem_write) {
+        for (size_t i = 0; i < cpu->n_step_writes; i++) {
+            uint64_t addr = cpu->step_writes[i].addr;
+            bool seen = false;
+            for (size_t j = 0; j < i; j++) {
+                if (cpu->step_writes[j].addr == addr) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (seen) {
+                continue;
+            }
+            uint8_t old_b = cpu->step_writes[i].old_byte;
+            uint8_t new_b = cpu->step_writes[i].new_byte;
+            for (size_t k = i + 1; k < cpu->n_step_writes; k++) {
+                if (cpu->step_writes[k].addr == addr) {
+                    new_b = cpu->step_writes[k].new_byte;
+                }
+            }
+            if (old_b != new_b) {
+                cpu->on_mem_write(cpu->on_mem_write_user, addr, old_b, new_b);
+            }
         }
     }
+    cpu->n_step_writes = 0;
     return r;
 }
 
@@ -814,7 +972,13 @@ ExecResult exec_step(ExecCpu *cpu) {
     if (!cpu || !cpu->mem) {
         return EXEC_ERR_UNSUPPORTED;
     }
-    return exec_step_core(cpu);
+    if (cpu->in_step) {
+        return EXEC_ERR_UNSUPPORTED; /* reject re-entrant step from write callback */
+    }
+    cpu->in_step = true;
+    ExecResult r = exec_step_core(cpu);
+    cpu->in_step = false;
+    return r;
 }
 
 /* ================================================================
@@ -833,24 +997,33 @@ const char *exec_result_message(ExecResult r) {
         return "execution supports only 16-bit mode in this batch";
     case EXEC_ERR_HALTED:
         return "CPU is halted";
+    case EXEC_ERR_MEM_RANGE:
+        return "memory access outside configured flat memory";
     default:
         return "execution error";
     }
 }
 
 /* Thin accessors for the debug command set (ADR-0113 / TC-161). */
-uint8_t exec_mem_get(const ExecCpu *cpu, uint16_t addr) {
-    if (!cpu || !cpu->mem) {
+uint8_t exec_mem_peek(const ExecCpu *cpu, uint64_t addr) {
+    if (!cpu || !cpu->mem || addr >= (uint64_t)cpu->mem_size) {
         return 0;
     }
     return cpu->mem[addr];
 }
 
-void exec_mem_set(ExecCpu *cpu, uint16_t addr, uint8_t value) {
-    if (!cpu || !cpu->mem) {
-        return;
+bool exec_mem_poke(ExecCpu *cpu, uint64_t addr, uint8_t value) {
+    if (!cpu || !cpu->mem || addr >= (uint64_t)cpu->mem_size) {
+        return false;
     }
     cpu->mem[addr] = value;
+    return true;
+}
+
+uint8_t exec_mem_get(const ExecCpu *cpu, uint16_t addr) { return exec_mem_peek(cpu, addr); }
+
+void exec_mem_set(ExecCpu *cpu, uint16_t addr, uint8_t value) {
+    (void)exec_mem_poke(cpu, addr, value);
 }
 
 int exec_flag_get(const ExecCpu *cpu, int bit) {
