@@ -1,10 +1,10 @@
 ---
 title: Roles and Responsibilities
 doc_id: ROLES
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-29
 category: overview
 source_of_truth: true
 ---
@@ -38,8 +38,8 @@ source_of_truth: true
 
 | Role | Read first when joining | First task |
 | --- | --- | --- |
-| `OWNER` | `AGENTS.md` §1/§4/§5/§9 → `charter.md` → `development-status.md` → `plan/roadmap.md` → `adr/README.md` | Review one L2 card and confirm scope, ADR, and acceptance are closed |
-| `A` | `AGENTS.md` → `index.md` → `development-status.md` → latest record under `.ai/sessions/` → `process/ai-workflow.md` §3 | Complete one L0/L1 batch inside a card already `Confirmed` |
+| `OWNER` | `AGENTS.md` §1/§4/§5/§9 → `charter.md` → `.ai/STATUS.md` → `plan/roadmap.md` → `adr/README.md` | Review one L2 card and confirm scope, ADR, and acceptance are closed |
+| `A` | `AGENTS.md` → `index.md` → `.ai/STATUS.md` → latest record under `.ai/sessions/` → `process/ai-workflow.md` §3 | Complete one L0/L1 batch inside a card already `Confirmed` |
 | `ARCH` | `charter.md` → `high-level-design.md` → the low-level design documents → `adr/README.md` → `traceability.md` | Review one ADR or cross-module design and write down impact and objections |
 | `D` | `index.md` → this file → `guide-onboarding.md` → `charter.md`/`glossary.md`/`requirements.md` → `high-level-design.md` → the relevant low-level design docs → `process/ai-workflow.md` | Complete one L0 documentation fix, then one L1 data row or small batch per a card |
 | `T` | This file → `testing.md` → `test-cases.md` → `requirements.md` → `traceability.md` → `guide-add-instruction.md` (when relevant) | Run a dual-config baseline CTest, and add an assertion for one negative case |
@@ -47,7 +47,7 @@ source_of_truth: true
 | `SEC` | This file → `security-privacy.md` §2/§8 → `operations.md` → `testing.md` | Do one boundary review against threat model T-01–T-10 |
 | `DOC` | This file → `index.md` → `glossary.md` → `process/document-versioning.md` → `tests/check_docs.py` | Run one documentation gate round and fix one index or glossary gap |
 | `REL` | This file → `process/branching-strategy.md` → `process/document-versioning.md` → `operations.md` | Do one build/rollback drill per the release checklist |
-| `CONTRIB` | `roles.md` → `guide-onboarding.md` → `index.md` → `development-status.md` | Complete the L0 exercise in the onboarding guide, then take an L1 card |
+| `CONTRIB` | `roles.md` → `guide-onboarding.md` → `index.md` → `.ai/STATUS.md` | Complete the L0 exercise in the onboarding guide, then take an L1 card |
 
 ## 3. Decision-Rights Boundaries
 

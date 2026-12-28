@@ -1,10 +1,10 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-29
 category: overview
 source_of_truth: false
 ---
@@ -14,8 +14,9 @@ source_of_truth: false
 This file answers one question: **which sections should I read for this task**. It is navigation,
 not a source of truth; content and line numbers follow each document.
 
-- **The only must-read-whole documents**: [`development-status.md`](./development-status.md) (≤ 24 KB)
-  and the latest handoff under `.ai/sessions/`.
+- **Read first at session start**: the auto-generated [`.ai/STATUS.md`](../.ai/STATUS.md) board
+  (≤ 6 KB) and the latest handoff under `.ai/sessions/`; [`development-status.md`](./development-status.md)
+  (≤ 24 KB) is a milestone snapshot, read on demand rather than every session.
 - **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s
   `offset`/`limit`, never more than 150 lines at a time.
 - **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`,
@@ -33,7 +34,7 @@ not a source of truth; content and line numbers follow each document.
 
 | Task type | Must read | As needed (read sections, not whole files) |
 | --- | --- | --- |
-| Any task (starting point) | `AGENTS.md`, all of `development-status.md`, latest handoff | §2 of this file |
+| Any task (starting point) | `AGENTS.md`, `.ai/STATUS.md` (auto board), latest handoff (`development-status.md` is a milestone snapshot, read on demand) | §2 of this file |
 | Adding an instruction (data row) | `guide-add-instruction.md`, `design-insn-tables.md` §2 | `syntax-v0.1.md` §9 |
 | New encoding kind | The above + the relevant module in `high-level-design.md` | The corresponding ADR, match/emit paths in `src/lang_asm.c` |
 | Lexing / syntax / macros | The matching chapter in `syntax-v0.1.md` or `macro-system.md` | `high-level-design.md` §2–§3 |
@@ -50,7 +51,7 @@ this section states it:
 
 | Role | Path |
 | --- | --- |
-| Contributor (implementation changes) | `AGENTS.md` → `development-status.md` → the matching FR in `requirements.md` → `high-level-design.md` → the matching low-level design topic → the relevant ADR → `testing.md` |
+| Contributor (implementation changes) | `AGENTS.md` → `.ai/STATUS.md` → the matching FR in `requirements.md` → `high-level-design.md` → the matching low-level design topic → the relevant ADR → `testing.md` |
 | User (looking up syntax/CLI) | `guide-user-manual.md` → `syntax-v0.1.md` / `macro-system.md` → `keywords.md` → `operations.md` |
 | Reviewer (decisions and coverage) | `index.md` §1.1 → the `adr/` index → `traceability.md` → `security-privacy.md` → archived reports in `comparison/` |
 

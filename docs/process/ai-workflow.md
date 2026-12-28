@@ -1,10 +1,10 @@
 ---
 title: AI Collaboration Workflow
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 source_of_truth: true
 ---
 
@@ -45,13 +45,18 @@ When in doubt, treat it as one level higher. Red-zone actions need confirmation 
 ### 2.1 Phase Zero: Starting a New Session
 
 Every new session (especially when the user says "continue the development plan") starts in this
-order and must not skip steps from memory. **The only document that must be read in full is
-[`docs/development-status.md`](../development-status.md).**
+order and must not skip steps from memory. **The session-start quick view is the auto-generated
+[`.ai/STATUS.md`](../../.ai/STATUS.md) board (≤ 6 KB) plus the latest record under `.ai/sessions/`.
+[`docs/development-status.md`](../development-status.md) is a milestone snapshot, read on demand
+rather than every session.**
 
 Reading tiers:
 
-- **Read in full**: [`docs/development-status.md`](../development-status.md) (≤ 24 KB) and the latest
-  record under `.ai/sessions/` (start from [`INDEX.md`](../../.ai/sessions/INDEX.md)).
+- **Read first**: [`.ai/STATUS.md`](../../.ai/STATUS.md) (auto-generated board: overview, active
+  cards, recent cards/sessions, open bugs; ≤ 6 KB) and the latest record under `.ai/sessions/`
+  (start from [`INDEX.md`](../../.ai/sessions/INDEX.md)). Read
+  [`docs/development-status.md`](../development-status.md) (≤ 24 KB) on demand — milestone
+  snapshot only.
 - **Locate on demand**: [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) gives practical
   pitfalls by topic as "symptom → criterion → authoritative source"; before touching build/test/
   encoder/disassembler/object formats/diagnostics/front end, read only the matching section, never
@@ -81,12 +86,14 @@ python tools/check_context_budget.py
 Ten steps (plus step 0, a hard gate):
 
 0. **Measure the startup cost**: `python tools/check_context_budget.py --boot`. It estimates tokens
-   from "AGENTS.md + all of status + latest handoff"; above 20,000 the script exits with code 1. **When
+   from "AGENTS.md + .ai/STATUS.md + latest handoff"; above 20,000 the script exits with code 1. **When
    over the limit, report the number to the user first and then decide whether to continue** — do not
    quietly start work, and do not trim documents on your own.
-1. **Read the current state**: [`development-status.md`](../development-status.md) — confirm the phase,
-   the latest 5 entries, the next-step recommendations, and unclosed items; locate older history in
-   `development-log.md` with `grep`, never by reading it whole.
+1. **Read the current state**: [`.ai/STATUS.md`](../../.ai/STATUS.md) — the auto-generated board
+   (overview, active cards, recent cards/sessions, open bugs) — and the latest handoff; read
+   [`development-status.md`](../development-status.md) on demand for the milestone snapshot (phase,
+   next-step recommendations, open items); locate older history in `development-log.md` with
+   `grep`, never by reading it whole.
 2. **Read the planned scope**: the matching task group in [`plan/roadmap.md`](../plan/roadmap.md) —
    confirm what is in scope, dependencies, and acceptance criteria; risks are in
    [`plan/risks.md`](../plan/risks.md).
@@ -131,7 +138,7 @@ What to read depends on the task type; avoid reading large files whole ([`../ind
 
 | Task type | Must read | As needed |
 | --- | --- | --- |
-| Any task (starting point) | [`AGENTS.md`](../../AGENTS.md), [`docs/development-status.md`](../development-status.md), latest under `.ai/sessions/` | [`docs/context-map.md`](../context-map.md), [`docs/index.md`](../index.md) |
+| Any task (starting point) | [`AGENTS.md`](../../AGENTS.md), [`.ai/STATUS.md`](../../.ai/STATUS.md) (auto board), latest under `.ai/sessions/` | [`docs/context-map.md`](../context-map.md), [`docs/index.md`](../index.md), [`docs/development-status.md`](../development-status.md) (milestone snapshot, on demand) |
 | Adding an instruction (first layer) | [`AGENTS.md`](../../AGENTS.md) §2.2–§3, [`docs/guide-add-instruction.md`](../guide-add-instruction.md), [`docs/design-insn-tables.md`](../design-insn-tables.md) §2 | [`docs/syntax-v0.1.md`](../syntax-v0.1.md) §9 |
 | New encoding kind (third layer) | The above + the relevant module in [`docs/high-level-design.md`](../high-level-design.md) + the match/emit paths in `src/lang_asm.c` | The relevant ADR |
 | Lexing / syntax / macros | The matching chapter in [`docs/macro-system.md`](../macro-system.md) or [`docs/syntax-v0.1.md`](../syntax-v0.1.md) | [`docs/high-level-design.md`](../high-level-design.md) §2–§3 |
@@ -161,8 +168,9 @@ Must be completed before each round ends ([`definition-of-done.md`](definition-o
 2. Run the checks per [`../testing.md`](../testing.md) §1.1; the report format is in
    [`definition-of-done.md`](definition-of-done.md) §7.
 3. Generated artifacts have been regenerated (when applicable).
-4. [`docs/development-status.md`](../development-status.md)'s status, next steps, and open items are
-   updated.
+4. For a milestone transition, [`docs/development-status.md`](../development-status.md)'s status, next
+   steps, and open items are updated (daily L0/L1/L2 tasks leave it to the milestone snapshot and
+   only regenerate `.ai/STATUS.md`).
 5. [`docs/development-log.md`](../development-log.md) has this batch's entry appended.
 6. A handoff record is written under `.ai/sessions/` ([`session-handoff.md`](session-handoff.md)).
 7. Defects found and fixed are logged in [`.ai/bug-log.md`](../../.ai/bug-log.md); defects in external

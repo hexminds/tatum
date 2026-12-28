@@ -1,10 +1,10 @@
 ---
 title: Definition of Done (DoD)
 doc_id: PROC-DOD
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-29
 source_of_truth: true
 ---
 
@@ -27,9 +27,9 @@ source_of_truth: true
 - [ ] New or changed behavior has tests; bug fixes have a case that reproduces the original problem
 - [ ] No new compiler warnings (`grep -ci warning <build log>` matches the baseline)
 - [ ] Generated artifacts were regenerated when touched, and the matching `--check` was run
-- [ ] Documents are in sync: specification / design / [`development-status.md`](../development-status.md) / [`development-log.md`](../development-log.md)
+- [ ] Documents are in sync: specification / design / generated `.ai/STATUS.md` (daily) / [`development-status.md`](../development-status.md) and [`development-log.md`](../development-log.md) at milestone transitions
 - [ ] This round's new reusable practical pitfalls were synced to [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)(write "none" if there are none)
-- [ ] Open items are written into the status "open items" table, not left only in the conversation
+- [ ] Open items are written into the handoff record (and the status "open items" table at milestone transitions), not left only in the conversation
 
 ## 3. Batch-level Checklist (Before Committing)
 

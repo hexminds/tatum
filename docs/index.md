@@ -2,10 +2,10 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.79
+version: 0.80
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-29
 category: overview
 source_of_truth: true
 ---
@@ -54,7 +54,7 @@ Registered in three groups by responsibility. Grouping changes only presentation
 
 | File | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`development-status.md`](./development-status.md) | Current-state snapshot: phase, key facts, latest 5 entries, next steps, open items, key numbers (≤ 24 KB, the only required full read) | Accepted | **Yes (current state)** |
+| [`development-status.md`](./development-status.md) | Milestone snapshot: phase, key facts, latest 5 entries, next steps, open items, key numbers (≤ 24 KB, read on demand; session start reads the auto-generated `.ai/STATUS.md`) | Accepted | **Yes (current state)** |
 | [`development-log.md`](./development-log.md) | Full development chronicle (append-only, incl. every batch's commits, verification results and open items) | Accepted | **Yes (historical facts)** |
 | [`development-plan.md`](./development-plan.md) | **Deprecated**: split guide and section mapping (content moved to `plan/`) | Deprecated | No (guide) |
 | [`superpowers/plans/*.md`](./superpowers/) | Steps, implementation records and deferred minors of independent plans | — | No (independent plans) |
@@ -226,7 +226,7 @@ The single source of truth for test strategy is [`testing.md`](./testing.md); th
 
 | You are | Read in this order |
 | --- | --- |
-| **AI new session (any task)** | [`AGENTS.md`](../AGENTS.md) → [`development-status.md`](./development-status.md) **in full** → `.ai/sessions/INDEX.md` and the latest one → [`context-map.md`](./context-map.md) to locate → task-relevant sections ([`process/ai-workflow.md`](process/ai-workflow.md) §3) |
+| **AI new session (any task)** | [`AGENTS.md`](../AGENTS.md) → [`.ai/STATUS.md`](../.ai/STATUS.md) (auto board) → `.ai/sessions/INDEX.md` and the latest one → [`context-map.md`](./context-map.md) to locate → task-relevant sections ([`process/ai-workflow.md`](process/ai-workflow.md) §3); [`development-status.md`](./development-status.md) on demand (milestone snapshot) |
 | New contributor (first time) | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → this file → [`development-status.md`](./development-status.md) → the first task card |
 | New developer | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → this file → [`charter.md`](./charter.md) → [`glossary.md`](./glossary.md) → [`requirements.md`](./requirements.md) → [`high-level-design.md`](./high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
 | Tester | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`requirements.md`](./requirements.md) → [`traceability.md`](./traceability.md) → [`guide-add-instruction.md`](./guide-add-instruction.md) when instructions are involved |

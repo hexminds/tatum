@@ -1,10 +1,10 @@
 ---
 title: "Adding Instructions: Development Guide"
 doc_id: GUIDE-INSN
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-29
 category: guide
 source_of_truth: false
 ---
@@ -44,7 +44,7 @@ It describes the operating flow only. Language behavior is governed by [`docs/sy
 
 ## 3. Prerequisites and baseline
 
-- Have read all of [`docs/development-status.md`](development-status.md) and the current task group in the plan.
+- Have read [`.ai/STATUS.md`](../.ai/STATUS.md) (auto board) and the latest handoff; read [`docs/development-status.md`](development-status.md) on demand (milestone snapshot); know the current task group in the plan.
 - `git status` is clean; if uncommitted changes exist, establish ownership first and never overwrite them.
 - Build Debug and run the full ctest using the commands in status; do not begin unless everything is green.
 - Confirm the instruction is not already in a "completed batch"; status, log and git history are authoritative.
@@ -193,7 +193,7 @@ the total check count:
   gaps;
 - [`docs/design-insn-tables.md`](design-insn-tables.md) §5: append this batch's
   implementation record;
-- [`docs/development-status.md`](development-status.md): rewrite as a whole;
+- [`docs/development-status.md`](development-status.md): rewrite as a whole on a milestone transition (daily tasks only regenerate `.ai/STATUS.md`);
 - [`docs/development-log.md`](development-log.md): append this batch's entry;
 - When adding a CTest case: update `tests/test-cases.cmake`, regenerate
   [`docs/test-cases.md`](test-cases.md) and run
