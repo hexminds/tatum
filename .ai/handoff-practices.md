@@ -651,3 +651,9 @@
 - **字符串指令的地址寄存器推进：MOVS 同时推进 SI 与 DI**：`exec_string` 里 DI 只在 `kind == 0 || 1 || 2 || 4`（MOVS/CMPS/STOS/SCAS）推进，漏掉 `kind == 0` 时 MOVS 源端前进而目的端原地覆盖；LODS（`kind == 3`）只推进 SI。另外 DF=1 时「先写再减」：目标地址是减之前的 DI。出处：TC-480 Slice C 实施轮。
 
 - **`86`/`87` XCHG 是内存小端交换，测试期望别写成直觉字节序**：`87 0F`（xchg cx, [bx]）在内存里存 `0F` 处 `12 34` 时，CX 得到 `0x3412`。`98`/`99`（CBW/CWD/CWDE/CDQ/CDQE/CQO）按 `md.width` 选宽度，`66 98` 是 16 位 CBW 而非 32 位；`48 90` 仍是 NOP，`41 90`/`49 90` 才是 `xchg r8d/r8, eax/rax`。出处：TC-480 Slice A 实施轮（`tests/unit/test_exec.c`）。
+
+- **`LAHF`/`SAHF` 的操作码极易记反：`9F` 是 `LAHF`、`9E` 是 `SAHF`**：写 Phase 6 测试与 ADR 前先用 NASM 3.02 实测（`lahf` → `9f`、`sahf` → `9e`），不要凭记忆写 `9E=LAHF`。`LAHF` 把 `SF:ZF:0:AF:0:PF:1:CF` 写入 `AH`，`SAHF` 只从 `AH[7,6,4,2,0]` 载入 `SF`/`ZF`/`AF`/`PF`/`CF`。出处：TC-481 / ADR-0288 起草轮。
+
+- **16 位模式下 `0x0F` 转义分支目前只放行 `CPUID`，其余全部拒收**：`src/exec.c` 的 `case 0x0F` 在 `md.bits == 16` 时先于 Jcc 区间检查直接返回 `EXEC_ERR_UNSUPPORTED`；要支持 `0F AF`/`0F B6`/`B7`/`BE`/`BF` 必须收窄该拒绝，同时保持 `0F 05`（仅 64 位）与 `0F 80..8F`（仅 32/64 位）的既有模式限制。出处：TC-481 / ADR-0288 起草轮。
+
+- **按指令 CPU profile 门控复用 `i80186`/`i386` 既有键，不要按 `i286` 门控 186 指令**：`tools/cpus.dat` 里 `i80186` 是 `i286`/`i386` 的父级（`CPU_FEAT_I80186` = bit 43），`PUSHA`/`POPA`/`PUSH imm`/`ENTER`/`LEAVE`/`IMUL imm` 在 80186 已存在；门控键必须与 `tools/insns.dat` 的汇编期要求一致（`60/61/68/6A/69/6B/C8/C9` → `i80186`，`0F AF/B6/B7/BE/BF` → `i386`，`9E/9F/D7` 无额外键）。`PUSHA`/`POPA` 在 64 位模式非法（`insns.dat` 标 `n64`，NASM 报 instruction not supported in 64-bit mode），应返回 `EXEC_ERR_UNSUPPORTED`。出处：TC-481 / ADR-0288 起草轮。

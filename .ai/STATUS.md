@@ -5,31 +5,33 @@
 
 ## Overview
 
-- **Task cards**: 479 (Done 479)
-- **Sessions**: 475 (latest: [SESSION-20261229-17](sessions/SESSION-20261229-17.md))
-- **ADRs**: 287
+- **Task cards**: 480 (Confirmed 1, Done 479)
+- **Sessions**: 476 (latest: [SESSION-20261229-18](sessions/SESSION-20261229-18.md))
+- **ADRs**: 288
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-None.
+| Card | Status | Level | Title |
+| --- | --- | --- | --- |
+| [TC-481](task-cards/TC-481-headless-c11-embedding-api-phase6.md) | Confirmed | L2 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-481](task-cards/TC-481-headless-c11-embedding-api-phase6.md) | Confirmed | L2 | 2026-12-29 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) |
 | [TC-480](task-cards/TC-480-headless-c11-embedding-api-phase5.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 5 (real-mode arithmetic, rotates, string/REP and loop completion with #DE delivery) |
 | [TC-479](task-cards/TC-479-headless-c11-embedding-api-phase4.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 4 (real-mode #UD delivery, flag/segment instructions and integer ALU completion) |
 | [TC-478](task-cards/TC-478-headless-c11-embedding-api-phase3.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 3 (port I/O hooks, real-mode traps, IRQ injection, counters and state snapshot) |
 | [TC-477](task-cards/TC-477-headless-c11-embedding-api-phase2.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 2 (encoding anatomy, CPU profile gating/CPUID, segmented real mode and A20) |
-| [TC-476](task-cards/TC-476-p30-closeout-doc-sync.md) | Done | L1 | 2026-12-29 | P30 closeout doc sync — plan outcomes, design-frontends wrt ..tpoff, roadmap P26-M2/P30, milestone status snapshot |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-18](sessions/SESSION-20261229-18.md) | Embedding API Phase 6 scoping — ADR-0288 draft + TC-481 card |
 | 2026-12-29 | [SESSION-20261229-17](sessions/SESSION-20261229-17.md) | Embedding API Phase 5 implementation — Slices A–D (TC-480 / ADR-0287) |
 | 2026-12-29 | [SESSION-20261229-16](sessions/SESSION-20261229-16.md) | Embedding API Phase 5 scoping — ADR-0287 draft + TC-480 card |
 | 2026-12-29 | [SESSION-20261229-15](sessions/SESSION-20261229-15.md) | Embedding API Phase 4 implementation — Slices A–C (TC-479 / ADR-0286) |
 | 2026-12-29 | [SESSION-20261229-14](sessions/SESSION-20261229-14.md) | Embedding API Phase 4 scoping — ADR-0286 draft + TC-479 card |
-| 2026-12-29 | [SESSION-20261229-13](sessions/SESSION-20261229-13.md) | Cross-repo close-out — Phase 2/3 completion receipts to tatum-playground |
