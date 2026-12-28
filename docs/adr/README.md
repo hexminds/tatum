@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.263
+version: 1.265
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -332,6 +332,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0283](0283-p30-3d-data-tls-imports-and-macho-omf-tools.md) | P30 Batch 3D: data/TLS imports and Mach-O/OMF binary tool coverage (L2) | Accepted | — |
 | [ADR-0284](0284-headless-c11-embedding-api-phase2.md) | Headless C11 embedding API Phase 2: encoding anatomy, CPU profile gating/CPUID, segmented real mode (L2) | Accepted | — |
 | [ADR-0285](0285-headless-c11-embedding-api-phase3.md) | Headless C11 embedding API Phase 3: port I/O hooks, real-mode traps, IRQ injection, counters, state snapshot (L2) | Accepted | — |
+| [ADR-0286](0286-headless-c11-embedding-api-phase4.md) | Headless C11 embedding API Phase 4: real-mode `#UD` delivery, flag/segment instructions and integer ALU completion (L2) | Accepted | — |
 
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
