@@ -55,6 +55,8 @@
 - **Mach-O 可执行文件的 `__LINKEDIT` 有虚拟与文件两条推进线**：`__bss`（S_ZEROFILL）只进 `vmsize` 不进 `filesize`，所以段头 `vmaddr` 按 `data_off + data_vmsize`、`fileoff` 按 `data_off + data_filesize`（无 `__DATA` 时两者都取 `text_vmsize`）；把同一个偏移变量同时喂给 `vmaddr` 与 `fileoff` 只在无 zerofill 时碰巧正确，带 `.bss` 的镜像会被 macOS 内核以 SIGKILL 拒绝加载（exit 137）。判据：`otool -l` 的 `__LINKEDIT.vmaddr >= __DATA.vmaddr + __DATA.vmsize`。出处：BUG-074、TC-469、`docs/design-linker.md` §14。
 - **macOS 上自编译 NASM 3.02 必须显式指定 Apple `ar`**：Homebrew 的 `/usr/local/bin/ar` 是 GNU ar，打出的 `libasm.a`/`libnasm.a` 会被 Apple `ld` 以 `building for macOS-x86_64 but attempting to link with file built for unknown-unsupported file format` 忽略，进而一片 `Undefined symbols`。配置时加 `AR=/usr/bin/ar RANLIB=/usr/bin/ranlib` 即可；产物放在 `temp/` 下，用 `TATUM_NASM=<path>` 并把它所在目录前置到 `PATH` 后重跑 `python tools/verify.py`（Python 侧走 `env_config`，`nasm_diff.py` 等直接 `shutil.which("nasm")`）。出处：`docs/process/environment-reproducibility.md` §环境表（nasm 3.02 基准）、`SESSION-20261228-15`。
 
+- **PowerShell 传给 `git commit -F -` 的提交信息会带 UTF-8 BOM，commit-msg 钩子会拒**：症状是钩子报 `commit subject must match <type>(<scope>): <ANCHOR> <subject>` 并把首字符打印成 `\ufeff`；用 here-string 管道时 PowerShell 用 UTF-8 带 BOM 编码输出。判据：报错里出现 `\ufeff`。修法：把提交信息写进文件再用 `[System.IO.File]::WriteAllText($p, $t, [System.Text.UTF8Encoding]::new($false))` 转成无 BOM，再用 `git commit -F <file>`；不要用 `--no-verify` 绕过。出处：SESSION-20261229-04（TC-464 提交轮）。
+
 ## 2. 测试与门禁
 
 - 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。

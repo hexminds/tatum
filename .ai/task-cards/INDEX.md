@@ -2,9 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 472 张：Done 472。
+> 收录 473 张：Confirmed 1、Done 472。
 
 ## By Status
+
+### Confirmed（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-465 | P30 Batch 3C — CFI unwind tables (.eh_frame) and multi-format -g debug passthrough in tatum-link | L2 | 2026-12-29 | [TC-465-p30-3c-cfi-unwind-and-debug-passthrough.md](TC-465-p30-3c-cfi-unwind-and-debug-passthrough.md) |
 
 ### Done（472）
 
