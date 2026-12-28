@@ -2,17 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 476 张：Confirmed 1、Done 475。
+> 收录 476 张：Done 476。
 
 ## By Status
 
-### Confirmed（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-477 | Headless C11 embedding API Phase 2 (encoding anatomy, CPU profile gating/CPUID, segmented real mode and A20) | L2 | 2026-12-29 | [TC-477-headless-c11-embedding-api-phase2.md](TC-477-headless-c11-embedding-api-phase2.md) |
-
-### Done（475）
+### Done（476）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -491,3 +485,4 @@
 | TC-474 | Replace manual development-status.md closeout with auto-generated .ai/STATUS.md | L1 | 2026-12-28 | [TC-474-auto-status-board.md](TC-474-auto-status-board.md) |
 | TC-475 | Headless C11 embedding API Phase 1 (tatum_embed target, in-memory asm/disasm, flat-memory ExecCpu and write tracking) | L2 | 2026-12-28 | [TC-475-headless-c11-embedding-api-phase1.md](TC-475-headless-c11-embedding-api-phase1.md) |
 | TC-476 | P30 closeout doc sync — plan outcomes, design-frontends wrt ..tpoff, roadmap P26-M2/P30, milestone status snapshot | L1 | 2026-12-29 | [TC-476-p30-closeout-doc-sync.md](TC-476-p30-closeout-doc-sync.md) |
+| TC-477 | Headless C11 embedding API Phase 2 (encoding anatomy, CPU profile gating/CPUID, segmented real mode and A20) | L2 | 2026-12-29 | [TC-477-headless-c11-embedding-api-phase2.md](TC-477-headless-c11-embedding-api-phase2.md) |

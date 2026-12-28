@@ -278,21 +278,113 @@ typedef struct {
     int rex;   /* REX byte, 0 = none */
     int rex_r, rex_x, rex_b, rex_w;
     int op66;
-    int stack_w; /* stack slot width: 2 in 16/66-bit, 8 in 64-bit mode, else width */
+    int stack_w;      /* stack slot width: 2 in 16/66-bit, 8 in 64-bit mode, else width */
+    int seg_override; /* 16-bit segmented mode: 0..3 (CS/DS/ES/SS), -1 = none */
 } StepMode;
 
 typedef struct {
     int mod;
     int reg;
     int rm;
+    int seg; /* segmented mode default/override segment index */
     uint64_t addr;
 } ModRM;
+
+/* Segmented 16-bit linear translation (ADR-0284 D5): segment base << 4 plus
+ * 16-bit offset; A20 off forces bit 20 to zero. */
+static uint64_t seg_lin(const ExecCpu *c, int seg_idx, uint16_t off) {
+    uint32_t a = ((uint32_t)c->seg[seg_idx] << 4) + (uint32_t)off;
+    if (!c->a20_enabled) {
+        a &= 0xFFFFFu;
+    }
+    return (uint64_t)a;
+}
+
+static uint64_t mem_get_seg(ExecCpu *c, int seg_idx, uint16_t off, int w) {
+    if (!(c->segmented && c->bits == 16)) {
+        return mem_get(c, (uint64_t)off, w);
+    }
+    uint64_t v = 0;
+    for (int i = 0; i < w; i++) {
+        uint64_t a = seg_lin(c, seg_idx, (uint16_t)(off + (uint16_t)i));
+        if (!mem_range_ok(c, a, 1)) {
+            if (c->step_err == EXEC_OK) {
+                c->step_err = EXEC_ERR_MEM_RANGE;
+            }
+            return 0;
+        }
+        v |= (uint64_t)c->mem[a] << (8 * i);
+    }
+    return v;
+}
+
+static void mem_put_seg(ExecCpu *c, int seg_idx, uint16_t off, int w, uint64_t v) {
+    if (!(c->segmented && c->bits == 16)) {
+        mem_put(c, (uint64_t)off, w, v);
+        return;
+    }
+    for (int i = 0; i < w; i++) {
+        uint64_t a = seg_lin(c, seg_idx, (uint16_t)(off + (uint16_t)i));
+        if (!mem_range_ok(c, a, 1)) {
+            if (c->step_err == EXEC_OK) {
+                c->step_err = EXEC_ERR_MEM_RANGE;
+            }
+            return;
+        }
+    }
+    if (c->n_step_writes + (size_t)w > EXEC_STEP_WRITE_CAP) {
+        if (c->step_err == EXEC_OK) {
+            c->step_err = EXEC_ERR_UNSUPPORTED;
+        }
+        return;
+    }
+    for (int i = 0; i < w; i++) {
+        uint64_t a = seg_lin(c, seg_idx, (uint16_t)(off + (uint16_t)i));
+        uint8_t old_b = c->mem[a];
+        uint8_t new_b = (uint8_t)(v >> (8 * i));
+        c->step_writes[c->n_step_writes].addr = a;
+        c->step_writes[c->n_step_writes].old_byte = old_b;
+        c->step_writes[c->n_step_writes].new_byte = new_b;
+        c->n_step_writes++;
+        c->mem[a] = new_b;
+    }
+}
+
+static uint64_t stack_get(ExecCpu *c, const StepMode *md, uint64_t sp, int w) {
+    if (c->segmented && md->bits == 16) {
+        int seg_idx = md->seg_override >= 0 ? md->seg_override : 3; /* SS */
+        return mem_get_seg(c, seg_idx, (uint16_t)sp, w);
+    }
+    return mem_get(c, sp, w);
+}
+
+static void stack_put(ExecCpu *c, const StepMode *md, uint64_t sp, int w, uint64_t v) {
+    if (c->segmented && md->bits == 16) {
+        int seg_idx = md->seg_override >= 0 ? md->seg_override : 3; /* SS */
+        mem_put_seg(c, seg_idx, (uint16_t)sp, w, v);
+        return;
+    }
+    mem_put(c, sp, w, v);
+}
 
 /* Image fetch bounds: inside loaded image span, and every byte < mem_size.
  * 16-bit IP arithmetic wraps at 64 KiB (offset relative to low 16 bits of org). */
 static int image_ok(const ExecCpu *c, uint64_t ip, int n) {
     if (!c->mem || n <= 0) {
         return 0;
+    }
+    if (c->segmented && c->bits == 16) {
+        for (int k = 0; k < n; k++) {
+            uint64_t lin = seg_lin(c, 0, (uint16_t)(ip + (uint64_t)k));
+            if (lin < c->image_start) {
+                return 0;
+            }
+            uint64_t off = lin - c->image_start;
+            if (off >= c->image_len || lin >= (uint64_t)c->mem_size) {
+                return 0;
+            }
+        }
+        return 1;
     }
     if (c->wrap_64k) {
         if (c->bits == 16) {
@@ -329,9 +421,14 @@ static int image_ok(const ExecCpu *c, uint64_t ip, int n) {
 static uint64_t fetch_le(const ExecCpu *c, uint64_t *ip, int n, int bits) {
     uint64_t v = 0;
     for (int i = 0; i < n; i++) {
-        uint64_t idx = c->wrap_64k ? ((*ip + (uint64_t)i) & 0xFFFF)
-                                   : (bits == 16 ? (uint64_t)(uint16_t)(*ip + (uint64_t)i)
-                                                 : (*ip + (uint64_t)i));
+        uint64_t idx;
+        if (c->segmented && bits == 16) {
+            idx = seg_lin(c, 0, (uint16_t)(*ip + (uint64_t)i));
+        } else if (c->wrap_64k) {
+            idx = (*ip + (uint64_t)i) & 0xFFFF;
+        } else {
+            idx = bits == 16 ? (uint64_t)(uint16_t)(*ip + (uint64_t)i) : (*ip + (uint64_t)i);
+        }
         v |= (uint64_t)c->mem[idx] << (8 * i);
     }
     *ip += (uint64_t)n;
@@ -339,6 +436,14 @@ static uint64_t fetch_le(const ExecCpu *c, uint64_t *ip, int n, int bits) {
         *ip = (uint16_t)*ip;
     }
     return v;
+}
+
+/* Single instruction-stream byte fetch (CS-relative in segmented mode). */
+static uint8_t fetch_peek8(const ExecCpu *c, uint64_t ip) {
+    if (c->segmented && c->bits == 16) {
+        return c->mem[seg_lin(c, 0, (uint16_t)ip)];
+    }
+    return c->mem[c->wrap_64k ? (ip & 0xFFFF) : ip];
 }
 
 static uint64_t sign_extend(uint64_t v, int bytes) {
@@ -360,6 +465,7 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
     out->mod = mod;
     out->reg = ((byte >> 3) & 7) | (md->rex_r ? 8 : 0);
     out->rm = rm_low | (md->rex_b ? 8 : 0);
+    out->seg = 1; /* DS default */
     out->addr = 0;
     if (mod == 3) {
         return 0;
@@ -367,6 +473,11 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
 
     if (md->bits == 16) {
         uint64_t base = 0, d = 0;
+        int defseg = 1; /* DS */
+        if (!(mod == 0 && rm_low == 6) && (rm_low == 2 || rm_low == 3 || rm_low == 6)) {
+            defseg = 3; /* SS: BP-based forms */
+        }
+        out->seg = md->seg_override >= 0 ? md->seg_override : defseg;
         switch (rm_low) {
         case 0:
             base = reg_get(c, EXEC_BX, 2) + reg_get(c, EXEC_SI, 2);
@@ -474,12 +585,17 @@ static uint64_t rm_get(ExecCpu *c, const ModRM *m, int w, int rex) {
     if (m->mod == 3) {
         return op_get(c, m->rm, w, rex);
     }
+    if (c->segmented && c->bits == 16) {
+        return mem_get_seg(c, m->seg, (uint16_t)m->addr, w);
+    }
     return mem_get(c, m->addr, w);
 }
 
 static void rm_put(ExecCpu *c, const ModRM *m, int w, int rex, uint64_t v) {
     if (m->mod == 3) {
         op_set(c, m->rm, w, rex, v);
+    } else if (c->segmented && c->bits == 16) {
+        mem_put_seg(c, m->seg, (uint16_t)m->addr, w, v);
     } else {
         mem_put(c, m->addr, w, v);
     }
@@ -488,6 +604,223 @@ static void rm_put(ExecCpu *c, const ModRM *m, int w, int rex, uint64_t v) {
 /* ================================================================
  * Single step
  * ================================================================ */
+
+/* ================================================================
+ * CPUID (ADR-0284 D4): deterministic leaf table driven by CpuFeat keys
+ * ================================================================ */
+
+static bool feat_has(const CpuDef *p, CpuFeat bit) { return cpu_feat_contains(p->feat, bit); }
+
+static void cpuid_vendor(const CpuDef *p, uint32_t *ebx, uint32_t *edx, uint32_t *ecx) {
+    const char *v =
+        p->vendor == 1 ? "GenuineIntel" : (p->vendor == 2 ? "AuthenticAMD" : "TatumGeneric");
+    *ebx = (uint32_t)(unsigned char)v[0] | ((uint32_t)(unsigned char)v[1] << 8) |
+           ((uint32_t)(unsigned char)v[2] << 16) | ((uint32_t)(unsigned char)v[3] << 24);
+    *edx = (uint32_t)(unsigned char)v[4] | ((uint32_t)(unsigned char)v[5] << 8) |
+           ((uint32_t)(unsigned char)v[6] << 16) | ((uint32_t)(unsigned char)v[7] << 24);
+    *ecx = (uint32_t)(unsigned char)v[8] | ((uint32_t)(unsigned char)v[9] << 8) |
+           ((uint32_t)(unsigned char)v[10] << 16) | ((uint32_t)(unsigned char)v[11] << 24);
+}
+
+static void cpuid_leaf1(const CpuDef *p, uint32_t *eax, uint32_t *ebx, uint32_t *ecx,
+                        uint32_t *edx) {
+    uint32_t fam = 0, model = 0;
+    if (feat_has(p, CPU_FEAT_X8664)) {
+        fam = 6;
+        model = 0x0F;
+    } else if (feat_has(p, CPU_FEAT_I686)) {
+        fam = 6;
+        model = 0x0E;
+    } else if (feat_has(p, CPU_FEAT_I586)) {
+        fam = 5;
+        model = 0;
+    } else if (feat_has(p, CPU_FEAT_I486)) {
+        fam = 4;
+        model = 0;
+    }
+    *eax = (fam << 8) | (model << 4);
+    *ebx = 0;
+    uint32_t c = 0, d = 0;
+    if (feat_has(p, CPU_FEAT_X87))
+        d |= 1u << 0;
+    if (feat_has(p, CPU_FEAT_CX8))
+        d |= 1u << 8;
+    if (feat_has(p, CPU_FEAT_MMX))
+        d |= 1u << 23;
+    if (feat_has(p, CPU_FEAT_FXSR))
+        d |= 1u << 24;
+    if (feat_has(p, CPU_FEAT_SSE))
+        d |= 1u << 25;
+    if (feat_has(p, CPU_FEAT_SSE2))
+        d |= 1u << 26;
+    if (feat_has(p, CPU_FEAT_SSE3))
+        c |= 1u << 0;
+    if (feat_has(p, CPU_FEAT_PCLMUL))
+        c |= 1u << 1;
+    if (feat_has(p, CPU_FEAT_SSSE3))
+        c |= 1u << 9;
+    if (feat_has(p, CPU_FEAT_FMA))
+        c |= 1u << 12;
+    if (feat_has(p, CPU_FEAT_CX16))
+        c |= 1u << 13;
+    if (feat_has(p, CPU_FEAT_SSE41))
+        c |= 1u << 19;
+    if (feat_has(p, CPU_FEAT_SSE42))
+        c |= 1u << 20;
+    if (feat_has(p, CPU_FEAT_MOVBE))
+        c |= 1u << 22;
+    if (feat_has(p, CPU_FEAT_POPCNT))
+        c |= 1u << 23;
+    if (feat_has(p, CPU_FEAT_AES))
+        c |= 1u << 25;
+    if (feat_has(p, CPU_FEAT_XSAVE)) {
+        c |= 1u << 26;
+        c |= 1u << 27;
+    }
+    if (feat_has(p, CPU_FEAT_AVX))
+        c |= 1u << 28;
+    if (feat_has(p, CPU_FEAT_F16C))
+        c |= 1u << 29;
+    if (feat_has(p, CPU_FEAT_RDRAND))
+        c |= 1u << 30;
+    *ecx = c;
+    *edx = d;
+}
+
+static void cpuid_leaf7(const CpuDef *p, uint32_t subleaf, uint32_t *eax, uint32_t *ebx,
+                        uint32_t *ecx, uint32_t *edx) {
+    *eax = 0;
+    *ebx = 0;
+    *ecx = 0;
+    *edx = 0;
+    if (subleaf != 0) {
+        return;
+    }
+    uint32_t b = 0, c = 0, d = 0;
+    if (feat_has(p, CPU_FEAT_BMI1))
+        b |= 1u << 3;
+    if (feat_has(p, CPU_FEAT_AVX2))
+        b |= 1u << 5;
+    if (feat_has(p, CPU_FEAT_BMI2))
+        b |= 1u << 8;
+    if (feat_has(p, CPU_FEAT_AVX512F))
+        b |= 1u << 16;
+    if (feat_has(p, CPU_FEAT_AVX512DQ))
+        b |= 1u << 17;
+    if (feat_has(p, CPU_FEAT_RDSEED))
+        b |= 1u << 18;
+    if (feat_has(p, CPU_FEAT_ADX))
+        b |= 1u << 19;
+    if (feat_has(p, CPU_FEAT_AVX512IFMA))
+        b |= 1u << 21;
+    if (feat_has(p, CPU_FEAT_AVX512PF))
+        b |= 1u << 26;
+    if (feat_has(p, CPU_FEAT_AVX512ER))
+        b |= 1u << 27;
+    if (feat_has(p, CPU_FEAT_AVX512CD))
+        b |= 1u << 28;
+    if (feat_has(p, CPU_FEAT_SHA))
+        b |= 1u << 29;
+    if (feat_has(p, CPU_FEAT_AVX512BW))
+        b |= 1u << 30;
+    if (feat_has(p, CPU_FEAT_AVX512VL))
+        b |= 1u << 31;
+    if (feat_has(p, CPU_FEAT_AVX512VBMI))
+        c |= 1u << 1;
+    if (feat_has(p, CPU_FEAT_PKU))
+        c |= 1u << 3;
+    if (feat_has(p, CPU_FEAT_AVX512VBMI2))
+        c |= 1u << 6;
+    if (feat_has(p, CPU_FEAT_GFNI))
+        c |= 1u << 8;
+    if (feat_has(p, CPU_FEAT_VAES))
+        c |= 1u << 9;
+    if (feat_has(p, CPU_FEAT_VPCLMULQDQ))
+        c |= 1u << 10;
+    if (feat_has(p, CPU_FEAT_AVX512VNNI))
+        c |= 1u << 11;
+    if (feat_has(p, CPU_FEAT_AVX512BITALG))
+        c |= 1u << 12;
+    if (feat_has(p, CPU_FEAT_AVX512VPOPCNTDQ))
+        c |= 1u << 14;
+    if (feat_has(p, CPU_FEAT_RDPID))
+        c |= 1u << 22;
+    if (feat_has(p, CPU_FEAT_CLDEMOTE))
+        c |= 1u << 25;
+    if (feat_has(p, CPU_FEAT_MOVDIR))
+        c |= 1u << 27;
+    if (feat_has(p, CPU_FEAT_ENQCMD))
+        c |= 1u << 29;
+    if (feat_has(p, CPU_FEAT_AVX5124VNNIW))
+        d |= 1u << 2;
+    if (feat_has(p, CPU_FEAT_AVX5124FMAPS))
+        d |= 1u << 3;
+    if (feat_has(p, CPU_FEAT_AVX512VP2INTERSECT))
+        d |= 1u << 8;
+    if (feat_has(p, CPU_FEAT_SERIALIZE))
+        d |= 1u << 18;
+    if (feat_has(p, CPU_FEAT_AMXBF16))
+        d |= 1u << 22;
+    if (feat_has(p, CPU_FEAT_AVX512FP16))
+        d |= 1u << 23;
+    if (feat_has(p, CPU_FEAT_AMXTILE))
+        d |= 1u << 24;
+    if (feat_has(p, CPU_FEAT_AMXINT8))
+        d |= 1u << 25;
+    *ebx = b;
+    *ecx = c;
+    *edx = d;
+}
+
+static void cpuid_ext1(const CpuDef *p, uint32_t *eax, uint32_t *ebx, uint32_t *ecx,
+                       uint32_t *edx) {
+    *eax = 0;
+    *ebx = 0;
+    uint32_t c = 0, d = 0;
+    if (feat_has(p, CPU_FEAT_X8664)) {
+        d |= 1u << 11;
+        d |= 1u << 29;
+    }
+    if (feat_has(p, CPU_FEAT_AMD3DNOW))
+        d |= 1u << 31;
+    if (feat_has(p, CPU_FEAT_ABM))
+        c |= 1u << 5;
+    if (feat_has(p, CPU_FEAT_SSE4A))
+        c |= 1u << 6;
+    if (feat_has(p, CPU_FEAT_XOP))
+        c |= 1u << 11;
+    if (feat_has(p, CPU_FEAT_FMA4))
+        c |= 1u << 16;
+    if (feat_has(p, CPU_FEAT_TBM))
+        c |= 1u << 21;
+    *ecx = c;
+    *edx = d;
+}
+
+static void cpuid_eval(const CpuDef *p, uint32_t leaf, uint32_t subleaf, uint32_t *eax,
+                       uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
+    *eax = 0;
+    *ebx = 0;
+    *ecx = 0;
+    *edx = 0;
+    if (!p) {
+        return;
+    }
+    if (leaf == 0) {
+        uint32_t l7a, l7b, l7c, l7d;
+        cpuid_leaf7(p, 0, &l7a, &l7b, &l7c, &l7d);
+        *eax = (l7b | l7c | l7d) != 0 ? 7u : 1u;
+        cpuid_vendor(p, ebx, edx, ecx);
+    } else if (leaf == 1) {
+        cpuid_leaf1(p, eax, ebx, ecx, edx);
+    } else if (leaf == 7) {
+        cpuid_leaf7(p, subleaf, eax, ebx, ecx, edx);
+    } else if (leaf == 0x80000000u) {
+        *eax = 0x80000001u;
+    } else if (leaf == 0x80000001u) {
+        cpuid_ext1(p, eax, ebx, ecx, edx);
+    }
+}
 
 static ExecResult exec_step_core(ExecCpu *cpu) {
     ExecCpu *c = cpu;
@@ -511,7 +844,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
 #define FETCH8(v)                                                                                  \
     do {                                                                                           \
-        (v) = c->mem[c->wrap_64k ? (ip & 0xFFFF) : ip];                                            \
+        (v) = fetch_peek8(c, ip);                                                                  \
         ip++;                                                                                      \
         if (md.bits == 16) {                                                                       \
             ip = (uint16_t)ip;                                                                     \
@@ -531,6 +864,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
     memset(&md, 0, sizeof md);
     md.bits = cpu->bits;
+    md.seg_override = -1;
     if (md.bits == 16 && cpu->halted) {
         return EXEC_ERR_HALTED;
     }
@@ -542,6 +876,18 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     snap_halted = cpu->halted;
     cpu->n_step_writes = 0;
     cpu->step_err = EXEC_OK;
+
+    /* CPU profile gate (ADR-0284 D3): the mode baseline key is required for
+     * every whitelisted instruction; per-instruction keys are checked at
+     * their arm (CPUID -> i486). Failure leaves state untouched. */
+    if (cpu->profile) {
+        CpuFeat base =
+            md.bits == 16 ? CPU_FEAT_I8086 : (md.bits == 32 ? CPU_FEAT_I386 : CPU_FEAT_X8664);
+        if (!cpu_feat_contains(cpu->profile->feat, base)) {
+            r = EXEC_ERR_UD;
+            goto done;
+        }
+    }
 
     /* Prefixes exist only in 32/64-bit modes; 16-bit mode reads the opcode
      * directly (0x40..4x are INC/DEC there, and 0x66/0x67 are unsupported). */
@@ -579,6 +925,29 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
     } else {
         md.width = 2;
+        if (cpu->segmented) {
+            for (;;) {
+                uint8_t p;
+                NEED(1);
+                p = fetch_peek8(c, ip);
+                int so = -1;
+                if (p == 0x26) {
+                    so = 2; /* ES */
+                } else if (p == 0x2E) {
+                    so = 0; /* CS */
+                } else if (p == 0x36) {
+                    so = 3; /* SS */
+                } else if (p == 0x3E) {
+                    so = 1; /* DS */
+                }
+                if (so < 0) {
+                    break;
+                }
+                ip++;
+                ip = (uint16_t)ip;
+                md.seg_override = so;
+            }
+        }
     }
     md.stack_w = md.width == 2 || md.op66 ? 2 : (cpu->bits == 64 ? 8 : md.width);
     NEED(1);
@@ -801,14 +1170,29 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
         break;
     }
-    case 0x0F: { /* Jcc rel32 (80..8F): 32/64-bit modes only */
+    case 0x0F: { /* CPUID (0F A2) or Jcc rel32 (80..8F) */
         uint8_t cc;
+        NEED(1);
+        FETCH8(cc);
+        if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
+            if (cpu->profile && !cpu_feat_contains(cpu->profile->feat, CPU_FEAT_I486)) {
+                r = EXEC_ERR_UD;
+                goto done;
+            }
+            uint32_t eax, ebx, ecx, edx;
+            uint32_t leaf = (uint32_t)cpu->gpr[EXEC_AX];
+            uint32_t subleaf = (uint32_t)cpu->gpr[EXEC_CX];
+            cpuid_eval(cpu->profile, leaf, subleaf, &eax, &ebx, &ecx, &edx);
+            cpu->gpr[EXEC_AX] = eax;
+            cpu->gpr[EXEC_BX] = ebx;
+            cpu->gpr[EXEC_CX] = ecx;
+            cpu->gpr[EXEC_DX] = edx;
+            break;
+        }
         if (md.bits == 16) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
-        NEED(2);
-        FETCH8(cc);
         if (cc < 0x80 || cc > 0x8F) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
@@ -859,7 +1243,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         d = sign_extend(d, nb);
         step = (uint64_t)md.stack_w;
         sp = reg_get(c, EXEC_SP, sp_w) - step;
-        mem_put(cpu, sp, md.stack_w, ip);
+        stack_put(cpu, &md, sp, md.stack_w, ip);
         reg_set(cpu, EXEC_SP, sp_w, sp);
         ip = (uint64_t)((int64_t)ip + (int64_t)d);
         if (md.bits == 16) {
@@ -870,7 +1254,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0xC3: { /* RET */
         int sp_w = md.bits == 16 ? 2 : 8;
         uint64_t sp = reg_get(c, EXEC_SP, sp_w);
-        uint64_t target = mem_get(c, sp, md.stack_w);
+        uint64_t target = stack_get(cpu, &md, sp, md.stack_w);
         reg_set(cpu, EXEC_SP, sp_w, sp + (uint64_t)md.stack_w);
         ip = target;
         break;
@@ -887,7 +1271,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         int src_w = md.stack_w == 8 ? 8 : md.width;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(c, EXEC_SP, sp_w) - step;
-        mem_put(cpu, sp, md.stack_w, reg_get(c, (op & 7) | (md.rex_b ? 8 : 0), src_w));
+        stack_put(cpu, &md, sp, md.stack_w, reg_get(c, (op & 7) | (md.rex_b ? 8 : 0), src_w));
         reg_set(cpu, EXEC_SP, sp_w, sp);
         break;
     }
@@ -903,7 +1287,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         int dst_w = md.stack_w == 8 ? 8 : md.width;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(c, EXEC_SP, sp_w);
-        reg_set(cpu, (op & 7) | (md.rex_b ? 8 : 0), dst_w, mem_get(c, sp, md.stack_w));
+        reg_set(cpu, (op & 7) | (md.rex_b ? 8 : 0), dst_w, stack_get(cpu, &md, sp, md.stack_w));
         reg_set(cpu, EXEC_SP, sp_w, sp + step);
         break;
     }
@@ -930,6 +1314,7 @@ done:
         cpu->flags = snap_flags;
         cpu->ip = snap_ip;
         cpu->halted = snap_halted;
+        cpu->step_err = EXEC_OK;
         return r;
     }
     if (md.bits == 16) {
@@ -999,6 +1384,8 @@ const char *exec_result_message(ExecResult r) {
         return "CPU is halted";
     case EXEC_ERR_MEM_RANGE:
         return "memory access outside configured flat memory";
+    case EXEC_ERR_UD:
+        return "undefined instruction for configured CPU profile";
     default:
         return "execution error";
     }

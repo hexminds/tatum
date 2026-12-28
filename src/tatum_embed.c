@@ -30,12 +30,26 @@ EMBED_STATIC_ASSERT(TATUM_EMBED_DISASM_TRUNCATED == LANG_DISASM_TRUNCATED);
 EMBED_STATIC_ASSERT(TATUM_EMBED_DISASM_PREFIX_ONLY == LANG_DISASM_PREFIX_ONLY);
 EMBED_STATIC_ASSERT(TATUM_EMBED_DISASM_UNENCODABLE == LANG_DISASM_UNENCODABLE);
 
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_MAX_FIELDS == LANG_DISASM_ANAT_MAX_FIELDS);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_LEGACY_PREFIX == LANG_DISASM_ANAT_LEGACY_PREFIX);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_REX == LANG_DISASM_ANAT_REX);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_REX2 == LANG_DISASM_ANAT_REX2);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_VEX == LANG_DISASM_ANAT_VEX);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_EVEX == LANG_DISASM_ANAT_EVEX);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_XOP == LANG_DISASM_ANAT_XOP);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_OPCODE == LANG_DISASM_ANAT_OPCODE);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_MODRM == LANG_DISASM_ANAT_MODRM);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_SIB == LANG_DISASM_ANAT_SIB);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_DISP == LANG_DISASM_ANAT_DISP);
+EMBED_STATIC_ASSERT(TATUM_EMBED_ANAT_IMM == LANG_DISASM_ANAT_IMM);
+
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_OK == EXEC_OK);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_UNSUPPORTED == EXEC_ERR_UNSUPPORTED);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_TRUNCATED == EXEC_ERR_TRUNCATED);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_BITS == EXEC_ERR_BITS);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_HALTED == EXEC_ERR_HALTED);
 EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_MEM_RANGE == EXEC_ERR_MEM_RANGE);
+EMBED_STATIC_ASSERT(TATUM_EMBED_EXEC_UD == EXEC_ERR_UD);
 
 EMBED_STATIC_ASSERT(TATUM_EMBED_REG_AX == EXEC_AX);
 EMBED_STATIC_ASSERT(TATUM_EMBED_REG_DI == EXEC_DI);
@@ -323,6 +337,35 @@ int tatum_embed_disasm_one(const uint8_t *buf, size_t avail, int bits, uint64_t 
     return n;
 }
 
+int tatum_embed_disasm_anatomy(const uint8_t *buf, size_t avail, int bits, uint64_t base,
+                               TatumEmbedAnatomy *out) {
+    if (!out) {
+        return 0;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!buf || (bits != 16 && bits != 32 && bits != 64) || avail == 0) {
+        return 0;
+    }
+    LangDisasmInsn raw;
+    LangDisasmAnat anat;
+    memset(&raw, 0, sizeof(raw));
+    memset(&anat, 0, sizeof(anat));
+    int n = lang_disasm_one_anatomy(buf, avail, bits, base, &raw, &anat);
+    memcpy(out->text, raw.text, sizeof(out->text));
+    out->text[sizeof(out->text) - 1] = '\0';
+    out->len = raw.len;
+    out->known = raw.known;
+    out->reason = raw.reason;
+    out->rip_rel = raw.rip_rel;
+    out->n_fields = anat.n_fields;
+    for (int i = 0; i < anat.n_fields && i < TATUM_EMBED_ANAT_MAX_FIELDS; i++) {
+        out->fields[i].kind = anat.fields[i].kind;
+        out->fields[i].offset = anat.fields[i].offset;
+        out->fields[i].len = anat.fields[i].len;
+    }
+    return n;
+}
+
 /* ---------------- CPU execution ---------------- */
 
 struct TatumEmbedCpu {
@@ -340,6 +383,7 @@ void tatum_embed_cpu_config_init(TatumEmbedCpuConfig *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->struct_size = sizeof(*cfg);
     cfg->bits = 16;
+    cfg->a20_enabled = 1;
 }
 
 static bool norm_cpu_config(const TatumEmbedCpuConfig *in, TatumEmbedCpuConfig *out) {
@@ -357,6 +401,15 @@ static bool norm_cpu_config(const TatumEmbedCpuConfig *in, TatumEmbedCpuConfig *
     }
     memcpy(out, in, in->struct_size);
     out->struct_size = sizeof(*out);
+    /* Phase 2 appended fields (ADR-0284 D3): older callers' trailing bytes
+     * read as zero, regardless of config_init defaults. */
+    size_t tail = offsetof(TatumEmbedCpuConfig, cpu_profile);
+    if (in->struct_size > tail) {
+        tail = in->struct_size;
+    }
+    if (tail < sizeof(*out)) {
+        memset((char *)out + tail, 0, sizeof(*out) - tail);
+    }
     return true;
 }
 
@@ -437,6 +490,19 @@ TatumEmbedCpu *tatum_embed_cpu_create(const TatumEmbedCpuConfig *cfg) {
     if ((bits != 16 && bits != 32 && bits != 64) || mem_size < (size_t)EXEC_MEM_SIZE) {
         return NULL;
     }
+    const CpuDef *profile = NULL;
+    if (c.cpu_profile && !cpu_name_eq(c.cpu_profile, "all")) {
+        profile = cpu_lookup(c.cpu_profile);
+        if (!profile) {
+            profile = cpu_isa_lookup(c.cpu_profile);
+        }
+        if (!profile || profile->max_bits < (unsigned)bits) {
+            return NULL;
+        }
+    }
+    if ((c.segmented != 0 && c.segmented != 1) || (c.segmented != 0 && bits != 16)) {
+        return NULL;
+    }
 
     TatumEmbedCpu *h = (TatumEmbedCpu *)calloc(1, sizeof(*h));
     uint8_t *mem = (uint8_t *)calloc(mem_size, 1);
@@ -455,6 +521,9 @@ TatumEmbedCpu *tatum_embed_cpu_create(const TatumEmbedCpuConfig *cfg) {
     h->mem_size = mem_size;
     h->initial_sp = c.initial_sp;
     h->initial_sp_set = c.initial_sp_set != 0;
+    h->cpu.profile = profile;
+    h->cpu.segmented = c.segmented != 0;
+    h->cpu.a20_enabled = c.a20_enabled != 0;
     if (h->initial_sp_set) {
         (void)tatum_embed_cpu_reg_set(h, TATUM_EMBED_REG_SP, 0, h->initial_sp);
     }
@@ -475,10 +544,16 @@ int tatum_embed_cpu_reset(TatumEmbedCpu *cpu, uint64_t org) {
     }
     ExecMemWriteFn cb = cpu->cpu.on_mem_write;
     void *cb_user = cpu->cpu.on_mem_write_user;
+    const CpuDef *profile = cpu->cpu.profile;
+    bool segmented = cpu->cpu.segmented;
+    bool a20_enabled = cpu->cpu.a20_enabled;
     if (!exec_init_mem(&cpu->cpu, cpu->cpu.bits, org, cpu->mem, cpu->mem_size)) {
         return -1;
     }
     exec_set_mem_write_cb(&cpu->cpu, cb, cb_user);
+    cpu->cpu.profile = profile;
+    cpu->cpu.segmented = segmented;
+    cpu->cpu.a20_enabled = a20_enabled;
     if (cpu->initial_sp_set) {
         (void)tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SP, 0, cpu->initial_sp);
     }
@@ -558,6 +633,21 @@ int tatum_embed_cpu_mem_write(TatumEmbedCpu *cpu, uint64_t addr, const uint8_t *
 
 int tatum_embed_cpu_halted(const TatumEmbedCpu *cpu) {
     return cpu ? (cpu->cpu.halted ? 1 : 0) : -1;
+}
+
+int tatum_embed_cpu_set_a20(TatumEmbedCpu *cpu, int enabled) {
+    if (!cpu) {
+        return -1;
+    }
+    cpu->cpu.a20_enabled = enabled != 0;
+    return 0;
+}
+
+int tatum_embed_cpu_a20(const TatumEmbedCpu *cpu) {
+    if (!cpu) {
+        return -1;
+    }
+    return cpu->cpu.a20_enabled ? 1 : 0;
 }
 
 size_t tatum_embed_cpu_mem_size(const TatumEmbedCpu *cpu) { return cpu ? cpu->mem_size : 0; }

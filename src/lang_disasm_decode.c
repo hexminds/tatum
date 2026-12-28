@@ -299,10 +299,12 @@ static int rex_r(const Ctx *c) { return (c->rex >= 0 && (c->rex & 4)) ? 8 : 0; }
 
 /* 解析 ModRM（含 SIB 与位移），结果放进 c->mem_*；寄存器编号已含 REX 扩展。 */
 bool decode_modrm(Ctx *c) {
+    size_t modrm_start = c->i;
     int m = rd8(c);
     if (m < 0) {
         return false;
     }
+    anat_record(c, LANG_DISASM_ANAT_MODRM, modrm_start, c->i);
     c->has_modrm = true;
     c->mod = (m >> 6) & 3;
     /* EVEX 的第五位：R̄' 补 ModRM.reg 的 bit4；寄存器直连时 X̄ 补 rm 的
@@ -323,10 +325,12 @@ bool decode_modrm(Ctx *c) {
         static const int base_tbl[8] = {3, 3, 5, 5, 6, 7, 5, 3};
         static const int idx_tbl[8] = {6, 7, 6, 7, -1, -1, -1, -1};
         if (c->mod == 0 && rm_low == 6) {
+            size_t disp_start = c->i;
             uint64_t d = 0;
             if (!rd_le(c, 2, &d)) {
                 return false;
             }
+            anat_record(c, LANG_DISASM_ANAT_DISP, disp_start, c->i);
             c->mem_disp = (int64_t)d;
             return true;
         }
@@ -338,16 +342,20 @@ bool decode_modrm(Ctx *c) {
             c->mem_has_index = true;
         }
         if (c->mod == 1) {
+            size_t disp_start = c->i;
             int d = rd8(c);
             if (d < 0) {
                 return false;
             }
+            anat_record(c, LANG_DISASM_ANAT_DISP, disp_start, c->i);
             c->mem_disp = (int64_t)(int8_t)d * c->disp8_scale;
         } else if (c->mod == 2) {
+            size_t disp_start = c->i;
             uint64_t d = 0;
             if (!rd_le(c, 2, &d)) {
                 return false;
             }
+            anat_record(c, LANG_DISASM_ANAT_DISP, disp_start, c->i);
             c->mem_disp = (int16_t)(uint16_t)d;
         }
         /* mod=1/2 且位移为 0 时也要写出来：否则重编会选更短的形式。 */
@@ -358,10 +366,12 @@ bool decode_modrm(Ctx *c) {
     bool have_disp = false;
     bool rip = false;
     if (rm_low == 4) {
+        size_t sib_start = c->i;
         int sib = rd8(c);
         if (sib < 0) {
             return false;
         }
+        anat_record(c, LANG_DISASM_ANAT_SIB, sib_start, c->i);
         int ss = (sib >> 6) & 3;
         int idx_low = (sib >> 3) & 7;
         int base_low = sib & 7;
@@ -398,19 +408,23 @@ bool decode_modrm(Ctx *c) {
     }
 
     if (c->mod == 1) {
+        size_t disp_start = c->i;
         int d = rd8(c);
         if (d < 0) {
             return false;
         }
+        anat_record(c, LANG_DISASM_ANAT_DISP, disp_start, c->i);
         c->mem_disp = (int64_t)(int8_t)d * c->disp8_scale;
     } else if (c->mod == 2 || have_disp) {
         /* 64 位地址模式的位移仍然是 disp32（按符号扩展），不是 8 字节：
          * `8A 04 25 34 12 00 00` 只有 4 字节位移。 */
         int n = (c->adsz == 16) ? 2 : 4;
+        size_t disp_start = c->i;
         uint64_t d = 0;
         if (!rd_le(c, n, &d)) {
             return false;
         }
+        anat_record(c, LANG_DISASM_ANAT_DISP, disp_start, c->i);
         if (n == 4) {
             c->mem_disp = (int32_t)(uint32_t)d;
         } else {
@@ -579,6 +593,7 @@ bool parse_vex(Ctx *c, int lead) {
     /* 把 R/X/B/W 合成为一个假 REX，让 rex_w/rex_r/rex_x/rex_b 三个既有
      * 助手在 VEX 上照样成立——VEX 的扩展位与 REX 同义，只是取反存。 */
     c->rex = 0x40 | (w << 3) | (r << 2) | (x << 1) | b;
+    anat_record(c, LANG_DISASM_ANAT_VEX, start - 1, c->i - 1);
     return true;
 }
 
@@ -619,6 +634,7 @@ bool parse_xop(Ctx *c) {
     c->vl = l;
     c->vvvv = vvvv;
     c->rex = 0x40 | (w << 3) | (r << 2) | (x << 1) | b;
+    anat_record(c, LANG_DISASM_ANAT_XOP, start - 1, c->i - 1);
     return true;
 }
 
@@ -636,6 +652,7 @@ bool parse_evex(Ctx *c) {
          * 这里一个字节都没读，游标仍停在 0x62 之后，交给传统映射即可。 */
         return false;
     }
+    size_t start = c->i;
     int p0 = rd8(c), p1 = rd8(c), p2 = rd8(c);
     int opc = rd8(c);
     if (p0 < 0 || p1 < 0 || p2 < 0 || opc < 0) {
@@ -685,6 +702,7 @@ bool parse_evex(Ctx *c) {
     c->ext4_x = x5;
     c->vsib_idx4 = 0;
     c->rex = 0x40 | (w << 3) | r3 | x3 | b3;
+    anat_record(c, LANG_DISASM_ANAT_EVEX, start - 1, c->i - 1);
     return true;
 }
 
@@ -817,6 +835,7 @@ bool parse_rex2(Ctx *c) {
     c->ext4_x = (payload & 0x10) ? 16 : 0;
     c->mem_base4 = (payload & 0x10) ? 16 : 0;
     c->mem_index4 = (payload & 0x20) ? 16 : 0;
+    anat_record(c, LANG_DISASM_ANAT_REX2, save - 1, c->i - 1);
     return true;
 }
 
@@ -825,6 +844,8 @@ bool scan_prefixes(Ctx *c) {
     c->seg = -1;
     c->rex = -1;
     c->npfx = 0;
+    size_t pfx_start = c->i;
+    int first_rex = -1;
     for (;;) {
         if (c->i >= c->avail) {
             return false;
@@ -870,13 +891,25 @@ bool scan_prefixes(Ctx *c) {
             break;
         }
         if (c->bits == 64 && b >= 0x40 && b <= 0x4F) {
+            if (first_rex < 0) {
+                first_rex = (int)c->i;
+            }
             c->rex = b;
             c->i++;
             continue;
         }
         break;
     }
-    return c->i < c->avail;
+    if (c->i < c->avail) {
+        if (first_rex < 0) {
+            anat_record(c, LANG_DISASM_ANAT_LEGACY_PREFIX, pfx_start, c->i);
+        } else {
+            anat_record(c, LANG_DISASM_ANAT_LEGACY_PREFIX, pfx_start, (size_t)first_rex);
+            anat_record(c, LANG_DISASM_ANAT_REX, (size_t)first_rex, c->i);
+        }
+        return true;
+    }
+    return false;
 }
 
 /* 按前缀算出生效的操作数/地址宽度。 */

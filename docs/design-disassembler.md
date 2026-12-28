@@ -1,10 +1,10 @@
 ---
 title: Disassembler Design (P12)
 doc_id: DESIGN-DISASM
-version: 0.29
+version: 0.30
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: false
 ---
@@ -541,6 +541,13 @@ Lines/sec: `roundtrip` **3.75 M**, `known-repeat` **5.59 M**, `random` **3.47 M*
 | `golden_disasm_*` | all cases | byte-for-byte identical |
 
 Five additional unit tests were added (`test_lang_disasm` 1602 → **1612**): 1 byte, 15 bytes + `rip-rel`, 10 bytes (crossing the 8-byte column), **300 bytes crossing the buffer boundary**, and a 191-character text. Expected values are independently reconstructed via `snprintf` along "the old implementation's path", not self-certified by the implementation under test (NFR-05).
+
+### 8.9 Encoding anatomy spans (TC-477 / ADR-0284 D2)
+
+- `lang_disasm_one` is a thin wrapper over `lang_disasm_one_anatomy(buf, avail, bits, base, out, anat)`; passing `anat == NULL` keeps the existing path (no span recording; `text`/`len`/`known`/`reason`/`rip_rel` unchanged).
+- When an anatomy is requested, the decoder's `Ctx` records `AnatSpan {kind, start, end}` entries only on the winning candidate: legacy prefixes aggregate as `LEGACY_PREFIX` up to the REX/vector prefix; exactly one of `REX`/`REX2`/`VEX`/`EVEX`/`XOP` covers the prefix encoding; `OPCODE` covers map escape bytes (`0F`, `0F 38`, `0F 3A` included; REX2 M0=1 has no `0F`); `decode_modrm` records `MODRM`, `SIB`, and `DISP`; the winning trial's trailing bytes `[end of last recorded field, len)` become one `IMM` span (ENTER `imm16+imm8`, 3DNow! suffix, `/is4` imm8, branches, moffs, fixed tails).
+- For `known == 1 && reason == OK`, `fields[0..n_fields)` are ascending, non-overlapping, each kind appears at most once, and they partition `[0, len)` exactly; `n_fields == 0` for unknown/truncated/prefix-only/unencodable (`known == 0`) and for invalid arguments. `MAX_FIELDS = 8` (largest real encoding: legacy + REX/vector + opcode + ModRM + SIB + disp + imm = 7).
+- Public wrapper `tatum_embed_disasm_anatomy` copies the same `text/len/known/reason/rip_rel` as `tatum_embed_disasm_one` and adds `n_fields/fields[]`; invalid arguments zero `*out` and return 0. Static asserts lock `TATUM_EMBED_ANAT_*` to `LANG_DISASM_ANAT_*`.
 
 ## 9. Exits
 

@@ -78,6 +78,12 @@ typedef struct {
  * ================================================================ */
 
 typedef struct {
+    int kind;  /* LANG_DISASM_ANAT_* */
+    int start; /* byte offset from instruction start */
+    int end;
+} AnatSpan;
+
+typedef struct {
     const unsigned char *buf;
     size_t avail;
     size_t i;
@@ -139,6 +145,11 @@ typedef struct {
     /* 试解码时撞到输入末尾（ADR-0058 D2）：读不到的字节不等于「不认识的
      * 操作码」，两者要分开上报。只在候选全部失败后才会被读取。 */
     bool oob;
+    /* 编码解剖（ADR-0284 D2）：仅在调用方请求解剖时记录，不请求时保持
+     * 空操作以保留 lang_disasm_one 的既有路径。 */
+    bool anat_on;
+    AnatSpan anat[LANG_DISASM_ANAT_MAX_FIELDS];
+    int n_anat;
 } Ctx;
 
 /* 形式里各角色的操作数下标。 */
@@ -170,6 +181,7 @@ void out_init(Out *o, char *buf, size_t cap);
 void out_str(Out *o, const char *s);
 void out_fmt(Out *o, const char *fmt, ...);
 bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl, int rm_idx, bool rm_mem);
+void anat_record(Ctx *c, int kind, size_t start, size_t end);
 
 /* ---- lang_disasm_decode.c ---- */
 int fixed_pfx_count(const InsnForm *f);

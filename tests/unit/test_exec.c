@@ -7,10 +7,12 @@
 #include "test.h"
 
 #include "exec.h"
+#include "lang_cpu_tables.h"
 
 #include <string.h>
 
 static uint8_t g_mem[EXEC_MEM_SIZE];
+static uint8_t g_seg_mem[0x110000];
 static ExecCpu g_cpu;
 
 static void setup(uint16_t org, const uint8_t *code, size_t n) {
@@ -632,6 +634,359 @@ static void exec_init_mem_configurable_flat(void) {
     CHECK(c.image_start == 0x100);
 }
 
+/* --- TC-477 / ADR-0284 D3/D4: CPU profile gating and CPUID ---------- */
+
+static void cpuid_exec(const CpuDef *profile, int bits, uint32_t leaf, uint32_t subleaf,
+                       uint32_t out[4]) {
+    static const uint8_t code[] = {0x0F, 0xA2}; /* CPUID */
+    setup_bits(bits, 0x100, code, sizeof code);
+    g_cpu.profile = profile;
+    g_cpu.gpr[EXEC_AX] = leaf;
+    g_cpu.gpr[EXEC_CX] = subleaf;
+    g_cpu.gpr[EXEC_DX] = 0xDEADBEEFu;
+    g_cpu.gpr[EXEC_BX] = 0xCAFEBABEu;
+    g_cpu.flags = (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_ZF));
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x102);
+    CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_ZF)); /* CPUID leaves flags unchanged */
+    out[0] = (uint32_t)g_cpu.gpr[EXEC_AX];
+    out[1] = (uint32_t)g_cpu.gpr[EXEC_BX];
+    out[2] = (uint32_t)g_cpu.gpr[EXEC_CX];
+    out[3] = (uint32_t)g_cpu.gpr[EXEC_DX];
+}
+
+static void check_cpuid(const char *profile, int bits, uint32_t leaf, uint32_t subleaf,
+                        uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx) {
+    const CpuDef *p = profile ? cpu_lookup(profile) : NULL;
+    CHECK(profile == NULL || p != NULL);
+    uint32_t r[4];
+    memset(r, 0, sizeof r);
+    cpuid_exec(p, bits, leaf, subleaf, r);
+    CHECK(r[0] == eax);
+    CHECK(r[1] == ebx);
+    CHECK(r[2] == ecx);
+    CHECK(r[3] == edx);
+    if (r[0] != eax || r[1] != ebx || r[2] != ecx || r[3] != edx) {
+        fprintf(stderr, "  cpuid profile=%s leaf=%u sub=%u got %08x %08x %08x %08x\n",
+                profile ? profile : "(none)", leaf, subleaf, r[0], r[1], r[2], r[3]);
+    }
+}
+
+static void profile_gating_and_ud_rollback(void) {
+    /* Baseline mode gate: 16-bit 8086 executes NOP; 64-bit with a 32-bit-only
+     * profile raises EXEC_ERR_UD before any state change. */
+    static const uint8_t nop[] = {0x90};
+    setup_bits(16, 0x100, nop, sizeof nop);
+    g_cpu.profile = cpu_lookup("8086");
+    CHECK(g_cpu.profile != NULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x101);
+
+    setup_bits(64, 0x100, nop, sizeof nop);
+    g_cpu.profile = cpu_lookup("386dx");
+    CHECK(g_cpu.profile != NULL);
+    g_cpu.gpr[EXEC_AX] = 0x1234;
+    ExecCpu before = g_cpu;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+
+    /* CPUID requires i486 (tools/insns.dat:2603): 8086/386/ISA i386 raise
+     * EXEC_ERR_UD with full state rollback. */
+    static const uint8_t cpuid_code[] = {0x0F, 0xA2};
+    const char *pre486[] = {"8086", "386dx", NULL};
+    for (int i = 0; i < 2; i++) {
+        setup_bits(16, 0x100, cpuid_code, sizeof cpuid_code);
+        g_cpu.profile = cpu_lookup(pre486[i]);
+        CHECK(g_cpu.profile != NULL);
+        g_cpu.gpr[EXEC_AX] = 0;
+        g_cpu.gpr[EXEC_BX] = 0x1111;
+        g_cpu.gpr[EXEC_CX] = 0;
+        g_cpu.gpr[EXEC_DX] = 0x2222;
+        g_cpu.flags = fl(EXEC_F_ZF);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        CHECK_I64(g_mem[0x100], 0x0F);
+        CHECK_I64(g_mem[0x101], 0xA2);
+    }
+
+    setup_bits(16, 0x100, cpuid_code, sizeof cpuid_code);
+    g_cpu.profile = cpu_isa_lookup("i386");
+    CHECK(g_cpu.profile != NULL);
+    before = g_cpu;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+
+    /* ISA i486 executes CPUID (leaf 0 max basic leaf 1 + generic vendor). */
+    uint32_t r[4];
+    cpuid_exec(cpu_isa_lookup("i486"), 32, 0, 0, r);
+    CHECK(r[0] == 1);
+    CHECK(r[1] == 0x75746154u);
+    CHECK(r[2] == 0x63697265u);
+    CHECK(r[3] == 0x6e65476du);
+}
+
+static void cpuid_leaves_per_profile(void) {
+    uint32_t r[4];
+
+    /* No profile / "all": every leaf returns zeros, no gate applies. */
+    memset(r, 0xAA, sizeof r);
+    cpuid_exec(NULL, 32, 0, 0, r);
+    CHECK(r[0] == 0 && r[1] == 0 && r[2] == 0 && r[3] == 0);
+    memset(r, 0xAA, sizeof r);
+    cpuid_exec(NULL, 32, 1, 0, r);
+    CHECK(r[0] == 0 && r[1] == 0 && r[2] == 0 && r[3] == 0);
+
+    /* 486dx: max basic leaf 1, GenuineIntel, family 4 model 0, FPU bit only. */
+    check_cpuid("486dx", 32, 0, 0, 1, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
+    check_cpuid("486dx", 32, 1, 0, 0x400, 0, 0, 0x1);
+    check_cpuid("486dx", 32, 0x80000000u, 0, 0x80000001u, 0, 0, 0);
+    check_cpuid("486dx", 32, 0x80000001u, 0, 0, 0, 0, 0);
+    check_cpuid("486dx", 32, 2, 0, 0, 0, 0, 0);
+
+    /* 16-bit real mode CPUID still writes the full 32-bit registers. */
+    check_cpuid("486dx", 16, 0, 0, 1, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
+    CHECK(g_cpu.gpr[EXEC_BX] == 0x756e6547ULL);
+
+    /* pentium3: family 6 model 0x0E; EDX bits 0/8/23/25; ECX bit 13 CX16. */
+    check_cpuid("pentium3", 32, 0, 0, 1, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
+    check_cpuid("pentium3", 32, 1, 0, 0x6e0, 0, 0x2000, 0x2800101);
+
+    /* haswell: leaf 7 present; vendor intel; leaf 1 ECX/EDX and leaf 7 EBX. */
+    check_cpuid("haswell", 64, 0, 0, 7, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
+    check_cpuid("haswell", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x6800101u);
+    check_cpuid("haswell", 64, 7, 0, 0, 0x128, 0, 0);
+    check_cpuid("haswell", 64, 7, 1, 0, 0, 0, 0);
+    check_cpuid("haswell", 64, 0x80000000u, 0, 0x80000001u, 0, 0, 0);
+    check_cpuid("haswell", 64, 0x80000001u, 0, 0, 0, 0x20, 0x20000800u);
+
+    /* zen4: AuthenticAMD; leaf 7 EBX/ECX/EDX; extended leaf ECX 5/6. */
+    check_cpuid("zen4", 64, 0, 0, 7, 0x68747541u, 0x444d4163u, 0x69746e65u);
+    check_cpuid("zen4", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x6800101u);
+    check_cpuid("zen4", 64, 7, 0, 0, 0xf02f0128u, 0x5f42, 0x100);
+    check_cpuid("zen4", 64, 7, 2, 0, 0, 0, 0);
+    check_cpuid("zen4", 64, 0x80000001u, 0, 0, 0, 0x60, 0x20000800u);
+
+    /* bulldozer: XOP/FMA4/TBM bits; no leaf 7 keys so max basic leaf is 1. */
+    check_cpuid("bulldozer", 64, 0, 0, 1, 0x68747541u, 0x444d4163u, 0x69746e65u);
+    check_cpuid("bulldozer", 64, 1, 0, 0x6f0, 0, 0x1ed82201u, 0x6800101u);
+    check_cpuid("bulldozer", 64, 7, 0, 0, 0, 0, 0);
+    check_cpuid("bulldozer", 64, 0x80000001u, 0, 0, 0, 0x210860u, 0x20000800u);
+
+    /* k6-2: 3DNow! bit 31; no LM/SYSCALL. */
+    check_cpuid("k6-2", 32, 0, 0, 1, 0x68747541u, 0x444d4163u, 0x69746e65u);
+    check_cpuid("k6-2", 32, 1, 0, 0x500, 0, 0, 0x800001);
+    check_cpuid("k6-2", 32, 0x80000001u, 0, 0, 0, 0, 0x80000000u);
+
+    /* generic vendor string; no x87/mmx/fxsr keys in the x64 row closure. */
+    check_cpuid("x64", 64, 0, 0, 1, 0x75746154u, 0x63697265u, 0x6e65476du);
+    check_cpuid("x64", 64, 1, 0, 0x6f0, 0, 0x2000, 0x6000100);
+}
+
+/* --- TC-477 / ADR-0284 D5: segmented 16-bit translation and A20 ----- */
+
+static void setup_seg(uint64_t org, const uint8_t *code, size_t n, int a20) {
+    memset(g_seg_mem, 0, sizeof g_seg_mem);
+    memset(&g_cpu, 0, sizeof g_cpu);
+    CHECK(exec_init_mem(&g_cpu, 16, org, g_seg_mem, sizeof g_seg_mem));
+    g_cpu.segmented = true;
+    g_cpu.a20_enabled = a20 != 0;
+    if (n) {
+        exec_load_image(&g_cpu, code, n);
+    }
+}
+
+static void segmented_translation_and_a20(void) {
+    /* CS:IP fetch + immediate fetch: org 0x10000 => IP 0, CS=0x1000. */
+    {
+        static const uint8_t code[] = {0xB8, 0x34, 0x12, 0xF4}; /* mov ax,0x1234; hlt */
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] /* CS */ = 0x1000;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1234);
+        CHECK_I64(g_cpu.ip, 3);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.halted);
+        CHECK_I64(g_cpu.ip, 4);
+    }
+    {
+        /* Wrong CS: linear 0 is outside [image_start, image_start+image_len). */
+        static const uint8_t code[] = {0x90};
+        setup_seg(0x10000, code, sizeof code, 1);
+        g_cpu.seg[0] /* CS */ = 0;
+        g_cpu.gpr[EXEC_AX] = 0x55;
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Direct [disp16] defaults to DS. */
+    {
+        static const uint8_t code[] = {0x8B, 0x06, 0x10, 0x00}; /* mov ax,[0x10] */
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[1] /* DS */ = 0x1000;
+        g_seg_mem[0x10010] = 0x34;
+        g_seg_mem[0x10011] = 0x12;
+        g_seg_mem[0x10] = 0x99; /* flat alias must not be read */
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1234);
+        CHECK_I64(g_cpu.ip, 0x104);
+    }
+
+    /* [BP+disp] and [BP+SI] default to SS, not DS. */
+    {
+        static const uint8_t code[] = {0x8B, 0x46, 0x04, 0x8B, 0x02};
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[3] /* SS */ = 0x2000;
+        g_cpu.seg[1] /* DS */ = 0x3000;
+        g_cpu.gpr[EXEC_BP] = 0x10;
+        g_cpu.gpr[EXEC_SI] = 0x1;
+        g_seg_mem[0x20014] = 0x78;
+        g_seg_mem[0x20015] = 0x56;
+        g_seg_mem[0x30014] = 0x99;
+        g_seg_mem[0x20011] = 0xCD;
+        g_seg_mem[0x20012] = 0xAB;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x5678);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xABCD);
+    }
+
+    /* Segment override: ES prefix redirects [disp16]; last override wins. */
+    {
+        static const uint8_t code[] = {0x26, 0x8B, 0x06, 0x00, 0x00};
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[1] /* DS */ = 0x1000;
+        g_cpu.seg[2] /* ES */ = 0xB800;
+        g_seg_mem[0xB8000] = 0x41;
+        g_seg_mem[0xB8001] = 0x07;
+        g_seg_mem[0x10000] = 0x22;
+        g_seg_mem[0x10001] = 0x22;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x0741);
+        CHECK_I64(g_cpu.ip, 0x105);
+    }
+    {
+        static const uint8_t code[] = {0x26, 0x3E, 0x8B, 0x06, 0x00, 0x00};
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[1] /* DS */ = 0x1000;
+        g_cpu.seg[2] /* ES */ = 0xB800;
+        g_seg_mem[0xB8000] = 0x41;
+        g_seg_mem[0xB8001] = 0x07;
+        g_seg_mem[0x10000] = 0x34;
+        g_seg_mem[0x10001] = 0x12;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1234);
+        CHECK_I64(g_cpu.ip, 0x106);
+    }
+    {
+        static const uint8_t code[] = {0x26, 0x89, 0x06, 0x00, 0x00}; /* mov es:[0], ax */
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[1] /* DS */ = 0x1000;
+        g_cpu.seg[2] /* ES */ = 0xB800;
+        g_cpu.gpr[EXEC_AX] = 0x0741;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_seg_mem[0xB8000], 0x41);
+        CHECK_I64(g_seg_mem[0xB8001], 0x07);
+        CHECK_I64(g_seg_mem[0x10000], 0x00); /* DS not written */
+    }
+
+    /* Stack accesses use SS; call/ret round-trip through SS:SP. */
+    {
+        static const uint8_t code[] = {0x50, 0x58}; /* push ax; pop ax */
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[3] /* SS */ = 0x2000;
+        g_cpu.seg[1] /* DS */ = 0x3000;
+        g_cpu.gpr[EXEC_AX] = 0x1234;
+        g_cpu.gpr[EXEC_SP] = 0x20;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0x1E);
+        CHECK_I64(g_seg_mem[0x2001E], 0x34);
+        CHECK_I64(g_seg_mem[0x2001F], 0x12);
+        g_cpu.gpr[EXEC_AX] = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1234);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0x20);
+    }
+    {
+        static const uint8_t code[] = {0xE8, 0x05, 0x00, 0, 0, 0, 0, 0, 0xC3};
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[3] /* SS */ = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0x20;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x108);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0x1E);
+        CHECK_I64(g_seg_mem[0x2001E], 0x03);
+        CHECK_I64(g_seg_mem[0x2001F], 0x01);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x103);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0x20);
+    }
+
+    /* A20: DS=0xFFFF offset 0x10 -> linear 0x100000 (on) or 0x00000 (off). */
+    {
+        static const uint8_t code[] = {0x8B, 0x06, 0x10, 0x00};
+        setup_seg(0x100, code, sizeof code, 1);
+        g_cpu.seg[1] /* DS */ = 0xFFFF;
+        g_seg_mem[0x100000] = 0x11;
+        g_seg_mem[0x100001] = 0x11;
+        g_seg_mem[0x00000] = 0x22;
+        g_seg_mem[0x00001] = 0x22;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1111);
+
+        setup_seg(0x100, code, sizeof code, 0);
+        g_cpu.seg[1] /* DS */ = 0xFFFF;
+        g_seg_mem[0x100000] = 0x11;
+        g_seg_mem[0x100001] = 0x11;
+        g_seg_mem[0x00000] = 0x22;
+        g_seg_mem[0x00001] = 0x22;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x2222);
+    }
+
+    /* Flat mode ignores segment registers and still rejects override prefixes. */
+    {
+        static const uint8_t code[] = {0x8B, 0x06, 0x10, 0x00};
+        setup(0x100, code, sizeof code);
+        g_cpu.seg[1] /* DS */ = 0x1000;
+        g_mem[0x10] = 0x78;
+        g_mem[0x11] = 0x56;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x5678);
+    }
+    {
+        static const uint8_t code[] = {0x26, 0x90};
+        setup(0x100, code, sizeof code);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        setup_bits(32, 0x100, code, sizeof code);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Failed segmented data write rolls back state and memory (A20 on ->
+     * linear 0x100020 >= 64 KiB mem_size). */
+    {
+        static const uint8_t code[] = {0x89, 0x06, 0x20, 0x00};
+        memset(g_mem, 0, sizeof g_mem);
+        memset(&g_cpu, 0, sizeof g_cpu);
+        CHECK(exec_init_mem(&g_cpu, 16, 0x100, g_mem, sizeof g_mem));
+        g_cpu.segmented = true;
+        g_cpu.a20_enabled = true;
+        exec_load_image(&g_cpu, code, sizeof code);
+        g_cpu.seg[1] /* DS */ = 0xFFFF;
+        g_cpu.gpr[EXEC_AX] = 0x1234;
+        g_mem[0x20] = 0x77;
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        CHECK_I64(g_mem[0x20], 0x77);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -659,6 +1014,9 @@ static void run_tests(void) {
     prefix_and_width_semantics();
     exec_8bit_store_writes_one_byte();
     exec_init_mem_configurable_flat();
+    profile_gating_and_ud_rollback();
+    cpuid_leaves_per_profile();
+    segmented_translation_and_a20();
 }
 
 TEST_MAIN()

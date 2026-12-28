@@ -190,6 +190,7 @@ typedef struct {
     const char *name;
     CpuFeat     feat;
     unsigned    max_bits;
+    unsigned char vendor; /* 0 generic, 1 intel, 2 amd */
 } CpuDef;
 
 typedef struct {

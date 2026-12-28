@@ -629,3 +629,5 @@
 - **`docs/syntax-v0.1.md` §9.3 内不要给非 CPU/ISA 标识符加反引号**：`doc_cpu_names` 门禁把 `### 9.3` 到下一个 `###` 之间所有反引号单记号当 cpu/isa 名比对 `tools/cpus.dat`，新写的 `SHF_TLS`/`STT_TLS`/`R_X86_64_TPOFF32`/`AS256`/`AS020`/`0x403` 等会直接判红；除了把词加入 `tests/check_doc_cpu_names.py` 的 `NOT_NAMES`（该文件可能不在任务卡白名单内），也可以在该节内用无反引号写法避免误判。出处：TC-466（§9.3 TLS 条目）。
 
 - **BSD `__.SYMDEF SORTED` 没有尾部偏移数组**：标准 FreeBSD/LLVM 布局是 `u32 ranlib 字节数` → 按符号名排序的 `(strx u32, member_header_off u32)` 项 → `u32 字符串表字节数` → NUL 结尾字符串；ADR 文字里的「member-header offset array terminated by 0」应理解为 ranlib 项自带成员头偏移，而不是在末尾再写一个 0。`tatum-ar` 读写均按标准布局，并用真实 BSD 归档/LLVM ArchiveWriter 行为核对。出处：TC-466 Slice C。
+
+- **生成器结构体加字段后，`tests/check_insn_tables.py` 的合成 128 位掩码用例硬编码旧行格式**：给 `CpuDef` 增 `vendor` 并让 `ISA_DEFS` 输出第四字段后，`insn_tables_gen` 报 `128-bit mask source lacks '{"zzfeat115", ..., 64},'`；该用例在临时目录追加合成 `[isa]` 行并比对生成源码字面量，需把期望更新为 `..., 64, 0},`（ISA 级 vendor 恒为 0）。出处：TC-477 实施轮（`tests/check_insn_tables.py` 的白名单偏离记在卡内）。

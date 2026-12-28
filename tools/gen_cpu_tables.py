@@ -44,6 +44,9 @@ REGS_PATH = TOOLS_DIR / "regs.dat"
 # max_bits -> 该模式下的基线键；型号闭包必须包含它。
 BASE_KEY = {16: "i8086", 32: "i386", 64: "x86-64"}
 
+# vendor 列 -> CpuDef.vendor 编码（ADR-0284 D4）。
+VENDOR_CODE = {"generic": 0, "intel": 1, "amd": 2}
+
 
 def fail(msg: str, lineno: int = 0, path: Path | None = None) -> None:
     p = path if path is not None else DAT_PATH
@@ -273,6 +276,10 @@ def build_cpus() -> list[dict]:
         if c["max_bits"] not in BASE_KEY:
             fail("cpu '%s' has unsupported max_bits %d"
                  % (name, c["max_bits"]), c["line"])
+        if c["vendor"] not in VENDOR_CODE:
+            fail("cpu '%s' has unknown vendor '%s'"
+                 % (name, c["vendor"]), c["line"])
+        c["vendor_code"] = VENDOR_CODE[c["vendor"]]
 
         feat: set[str] = set()
         for op in c["isa"]:
@@ -431,6 +438,7 @@ def generate() -> tuple[str, str]:
                "    const char *name;\n"
                "    CpuFeat     feat;\n"
                "    unsigned    max_bits;\n"
+               "    unsigned char vendor; /* 0 generic, 1 intel, 2 amd */\n"
                "} CpuDef;\n\n")
 
     hdr.append("typedef struct {\n"
@@ -473,14 +481,16 @@ def generate() -> tuple[str, str]:
     src.append("static const CpuDef CPU_DEFS[] = {\n")
     for c in CPUS:
         for name in [c["name"]] + c["aliases"]:
-            src.append('    {"%s", %s, %d},\n'
-                       % (name, feat_init(c["feat"]), c["max_bits"]))
+            src.append('    {"%s", %s, %d, %d},\n'
+                       % (name, feat_init(c["feat"]), c["max_bits"],
+                          c["vendor_code"]))
     src.append("};\n\n")
 
-    src.append("/* 指令集级别：与处理器模式无关，max_bits 恒为 64。 */\n")
+    src.append("/* 指令集级别：与处理器模式无关，max_bits 恒为 64，"
+               "vendor 恒为 generic。 */\n")
     src.append("static const CpuDef ISA_DEFS[] = {\n")
     for key in ISA_ORDER:
-        src.append('    {"%s", %s, 64},\n'
+        src.append('    {"%s", %s, 64, 0},\n'
                    % (key, feat_init(isa_mask(key))))
     src.append("};\n\n")
 

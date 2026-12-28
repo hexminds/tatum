@@ -1973,14 +1973,14 @@ tatum_case_descr(
 tatum_case_descr(
     NAME test_exec
     GROUP "单元测试"
-    PURPOSE "验证 16 位离线执行引擎（ADR-0112 / TC-159）：白名单逐类指令的寄存器、内存与标志语义按 SDM Vol.2 指令页推导，ModRM 的 16 位寻址与 disp8/disp16，CALL/RET 栈行为，HLT 停机；未支持操作码、截断、非 16 位与停机后再单步都必须拒绝且 CPU 快照逐字段不变；寄存器名访问含 AH/SP/FLAGS"
+    PURPOSE "验证 16 位离线执行引擎（ADR-0112 / TC-159）：白名单逐类指令的寄存器、内存与标志语义按 SDM Vol.2 指令页推导，ModRM 的 16 位寻址与 disp8/disp16，CALL/RET 栈行为，HLT 停机；未支持操作码、截断、非 16 位与停机后再单步都必须拒绝且 CPU 快照逐字段不变；寄存器名访问含 AH/SP/FLAGS；TC-477/ADR-0284 增加 CPU 配置门控与 EXEC_ERR_UD 回滚、CPUID 各叶、16 位段式实模式默认段/超越/A20 与失败回滚"
     CONDITIONS "tests/unit/test_exec.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数；默认 64 KiB 或经 exec_init_mem 配置更大内存，镜像经 exec_load_image 装载"
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号，表示语义、标志或失败路径回滚回归")
 
 tatum_case_descr(
     NAME test_tatum_embed
     GROUP "单元测试"
-    PURPOSE "验证无头 C11 嵌入 API Phase 1（ADR-0281 / TC-475）：四种方言内存汇编的 flat binary、源行与 byte_offset 映射、cpu_profile 防注入校验、结构化诊断数组与上限、诊断上下文隔离、单条反汇编包装、可配置平坦内存执行（含 VGA 0xB8000 与越界 EXEC_ERR_MEM_RANGE）、失败步 CPU/内存不变、提交时合并内存写回调与重入保护"
+    PURPOSE "验证无头 C11 嵌入 API Phase 1（ADR-0281 / TC-475）：四种方言内存汇编的 flat binary、源行与 byte_offset 映射、cpu_profile 防注入校验、结构化诊断数组与上限、诊断上下文隔离、单条反汇编包装、可配置平坦内存执行（含 VGA 0xB8000 与越界 EXEC_ERR_MEM_RANGE）、失败步 CPU/内存不变、提交时合并内存写回调与重入保护；TC-477/ADR-0284 增加反汇编解剖字节段、CPU 配置字段校验与 CPUID、A20 访问器、16 位段式实模式翻译与 reset 保留配置"
     CONDITIONS "tests/unit/test_tatum_embed.c 编译为独立可执行文件，链接 tatum_embed，只包含公开头与内部 diag.h（用于验证调用方诊断上下文不被串改），由 CTest 直接执行"
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号并返回 1，表示嵌入 API 字节、映射、诊断或执行语义偏离 ADR-0281")
 
@@ -1994,7 +1994,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME test_lang_disasm
     GROUP "单元测试"
-    PURPOSE "验证反汇编器：一张表同时验解码文本与往返（重新汇编出的字节必须与原字节一致），覆盖 FIXED、/o 与 +rd 族、16 位八种寻址、32/64 位 SIB 与无基址、RIP 相对标记、/n /N /s 与立即数、rel8/rel16/条件分支/jcxz 族、MOFFS、远指针、ENTER、x87、3DNow!、MMX、传统 SSE 的 pp=0/1/2/3、字符串族、描述符族、in/out，以及 lock/段/67 前缀与认不出退化成 db；另有整段多语句往返用例抓前缀串味"
+    PURPOSE "验证反汇编器：一张表同时验解码文本与往返（重新汇编出的字节必须与原字节一致），覆盖 FIXED、/o 与 +rd 族、16 位八种寻址、32/64 位 SIB 与无基址、RIP 相对标记、/n /N /s 与立即数、rel8/rel16/条件分支/jcxz 族、MOFFS、远指针、ENTER、x87、3DNow!、MMX、传统 SSE 的 pp=0/1/2/3、字符串族、描述符族、in/out，以及 lock/段/67 前缀与认不出退化成 db；另有整段多语句往返用例抓前缀串味；TC-477/ADR-0284 增加编码解剖字节段划分与未知/截断/纯前缀/不可编码时 n_fields=0"
     CONDITIONS "tests/unit/test_lang_disasm.c 编译为独立可执行文件，链接 tatum_asm，无输入文件与命令行参数，由 CTest 直接执行"
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印字节、期望文本与实际文本，表示解码或可重编性回归")
 

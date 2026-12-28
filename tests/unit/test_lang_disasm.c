@@ -3308,11 +3308,238 @@ static void check_scc_boundaries(void) {
     CHECK_STR(ins.text, "db 0x62, 0xF4, 0x84, 0x0C, 0xF7");
 }
 
+/* TC-477 / ADR-0284 D2: encoding anatomy byte spans from the single decoder.
+ * Expected spans are hand-derived from SDM Vol.2 byte layouts (legacy
+ * prefix, REX/REX2/VEX/EVEX/XOP, opcode map escape bytes, ModRM, SIB, disp,
+ * trailing immediate). */
+typedef struct {
+    int kind;
+    int off;
+    int len;
+} AnatExpect;
+
+static void check_anatomy_case(int bits, const char *hex, const AnatExpect *want, int n_want) {
+    unsigned char body[HEX_MAX];
+    int           n = parse_hex(hex, body, sizeof body);
+    CHECK(n > 0);
+    if (n <= 0) {
+        return;
+    }
+
+    LangDisasmInsn  plain;
+    LangDisasmInsn  ins;
+    LangDisasmAnat  an;
+    memset(&plain, 0, sizeof plain);
+    memset(&ins, 0, sizeof ins);
+    memset(&an, 0, sizeof an);
+    int plain_len = lang_disasm_one(body, (size_t)n, bits, 0, &plain);
+    int len = lang_disasm_one_anatomy(body, (size_t)n, bits, 0, &ins, &an);
+    CHECK_I64(len, plain_len);
+    CHECK_I64(len, n);
+    CHECK_STR(ins.text, plain.text);
+    CHECK_I64(ins.known, plain.known);
+    CHECK_I64(ins.reason, plain.reason);
+    CHECK_I64(ins.rip_rel, plain.rip_rel);
+    CHECK_I64(ins.known, 1);
+    CHECK_I64(ins.reason, LANG_DISASM_OK);
+    CHECK_I64(an.n_fields, n_want);
+
+    int expect_off = 0;
+    int seen[LANG_DISASM_ANAT_IMM + 1];
+    memset(seen, 0, sizeof seen);
+    for (int i = 0; i < an.n_fields && i < n_want; i++) {
+        CHECK_I64(an.fields[i].kind, want[i].kind);
+        CHECK_I64(an.fields[i].offset, want[i].off);
+        CHECK_I64(an.fields[i].len, want[i].len);
+        CHECK_I64(an.fields[i].offset, expect_off);
+        CHECK(an.fields[i].len > 0);
+        if (an.fields[i].kind >= 1 && an.fields[i].kind <= LANG_DISASM_ANAT_IMM) {
+            CHECK_I64(seen[an.fields[i].kind], 0);
+            seen[an.fields[i].kind] = 1;
+        }
+        expect_off += an.fields[i].len;
+    }
+    CHECK_I64(expect_off, len);
+}
+
+static void check_anatomy_invalid(const char *hex, int bits, int want_reason) {
+    unsigned char body[HEX_MAX];
+    int           n = parse_hex(hex, body, sizeof body);
+    CHECK(n > 0);
+    if (n <= 0) {
+        return;
+    }
+    LangDisasmInsn plain;
+    LangDisasmInsn ins;
+    LangDisasmAnat an;
+    memset(&plain, 0, sizeof plain);
+    memset(&ins, 0, sizeof ins);
+    memset(&an, 0, sizeof an);
+    int plain_len = lang_disasm_one(body, (size_t)n, bits, 0, &plain);
+    int len = lang_disasm_one_anatomy(body, (size_t)n, bits, 0, &ins, &an);
+    CHECK_I64(len, plain_len);
+    CHECK_STR(ins.text, plain.text);
+    CHECK_I64(ins.known, plain.known);
+    CHECK_I64(ins.reason, plain.reason);
+    CHECK_I64(ins.known, 0);
+    CHECK_I64(ins.reason, want_reason);
+    CHECK_I64(an.n_fields, 0);
+}
+
+static void check_anatomy(void) {
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_LEGACY_PREFIX, 0, 1},
+            {LANG_DISASM_ANAT_OPCODE, 1, 2},
+            {LANG_DISASM_ANAT_MODRM, 3, 1},
+            {LANG_DISASM_ANAT_SIB, 4, 1},
+            {LANG_DISASM_ANAT_DISP, 5, 1},
+        };
+        check_anatomy_case(64, "F3 0F 10 44 8D 04", w, 5);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_REX, 0, 1},
+            {LANG_DISASM_ANAT_OPCODE, 1, 1},
+            {LANG_DISASM_ANAT_MODRM, 2, 1},
+            {LANG_DISASM_ANAT_DISP, 3, 4},
+        };
+        check_anatomy_case(64, "48 8B 05 10 00 00 00", w, 4);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_VEX, 0, 2},
+            {LANG_DISASM_ANAT_OPCODE, 2, 1},
+            {LANG_DISASM_ANAT_MODRM, 3, 1},
+        };
+        check_anatomy_case(64, "C5 F8 58 C1", w, 3);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_EVEX, 0, 4},
+            {LANG_DISASM_ANAT_OPCODE, 4, 1},
+            {LANG_DISASM_ANAT_MODRM, 5, 1},
+        };
+        check_anatomy_case(64, "62 F1 7C 48 58 C1", w, 3);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_XOP, 0, 3},
+            {LANG_DISASM_ANAT_OPCODE, 3, 1},
+            {LANG_DISASM_ANAT_MODRM, 4, 1},
+        };
+        check_anatomy_case(64, "8F E9 78 01 CB", w, 3);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_REX2, 0, 2},
+            {LANG_DISASM_ANAT_OPCODE, 2, 1},
+        };
+        check_anatomy_case(64, "D5 18 50", w, 2);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_REX2, 0, 2},
+            {LANG_DISASM_ANAT_OPCODE, 2, 1},
+            {LANG_DISASM_ANAT_MODRM, 3, 1},
+        };
+        check_anatomy_case(64, "D5 80 22 C0", w, 3);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_OPCODE, 0, 3},
+            {LANG_DISASM_ANAT_MODRM, 3, 1},
+        };
+        check_anatomy_case(64, "0F 38 F0 00", w, 2);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_LEGACY_PREFIX, 0, 1},
+            {LANG_DISASM_ANAT_OPCODE, 1, 3},
+            {LANG_DISASM_ANAT_MODRM, 4, 1},
+            {LANG_DISASM_ANAT_IMM, 5, 1},
+        };
+        check_anatomy_case(64, "66 0F 3A 14 00 02", w, 4);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_OPCODE, 0, 2},
+            {LANG_DISASM_ANAT_MODRM, 2, 1},
+            {LANG_DISASM_ANAT_IMM, 3, 1},
+        };
+        check_anatomy_case(64, "0F 0F C1 9E", w, 3);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_VEX, 0, 3},
+            {LANG_DISASM_ANAT_OPCODE, 3, 1},
+            {LANG_DISASM_ANAT_MODRM, 4, 1},
+            {LANG_DISASM_ANAT_IMM, 5, 1},
+        };
+        check_anatomy_case(64, "C4 E3 79 68 C1 20", w, 4);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_OPCODE, 0, 1},
+            {LANG_DISASM_ANAT_IMM, 1, 3},
+        };
+        check_anatomy_case(16, "C8 10 00 00", w, 2);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_OPCODE, 0, 1},
+            {LANG_DISASM_ANAT_IMM, 1, 4},
+        };
+        check_anatomy_case(32, "B8 78 56 34 12", w, 2);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_OPCODE, 0, 2},
+            {LANG_DISASM_ANAT_MODRM, 2, 1},
+        };
+        check_anatomy_case(32, "0F B6 C0", w, 2);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_LEGACY_PREFIX, 0, 1},
+            {LANG_DISASM_ANAT_OPCODE, 1, 1},
+        };
+        check_anatomy_case(64, "F3 90", w, 2);
+    }
+    {
+        static const AnatExpect w[] = {
+            {LANG_DISASM_ANAT_OPCODE, 0, 1},
+            {LANG_DISASM_ANAT_MODRM, 1, 1},
+        };
+        check_anatomy_case(16, "DB 2F", w, 2);
+    }
+
+    check_anatomy_invalid("82", 32, LANG_DISASM_UNKNOWN);
+    check_anatomy_invalid("B8 01 00", 32, LANG_DISASM_TRUNCATED);
+    check_anatomy_invalid("66 67", 32, LANG_DISASM_PREFIX_ONLY);
+    check_anatomy_invalid("8C 00", 32, LANG_DISASM_UNENCODABLE);
+
+    /* Anatomy request must not alter lang_disasm_one output; invalid
+     * arguments leave the anatomy empty. */
+    {
+        unsigned char body[2] = {0x90, 0x90};
+        LangDisasmInsn ins;
+        LangDisasmAnat an;
+        memset(&an, 0, sizeof an);
+        an.n_fields = 99;
+        CHECK_I64(lang_disasm_one_anatomy(NULL, 1, 16, 0, &ins, &an), 0);
+        CHECK_I64(an.n_fields, 0);
+        CHECK_I64(lang_disasm_one_anatomy(body, 0, 16, 0, &ins, &an), 0);
+        CHECK_I64(an.n_fields, 0);
+    }
+}
+
 static void run_tests(void) {
     check_rip_rel();
     check_reasons();
     check_print_row();
     check_scc_boundaries();
+    check_anatomy();
     for (size_t i = 0; i < sizeof DEC_CASES / sizeof DEC_CASES[0]; i++) {
         check_one(&DEC_CASES[i]);
     }

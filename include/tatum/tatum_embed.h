@@ -33,6 +33,7 @@ extern "C" {
 #define TATUM_EMBED_EXEC_BITS 3
 #define TATUM_EMBED_EXEC_HALTED 4
 #define TATUM_EMBED_EXEC_MEM_RANGE 5
+#define TATUM_EMBED_EXEC_UD 6
 
 /* Register indices (locked to EXEC_* in exec.h). */
 #define TATUM_EMBED_REG_AX 0
@@ -145,6 +146,45 @@ typedef struct {
 int tatum_embed_disasm_one(const uint8_t *buf, size_t avail, int bits, uint64_t base,
                            TatumEmbedInsn *out);
 
+/* Encoding anatomy (ADR-0284 D2): byte spans of one decoded instruction. */
+#define TATUM_EMBED_ANAT_MAX_FIELDS 8
+#define TATUM_EMBED_ANAT_LEGACY_PREFIX 1
+#define TATUM_EMBED_ANAT_REX 2
+#define TATUM_EMBED_ANAT_REX2 3
+#define TATUM_EMBED_ANAT_VEX 4
+#define TATUM_EMBED_ANAT_EVEX 5
+#define TATUM_EMBED_ANAT_XOP 6
+#define TATUM_EMBED_ANAT_OPCODE 7
+#define TATUM_EMBED_ANAT_MODRM 8
+#define TATUM_EMBED_ANAT_SIB 9
+#define TATUM_EMBED_ANAT_DISP 10
+#define TATUM_EMBED_ANAT_IMM 11
+
+typedef struct {
+    int kind;   /* TATUM_EMBED_ANAT_* */
+    int offset; /* byte offset from the instruction start */
+    int len;    /* byte count (> 0) */
+} TatumEmbedAnatField;
+
+typedef struct {
+    char text[192];
+    int len;
+    int known;
+    int reason; /* TATUM_EMBED_DISASM_* */
+    int rip_rel;
+    int n_fields;
+    TatumEmbedAnatField fields[TATUM_EMBED_ANAT_MAX_FIELDS];
+} TatumEmbedAnatomy;
+
+/*
+ * Same argument/return contract as tatum_embed_disasm_one. On invalid
+ * arguments returns 0 and zeroes *out (when out is non-NULL). When
+ * known == 1 and reason == TATUM_EMBED_DISASM_OK, fields[0..n_fields)
+ * partition [0, len) in ascending order; when known == 0, n_fields == 0.
+ */
+int tatum_embed_disasm_anatomy(const uint8_t *buf, size_t avail, int bits, uint64_t base,
+                               TatumEmbedAnatomy *out);
+
 /* ---------------- Offline flat-memory CPU execution ---------------- */
 
 typedef struct TatumEmbedCpu TatumEmbedCpu; /* opaque */
@@ -156,6 +196,9 @@ typedef struct {
     size_t mem_size;     /* 0 = TATUM_EMBED_DEFAULT_MEM_SIZE; min 64 KiB */
     uint64_t initial_sp; /* used when initial_sp_set != 0; otherwise engine default */
     int initial_sp_set;
+    const char *cpu_profile; /* NULL or "all" = unrestricted; else CPU/ISA name */
+    int segmented;           /* 0 = flat (default); 1 = 16-bit real-mode translation */
+    int a20_enabled;         /* meaningful when segmented != 0; init sets 1 */
 } TatumEmbedCpuConfig;
 
 /*
@@ -171,7 +214,9 @@ void tatum_embed_cpu_config_init(TatumEmbedCpuConfig *cfg);
 /*
  * Creates a CPU with a zero-initialized flat memory buffer (owned by handle).
  * Returns NULL on invalid config (bits not 0/16/32/64, mem_size < 64 KiB,
- * struct_size too new). mem_size == 0 defaults to TATUM_EMBED_DEFAULT_MEM_SIZE.
+ * struct_size too new, unknown cpu_profile, profile max_bits < bits,
+ * segmented not 0/1, or segmented with bits != 16).
+ * mem_size == 0 defaults to TATUM_EMBED_DEFAULT_MEM_SIZE.
  */
 TatumEmbedCpu *tatum_embed_cpu_create(const TatumEmbedCpuConfig *cfg);
 void tatum_embed_cpu_free(TatumEmbedCpu *cpu);
@@ -212,6 +257,12 @@ int tatum_embed_cpu_mem_write(TatumEmbedCpu *cpu, uint64_t addr, const uint8_t *
 
 int tatum_embed_cpu_halted(const TatumEmbedCpu *cpu);      /* 1/0, -1 on NULL */
 size_t tatum_embed_cpu_mem_size(const TatumEmbedCpu *cpu); /* 0 on NULL */
+
+/* A20 line control: set returns 0 ok / -1 NULL; get returns 1/0 or -1 NULL.
+ * Stored in both modes and preserved by reset; affects address translation
+ * only when segmented != 0. */
+int tatum_embed_cpu_set_a20(TatumEmbedCpu *cpu, int enabled);
+int tatum_embed_cpu_a20(const TatumEmbedCpu *cpu);
 
 /* fn == NULL disables callbacks. Re-entrant step() from callback is rejected. */
 void tatum_embed_cpu_set_mem_write_cb(TatumEmbedCpu *cpu, TatumEmbedMemWriteFn fn, void *user);

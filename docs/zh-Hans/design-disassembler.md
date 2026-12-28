@@ -1,10 +1,10 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.29
+version: 0.30
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-29
 category: design
 source_of_truth: false
 ---
@@ -541,6 +541,13 @@ static const InsnDef *def_of_form(int form) {
 | `golden_disasm_*` | 全部用例 | 逐字节一致 |
 
 另补 5 条单测（`test_lang_disasm` 1602 → **1612**）：1 字节、15 字节 + `rip-rel`、10 字节（跨 8 字节列）、**300 字节跨缓冲边界**、191 字符文本。期望值由 `snprintf` 走「旧实现那条路径」独立重建，不拿被测实现自证（NFR-05）。
+
+### 8.9 编码解剖字节段（TC-477 / ADR-0284 D2）
+
+- `lang_disasm_one` 是 `lang_disasm_one_anatomy(buf, avail, bits, base, out, anat)` 的薄包装；`anat == NULL` 走既有路径（不记录字节段，`text`/`len`/`known`/`reason`/`rip_rel` 不变）。
+- 请求解剖时，解码器 `Ctx` 只在胜出的候选上记录 `AnatSpan {kind, start, end}`：传统前缀合并为 `LEGACY_PREFIX` 直到 REX/向量前缀；`REX`/`REX2`/`VEX`/`EVEX`/`XOP` 至多出现一种并覆盖前缀编码；`OPCODE` 覆盖映射转义字节（含 `0F`、`0F 38`、`0F 3A`；REX2 M0=1 没有 `0F`）；`decode_modrm` 记录 `MODRM`、`SIB`、`DISP`；胜出候选的尾随字节 `[最后一个已记录字段末尾, len)` 合并为一个 `IMM` 段（ENTER 的 `imm16+imm8`、3DNow! 后缀、`/is4` imm8、分支、moffs、定长尾巴）。
+- `known == 1 && reason == OK` 时，`fields[0..n_fields)` 按偏移升序、互不重叠、每种 kind 至多一次，并恰好覆盖 `[0, len)`；`known == 0`（unknown/truncated/prefix-only/unencodable）与非法参数时 `n_fields == 0`。`MAX_FIELDS = 8`（真实编码最大为 传统前缀 + REX/向量 + 操作码 + ModRM + SIB + 位移 + 立即数 = 7）。
+- 公开包装 `tatum_embed_disasm_anatomy` 输出与 `tatum_embed_disasm_one` 相同的 `text/len/known/reason/rip_rel`，另加 `n_fields/fields[]`；非法参数清零 `*out` 并返回 0。静态断言把 `TATUM_EMBED_ANAT_*` 锁定到 `LANG_DISASM_ANAT_*`。
 
 ## 9. 出口
 

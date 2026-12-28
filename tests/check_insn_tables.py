@@ -306,8 +306,9 @@ def check_cpu_feat_capacity() -> list[str]:
                 wants_hdr.append(
                     "#define CPU_FEAT_ZZFEAT%d cpu_feat_bit(%d)"
                     % (bit, bit))
+                # TC-477 / ADR-0284: ISA-level CpuDef entries carry vendor 0.
                 wants_src.append(
-                    '{"zzfeat%d", {{0x0000000000000000ull, 0x%016xull}}, %d},'
+                    '{"zzfeat%d", {{0x0000000000000000ull, 0x%016xull}}, %d, 0},'
                     % (bit, 1 << (bit % 64), (bit // 64) * 64))
             for want in wants_hdr:
                 if want not in header:

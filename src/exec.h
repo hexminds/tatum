@@ -10,6 +10,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "lang_cpu_tables.h"
+
 #define EXEC_MEM_SIZE 0x10000u
 
 /* 寄存器索引：0..7 GPR，8..11 段寄存器，12 IP，13 FLAGS。 */
@@ -60,7 +62,8 @@ typedef enum {
     EXEC_ERR_TRUNCATED,   /* 指令或立即数/位移超出镜像 */
     EXEC_ERR_BITS,        /* 本批只执行 16 位 */
     EXEC_ERR_HALTED,      /* 已停机，不再取指 */
-    EXEC_ERR_MEM_RANGE    /* 访存超出配置的平坦内存 mem_size */
+    EXEC_ERR_MEM_RANGE,   /* 访存超出配置的平坦内存 mem_size */
+    EXEC_ERR_UD           /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
 } ExecResult;
 
 #define EXEC_STEP_WRITE_CAP 256u
@@ -79,6 +82,9 @@ typedef struct {
     uint16_t flags;
     uint64_t gpr[EXEC_GPR_COUNT]; /* AX..DI + R8..R15 */
     uint16_t seg[4];              /* CS DS ES SS */
+    const CpuDef *profile;        /* NULL = 不受限；否则按型号能力位门控 */
+    bool segmented;               /* 仅 16 位模式：CS/DS/ES/SS 线性地址翻译 */
+    bool a20_enabled;             /* 仅 segmented 生效；0 时线性地址位 20 强制 0 */
     uint8_t *mem;                 /* 调用方提供的平坦内存缓冲，非 NULL */
     size_t mem_size;              /* mem 的字节数（exec_init 为 EXEC_MEM_SIZE） */
     bool wrap_64k;                /* 仅旧 exec_init：按低 16 位掩码环绕 64 KiB */

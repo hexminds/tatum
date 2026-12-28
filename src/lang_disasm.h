@@ -41,12 +41,44 @@ typedef struct {
     int rip_rel;
 } LangDisasmInsn;
 
+/* 编码解剖字节段（ADR-0284 D2 / TC-477）：把一条已解码指令消耗的
+ * 字节划分成互不重叠的字段，按偏移升序恰好覆盖 [0, len)。 */
+#define LANG_DISASM_ANAT_MAX_FIELDS 8
+#define LANG_DISASM_ANAT_LEGACY_PREFIX 1
+#define LANG_DISASM_ANAT_REX 2
+#define LANG_DISASM_ANAT_REX2 3
+#define LANG_DISASM_ANAT_VEX 4
+#define LANG_DISASM_ANAT_EVEX 5
+#define LANG_DISASM_ANAT_XOP 6
+#define LANG_DISASM_ANAT_OPCODE 7
+#define LANG_DISASM_ANAT_MODRM 8
+#define LANG_DISASM_ANAT_SIB 9
+#define LANG_DISASM_ANAT_DISP 10
+#define LANG_DISASM_ANAT_IMM 11
+
+typedef struct {
+    int kind;   /* LANG_DISASM_ANAT_* */
+    int offset; /* byte offset from the instruction start */
+    int len;    /* byte count (> 0) */
+} LangDisasmAnatField;
+
+typedef struct {
+    int n_fields;
+    LangDisasmAnatField fields[LANG_DISASM_ANAT_MAX_FIELDS];
+} LangDisasmAnat;
+
 /* 反汇编一条指令。avail == 0 时返回 0；否则返回消耗的字节数（> 0）。
  *
  * bits 只接受 16/32/64，其余按 16 处理；base 是这段字节对应镜像的起始
  * 地址（`org` 语义），只影响分支目标的渲染。 */
 int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t base,
                     LangDisasmInsn *out);
+
+/* 与 lang_disasm_one 同契约；anat 非 NULL 时额外输出字节段解剖
+ * （known == 0 时 n_fields == 0）。anat 为 NULL 时与 lang_disasm_one
+ * 完全等价。 */
+int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                            LangDisasmInsn *out, LangDisasmAnat *anat);
 
 /* 地址列宽（十六进制位数）：16 位 4、32 位 8、64 位 16。 */
 int lang_disasm_addr_digits(int bits);

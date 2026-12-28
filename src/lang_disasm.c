@@ -34,6 +34,42 @@ void out_fmt(Out *o, const char *fmt, ...) {
     }
 }
 
+void anat_record(Ctx *c, int kind, size_t start, size_t end) {
+    if (!c->anat_on || end <= start || c->n_anat >= LANG_DISASM_ANAT_MAX_FIELDS) {
+        return;
+    }
+    AnatSpan *s = &c->anat[c->n_anat++];
+    s->kind = kind;
+    s->start = (int)start;
+    s->end = (int)end;
+}
+
+/* 把已记录字段写入输出，并把最后一个字段之后的尾随字节归入 IMM。
+ * 调用方只在已知指令（known == 1）的返回路径上调用。 */
+static void anatomy_emit(LangDisasmAnat *anat, const AnatSpan *spans, int n_spans, int len) {
+    if (!anat) {
+        return;
+    }
+    anat->n_fields = 0;
+    int last = 0;
+    for (int k = 0; k < n_spans && anat->n_fields < LANG_DISASM_ANAT_MAX_FIELDS; k++) {
+        if (spans[k].end <= spans[k].start) {
+            continue;
+        }
+        LangDisasmAnatField *f = &anat->fields[anat->n_fields++];
+        f->kind = spans[k].kind;
+        f->offset = spans[k].start;
+        f->len = spans[k].end - spans[k].start;
+        last = spans[k].end;
+    }
+    if (last < len && anat->n_fields < LANG_DISASM_ANAT_MAX_FIELDS) {
+        LangDisasmAnatField *f = &anat->fields[anat->n_fields++];
+        f->kind = LANG_DISASM_ANAT_IMM;
+        f->offset = last;
+        f->len = len - last;
+    }
+}
+
 /* ================================================================
  * `{evex}` 前缀：EVEX 128/256 位与 VEX 同签名时的往返（ADR-0195）
  *
@@ -97,8 +133,11 @@ bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl, int rm_idx, b
     return false;
 }
 
-int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t base,
-                    LangDisasmInsn *out) {
+int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                            LangDisasmInsn *out, LangDisasmAnat *anat) {
+    if (anat) {
+        anat->n_fields = 0;
+    }
     if (!buf || !out || avail == 0) {
         return 0;
     }
@@ -125,6 +164,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
     c.has66 = false;
     c.has67 = false;
     c.disp8_scale = 1;
+    c.anat_on = (anat != NULL);
 
     if (!scan_prefixes(&c)) {
         /* 只有前缀、没有操作码：已读字节全部按 db 输出。 */
@@ -144,6 +184,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
     compute_widths(&c);
 
     /* 操作码：0F → map 1；0F 38/0F 3A → map 2/3。 */
+    size_t opc_start = c.i;
     int opc = rd8(&c);
     if (opc < 0) {
         out->reason = LANG_DISASM_TRUNCATED;
@@ -152,16 +193,21 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
     c.map = 0;
     c.opc = opc;
     c.vvvv = -1;
+    bool vec_opc = false;
     if ((opc == 0xC5 || opc == 0xC4) && parse_vex(&c, opc)) {
         /* VEX 前缀已经吃掉了操作码，直接进候选循环。 */
+        vec_opc = true;
     } else if (opc == 0x62 && parse_evex(&c)) {
         /* EVEX：四个前缀字节 + 操作码都在 parse_evex 里吃完。 */
+        vec_opc = true;
     } else if (opc == 0x8F && parse_xop(&c)) {
         /* XOP：三字节前缀 + 操作码都在 parse_xop 里吃完；失败时回退到
          * 传统映射的 `pop r/m`（parse_xop 已把游标复位）。 */
+        vec_opc = true;
     } else if (opc == 0xD5 && parse_rex2(&c)) {
         /* APX REX2：payload 与操作码都在 parse_rex2 里吃完（ADR-0171）。
          * payload.W 参与操作数宽度，合成 REX 后要重算一次（ADR-0177 D6）。 */
+        vec_opc = true;
         compute_widths(&c);
     } else if (opc == 0x0F) {
         int b2 = rd8(&c);
@@ -181,6 +227,11 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
             c.opc = b3;
         }
     }
+    if (vec_opc) {
+        anat_record(&c, LANG_DISASM_ANAT_OPCODE, c.i - 1, c.i);
+    } else {
+        anat_record(&c, LANG_DISASM_ANAT_OPCODE, opc_start, c.i);
+    }
 
     {
         size_t opc_end = c.i;
@@ -191,6 +242,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
             out->len = (int)c.i;
             out->known = 1;
             out->rip_rel = 0;
+            anatomy_emit(anat, c.anat, c.n_anat, out->len);
             return out->len;
         }
         /* 描述符族同样没有数据表行（手写分派），必须在两趟候选之前试：
@@ -200,6 +252,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
             out->len = (int)c.i;
             out->known = 1;
             out->rip_rel = 0;
+            anatomy_emit(anat, c.anat, c.n_anat, out->len);
             return out->len;
         }
         /* in/out 也是手写族（enc_in_out），同样不在数据表里。 */
@@ -207,6 +260,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
             out->len = (int)c.i;
             out->known = 1;
             out->rip_rel = 0;
+            anatomy_emit(anat, c.anat, c.n_anat, out->len);
             return out->len;
         }
         char best[sizeof out->text];
@@ -214,6 +268,8 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
         int best_rip = 0;
         int best_rank = 99;
         int best_kind = -1;
+        AnatSpan best_anat[LANG_DISASM_ANAT_MAX_FIELDS];
+        int best_n_anat = 0;
         unrep_len = 0;
 
         /* 两趟：先按强制前缀（SSE）匹配；**第一趟一无所获**时才把 66 当
@@ -333,6 +389,10 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
                     best_rip = trial.rip_rel ? 1 : 0;
                     best_rank = rank;
                     best_kind = (int)f->kind;
+                    if (c.anat_on) {
+                        best_n_anat = trial.n_anat;
+                        memcpy(best_anat, trial.anat, sizeof(AnatSpan) * (size_t)trial.n_anat);
+                    }
                 }
                 if (rank == 0) {
                     break;
@@ -353,6 +413,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
             out->len = best_len;
             out->known = 1;
             out->rip_rel = best_rip;
+            anatomy_emit(anat, best_anat, best_n_anat, out->len);
             return out->len;
         }
         c.i = opc_end;
@@ -386,6 +447,11 @@ trunc:
         out->known = 0;
         return n;
     }
+}
+
+int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                    LangDisasmInsn *out) {
+    return lang_disasm_one_anatomy(buf, avail, bits, base, out, NULL);
 }
 
 /* ================================================================

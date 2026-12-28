@@ -2,7 +2,7 @@
 card_id: TC-477
 title: Headless C11 embedding API Phase 2 (encoding anatomy, CPU profile gating/CPUID, segmented real mode and A20)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -230,26 +230,26 @@ Normative decisions are `ADR-0284` D1–D6.
 
 ## Acceptance
 
-- [ ] `ADR-0284` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0284` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_insn_tables.py` passes (regenerated CPU tables); `check_arch_docs.py` passes;
       `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-anatomy/non-gated/non-segmented paths verified
-- [ ] Controlled docs bumped once each; zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-477`, `handoff-practices.md` updated or explicitly "none"
+- [x] Byte-identical outputs for existing non-anatomy/non-gated/non-segmented paths verified
+- [x] Controlled docs bumped once each; zh-Hans mirrors synced or baseline-registered
+- [x] Card `Done`, session cites `TC-477`, `handoff-practices.md` updated or explicitly "none"
 - [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
 
 ## Documents to Sync
 
-- [ ] `docs/design-execution-engine.md` (`+0.1`): CPU profile gating/`EXEC_ERR_UD`, `CPUID` leaves,
+- [x] `docs/design-execution-engine.md` (`+0.1`): CPU profile gating/`EXEC_ERR_UD`, `CPUID` leaves,
   segmented real mode/A20, §1.2 non-goal updates, §10 phased plan
-- [ ] `docs/design-disassembler.md` (`+0.1`): internal anatomy byte-span contract
-- [ ] `docs/high-level-design.md` (`+0.1`): `tatum_embed` Phase 2 surface, `CpuDef.vendor`
-- [ ] `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0284-*.md` + `docs/adr/README.md` (promotion round only)
-- [ ] zh-Hans mirrors of the bumped docs synced or baseline-registered
+- [x] `docs/design-disassembler.md` (`+0.1`): internal anatomy byte-span contract
+- [x] `docs/high-level-design.md` (`+0.1`): `tatum_embed` Phase 2 surface, `CpuDef.vendor`
+- [x] `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0284-*.md` + `docs/adr/README.md` (promotion round only; already Accepted 0.2)
+- [x] zh-Hans mirrors of the bumped docs synced or baseline-registered
 
 ## Actual Changes / Deviations (fill in when done)
 
@@ -260,3 +260,34 @@ Normative decisions are `ADR-0284` D1–D6.
   opt-in 16-bit `seg << 4` translation with DS/SS/CS defaults, segment overrides and A20 toggle.
 - 2026-12-29 confirmation round: owner accepted `ADR-0284` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`); implementation may start.
+- 2026-12-29 implementation round (`Done`):
+  - TDD red recorded per slice before implementation: Slice A (anatomy) and Slice B
+    (profile gating/CPUID) failed at compile/link with the new public/internal symbols missing;
+    Slice C (segmented/A20) built and failed 25 checks in `test_exec` and 21 in
+    `test_tatum_embed`. Green: targeted `test_lang_disasm|test_exec|test_tatum_embed` all pass;
+    full `python tools/verify.py --force` passes gates 8/8 and Debug + Release CTest
+    344/344 (expected Windows skips `macho64_e2e`, `elf32_e2e`); `python tests/check_insn_tables.py`
+    passes; `python tools/format.py --check` passes after formatting `src/exec.c`.
+  - Slice A: `LangDisasmAnat`/`AnatSpan` recording in `Ctx` (only when `anat != NULL`),
+    `lang_disasm_one_anatomy` + `lang_disasm_one` delegation, `tatum_embed_disasm_anatomy`,
+    public `TATUM_EMBED_ANAT_*` locked by static asserts; `lang_disasm_one` text unchanged
+    (existing disasm cases all pass).
+  - Slice B: `tools/gen_cpu_tables.py` emits `CpuDef.vendor` (ISA rows 0), regenerated
+    `src/lang_cpu_tables.h`/`.c`; `EXEC_ERR_UD = 6` / `TATUM_EMBED_EXEC_UD = 6` with message
+    `undefined instruction for configured CPU profile`; mode-baseline + `cpuid -> i486` gate;
+    deterministic `CPUID` leaves 0/1/7/`0x80000000`/`0x80000001`; config fields validated at
+    create; reset preserves profile/segmented/a20.
+  - Slice C: opt-in 16-bit `seg << 4` translation with A20 mask, CS fetch, SS stack, DS/SS
+    ModRM defaults, `26/2E/36/3E` overrides (last wins), translated `image_ok`/per-byte data
+    bounds, failed steps roll back (also clears internal `step_err` on failure); flat and
+    32/64-bit paths unchanged; `set_a20`/`a20` accessors; host memory APIs stay linear.
+  - Docs synced: `design-execution-engine.md` 0.10 -> 0.11, `design-disassembler.md`
+    0.29 -> 0.30, `high-level-design.md` 0.67 -> 0.68 (English + zh-Hans mirrors aligned),
+    `tests/test-cases.cmake` descriptions updated and `docs/test-cases.md` regenerated.
+  - Deviations: (1) `tests/check_insn_tables.py` (outside the card whitelist) needed its
+    synthetic 128-bit mask expectation updated to include the new `CpuDef.vendor` initializer
+    (`..., 64, 0}`) because the generator's `ISA_DEFS` rows now carry the fourth field;
+    (2) `norm_cpu_config` zeroes fields beyond an older `struct_size` so trailing Phase 2
+    fields read as zero per ADR-0284 D3; (3) `lang_disasm_one_anatomy` with invalid arguments
+    clears `anat->n_fields`.
+  - Awaiting owner commit authorization (no implementation commit yet).
