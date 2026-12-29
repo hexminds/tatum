@@ -58,7 +58,7 @@ x87           x87         -           ext     16
 mmx           MMX         -           ext     32
 cx8           CX8         i686        ext     32
 cx16          CX16        cx8         ext     32
-sse           SSE         cx16        ext     32
+sse           SSE         cx16,fxsr   ext     32
 sse2          SSE2        sse         ext     32
 sse3          SSE3        sse2        ext     32
 ssse3         SSSE3       sse3        ext     32
@@ -97,7 +97,7 @@ adx           ADX         bmi1        ext     32
 fsgsbase      FSGSBASE    x86-64      ext     64
 vmx           VMX         x86-64      ext     32
 cet           CET         x86-64      ext     32
-fxsr          FXSR        sse         ext     32
+fxsr          FXSR        cx8         ext     32
 avx512ifma    AVX-512IFMA avx512f     ortho   64
 avx512vbmi    AVX-512VBMI avx512bw    ortho   64
 avx512vp2intersect AVX-512VP2INTERSECT avx512f ortho 64

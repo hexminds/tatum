@@ -3017,9 +3017,9 @@ static void cpu_phase9_system_public_contract(void) {
             CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* SYSEXIT */
             CHECK_I64(tp.calls, 2);
 
-            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_UD); /* FXSAVE */
-            CHECK_I64(tatum_embed_cpu_insn_count(cpu), 8);
-            CHECK_I64(tatum_embed_cpu_cycle_count(cpu), 8);
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* FXSAVE (TC-486: fxsr via sse) */
+            CHECK_I64(tatum_embed_cpu_insn_count(cpu), 9);
+            CHECK_I64(tatum_embed_cpu_cycle_count(cpu), 521);
             tatum_embed_cpu_free(cpu);
         }
     }

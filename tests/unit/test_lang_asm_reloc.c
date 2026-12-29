@@ -12845,6 +12845,15 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0xAE, 0x00};
         asm_ok("bits 32\ncpu athlon\nfxsave [eax]\n", w, sizeof w);
     }
+    /* TC-486: sse implies fxsr, so pentium4/haswell accept fxsave/fxrstor. */
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x00};
+        asm_ok("bits 32\ncpu pentium4\nfxsave [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x03};
+        asm_ok("bits 64\ncpu haswell\nfxsave [rbx]\n", w, sizeof w);
+    }
     asm_fail_msg("bits 32\ncpu k6-2\nfxsave [eax]\n", "FXSR");
     /* 传统 SSE 的 `.W.` 就是 REX.W，非 64 位模式没有 REX：必须在匹配阶段
      * 排除，否则 build_rex 静默丢 W 位、`fxsave64 [eax]` 编出与

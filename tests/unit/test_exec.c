@@ -715,13 +715,13 @@ static void cpuid_leaves_per_profile(void) {
     check_cpuid("486dx", 16, 0, 0, 1, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
     CHECK(g_cpu.gpr[EXEC_BX] == 0x756e6547ULL);
 
-    /* pentium3: family 6 model 0x0E; EDX bits 0/8/23/25; ECX bit 13 CX16. */
+    /* pentium3: family 6 model 0x0E; EDX bits 0/8/23/24/25; ECX bit 13 CX16. */
     check_cpuid("pentium3", 32, 0, 0, 1, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
-    check_cpuid("pentium3", 32, 1, 0, 0x6e0, 0, 0x2000, 0x2800101);
+    check_cpuid("pentium3", 32, 1, 0, 0x6e0, 0, 0x2000, 0x3800101);
 
     /* haswell: leaf 7 present; vendor intel; leaf 1 ECX/EDX and leaf 7 EBX. */
     check_cpuid("haswell", 64, 0, 0, 7, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
-    check_cpuid("haswell", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x6800101u);
+    check_cpuid("haswell", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x7800101u);
     check_cpuid("haswell", 64, 7, 0, 0, 0x128, 0, 0);
     check_cpuid("haswell", 64, 7, 1, 0, 0, 0, 0);
     check_cpuid("haswell", 64, 0x80000000u, 0, 0x80000001u, 0, 0, 0);
@@ -729,14 +729,14 @@ static void cpuid_leaves_per_profile(void) {
 
     /* zen4: AuthenticAMD; leaf 7 EBX/ECX/EDX; extended leaf ECX 5/6. */
     check_cpuid("zen4", 64, 0, 0, 7, 0x68747541u, 0x444d4163u, 0x69746e65u);
-    check_cpuid("zen4", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x6800101u);
+    check_cpuid("zen4", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x7800101u);
     check_cpuid("zen4", 64, 7, 0, 0, 0xf02f0128u, 0x5f42, 0x100);
     check_cpuid("zen4", 64, 7, 2, 0, 0, 0, 0);
     check_cpuid("zen4", 64, 0x80000001u, 0, 0, 0, 0x60, 0x20000800u);
 
     /* bulldozer: XOP/FMA4/TBM bits; no leaf 7 keys so max basic leaf is 1. */
     check_cpuid("bulldozer", 64, 0, 0, 1, 0x68747541u, 0x444d4163u, 0x69746e65u);
-    check_cpuid("bulldozer", 64, 1, 0, 0x6f0, 0, 0x1ed82201u, 0x6800101u);
+    check_cpuid("bulldozer", 64, 1, 0, 0x6f0, 0, 0x1ed82201u, 0x7800101u);
     check_cpuid("bulldozer", 64, 7, 0, 0, 0, 0, 0);
     check_cpuid("bulldozer", 64, 0x80000001u, 0, 0, 0, 0x210860u, 0x20000800u);
 
@@ -745,9 +745,9 @@ static void cpuid_leaves_per_profile(void) {
     check_cpuid("k6-2", 32, 1, 0, 0x500, 0, 0, 0x800001);
     check_cpuid("k6-2", 32, 0x80000001u, 0, 0, 0, 0, 0x80000000u);
 
-    /* generic vendor string; no x87/mmx/fxsr keys in the x64 row closure. */
+    /* generic vendor string; x64 inherits fxsr via sse (TC-486). */
     check_cpuid("x64", 64, 0, 0, 1, 0x75746154u, 0x63697265u, 0x6e65476du);
-    check_cpuid("x64", 64, 1, 0, 0x6f0, 0, 0x2000, 0x6000100);
+    check_cpuid("x64", 64, 1, 0, 0x6f0, 0, 0x2000, 0x7000100);
 }
 
 /* --- TC-477 / ADR-0284 D5: segmented 16-bit translation and A20 ----- */
@@ -8191,7 +8191,7 @@ static void phase9_fxsr(void) {
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
 
         setup_bits(32, 0x100, reg_op, sizeof reg_op);
-        g_cpu.profile = cpu_lookup("pentium4"); /* lacks fxsr -> #UD before mod==3 check */
+        g_cpu.profile = cpu_lookup("pentium"); /* lacks fxsr -> #UD before mod==3 check */
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
 
         static const uint8_t other_ae[][3] = {
@@ -8242,9 +8242,9 @@ static void phase9_profile_gating(void) {
         {"8086", 0, 0, 0, 0, 0, 0, 0},     {"386dx", 0, 0, 0, 0, 0, 0, 0},
         {"486dx", 0, 0, 0, 0, 0, 0, 0},    {"k5", 1, 0, 0, 0, 0, 0, 0},
         {"pentium", 1, 0, 1, 0, 0, 1, 0},  {"pentium2", 1, 0, 1, 0, 0, 1, 1},
-        {"pentium3", 1, 0, 1, 0, 0, 1, 0}, {"pentium4", 1, 0, 1, 1, 0, 1, 0},
-        {"athlon", 1, 0, 1, 0, 0, 1, 1},   {"sandybridge", 1, 1, 1, 1, 1, 1, 0},
-        {"icelake", 1, 1, 1, 1, 1, 1, 0},  {NULL, 1, 1, 1, 1, 1, 1, 1},
+        {"pentium3", 1, 0, 1, 0, 0, 1, 1}, {"pentium4", 1, 0, 1, 1, 0, 1, 1},
+        {"athlon", 1, 0, 1, 0, 0, 1, 1},   {"sandybridge", 1, 1, 1, 1, 1, 1, 1},
+        {"icelake", 1, 1, 1, 1, 1, 1, 1},  {NULL, 1, 1, 1, 1, 1, 1, 1},
     };
     static const uint8_t b_rdtsc[] = {0x0F, 0x31};
     static const uint8_t b_rdtscp[] = {0x0F, 0x01, 0xF9};
@@ -8331,15 +8331,15 @@ static void phase9_profile_gating(void) {
         CHECK_I64(g_cpu.ip, 0x1234);
     }
 
-    /* Gate fires before memory bounds check on FXSAVE (pentium4 -> #UD, pentium2 -> MEM_RANGE). */
+    /* Gate fires before memory bounds check on FXSAVE (pentium -> #UD, pentium4 -> MEM_RANGE). */
     {
         static const uint8_t fxsave[] = {0x0F, 0xAE, 0x03};
         setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, fxsave, sizeof fxsave);
         g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE - 256;
-        g_cpu.profile = cpu_lookup("pentium4");
+        g_cpu.profile = cpu_lookup("pentium");
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
 
-        g_cpu.profile = cpu_lookup("pentium2");
+        g_cpu.profile = cpu_lookup("pentium4");
         CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
     }
 }
