@@ -3116,6 +3116,42 @@ static void cpu_sib_mod0_base5_disp32_regression(void) {
     }
 }
 
+static void cpu_phase10_public_contract(void) {
+    TatumEmbedCpuConfig cfg;
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 32;
+    cfg.org = 0x100;
+    cfg.mem_size = 0x10000;
+    cfg.cpu_profile = "icelake";
+    TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    if (cpu) {
+        static const uint8_t code[] = {
+            0x0F, 0xAE, 0xE8,       /* lfence */
+            0x0F, 0xAE, 0x1B,       /* stmxcsr [ebx] */
+            0xF3, 0x0F, 0xB8, 0xC3, /* popcnt eax, ebx */
+            0x0F, 0x38, 0xF0, 0x0B  /* movbe ecx, [ebx] */
+        };
+        uint8_t buf[4] = {0x12, 0x34, 0x56, 0x78};
+        uint64_t val = 0;
+        CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+        CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x2000), 0);
+        CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x2000, buf, 4), 0);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x2000, buf, 4), 0);
+        CHECK_I64(buf[0], 0x80);
+        CHECK_I64(buf[1], 0x1F);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+        CHECK_I64(val, 1); /* popcnt(0x2000) == 1 */
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_CX, 0, &val), 0);
+        CHECK_I64(val, 0x801F0000u);
+        tatum_embed_cpu_free(cpu);
+    }
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3140,6 +3176,7 @@ static void run_tests(void) {
     cpu_phase8_atomics_public_contract();
     cpu_phase9_system_public_contract();
     cpu_sib_mod0_base5_disp32_regression();
+    cpu_phase10_public_contract();
 }
 
 TEST_MAIN()

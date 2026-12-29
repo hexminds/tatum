@@ -1043,6 +1043,14 @@ static int lock_opcode_allowed(int op) {
     }
 }
 
+static uint64_t exec_bswap(uint64_t v, int width) {
+    uint64_t out = 0;
+    for (int i = 0; i < width; i++) {
+        out = (out << 8) | ((v >> (i * 8)) & 0xFFu);
+    }
+    return out;
+}
+
 /* ADR-0290 D2: second opcode bytes of 0F that can be locked. */
 static int lock_0f_allowed(int cc) {
     switch (cc) {
@@ -1618,6 +1626,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     if (md.rep != 0) {
         if (op == 0x90 && md.rep == 1 && !md.rex_b) {
             /* F3 90 without REX.B is PAUSE (ADR-0291 D2 rule 4). */
+        } else if (op == 0x0F && md.rep == 1) {
+            /* F3 0F B8/BC/BD are POPCNT/TZCNT/LZCNT (ADR-0292 D3). */
         } else {
             switch (op) {
             case 0xA4:
@@ -2652,6 +2662,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED; /* non-lockable 0F opcode (ADR-0290 D2) */
             goto done;
         }
+        if (md.rep != 0 && !(md.rep == 1 && (cc == 0xB8 || cc == 0xBC || cc == 0xBD))) {
+            r = EXEC_ERR_UNSUPPORTED; /* F3 0F only for POPCNT/TZCNT/LZCNT (ADR-0292 D3) */
+            goto done;
+        }
         if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
             GATE_FEAT(CPU_FEAT_I486);
             uint32_t eax, ebx, ecx, edx;
@@ -2809,6 +2823,53 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 }
                 rm_put(cpu, &rm, md.width, md.rex, v);
             }
+            break;
+        }
+        if (cc == 0xB8 || (md.rep == 1 && (cc == 0xBC || cc == 0xBD))) {
+            /* POPCNT (F3 0F B8), TZCNT (F3 0F BC), LZCNT (F3 0F BD) (ADR-0292 D3). */
+            ModRM rm;
+            uint64_t src, count = 0;
+            int nbits = md.width * 8;
+            if (md.rep != 1) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            if (cc == 0xB8) {
+                GATE_FEAT(CPU_FEAT_POPCNT);
+            } else if (cc == 0xBC) {
+                GATE_FEAT(CPU_FEAT_BMI1);
+            } else {
+                GATE_FEAT(CPU_FEAT_ABM);
+            }
+            DECODE_RM();
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            if (cc == 0xB8) { /* POPCNT */
+                for (int i = 0; i < nbits; i++) {
+                    if ((src >> i) & 1u) {
+                        count++;
+                    }
+                }
+                set_flag(cpu, EXEC_F_CF, 0);
+            } else if (cc == 0xBC) { /* TZCNT */
+                while (count < (uint64_t)nbits && ((src >> count) & 1u) == 0) {
+                    count++;
+                }
+                set_flag(cpu, EXEC_F_CF, src == 0);
+            } else { /* LZCNT */
+                while (count < (uint64_t)nbits && ((src >> (nbits - 1 - (int)count)) & 1u) == 0) {
+                    count++;
+                }
+                set_flag(cpu, EXEC_F_CF, src == 0);
+            }
+            set_flag(cpu, EXEC_F_ZF, count == 0);
+            set_flag(cpu, EXEC_F_OF, 0);
+            set_flag(cpu, EXEC_F_SF, 0);
+            set_flag(cpu, EXEC_F_AF, 0);
+            set_flag(cpu, EXEC_F_PF, 0);
+            op_set(cpu, rm.reg, md.width, md.rex, count);
             break;
         }
         if (cc == 0xBC || cc == 0xBD) { /* BSF/BSR (SDM Vol.2); requires i386 */
@@ -3139,16 +3200,111 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
-        if (cc == 0xAE) { /* 0F AE /0 FXSAVE, /1 FXRSTOR (ADR-0291 D4); fxsr */
+        if (cc == 0x38) { /* 0F 38 F0/F1: MOVBE r,m / MOVBE m,r (ADR-0292 D3); movbe */
+            uint8_t op3 = 0;
+            ModRM rm;
+            NEED(1);
+            FETCH8(op3);
+            if (op3 != 0xF0 && op3 != 0xF1) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_MOVBE);
+            DECODE_RM();
+            if (rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED; /* memory operand only */
+                goto done;
+            }
+            if (op3 == 0xF0) {
+                uint64_t v = rm_get(cpu, &rm, md.width, md.rex);
+                if (cpu->step_err != EXEC_OK) {
+                    goto done;
+                }
+                op_set(cpu, rm.reg, md.width, md.rex, exec_bswap(v, md.width));
+            } else {
+                uint64_t v = op_get(cpu, rm.reg, md.width, md.rex);
+                rm_put(cpu, &rm, md.width, md.rex, exec_bswap(v, md.width));
+                if (cpu->step_err != EXEC_OK) {
+                    goto done;
+                }
+            }
+            break;
+        }
+        if (cc ==
+            0xAE) { /* 0F AE: FXSAVE/FXRSTOR, LDMXCSR/STMXCSR, fences, CLFLUSH (ADR-0291/0292) */
             uint8_t mb = 0;
-            int reg;
+            int mod, reg, rm_idx;
             ModRM rm;
             int seg16 = c->segmented && c->bits == 16;
             NEED(1);
             mb = fetch_peek8(c, ip);
+            mod = (mb >> 6) & 3;
             reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
+            rm_idx = (mb & 7) | (md.rex_b ? 8 : 0);
+            if (mod == 3 && (reg == 5 || reg == 6 || reg == 7) && rm_idx == 0) {
+                /* LFENCE (E8), MFENCE (F0), SFENCE (F8) */
+                GATE_FEAT(CPU_FEAT_SSE2);
+                FETCH8(mb);
+                break; /* no-op in single-threaded interpreter */
+            }
+            if (mod != 3 && reg == 7) { /* CLFLUSH m */
+                GATE_FEAT(CPU_FEAT_SSE2);
+                FETCH8(mb);
+                if (decode_modrm(c, &ip, mb, &md, &rm)) {
+                    r = EXEC_ERR_TRUNCATED;
+                    goto done;
+                }
+                if (seg16) {
+                    uint64_t a = seg_lin(c, rm.seg, (uint16_t)rm.addr);
+                    if (!mem_range_ok(c, a, 1)) {
+                        r = EXEC_ERR_MEM_RANGE;
+                        goto done;
+                    }
+                } else if (!c->wrap_64k && !mem_range_ok(c, rm.addr, 1)) {
+                    r = EXEC_ERR_MEM_RANGE;
+                    goto done;
+                }
+                break; /* bounds-checked no-op */
+            }
+            if (mod != 3 && (reg == 2 || reg == 3)) { /* LDMXCSR (/2), STMXCSR (/3) */
+                GATE_FEAT(CPU_FEAT_SSE);
+                FETCH8(mb);
+                if (decode_modrm(c, &ip, mb, &md, &rm)) {
+                    r = EXEC_ERR_TRUNCATED;
+                    goto done;
+                }
+                if (seg16) {
+                    uint16_t a0 = (uint16_t)rm.addr;
+                    for (uint16_t k = 0; k < 4; k++) {
+                        uint64_t a = seg_lin(c, rm.seg, (uint16_t)(a0 + k));
+                        if (!mem_range_ok(c, a, 1)) {
+                            r = EXEC_ERR_MEM_RANGE;
+                            goto done;
+                        }
+                    }
+                    if (reg == 3) {
+                        mem_put_seg(c, rm.seg, a0, 4, 0x00001F80u);
+                    } else {
+                        (void)mem_get_seg(c, rm.seg, a0, 4);
+                    }
+                } else {
+                    if (!c->wrap_64k && !mem_range_ok(c, rm.addr, 4)) {
+                        r = EXEC_ERR_MEM_RANGE;
+                        goto done;
+                    }
+                    if (reg == 3) {
+                        mem_put(c, rm.addr, 4, 0x00001F80u);
+                    } else {
+                        (void)mem_get(c, rm.addr, 4);
+                    }
+                }
+                if (c->step_err != EXEC_OK) {
+                    goto done;
+                }
+                break;
+            }
             if (reg != 0 && reg != 1) {
-                r = EXEC_ERR_UNSUPPORTED; /* /2../7 or REX.R rejected before gate */
+                r = EXEC_ERR_UNSUPPORTED; /* remaining 0F AE forms rejected before gate */
                 goto done;
             }
             GATE_FEAT(CPU_FEAT_FXSR);

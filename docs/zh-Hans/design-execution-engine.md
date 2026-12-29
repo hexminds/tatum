@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.18
+version: 0.19
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
