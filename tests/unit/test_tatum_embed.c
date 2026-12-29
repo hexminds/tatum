@@ -3280,6 +3280,41 @@ static void cpu_phase14_public_contract(void) {
     }
 }
 
+static void cpu_phase15_public_contract(void) {
+    TatumEmbedCpuConfig cfg;
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 64;
+    cfg.org = 0x100;
+    cfg.mem_size = 0x10000;
+    cfg.cpu_profile = "haswell";
+    TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    if (cpu) {
+        static const uint8_t code[] = {
+            0xC4, 0xE2, 0x70, 0xF5, 0xC2,      /* bzhi eax, edx, ecx */
+            0xC4, 0xE2, 0x72, 0xF5, 0xC2,      /* pext eax, ecx, edx */
+            0xC4, 0xE2, 0x73, 0xF5, 0xC2,      /* pdep eax, ecx, edx */
+            0xC4, 0xE2, 0x73, 0xF6, 0xC2,      /* mulx eax, ecx, edx */
+            0xC4, 0xE2, 0x71, 0xF7, 0xC2,      /* shlx eax, edx, ecx */
+            0xC4, 0xE2, 0x72, 0xF7, 0xC2,      /* sarx eax, edx, ecx */
+            0xC4, 0xE2, 0x73, 0xF7, 0xC2,      /* shrx eax, edx, ecx */
+            0xC4, 0xE3, 0x7B, 0xF0, 0xC2, 0x04 /* rorx eax, edx, 4 */
+        };
+        uint64_t val = 0;
+        CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+        CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_CX, 0, 8ULL), 0);
+        CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_DX, 0, 0x12345678ULL), 0);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+        CHECK_I64(val, 0x78ULL);
+        for (int i = 0; i < 7; i++) {
+            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        }
+        CHECK_I64(tatum_embed_cpu_insn_count(cpu), 8);
+        tatum_embed_cpu_free(cpu);
+    }
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3309,6 +3344,7 @@ static void run_tests(void) {
     cpu_phase12_public_contract();
     cpu_phase13_public_contract();
     cpu_phase14_public_contract();
+    cpu_phase15_public_contract();
 }
 
 TEST_MAIN()

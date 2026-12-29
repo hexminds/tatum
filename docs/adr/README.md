@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.280
+version: 1.281
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -343,6 +343,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0294](0294-headless-c11-embedding-api-phase12.md) | Headless C11 embedding API Phase 12: ENDBR32/64 (CET), SERIALIZE, RDPID and PREFETCH hints (L2) | Accepted | — |
 | [ADR-0295](0295-headless-c11-embedding-api-phase13.md) | Headless C11 embedding API Phase 13: multi-byte NOP (0F 1F /0), CLDEMOTE, 3DNow! PREFETCH and WAIT/FWAIT (L2) | Accepted | — |
 | [ADR-0296](0296-headless-c11-embedding-api-phase14.md) | Headless C11 embedding API Phase 14: VEX 3-byte GPR prefix decoder and BMI1 (ANDN, BEXTR, BLSI, BLSMSK, BLSR) (L2) | Accepted | — |
+| [ADR-0297](0297-headless-c11-embedding-api-phase15.md) | Headless C11 embedding API Phase 15: VEX3 GPR map 0F3A/pp extension and BMI2 (BZHI, MULX, PDEP, PEXT, RORX, SARX, SHLX, SHRX) (L2) | Accepted | — |
 
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 

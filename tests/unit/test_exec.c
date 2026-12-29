@@ -9680,6 +9680,276 @@ static void phase14_profile_gating(void) {
     CHECK(exec_step(&g_cpu) == EXEC_OK);
 }
 
+static void phase15_bmi2_32(void) {
+    static const uint8_t bzhi32[] = {0xC4, 0xE2, 0x70, 0xF5, 0xC2};         /* bzhi eax, edx, ecx */
+    static const uint8_t pext32[] = {0xC4, 0xE2, 0x72, 0xF5, 0xC2};         /* pext eax, ecx, edx */
+    static const uint8_t pdep32[] = {0xC4, 0xE2, 0x73, 0xF5, 0xC2};         /* pdep eax, ecx, edx */
+    static const uint8_t mulx32[] = {0xC4, 0xE2, 0x73, 0xF6, 0xC2};         /* mulx eax, ecx, edx */
+    static const uint8_t mulx32_same[] = {0xC4, 0xE2, 0x7B, 0xF6, 0xC2};    /* mulx eax, eax, edx */
+    static const uint8_t shlx32[] = {0xC4, 0xE2, 0x71, 0xF7, 0xC2};         /* shlx eax, edx, ecx */
+    static const uint8_t sarx32[] = {0xC4, 0xE2, 0x72, 0xF7, 0xC2};         /* sarx eax, edx, ecx */
+    static const uint8_t shrx32[] = {0xC4, 0xE2, 0x73, 0xF7, 0xC2};         /* shrx eax, edx, ecx */
+    static const uint8_t rorx32[] = {0xC4, 0xE3, 0x7B, 0xF0, 0xC2, 0x04};   /* rorx eax, edx, 4 */
+    static const uint8_t rorx32_0[] = {0xC4, 0xE3, 0x7B, 0xF0, 0xC2, 0x20}; /* rorx eax, edx, 32 */
+    static const uint8_t bzhi32_m[] = {0xC4, 0xE2, 0x70, 0xF5, 0x07}; /* bzhi eax, [edi], ecx */
+
+    /* BZHI: index=8 keeps low byte, CF=0, OF=0, SF=0, ZF=0, AF/PF unchanged */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, bzhi32, sizeof bzhi32);
+    g_cpu.gpr[EXEC_DX] = 0x12345678ULL;
+    g_cpu.gpr[EXEC_CX] = 8ULL;
+    exec_flag_set(&g_cpu, EXEC_F_AF, 1);
+    exec_flag_set(&g_cpu, EXEC_F_PF, 1);
+    exec_flag_set(&g_cpu, EXEC_F_OF, 1);
+    exec_flag_set(&g_cpu, EXEC_F_CF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x78ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_OF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_SF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_PF) == 1);
+
+    /* BZHI: index=0 -> 0, ZF=1, CF=0 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, bzhi32, sizeof bzhi32);
+    g_cpu.gpr[EXEC_DX] = 0xFFFFFFFFULL;
+    g_cpu.gpr[EXEC_CX] = 0ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+
+    /* BZHI: index>=32 -> full value, CF=1, SF=1 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, bzhi32, sizeof bzhi32);
+    g_cpu.gpr[EXEC_DX] = 0x80000001ULL;
+    g_cpu.gpr[EXEC_CX] = 32ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x80000001ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_SF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 0);
+
+    /* BZHI memory operand */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, bzhi32_m, sizeof bzhi32_m);
+    g_mem[0x200] = 0xAA;
+    g_mem[0x201] = 0xBB;
+    g_mem[0x202] = 0xCC;
+    g_mem[0x203] = 0xDD;
+    g_cpu.gpr[EXEC_DI] = 0x200ULL;
+    g_cpu.gpr[EXEC_CX] = 16ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xBBAAULL);
+
+    /* PEXT / PDEP (flags unchanged) */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, pext32, sizeof pext32);
+    g_cpu.gpr[EXEC_CX] = 0xA5B4C3D2ULL;
+    g_cpu.gpr[EXEC_DX] = 0x0F0F0F0FULL;
+    exec_flag_set(&g_cpu, EXEC_F_CF, 1);
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x5432ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 1);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, pdep32, sizeof pdep32);
+    g_cpu.gpr[EXEC_CX] = 0x00005432ULL;
+    g_cpu.gpr[EXEC_DX] = 0x0F0F0F0FULL;
+    exec_flag_set(&g_cpu, EXEC_F_OF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x05040302ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_OF) == 1);
+
+    /* PEXT/PDEP mask=0 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, pext32, sizeof pext32);
+    g_cpu.gpr[EXEC_CX] = 0xFFFFFFFFULL;
+    g_cpu.gpr[EXEC_DX] = 0ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0ULL);
+
+    /* MULX 32-bit: 0x80000000 * 4 = 0x00000002_00000000 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, mulx32, sizeof mulx32);
+    g_cpu.gpr[EXEC_DX] = 0x80000000ULL;
+    g_cpu.gpr[EXEC_AX] = 0ULL;
+    g_cpu.gpr[EXEC_CX] = 0ULL;
+    g_mem[0x104] = 0xC1; /* modrm: eax, ecx, ecx */
+    g_cpu.gpr[EXEC_CX] = 4ULL;
+    exec_flag_set(&g_cpu, EXEC_F_CF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 2ULL); /* hi */
+    CHECK(g_cpu.gpr[EXEC_CX] == 0ULL); /* lo */
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+
+    /* MULX same dest reg: high half wins */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, mulx32_same, sizeof mulx32_same);
+    g_cpu.gpr[EXEC_DX] = 0x10000000ULL;
+    g_mem[0x104] = 0xC2; /* rm=edx (0x10000000) -> 0x01000000_00000000 */
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x01000000ULL);
+
+    /* SHLX / SARX / SHRX (flags unchanged) */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, shlx32, sizeof shlx32);
+    g_cpu.gpr[EXEC_DX] = 0x12345678ULL;
+    g_cpu.gpr[EXEC_CX] = 4ULL + 32ULL; /* masked to 4 */
+    exec_flag_set(&g_cpu, EXEC_F_CF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x23456780ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, sarx32, sizeof sarx32);
+    g_cpu.gpr[EXEC_DX] = 0x80000010ULL;
+    g_cpu.gpr[EXEC_CX] = 4ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xF8000001ULL);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, shrx32, sizeof shrx32);
+    g_cpu.gpr[EXEC_DX] = 0x80000010ULL;
+    g_cpu.gpr[EXEC_CX] = 4ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x08000001ULL);
+
+    /* RORX imm8=4 and imm8=32 (masked to 0) */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, rorx32, sizeof rorx32);
+    g_cpu.gpr[EXEC_DX] = 0x12345678ULL;
+    exec_flag_set(&g_cpu, EXEC_F_CF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x81234567ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, rorx32_0, sizeof rorx32_0);
+    g_cpu.gpr[EXEC_DX] = 0xDEADBEEFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xDEADBEEFULL);
+}
+
+static void phase15_bmi2_64(void) {
+    static const uint8_t bzhi64[] = {0xC4, 0xE2, 0xF0, 0xF5, 0xC2};       /* bzhi rax, rdx, rcx */
+    static const uint8_t pext64[] = {0xC4, 0xE2, 0xF2, 0xF5, 0xC2};       /* pext rax, rcx, rdx */
+    static const uint8_t pdep64[] = {0xC4, 0xE2, 0xF3, 0xF5, 0xC2};       /* pdep rax, rcx, rdx */
+    static const uint8_t mulx64[] = {0xC4, 0xE2, 0xF3, 0xF6, 0xC2};       /* mulx rax, rcx, rdx */
+    static const uint8_t shlx64[] = {0xC4, 0xE2, 0xF1, 0xF7, 0xC2};       /* shlx rax, rdx, rcx */
+    static const uint8_t sarx64[] = {0xC4, 0xE2, 0xF2, 0xF7, 0xC2};       /* sarx rax, rdx, rcx */
+    static const uint8_t shrx64[] = {0xC4, 0xE2, 0xF3, 0xF7, 0xC2};       /* shrx rax, rdx, rcx */
+    static const uint8_t rorx64[] = {0xC4, 0x43, 0xFB, 0xF0, 0xC1, 0x08}; /* rorx r8, r9, 8 */
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, bzhi64, sizeof bzhi64);
+    g_cpu.gpr[EXEC_DX] = 0xFEDCBA9876543210ULL;
+    g_cpu.gpr[EXEC_CX] = 40ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0000009876543210ULL);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, pext64, sizeof pext64);
+    g_cpu.gpr[EXEC_CX] = 0xFF00AA55FF00AA55ULL;
+    g_cpu.gpr[EXEC_DX] = 0xFFFFFFFFFFFFFFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xFF00AA55FF00AA55ULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, pdep64, sizeof pdep64);
+    g_cpu.gpr[EXEC_CX] = 0x123456789ABCDEF0ULL;
+    g_cpu.gpr[EXEC_DX] = 0xFFFFFFFFFFFFFFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x123456789ABCDEF0ULL);
+
+    /* MULX 64-bit: 0xFFFFFFFFFFFFFFFF^2 = 0xFFFFFFFFFFFFFFFE_0000000000000001 */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, mulx64, sizeof mulx64);
+    g_cpu.gpr[EXEC_DX] = 0xFFFFFFFFFFFFFFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xFFFFFFFFFFFFFFFEULL);
+    CHECK(g_cpu.gpr[EXEC_CX] == 0x0000000000000001ULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, shlx64, sizeof shlx64);
+    g_cpu.gpr[EXEC_DX] = 1ULL;
+    g_cpu.gpr[EXEC_CX] = 63ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x8000000000000000ULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, sarx64, sizeof sarx64);
+    g_cpu.gpr[EXEC_DX] = 0x8000000000000000ULL;
+    g_cpu.gpr[EXEC_CX] = 63ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xFFFFFFFFFFFFFFFFULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, shrx64, sizeof shrx64);
+    g_cpu.gpr[EXEC_DX] = 0x8000000000000000ULL;
+    g_cpu.gpr[EXEC_CX] = 63ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 1ULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rorx64, sizeof rorx64);
+    g_cpu.gpr[9] = 0x0102030405060708ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[8] == 0x0801020304050607ULL);
+}
+
+static void phase15_bmi2_rejections(void) {
+    static const uint8_t andn_pp1[] = {0xC4, 0xE2, 0x71, 0xF2, 0xC2};
+    static const uint8_t blsr_pp2[] = {0xC4, 0xE2, 0x72, 0xF3, 0xCA};
+    static const uint8_t f5_pp1[] = {0xC4, 0xE2, 0x71, 0xF5, 0xC2};
+    static const uint8_t f6_pp0[] = {0xC4, 0xE2, 0x70, 0xF6, 0xC2};
+    static const uint8_t f0_3a_pp0[] = {0xC4, 0xE3, 0x78, 0xF0, 0xC2, 0x01};
+    static const uint8_t f1_3a_pp3[] = {0xC4, 0xE3, 0x7B, 0xF1, 0xC2, 0x01};
+    static const uint8_t rorx_vvvv[] = {0xC4, 0xE3, 0x73, 0xF0, 0xC2, 0x01};
+    static const uint8_t rorx_trunc[] = {0xC4, 0xE3, 0x7B, 0xF0, 0xC2};
+    static const uint8_t bzhi_oob[] = {0xC4, 0xE2, 0x70, 0xF5, 0x07};
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, andn_pp1, sizeof andn_pp1);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, blsr_pp2, sizeof blsr_pp2);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, f5_pp1, sizeof f5_pp1);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, f6_pp0, sizeof f6_pp0);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, f0_3a_pp0, sizeof f0_3a_pp0);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, f1_3a_pp3, sizeof f1_3a_pp3);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rorx_vvvv, sizeof rorx_vvvv);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rorx_trunc, sizeof rorx_trunc);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, bzhi_oob, sizeof bzhi_oob);
+    g_cpu.gpr[EXEC_DI] = EXEC_MEM_SIZE - 1;
+    g_cpu.gpr[EXEC_AX] = 0x1234ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x1234ULL);
+}
+
+static void phase15_profile_gating(void) {
+    static const uint8_t bzhi32[] = {0xC4, 0xE2, 0x70, 0xF5, 0xC2};
+    static const uint8_t mulx32[] = {0xC4, 0xE2, 0x73, 0xF6, 0xC2};
+    static const uint8_t rorx32[] = {0xC4, 0xE3, 0x7B, 0xF0, 0xC2, 0x04};
+    static const uint8_t rorx_vvvv[] = {0xC4, 0xE3, 0x73, 0xF0, 0xC2, 0x04};
+
+    /* sandybridge (no bmi1/bmi2) and piledriver (bmi1 only) -> #UD */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, bzhi32, sizeof bzhi32);
+    g_cpu.profile = cpu_lookup("sandybridge");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, mulx32, sizeof mulx32);
+    g_cpu.profile = cpu_lookup("piledriver");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rorx32, sizeof rorx32);
+    g_cpu.profile = cpu_lookup("piledriver");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    /* Invalid vvvv on RORX is rejected before gating. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rorx_vvvv, sizeof rorx_vvvv);
+    g_cpu.profile = cpu_lookup("piledriver");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+
+    /* haswell and zen have bmi2 -> OK. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, bzhi32, sizeof bzhi32);
+    g_cpu.profile = cpu_lookup("haswell");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rorx32, sizeof rorx32);
+    g_cpu.profile = cpu_lookup("zen");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -9757,6 +10027,10 @@ static void run_tests(void) {
     phase14_vex3_bmi1_64();
     phase14_vex3_rejections();
     phase14_profile_gating();
+    phase15_bmi2_32();
+    phase15_bmi2_64();
+    phase15_bmi2_rejections();
+    phase15_profile_gating();
 }
 
 TEST_MAIN()

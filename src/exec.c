@@ -3800,9 +3800,9 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         reg_set(cpu, EXEC_SP, sp_w, sp);
         break;
     }
-    case 0xC4: { /* VEX3 GPR prefix decoder + BMI1 (ADR-0296 / TC-493) */
+    case 0xC4: { /* VEX3 GPR prefix decoder + BMI1 (ADR-0296) + BMI2 (ADR-0297) */
         uint8_t b1, b2, vop;
-        int mmmmm, vex_w, vvvv, vex_l, pp;
+        int mmmmm, vex_w, vvvv, raw_vvvv, vex_l, pp;
         ModRM rm;
         uint64_t src, dst, mask;
         if (md.bits == 16 || md.op66 || md.rex || md.rep || md.lock) {
@@ -3818,10 +3818,11 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
         mmmmm = b1 & 0x1F;
         vex_w = (b2 >> 7) & 1;
-        vvvv = ((~b2 >> 3) & 0x0F) & (cpu->bits == 64 ? 0x0F : 0x07);
+        raw_vvvv = (~b2 >> 3) & 0x0F;
+        vvvv = raw_vvvv & (cpu->bits == 64 ? 0x0F : 0x07);
         vex_l = (b2 >> 2) & 1;
         pp = b2 & 3;
-        if (mmmmm != 2 || vex_l != 0 || pp != 0 || (vex_w != 0 && cpu->bits != 64)) {
+        if ((mmmmm != 2 && mmmmm != 3) || vex_l != 0 || (vex_w != 0 && cpu->bits != 64)) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
@@ -3833,26 +3834,59 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
         NEED(1);
         FETCH8(vop);
-        if (vop == 0xF2 || vop == 0xF7) { /* ANDN / BEXTR */
+        if (mmmmm == 3) { /* 0F3A: RORX (VEX.L0.F2.0F3A F0 /r ib, BMI2) */
+            uint8_t imm8;
+            int wbits = md.width * 8;
+            int cnt;
+            if (pp != 3 || vop != 0xF0 || raw_vvvv != 0) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_BMI2);
+            DECODE_RM();
+            NEED(1);
+            FETCH8(imm8);
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            cnt = (int)(imm8 & (wbits - 1));
+            dst = (cnt == 0) ? (src & mask) : (((src >> cnt) | (src << (wbits - cnt))) & mask);
+            reg_set(cpu, rm.reg, md.width, dst);
+            break;
+        }
+        if (vop == 0xF2 && pp == 0) { /* ANDN r, vvvv, r/m (BMI1) */
+            uint64_t s1;
             GATE_FEAT(CPU_FEAT_BMI1);
             DECODE_RM();
             src = rm_get(cpu, &rm, md.width, md.rex);
             if (cpu->step_err != EXEC_OK) {
                 goto done;
             }
-            if (vop == 0xF2) { /* ANDN r, vvvv, r/m */
-                uint64_t s1 = reg_get(cpu, vvvv, md.width);
-                dst = (~s1 & src) & mask;
-                set_flag(cpu, EXEC_F_OF, 0);
-                set_flag(cpu, EXEC_F_CF, 0);
-                set_flag(cpu, EXEC_F_SF, (dst >> (md.width * 8 - 1)) & 1);
-                set_flag(cpu, EXEC_F_ZF, dst == 0);
-                /* AF and PF are undefined in SDM Vol.2; leave unchanged. */
-            } else { /* BEXTR r, r/m, vvvv */
-                uint64_t ctrl = reg_get(cpu, vvvv, md.width);
-                int wbits = md.width * 8;
-                int start = (int)(ctrl & 0xFF);
-                int len = (int)((ctrl >> 8) & 0xFF);
+            s1 = reg_get(cpu, vvvv, md.width);
+            dst = (~s1 & src) & mask;
+            set_flag(cpu, EXEC_F_OF, 0);
+            set_flag(cpu, EXEC_F_CF, 0);
+            set_flag(cpu, EXEC_F_SF, (dst >> (md.width * 8 - 1)) & 1);
+            set_flag(cpu, EXEC_F_ZF, dst == 0);
+            /* AF and PF are undefined in SDM Vol.2; leave unchanged. */
+            reg_set(cpu, rm.reg, md.width, dst);
+            break;
+        }
+        if (vop == 0xF7) { /* BEXTR (pp=0, BMI1) / SHLX,SARX,SHRX (pp=1..3, BMI2) */
+            int wbits = md.width * 8;
+            if (pp == 0) { /* BEXTR r, r/m, vvvv */
+                uint64_t ctrl;
+                int start, len;
+                GATE_FEAT(CPU_FEAT_BMI1);
+                DECODE_RM();
+                src = rm_get(cpu, &rm, md.width, md.rex);
+                if (cpu->step_err != EXEC_OK) {
+                    goto done;
+                }
+                ctrl = reg_get(cpu, vvvv, md.width);
+                start = (int)(ctrl & 0xFF);
+                len = (int)((ctrl >> 8) & 0xFF);
                 if (start >= wbits || len == 0) {
                     dst = 0;
                 } else {
@@ -3867,11 +3901,105 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 set_flag(cpu, EXEC_F_CF, 0);
                 set_flag(cpu, EXEC_F_ZF, dst == 0);
                 /* AF, SF and PF are undefined in SDM Vol.2; leave unchanged. */
+            } else { /* SHLX (pp=1), SARX (pp=2), SHRX (pp=3) */
+                int cnt;
+                GATE_FEAT(CPU_FEAT_BMI2);
+                DECODE_RM();
+                src = rm_get(cpu, &rm, md.width, md.rex);
+                if (cpu->step_err != EXEC_OK) {
+                    goto done;
+                }
+                cnt = (int)(reg_get(cpu, vvvv, md.width) & (uint64_t)(wbits - 1));
+                if (pp == 1) { /* SHLX */
+                    dst = (src << cnt) & mask;
+                } else if (pp == 2) { /* SARX: portable unsigned sign-fill */
+                    uint64_t sign = (src >> (wbits - 1)) & 1ULL;
+                    dst = (src >> cnt) & mask;
+                    if (sign && cnt > 0) {
+                        dst |= (~((1ULL << (wbits - cnt)) - 1ULL)) & mask;
+                    }
+                } else { /* SHRX */
+                    dst = (src >> cnt) & mask;
+                }
             }
             reg_set(cpu, rm.reg, md.width, dst);
             break;
         }
-        if (vop == 0xF3) { /* BLSR (/1), BLSMSK (/2), BLSI (/3) — ModRM-first */
+        if (vop == 0xF5 && pp != 1) { /* BZHI (pp=0), PEXT (pp=2), PDEP (pp=3) — BMI2 */
+            int wbits = md.width * 8;
+            GATE_FEAT(CPU_FEAT_BMI2);
+            DECODE_RM();
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            if (pp == 0) { /* BZHI r, r/m, vvvv */
+                int index = (int)(reg_get(cpu, vvvv, md.width) & 0xFF);
+                if (index >= wbits) {
+                    dst = src & mask;
+                    set_flag(cpu, EXEC_F_CF, 1);
+                } else {
+                    dst = (index == 0) ? 0ULL : (src & ((1ULL << index) - 1ULL));
+                    set_flag(cpu, EXEC_F_CF, 0);
+                }
+                set_flag(cpu, EXEC_F_OF, 0);
+                set_flag(cpu, EXEC_F_SF, (dst >> (wbits - 1)) & 1);
+                set_flag(cpu, EXEC_F_ZF, dst == 0);
+                /* AF and PF are undefined in SDM Vol.2; leave unchanged. */
+            } else if (pp == 2) { /* PEXT r, vvvv, r/m */
+                uint64_t s1 = reg_get(cpu, vvvv, md.width);
+                int i, k = 0;
+                dst = 0;
+                for (i = 0; i < wbits; i++) {
+                    uint64_t m = 1ULL << i;
+                    if (src & m) {
+                        if (s1 & m) {
+                            dst |= (1ULL << k);
+                        }
+                        k++;
+                    }
+                }
+                dst &= mask;
+            } else { /* PDEP r, vvvv, r/m */
+                uint64_t s1 = reg_get(cpu, vvvv, md.width);
+                int i, k = 0;
+                dst = 0;
+                for (i = 0; i < wbits; i++) {
+                    uint64_t m = 1ULL << i;
+                    if (src & m) {
+                        if ((s1 >> k) & 1ULL) {
+                            dst |= m;
+                        }
+                        k++;
+                    }
+                }
+                dst &= mask;
+            }
+            reg_set(cpu, rm.reg, md.width, dst);
+            break;
+        }
+        if (vop == 0xF6 && pp == 3) { /* MULX hi=reg, lo=vvvv, r/m (implicit RDX/EDX) — BMI2 */
+            uint64_t hi, lo, s1;
+            GATE_FEAT(CPU_FEAT_BMI2);
+            DECODE_RM();
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            s1 = reg_get(cpu, EXEC_DX, md.width);
+            if (md.width == 8) {
+                mul_u64(s1, src, &hi, &lo);
+            } else {
+                uint64_t prod = (s1 & 0xFFFFFFFFULL) * (src & 0xFFFFFFFFULL);
+                lo = prod & 0xFFFFFFFFULL;
+                hi = (prod >> 32) & 0xFFFFFFFFULL;
+            }
+            /* Per SDM Vol.2, if both dests name the same register, high half wins. */
+            reg_set(cpu, vvvv, md.width, lo);
+            reg_set(cpu, rm.reg, md.width, hi);
+            break;
+        }
+        if (vop == 0xF3 && pp == 0) { /* BLSR (/1), BLSMSK (/2), BLSI (/3) — ModRM-first */
             uint8_t mb;
             int reg3;
             NEED(1);

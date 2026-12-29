@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 492 张：Done 492。
+> 收录 493 张：Done 493。
 
 ## By Status
 
-### Done（492）
+### Done（493）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -502,3 +502,4 @@
 | TC-491 | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 | L1 | 2026-12-29 | [TC-491-cpus-dat-cet-serialize-rdpid.md](TC-491-cpus-dat-cet-serialize-rdpid.md) |
 | TC-492 | Headless C11 embedding API Phase 13 (multi-byte NOP 0F 1F /0, CLDEMOTE, 3DNow! PREFETCH and WAIT/FWAIT with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-492-headless-c11-embedding-api-phase13.md](TC-492-headless-c11-embedding-api-phase13.md) |
 | TC-493 | Headless C11 embedding API Phase 14 (VEX 3-byte GPR prefix decoder and BMI1 ANDN/BEXTR/BLSI/BLSMSK/BLSR) | L2 | 2026-12-29 | [TC-493-headless-c11-embedding-api-phase14.md](TC-493-headless-c11-embedding-api-phase14.md) |
+| TC-494 | Headless C11 embedding API Phase 15 (VEX3 GPR map 0F3A/pp extension and BMI2 BZHI/MULX/PDEP/PEXT/RORX/SARX/SHLX/SHRX) | L2 | 2026-12-29 | [TC-494-headless-c11-embedding-api-phase15.md](TC-494-headless-c11-embedding-api-phase15.md) |
