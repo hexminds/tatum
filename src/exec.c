@@ -1185,6 +1185,8 @@ static void cpuid_leaf7(const CpuDef *p, uint32_t subleaf, uint32_t *eax, uint32
         return;
     }
     uint32_t b = 0, c = 0, d = 0;
+    if (feat_has(p, CPU_FEAT_FSGSBASE))
+        b |= 1u << 0;
     if (feat_has(p, CPU_FEAT_BMI1))
         b |= 1u << 3;
     if (feat_has(p, CPU_FEAT_AVX2))

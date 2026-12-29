@@ -803,6 +803,20 @@ static void cpuid_leaves_per_profile(void) {
         CHECK((r[1] & (1u << 5)) != 0);
         CHECK((r[1] & (1u << 8)) != 0);
     }
+
+    /* ADR-0298 / TC-498: FSGSBASE is CPUID.(EAX=07H,ECX=0):EBX[0] (SDM Vol.2 Table 3-8). */
+    cpuid_exec(cpu_lookup("excavator"), 64, 7, 0, r);
+    CHECK((r[1] & (1u << 0)) != 0);
+    {
+        const CpuDef *fsgsbase_isa = cpu_isa_lookup("fsgsbase");
+        CHECK(fsgsbase_isa != NULL);
+        cpuid_exec(fsgsbase_isa, 64, 0, 0, r);
+        CHECK(r[0] == 7);
+        cpuid_exec(fsgsbase_isa, 64, 7, 0, r);
+        CHECK((r[1] & (1u << 0)) != 0);
+    }
+    cpuid_exec(cpu_lookup("piledriver"), 64, 7, 0, r);
+    CHECK((r[1] & (1u << 0)) == 0);
 }
 
 /* --- TC-477 / ADR-0284 D5: segmented 16-bit translation and A20 ----- */

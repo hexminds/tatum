@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 496 张：Done 496。
+> 收录 497 张：Done 497。
 
 ## By Status
 
-### Done（496）
+### Done（497）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -506,3 +506,4 @@
 | TC-495 | Attach cldemote to the sapphirerapids named CPU model row | L1 | 2026-12-29 | [TC-495-cpus-dat-cldemote-sapphirerapids.md](TC-495-cpus-dat-cldemote-sapphirerapids.md) |
 | TC-496 | Attach bmi2 to the excavator named CPU model row | L1 | 2026-12-29 | [TC-496-cpus-dat-bmi2-excavator.md](TC-496-cpus-dat-bmi2-excavator.md) |
 | TC-497 | Attach avx2, fsgsbase and pclmul to the excavator named CPU model row | L1 | 2026-12-29 | [TC-497-cpus-dat-excavator-avx2-fsgsbase-pclmul.md](TC-497-cpus-dat-excavator-avx2-fsgsbase-pclmul.md) |
+| TC-498 | Report FSGSBASE in CPUID leaf 7 EBX[0] (ADR-0298) | L2 | 2026-12-29 | [TC-498-cpuid-fsgsbase-ebx0.md](TC-498-cpuid-fsgsbase-ebx0.md) |
