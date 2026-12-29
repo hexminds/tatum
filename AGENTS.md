@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-30
 source_of_truth: false
 ---
 
@@ -174,7 +174,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 **提交授权**（原 §11.4）仅来自：用户当次明确要求，或用户已批准的计划中明确写有「每批一个提交 / 每批次以独立提交结束」。未获授权不得提交，授权仅限该计划范围。
 
-提交前通过 `.githooks/pre-commit`（`verify.py --docs-only` + `format.py --check --staged`）。**授权提交直通**：用户回复「提交」且代码/测试自本轮全绿后未改时，直接 `git add` + `git commit`，**禁再跑** `verify.py`/ctest。钩子启用：`git config core.hooksPath .githooks`。受控文档先升版再提交（[`document-versioning.md`](docs/process/document-versioning.md)）。格式以 `.clang-format` 为准（[`c-coding-style.md`](docs/c-coding-style.md) §9）。`.ai/{sessions,task-cards}/INDEX.md` 与 `.ai/STATUS.md` 由 `python tools/gen_ai_index.py` 生成（免手改 `development-status.md`/`development-log.md`）。
+改 C/H 文件终验前先跑 `python tools/format.py <files>`（`verify.py` 门禁已内置检查）。提交前过 `.githooks/pre-commit`。**授权提交直通**：回复「提交」且代码/测试未改时直接 `git add` + `git commit`，**禁再跑** `verify.py`/ctest。钩子：`git config core.hooksPath .githooks`。受控文档先升版（[`document-versioning.md`](docs/process/document-versioning.md)）。格式见 [`c-coding-style.md`](docs/c-coding-style.md) §9。索引与 `.ai/STATUS.md` 用 `python tools/gen_ai_index.py` 生成。
 
 ## 10. 发现不一致时
 

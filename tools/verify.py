@@ -123,6 +123,31 @@ def _load_stamp() -> dict | None:
     return None
 
 
+def _check_clang_format() -> int:
+    changed: set[str] = set()
+    for cmd in (["diff", "--name-only", "HEAD"], ["ls-files", "--others", "--exclude-standard"]):
+        for line in _git_stdout(cmd).splitlines():
+            s = line.strip()
+            if s:
+                changed.add(s)
+    c_changed = sorted(
+        f
+        for f in changed
+        if (f.replace("\\", "/").startswith("src/") or f.replace("\\", "/").startswith("include/tatum/"))
+        and f.endswith((".c", ".h"))
+        and (REPO_ROOT / f).is_file()
+    )
+    if not c_changed:
+        return 0
+    print("\n=== C 源码格式检查 clang-format ===", flush=True)
+    proc = subprocess.run(
+        [sys.executable, str(TOOLS_DIR / "format.py"), "--check", *c_changed],
+        cwd=str(REPO_ROOT),
+        check=False,
+    )
+    return proc.returncode
+
+
 def _save_stamp(tier: str, fingerprint: str, head: str) -> None:
     payload = {
         "version": 1,
@@ -193,7 +218,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.docs_only or args.gates_only:
-        return _build.main(["--docs-only"])
+        rc_gates = _build.main(["--docs-only"])
+        if rc_gates != 0 or args.docs_only:
+            return rc_gates
+        return _check_clang_format()
 
     is_full_t3 = (not args.only) and (not args.fast) and (not args.no_build) and (args.config in ("", "both"))
     fp = ""
@@ -202,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
         rc_gates = _build.main(["--docs-only"])
         if rc_gates != 0:
             return rc_gates
+        rc_fmt = _check_clang_format()
+        if rc_fmt != 0:
+            return rc_fmt
         fp, head = _compute_code_fingerprint()
         if not args.force:
             stamp = _load_stamp()
