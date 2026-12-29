@@ -3800,6 +3800,119 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         reg_set(cpu, EXEC_SP, sp_w, sp);
         break;
     }
+    case 0xC4: { /* VEX3 GPR prefix decoder + BMI1 (ADR-0296 / TC-493) */
+        uint8_t b1, b2, vop;
+        int mmmmm, vex_w, vvvv, vex_l, pp;
+        ModRM rm;
+        uint64_t src, dst, mask;
+        if (md.bits == 16 || md.op66 || md.rex || md.rep || md.lock) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        NEED(2);
+        FETCH8(b1);
+        FETCH8(b2);
+        if (cpu->bits != 64 && (b1 & 0xC0) != 0xC0) {
+            r = EXEC_ERR_UNSUPPORTED; /* LES in 32-bit mode */
+            goto done;
+        }
+        mmmmm = b1 & 0x1F;
+        vex_w = (b2 >> 7) & 1;
+        vvvv = ((~b2 >> 3) & 0x0F) & (cpu->bits == 64 ? 0x0F : 0x07);
+        vex_l = (b2 >> 2) & 1;
+        pp = b2 & 3;
+        if (mmmmm != 2 || vex_l != 0 || pp != 0 || (vex_w != 0 && cpu->bits != 64)) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        md.rex_r = (cpu->bits == 64) ? ((~b1 >> 7) & 1) : 0;
+        md.rex_x = (cpu->bits == 64) ? ((~b1 >> 6) & 1) : 0;
+        md.rex_b = (cpu->bits == 64) ? ((~b1 >> 5) & 1) : 0;
+        md.width = (cpu->bits == 64 && vex_w) ? 8 : 4;
+        mask = width_mask(md.width);
+
+        NEED(1);
+        FETCH8(vop);
+        if (vop == 0xF2 || vop == 0xF7) { /* ANDN / BEXTR */
+            GATE_FEAT(CPU_FEAT_BMI1);
+            DECODE_RM();
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            if (vop == 0xF2) { /* ANDN r, vvvv, r/m */
+                uint64_t s1 = reg_get(cpu, vvvv, md.width);
+                dst = (~s1 & src) & mask;
+                set_flag(cpu, EXEC_F_OF, 0);
+                set_flag(cpu, EXEC_F_CF, 0);
+                set_flag(cpu, EXEC_F_SF, (dst >> (md.width * 8 - 1)) & 1);
+                set_flag(cpu, EXEC_F_ZF, dst == 0);
+                /* AF and PF are undefined in SDM Vol.2; leave unchanged. */
+            } else { /* BEXTR r, r/m, vvvv */
+                uint64_t ctrl = reg_get(cpu, vvvv, md.width);
+                int wbits = md.width * 8;
+                int start = (int)(ctrl & 0xFF);
+                int len = (int)((ctrl >> 8) & 0xFF);
+                if (start >= wbits || len == 0) {
+                    dst = 0;
+                } else {
+                    int avail = wbits - start;
+                    if (len >= avail) {
+                        dst = (src >> start) & mask;
+                    } else {
+                        dst = ((src >> start) & ((1ULL << len) - 1ULL)) & mask;
+                    }
+                }
+                set_flag(cpu, EXEC_F_OF, 0);
+                set_flag(cpu, EXEC_F_CF, 0);
+                set_flag(cpu, EXEC_F_ZF, dst == 0);
+                /* AF, SF and PF are undefined in SDM Vol.2; leave unchanged. */
+            }
+            reg_set(cpu, rm.reg, md.width, dst);
+            break;
+        }
+        if (vop == 0xF3) { /* BLSR (/1), BLSMSK (/2), BLSI (/3) — ModRM-first */
+            uint8_t mb;
+            int reg3;
+            NEED(1);
+            mb = fetch_peek8(c, ip);
+            reg3 = (mb >> 3) & 7;
+            if (md.rex_r || reg3 < 1 || reg3 > 3) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_BMI1);
+            FETCH8(mb);
+            if (decode_modrm(c, &ip, mb, &md, &rm)) {
+                r = EXEC_ERR_TRUNCATED;
+                goto done;
+            }
+            src = rm_get(cpu, &rm, md.width, md.rex);
+            if (cpu->step_err != EXEC_OK) {
+                goto done;
+            }
+            if (reg3 == 1) { /* BLSR */
+                dst = ((src - 1ULL) & src) & mask;
+                set_flag(cpu, EXEC_F_CF, src == 0);
+                set_flag(cpu, EXEC_F_ZF, dst == 0);
+            } else if (reg3 == 2) { /* BLSMSK */
+                dst = ((src - 1ULL) ^ src) & mask;
+                set_flag(cpu, EXEC_F_CF, src == 0);
+                set_flag(cpu, EXEC_F_ZF, 0);
+            } else { /* BLSI */
+                dst = ((0ULL - src) & src) & mask;
+                set_flag(cpu, EXEC_F_CF, src != 0);
+                set_flag(cpu, EXEC_F_ZF, dst == 0);
+            }
+            set_flag(cpu, EXEC_F_OF, 0);
+            set_flag(cpu, EXEC_F_SF, (dst >> (md.width * 8 - 1)) & 1);
+            /* AF and PF are undefined in SDM Vol.2; leave unchanged. */
+            reg_set(cpu, vvvv, md.width, dst);
+            break;
+        }
+        r = EXEC_ERR_UNSUPPORTED;
+        goto done;
+    }
     case 0xC9: { /* LEAVE (ADR-0288 D3): frame width = stack slot */
         int sp_w = md.bits == 16 ? 2 : 8;
         int w = md.stack_w;

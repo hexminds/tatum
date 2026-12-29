@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 491 (Done 491)
-- **Sessions**: 491 (latest: [SESSION-20261229-33](sessions/SESSION-20261229-33.md))
-- **ADRs**: 295
+- **Task cards**: 492 (Done 492)
+- **Sessions**: 492 (latest: [SESSION-20261229-34](sessions/SESSION-20261229-34.md))
+- **ADRs**: 296
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-493](task-cards/TC-493-headless-c11-embedding-api-phase14.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 14 (VEX 3-byte GPR prefix decoder and BMI1 ANDN/BEXTR/BLSI/BLSMSK/BLSR) |
 | [TC-492](task-cards/TC-492-headless-c11-embedding-api-phase13.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 13 (multi-byte NOP 0F 1F /0, CLDEMOTE, 3DNow! PREFETCH and WAIT/FWAIT with per-instruction CPU profile gating) |
 | [TC-491](task-cards/TC-491-cpus-dat-cet-serialize-rdpid.md) | Done | L1 | 2026-12-29 | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 |
 | [TC-490](task-cards/TC-490-headless-c11-embedding-api-phase12.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 12 (ENDBR32/64, SERIALIZE, RDPID and PREFETCH hints with per-instruction CPU profile gating) |
 | [TC-489](task-cards/TC-489-headless-c11-embedding-api-phase11.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 11 (CLFLUSHOPT/CLWB, CRC32, ADCX/ADOX with per-instruction CPU profile gating) |
-| [TC-488](task-cards/TC-488-headless-c11-embedding-api-phase10.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 10 (0F AE fences/cache/MXCSR and POPCNT/TZCNT/LZCNT/MOVBE with per-instruction CPU profile gating) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-34](sessions/SESSION-20261229-34.md) | Headless C11 embedding API Phase 14 — VEX 3-byte GPR prefix decoder and BMI1 (TC-493 / ADR-0296) |
 | 2026-12-29 | [SESSION-20261229-33](sessions/SESSION-20261229-33.md) | Headless C11 embedding API Phase 13 — multi-byte NOP (0F 1F /0), CLDEMOTE, 3DNow! PREFETCH and WAIT… |
 | 2026-12-29 | [SESSION-20261229-32](sessions/SESSION-20261229-32.md) | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 (TC-49… |
 | 2026-12-29 | [SESSION-20261229-31](sessions/SESSION-20261229-31.md) | Headless C11 embedding API Phase 12 — ENDBR32/64, SERIALIZE, RDPID and PREFETCH hints (TC-490 / ADR… |
 | 2026-12-29 | [SESSION-20261229-30](sessions/SESSION-20261229-30.md) | Headless C11 embedding API Phase 11 — CLFLUSHOPT/CLWB, CRC32 and ADCX/ADOX (TC-489 / ADR-0293) |
-| 2026-12-29 | [SESSION-20261229-29](sessions/SESSION-20261229-29.md) | Headless C11 embedding API Phase 10 — 0F AE fences/cache/MXCSR, POPCNT/TZCNT/LZCNT and MOVBE (TC-48… |
