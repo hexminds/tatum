@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 495 张：Done 495。
+> 收录 496 张：Done 496。
 
 ## By Status
 
-### Done（495）
+### Done（496）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -505,3 +505,4 @@
 | TC-494 | Headless C11 embedding API Phase 15 (VEX3 GPR map 0F3A/pp extension and BMI2 BZHI/MULX/PDEP/PEXT/RORX/SARX/SHLX/SHRX) | L2 | 2026-12-29 | [TC-494-headless-c11-embedding-api-phase15.md](TC-494-headless-c11-embedding-api-phase15.md) |
 | TC-495 | Attach cldemote to the sapphirerapids named CPU model row | L1 | 2026-12-29 | [TC-495-cpus-dat-cldemote-sapphirerapids.md](TC-495-cpus-dat-cldemote-sapphirerapids.md) |
 | TC-496 | Attach bmi2 to the excavator named CPU model row | L1 | 2026-12-29 | [TC-496-cpus-dat-bmi2-excavator.md](TC-496-cpus-dat-bmi2-excavator.md) |
+| TC-497 | Attach avx2, fsgsbase and pclmul to the excavator named CPU model row | L1 | 2026-12-29 | [TC-497-cpus-dat-excavator-avx2-fsgsbase-pclmul.md](TC-497-cpus-dat-excavator-avx2-fsgsbase-pclmul.md) |

@@ -230,7 +230,7 @@ k10             phenom           amd      2007  64    64    48    x86-64,x87,mmx
 bulldozer       fx               amd      2011  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,prefetchw,tbm,lwp,xop,fma4
 piledriver      -                amd      2012  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp,xop,fma4
 steamroller     -                amd      2014  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp,xop,fma4
-excavator       -                amd      2015  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp,xop,fma4,bmi2
+excavator       -                amd      2015  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp,xop,fma4,bmi2,avx2,pclmul,fsgsbase
 zen             -                amd      2017  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,prefetchw
 zen2            -                amd      2019  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,prefetchw,rdpid
 zen3            -                amd      2020  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,vaes,prefetchw,cet,rdpid

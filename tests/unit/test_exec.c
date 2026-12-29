@@ -791,6 +791,18 @@ static void cpuid_leaves_per_profile(void) {
     /* generic vendor string; x64 inherits fxsr via sse (TC-486). */
     check_cpuid("x64", 64, 0, 0, 1, 0x75746154u, 0x63697265u, 0x6e65476du);
     check_cpuid("x64", 64, 1, 0, 0x6f0, 0, 0x2000, 0x7000100);
+
+    /* TC-497: excavator exposes PCLMUL (leaf 1 ECX[1]), AVX2 (leaf 7 EBX[5])
+     * and BMI2 (leaf 7 EBX[8]) per AMD Family 15h fourth-generation CPUID. */
+    {
+        const CpuDef *p = cpu_lookup("excavator");
+        CHECK(p != NULL);
+        cpuid_exec(p, 64, 1, 0, r);
+        CHECK((r[2] & (1u << 1)) != 0);
+        cpuid_exec(p, 64, 7, 0, r);
+        CHECK((r[1] & (1u << 5)) != 0);
+        CHECK((r[1] & (1u << 8)) != 0);
+    }
 }
 
 /* --- TC-477 / ADR-0284 D5: segmented 16-bit translation and A20 ----- */

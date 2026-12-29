@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 495 份：当前 324 份，归档 171 份。
+> 收录 496 份：当前 325 份，归档 171 份。
 
-### 2026-12（324 份）
+### 2026-12（325 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-38` | Attach avx2, fsgsbase and pclmul to excavator named CPU model row (TC-497) | [SESSION-20261229-38.md](SESSION-20261229-38.md) |
 | 2026-12-29 | `SESSION-20261229-37` | Attach bmi2 to excavator named CPU model row (TC-496) | [SESSION-20261229-37.md](SESSION-20261229-37.md) |
 | 2026-12-29 | `SESSION-20261229-36` | Attach cldemote to sapphirerapids named CPU model row (TC-495) | [SESSION-20261229-36.md](SESSION-20261229-36.md) |
 | 2026-12-29 | `SESSION-20261229-35` | Headless C11 embedding API Phase 15 — VEX3 map 0F3A/pp extension and BMI2 (TC-494 / ADR-0297) | [SESSION-20261229-35.md](SESSION-20261229-35.md) |

@@ -13190,6 +13190,22 @@ static void run_tests(void) {
     asm_fail_msg("cpu haswell\nprefetchw [rax]\n", "PREFETCHW");
     /* PREFETCHWT1 只有 KNL：连 Ice Lake 都不该放行 */
     asm_fail_msg("cpu icelake\nprefetchwt1 [rax]\n", "PREFETCHWT1");
+    /* TC-497: excavator (AMD Family 15h 4th gen) has AVX2, FSGSBASE, PCLMUL. */
+    {
+        const unsigned char w[] = {0xC5, 0xF5, 0xD4, 0xC2};
+        asm_ok("cpu excavator\nvpaddq ymm0, ymm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x48, 0x0F, 0xAE, 0xC0};
+        asm_ok("cpu excavator\nrdfsbase rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x00};
+        asm_ok("cpu excavator\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+    }
+    asm_fail_msg("cpu piledriver\nvpaddq ymm0, ymm1, ymm2\n", "AVX2");
+    asm_fail_msg("cpu piledriver\nrdfsbase rax\n", "FSGSBASE");
+    asm_fail_msg("cpu x64\npclmulqdq xmm0, xmm1, 0\n", "PCLMUL");
     /* GFNI（TC-051）：传统 SSE 三条 + VEX/EVEX 各三条，共 9 条形式 */
     {
         const unsigned char w[] = {0x66, 0x0F, 0x38, 0xCF, 0xCA};
