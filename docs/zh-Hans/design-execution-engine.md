@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.21
+version: 0.22
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -422,4 +422,7 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 9. **TC-482（已落地）**：嵌入 Phase 7——`SETcc`/`CMOVcc`、`BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`、`XADD`/`CMPXCHG`/`BSWAP` 与按指令 CPU 配置门控（`i386`/`i486`/`i686`）（ADR-0289，§2.10、§6.8）。
 10. **TC-483（已落地）**：嵌入 Phase 8——可锁定内存形式上的 `F0` LOCK 前缀、`CMPXCHG8B`/`CMPXCHG16B`、`RDRAND`/`RDSEED` 与按指令 CPU 配置门控（`cx8`/`cx16`/`rdrand`/`rdseed`）（ADR-0290，§2.11、§6.9）。
 11. **TC-484（已落地）**：嵌入 Phase 9——确定性计时计数器（`RDTSC`/`RDTSCP`/`RDPMC`）、`PAUSE`/`UD2`、`XGETBV`/`XSETBV`、`SYSENTER`/`SYSEXIT` 宿主陷阱、规范 512 字节 `FXSAVE`/`FXRSTOR` 与按指令 CPU 配置门控（`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`）（ADR-0291，§2.12、§6.10）。
-12. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。
+12. **TC-488（已落地）**：嵌入 Phase 10——`0F AE` 栅栏/`CLFLUSH`/`LDMXCSR`/`STMXCSR`、`F3 0F` `POPCNT`/`TZCNT`/`LZCNT`、`0F 38` `MOVBE` 与按指令 CPU 配置门控（`sse`/`sse2`/`popcnt`/`bmi1`/`abm`/`movbe`）（ADR-0292，§6.11）。
+13. **TC-489（已落地）**：嵌入 Phase 11——`CLFLUSHOPT`/`CLWB`（`66 0F AE /7`、`/6`）、`CRC32`（`F2 0F 38 F0/F1`）、`ADCX`/`ADOX`（`66/F3 0F 38 F6`）与按指令 CPU 配置门控（`sse2`/`sse42`/`adx`）（ADR-0293，§6.12）。
+14. **TC-490（已落地）**：嵌入 Phase 12——`ENDBR64`/`ENDBR32`（`F3 0F 1E FA/FB`）、`SERIALIZE`（`0F 01 E8`）、`RDPID`（`F3 0F C7 /7`，确定性返回 `0`），以及带边界检查的 `PREFETCHNTA`/`T0`/`T1`/`T2`/`PREFETCHW`/`PREFETCHWT1`（`0F 18 /0..3`、`0F 0D /1..2`）与按指令 CPU 配置门控（`cet`/`serialize`/`rdpid`/`sse`/`prefetchw`/`prefetchwt1`）（ADR-0294）。
+15. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。

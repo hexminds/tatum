@@ -773,7 +773,7 @@ static void cpuid_leaves_per_profile(void) {
     /* zen4: AuthenticAMD; leaf 7 EBX/ECX/EDX; extended leaf ECX 5/6. */
     check_cpuid("zen4", 64, 0, 0, 7, 0x68747541u, 0x444d4163u, 0x69746e65u);
     check_cpuid("zen4", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x7800101u);
-    check_cpuid("zen4", 64, 7, 0, 0, 0xf02f0128u, 0x5f42, 0x100);
+    check_cpuid("zen4", 64, 7, 0, 0, 0xf02f0128u, 0x405f42, 0x100);
     check_cpuid("zen4", 64, 7, 2, 0, 0, 0, 0);
     check_cpuid("zen4", 64, 0x80000001u, 0, 0, 0, 0x60, 0x20000800u);
 
@@ -9158,6 +9158,36 @@ static void phase12_profile_gating(void) {
     setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, p_w, sizeof p_w);
     g_cpu.gpr[EXEC_BX] = 0x500;
     g_cpu.profile = cpu_lookup("pentium3");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    /* Named modern profiles (TC-491): icelake/zen2 have rdpid only;
+       tigerlake/zen3/zen4 add cet; alderlake adds serialize. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdpid, sizeof rdpid);
+    g_cpu.profile = cpu_lookup("icelake");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr64, sizeof endbr64);
+    g_cpu.profile = cpu_lookup("icelake");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr64, sizeof endbr64);
+    g_cpu.profile = cpu_lookup("tigerlake");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, serialize, sizeof serialize);
+    g_cpu.profile = cpu_lookup("tigerlake");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, serialize, sizeof serialize);
+    g_cpu.profile = cpu_lookup("alderlake");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdpid, sizeof rdpid);
+    g_cpu.profile = cpu_lookup("zen2");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr64, sizeof endbr64);
+    g_cpu.profile = cpu_lookup("zen2");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr64, sizeof endbr64);
+    g_cpu.profile = cpu_lookup("zen3");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, serialize, sizeof serialize);
+    g_cpu.profile = cpu_lookup("zen4");
     CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
 }
 

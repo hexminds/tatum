@@ -1,7 +1,7 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.21
+version: 0.22
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -437,4 +437,5 @@ New tests must go red first then green; `tests/test-cases.cmake` and generated d
 11. **TC-484 (landed)**: embedding Phase 9 — deterministic timing (`RDTSC`/`RDTSCP`/`RDPMC`), `PAUSE`/`UD2`, `XGETBV`/`XSETBV`, `SYSENTER`/`SYSEXIT` host trap, canonical 512-byte `FXSAVE`/`FXRSTOR` and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) (ADR-0291, §2.12, §6.10).
 12. **TC-488 (landed)**: embedding Phase 10 — `0F AE` fences/`CLFLUSH`/`LDMXCSR`/`STMXCSR`, `F3 0F` `POPCNT`/`TZCNT`/`LZCNT`, `0F 38` `MOVBE`, and per-instruction CPU profile gating (`sse`/`sse2`/`popcnt`/`bmi1`/`abm`/`movbe`) (ADR-0292, §6.11).
 13. **TC-489 (landed)**: embedding Phase 11 — `CLFLUSHOPT`/`CLWB` (`66 0F AE /7`, `/6`), `CRC32` (`F2 0F 38 F0/F1`), `ADCX`/`ADOX` (`66/F3 0F 38 F6`), and per-instruction CPU profile gating (`sse2`/`sse42`/`adx`) (ADR-0293, §6.12).
-14. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.
+14. **TC-490 (landed)**: embedding Phase 12 — `ENDBR64`/`ENDBR32` (`F3 0F 1E FA/FB`), `SERIALIZE` (`0F 01 E8`), `RDPID` (`F3 0F C7 /7`, returning deterministic `0`), and bounds-checked `PREFETCHNTA`/`T0`/`T1`/`T2`/`PREFETCHW`/`PREFETCHWT1` (`0F 18 /0..3`, `0F 0D /1..2`) with per-instruction CPU profile gating (`cet`/`serialize`/`rdpid`/`sse`/`prefetchw`/`prefetchwt1`) (ADR-0294).
+15. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.

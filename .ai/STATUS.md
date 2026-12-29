@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 489 (Done 489)
-- **Sessions**: 489 (latest: [SESSION-20261229-31](sessions/SESSION-20261229-31.md))
+- **Task cards**: 490 (Done 490)
+- **Sessions**: 490 (latest: [SESSION-20261229-32](sessions/SESSION-20261229-32.md))
 - **ADRs**: 294
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-491](task-cards/TC-491-cpus-dat-cet-serialize-rdpid.md) | Done | L1 | 2026-12-29 | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 |
 | [TC-490](task-cards/TC-490-headless-c11-embedding-api-phase12.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 12 (ENDBR32/64, SERIALIZE, RDPID and PREFETCH hints with per-instruction CPU profile gating) |
 | [TC-489](task-cards/TC-489-headless-c11-embedding-api-phase11.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 11 (CLFLUSHOPT/CLWB, CRC32, ADCX/ADOX with per-instruction CPU profile gating) |
 | [TC-488](task-cards/TC-488-headless-c11-embedding-api-phase10.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 10 (0F AE fences/cache/MXCSR and POPCNT/TZCNT/LZCNT/MOVBE with per-instruction CPU profile gating) |
 | [TC-487](task-cards/TC-487-bug079-exec-sib-mod0-base5-disp32.md) | Done | L0 | 2026-12-29 | Fix BUG-079: exec.c decode_modrm misses disp32 for SIB mod=0, base=5 |
-| [TC-486](task-cards/TC-486-fix-cpus-dat-fxsr-parent.md) | Done | L1 | 2026-12-29 | Fix tools/cpus.dat fxsr/sse parent direction |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-32](sessions/SESSION-20261229-32.md) | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 (TC-49… |
 | 2026-12-29 | [SESSION-20261229-31](sessions/SESSION-20261229-31.md) | Headless C11 embedding API Phase 12 — ENDBR32/64, SERIALIZE, RDPID and PREFETCH hints (TC-490 / ADR… |
 | 2026-12-29 | [SESSION-20261229-30](sessions/SESSION-20261229-30.md) | Headless C11 embedding API Phase 11 — CLFLUSHOPT/CLWB, CRC32 and ADCX/ADOX (TC-489 / ADR-0293) |
 | 2026-12-29 | [SESSION-20261229-29](sessions/SESSION-20261229-29.md) | Headless C11 embedding API Phase 10 — 0F AE fences/cache/MXCSR, POPCNT/TZCNT/LZCNT and MOVBE (TC-48… |
 | 2026-12-29 | [SESSION-20261229-28](sessions/SESSION-20261229-28.md) | Fix BUG-079 SIB mod=0 base=5 disp32 decoding in exec.c and reply to tatum-playground (TC-487) |
-| 2026-12-29 | [SESSION-20261229-27](sessions/SESSION-20261229-27.md) | Fix tools/cpus.dat fxsr/sse parent direction (TC-486) |
