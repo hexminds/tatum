@@ -3017,7 +3017,8 @@ static void cpu_phase9_system_public_contract(void) {
             CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* SYSEXIT */
             CHECK_I64(tp.calls, 2);
 
-            CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* FXSAVE (TC-486: fxsr via sse) */
+            CHECK_I64(tatum_embed_cpu_step(cpu),
+                      TATUM_EMBED_EXEC_OK); /* FXSAVE (TC-486: fxsr via sse) */
             CHECK_I64(tatum_embed_cpu_insn_count(cpu), 9);
             CHECK_I64(tatum_embed_cpu_cycle_count(cpu), 521);
             tatum_embed_cpu_free(cpu);
@@ -3082,6 +3083,39 @@ static void cpu_phase9_system_public_contract(void) {
     }
 }
 
+static void cpu_sib_mod0_base5_disp32_regression(void) {
+    /* BUG-079: 32-bit flat mov byte [0xB8000], 0x41 (C6 04 25 00 80 0B 00 41) + hlt (F4). */
+    TatumEmbedCpuConfig cfg;
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 32;
+    cfg.org = 0x1000;
+    cfg.mem_size = 0x110000;
+    TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    if (cpu) {
+        static const uint8_t code[] = {0xC6, 0x04, 0x25, 0x00, 0x80, 0x0B, 0x00, 0x41, 0xF4};
+        struct WriteLog wl;
+        memset(&wl, 0, sizeof wl);
+        CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+        tatum_embed_cpu_set_mem_write_cb(cpu, on_write, &wl);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        uint64_t rip = 0;
+        CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_IP, 0, &rip), 0);
+        CHECK_I64(rip, 0x1008);
+        uint8_t byte_val = 0;
+        CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0xB8000, &byte_val, 1), 0);
+        CHECK_I64(byte_val, 0x41);
+        CHECK_I64(wl.n, 1);
+        if (wl.n >= 1) {
+            CHECK_I64(wl.addr[0], 0xB8000);
+            CHECK_I64(wl.new_b[0], 0x41);
+        }
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+        CHECK_I64(tatum_embed_cpu_halted(cpu), 1);
+        tatum_embed_cpu_free(cpu);
+    }
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3105,6 +3139,7 @@ static void run_tests(void) {
     cpu_phase7_bitops_public_contract();
     cpu_phase8_atomics_public_contract();
     cpu_phase9_system_public_contract();
+    cpu_sib_mod0_base5_disp32_regression();
 }
 
 TEST_MAIN()

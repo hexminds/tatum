@@ -1088,3 +1088,13 @@
   `emit_legacy_modrm()`, and updated `pp_matches()` in `src/lang_disasm_render.c`. Verified with
   18/18 NASM 3.02 byte-exact `tc485-*` matrix cases and `test_lang_disasm`.
 - **Lesson**: when verifying new instruction fixtures in `bits 16`, compare tatum bytes with NASM 3.02; do not assume `SSE.66`/`SSE.NP` rows are mode-aware.
+
+## BUG-079 `exec.c` `decode_modrm()` misses `disp32` for SIB `mod=0, base=5` (e.g. `C6 04 25`)
+
+- **Date**: 2026-12-29
+- **Category**: Product bug (executor; ModRM/SIB displacement decoding in `src/exec.c`).
+- **Symptom**: In 32-bit flat mode, `mov byte [0xB8000], 0x41` (`C6 04 25 00 80 0B 00 41`) returns `EXEC_OK` while advancing `ip` by only 4 bytes instead of 8, leaves memory at `0xB8000` untouched, reads the first displacement byte as `imm8`, and silently writes `0x00` to `0x00000000`.
+- **Trigger**: Any 32-bit or 64-bit instruction with a SIB memory operand using `mod == 0 && (sib & 7) == 5` (`[disp32]` or `[disp32 + index*scale]`).
+- **Root Cause**: `decode_modrm()` (`src/exec.c:949-968`) sets `base = 16` (no base register) for `mod == 0 && (sib & 7) == 5`, then initializes `dbytes = 0` afterward without setting `dbytes = 4` for the SIB `mod=0, base=5` case.
+- **Status**: `Fixed` (2026-12-29, `TC-487`) — moved `int dbytes = 0;` before `if (rm_low == 4)` in `decode_modrm()` (`src/exec.c`) and set `dbytes = 4;` inside `if (mod == 0 && (sib & 7) == 5)`. Verified with 32-bit flat `mov byte [0xB8000], 0x41` and `mov eax, [esi*4 + 0x2000]`, 64-bit `lea` with positive/negative `disp32` and `[r8*4 - 0x20]`, and `tatum_embed_cpu_step()` write-callback regression test.
+- **Lesson**: When decoding SIB `base == 5`, always couple `base = 16` (no base) with `dbytes = 4` per Intel SDM Vol. 2A Table 2-3.

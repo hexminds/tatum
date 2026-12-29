@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 485 张：Done 485。
+> 收录 486 张：Done 486。
 
 ## By Status
 
-### Done（485）
+### Done（486）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -495,3 +495,4 @@
 | TC-484 | Headless C11 embedding API Phase 9 (deterministic timing counters, hint/UD2, XCR and legacy syscall entry, FXSAVE/FXRSTOR with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-484-headless-c11-embedding-api-phase9.md](TC-484-headless-c11-embedding-api-phase9.md) |
 | TC-485 | Fix BUG-078: mode-aware 0x66 operand-size prefix on legacy-SSE GPR rows | L0 | 2026-12-29 | [TC-485-bug078-bits16-legacy-sse-66.md](TC-485-bug078-bits16-legacy-sse-66.md) |
 | TC-486 | Fix tools/cpus.dat fxsr/sse parent direction | L1 | 2026-12-29 | [TC-486-fix-cpus-dat-fxsr-parent.md](TC-486-fix-cpus-dat-fxsr-parent.md) |
+| TC-487 | Fix BUG-079: exec.c decode_modrm misses disp32 for SIB mod=0, base=5 | L0 | 2026-12-29 | [TC-487-bug079-exec-sib-mod0-base5-disp32.md](TC-487-bug079-exec-sib-mod0-base5-disp32.md) |

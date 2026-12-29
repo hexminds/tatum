@@ -320,6 +320,27 @@ static void exec32_sib_and_disp32(void) {
     CHECK_I64(g_mem[0x201B], 0x12);
     CHECK(exec_step(&g_cpu) == EXEC_OK);
     CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678);
+
+    /* BUG-079: SIB mod=0, base=5 (disp32-only and [index*scale + disp32]).
+     * mov byte [0xB8000], 0x41 -> C6 04 25 00 80 0B 00 41 (8 bytes).
+     * mov eax, [esi*4 + 0x2000] -> 8B 04 B5 00 20 00 00 (7 bytes). */
+    {
+        static const uint8_t code2[] = {0xC6, 0x04, 0x25, 0x00, 0x80, 0x0B, 0x00, 0x41,
+                                        0x8B, 0x04, 0xB5, 0x00, 0x20, 0x00, 0x00};
+        setup_flat_mem(32, 0x1000, g_seg_mem, sizeof g_seg_mem, code2, sizeof code2);
+        g_cpu.gpr[EXEC_SI] = 2;
+        g_seg_mem[0x2008] = 0x78;
+        g_seg_mem[0x2009] = 0x56;
+        g_seg_mem[0x200A] = 0x34;
+        g_seg_mem[0x200B] = 0x12;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x1008);
+        CHECK_I64(g_seg_mem[0xB8000], 0x41);
+        CHECK_I64(g_seg_mem[0], 0);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x100F);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678);
+    }
 }
 
 static void exec64_rex_movabs_and_add(void) {
@@ -354,6 +375,28 @@ static void exec64_rex_r_and_sib(void) {
     CHECK_I64(g_mem[0x100B], 0x12);
     CHECK(exec_step(&g_cpu) == EXEC_OK);
     CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678);
+
+    /* BUG-079: 64-bit SIB mod=0, base=5 consumes disp32 and sign-extends to 64 bits.
+     * lea rax, [0x12345678]     -> 48 8D 04 25 78 56 34 12
+     * lea rbx, [-0x10]          -> 48 8D 1C 25 F0 FF FF FF
+     * lea rcx, [r8*4 - 0x20]    -> 4A 8D 0C 85 E0 FF FF FF */
+    {
+        static const uint8_t code2[] = {
+            0x48, 0x8D, 0x04, 0x25, 0x78, 0x56, 0x34, 0x12, 0x48, 0x8D, 0x1C, 0x25,
+            0xF0, 0xFF, 0xFF, 0xFF, 0x4A, 0x8D, 0x0C, 0x85, 0xE0, 0xFF, 0xFF, 0xFF,
+        };
+        setup_bits(64, 0x100, code2, sizeof code2);
+        g_cpu.gpr[8] = 0x10;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x108);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x12345678ULL);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x110);
+        CHECK(g_cpu.gpr[EXEC_BX] == 0xFFFFFFFFFFFFFFF0ULL);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x118);
+        CHECK(g_cpu.gpr[EXEC_CX] == 0x20ULL);
+    }
 }
 
 static void exec64_imm32_sign_extend(void) {

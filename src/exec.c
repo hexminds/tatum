@@ -934,6 +934,7 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
     {
         uint64_t base = 0, index = 16; /* 16 = no index unless SIB says otherwise */
         int scale = 1;
+        int dbytes = 0;
         if (rm_low == 4) {
             uint8_t sib;
             if (!image_ok(c, *ip, 1)) {
@@ -948,14 +949,14 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
             }
             base = (sib & 7) | (md->rex_b ? 8 : 0);
             if (mod == 0 && (sib & 7) == 5) {
-                base = 16; /* no base */
+                base = 16;  /* no base */
+                dbytes = 4; /* disp32 follows SIB */
             }
         } else {
             base = out->rm;
         }
 
         uint64_t disp = 0;
-        int dbytes = 0;
         if (mod == 0 && rm_low == 5) {
             dbytes = 4;
             if (md->bits == 64) {
