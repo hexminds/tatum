@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 493 份：当前 322 份，归档 171 份。
+> 收录 494 份：当前 323 份，归档 171 份。
 
-### 2026-12（322 份）
+### 2026-12（323 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-36` | Attach cldemote to sapphirerapids named CPU model row (TC-495) | [SESSION-20261229-36.md](SESSION-20261229-36.md) |
 | 2026-12-29 | `SESSION-20261229-35` | Headless C11 embedding API Phase 15 — VEX3 map 0F3A/pp extension and BMI2 (TC-494 / ADR-0297) | [SESSION-20261229-35.md](SESSION-20261229-35.md) |
 | 2026-12-29 | `SESSION-20261229-34` | Headless C11 embedding API Phase 14 — VEX 3-byte GPR prefix decoder and BMI1 (TC-493 / ADR-0296) | [SESSION-20261229-34.md](SESSION-20261229-34.md) |
 | 2026-12-29 | `SESSION-20261229-33` | Headless C11 embedding API Phase 13 — multi-byte NOP (0F 1F /0), CLDEMOTE, 3DNow! PREFETCH and WAIT… | [SESSION-20261229-33.md](SESSION-20261229-33.md) |

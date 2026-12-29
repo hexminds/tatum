@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 493 张：Done 493。
+> 收录 494 张：Done 494。
 
 ## By Status
 
-### Done（493）
+### Done（494）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -503,3 +503,4 @@
 | TC-492 | Headless C11 embedding API Phase 13 (multi-byte NOP 0F 1F /0, CLDEMOTE, 3DNow! PREFETCH and WAIT/FWAIT with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-492-headless-c11-embedding-api-phase13.md](TC-492-headless-c11-embedding-api-phase13.md) |
 | TC-493 | Headless C11 embedding API Phase 14 (VEX 3-byte GPR prefix decoder and BMI1 ANDN/BEXTR/BLSI/BLSMSK/BLSR) | L2 | 2026-12-29 | [TC-493-headless-c11-embedding-api-phase14.md](TC-493-headless-c11-embedding-api-phase14.md) |
 | TC-494 | Headless C11 embedding API Phase 15 (VEX3 GPR map 0F3A/pp extension and BMI2 BZHI/MULX/PDEP/PEXT/RORX/SARX/SHLX/SHRX) | L2 | 2026-12-29 | [TC-494-headless-c11-embedding-api-phase15.md](TC-494-headless-c11-embedding-api-phase15.md) |
+| TC-495 | Attach cldemote to the sapphirerapids named CPU model row | L1 | 2026-12-29 | [TC-495-cpus-dat-cldemote-sapphirerapids.md](TC-495-cpus-dat-cldemote-sapphirerapids.md) |

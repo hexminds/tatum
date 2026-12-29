@@ -9367,6 +9367,12 @@ static void phase13_profile_gating(void) {
     g_cpu.profile = cpu_lookup("broadwell");
     CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
 
+    /* sapphirerapids lists cldemote (Intel SDM: Sapphire Rapids). */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote, sizeof cldemote);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("sapphirerapids");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
     setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, prefetch, sizeof prefetch);
     g_cpu.gpr[EXEC_BX] = 0x500;
     g_cpu.profile = cpu_lookup("broadwell");

@@ -69,7 +69,7 @@ static const CpuDef CPU_DEFS[] = {
     {"skylake-avx512", {{0x004458FFA7FFFFFFull, 0x0000000000000000ull}}, 64, 1},
     {"avx512", {{0x004458FFA7FFFFFFull, 0x0000000000000000ull}}, 64, 1},
     {"cascadelake", {{0x004458FFA7FFFFFFull, 0x0000000000000000ull}}, 64, 1},
-    {"sapphirerapids", {{0x077E1CFFA7FFFFFFull, 0x00000800070084DEull}}, 64, 1},
+    {"sapphirerapids", {{0x0F7E1CFFA7FFFFFFull, 0x00000800070084DEull}}, 64, 1},
     {"knl", {{0x00C40B1007FFFFFFull, 0x0000000000000000ull}}, 64, 1},
     {"xeon-phi-x200", {{0x00C40B1007FFFFFFull, 0x0000000000000000ull}}, 64, 1},
     {"am386", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32, 2},
