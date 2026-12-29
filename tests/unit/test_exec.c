@@ -9954,6 +9954,11 @@ static void phase15_profile_gating(void) {
     setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rorx32, sizeof rorx32);
     g_cpu.profile = cpu_lookup("zen");
     CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* excavator (AMD Family 15h 4th gen) has bmi2 -> OK. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, bzhi32, sizeof bzhi32);
+    g_cpu.profile = cpu_lookup("excavator");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
 }
 
 static void run_tests(void) {

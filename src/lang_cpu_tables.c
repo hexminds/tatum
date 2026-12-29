@@ -90,7 +90,7 @@ static const CpuDef CPU_DEFS[] = {
     {"fx", {{0x00440802507FFFFFull, 0x00000000001C0000ull}}, 64, 2},
     {"piledriver", {{0x00440802F1FFFFFFull, 0x00000000001C0000ull}}, 64, 2},
     {"steamroller", {{0x00440802F1FFFFFFull, 0x00000000001C0000ull}}, 64, 2},
-    {"excavator", {{0x00440802F1FFFFFFull, 0x00000000001C0000ull}}, 64, 2},
+    {"excavator", {{0x00440803F1FFFFFFull, 0x00000000001C0000ull}}, 64, 2},
     {"zen", {{0x00440807B3FFFFFFull, 0x0000000000000000ull}}, 64, 2},
     {"zen2", {{0x04440807B3FFFFFFull, 0x0000000000000000ull}}, 64, 2},
     {"zen3", {{0x04460C07B3FFFFFFull, 0x0000000000000000ull}}, 64, 2},

@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 494 (Done 494)
-- **Sessions**: 494 (latest: [SESSION-20261229-36](sessions/SESSION-20261229-36.md))
+- **Task cards**: 495 (Done 495)
+- **Sessions**: 495 (latest: [SESSION-20261229-37](sessions/SESSION-20261229-37.md))
 - **ADRs**: 297
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-496](task-cards/TC-496-cpus-dat-bmi2-excavator.md) | Done | L1 | 2026-12-29 | Attach bmi2 to the excavator named CPU model row |
 | [TC-495](task-cards/TC-495-cpus-dat-cldemote-sapphirerapids.md) | Done | L1 | 2026-12-29 | Attach cldemote to the sapphirerapids named CPU model row |
 | [TC-494](task-cards/TC-494-headless-c11-embedding-api-phase15.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 15 (VEX3 GPR map 0F3A/pp extension and BMI2 BZHI/MULX/PDEP/PEXT/RORX/SARX/SHLX/SHRX) |
 | [TC-493](task-cards/TC-493-headless-c11-embedding-api-phase14.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 14 (VEX 3-byte GPR prefix decoder and BMI1 ANDN/BEXTR/BLSI/BLSMSK/BLSR) |
 | [TC-492](task-cards/TC-492-headless-c11-embedding-api-phase13.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 13 (multi-byte NOP 0F 1F /0, CLDEMOTE, 3DNow! PREFETCH and WAIT/FWAIT with per-instruction CPU profile gating) |
-| [TC-491](task-cards/TC-491-cpus-dat-cet-serialize-rdpid.md) | Done | L1 | 2026-12-29 | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-37](sessions/SESSION-20261229-37.md) | Attach bmi2 to excavator named CPU model row (TC-496) |
 | 2026-12-29 | [SESSION-20261229-36](sessions/SESSION-20261229-36.md) | Attach cldemote to sapphirerapids named CPU model row (TC-495) |
 | 2026-12-29 | [SESSION-20261229-35](sessions/SESSION-20261229-35.md) | Headless C11 embedding API Phase 15 — VEX3 map 0F3A/pp extension and BMI2 (TC-494 / ADR-0297) |
 | 2026-12-29 | [SESSION-20261229-34](sessions/SESSION-20261229-34.md) | Headless C11 embedding API Phase 14 — VEX 3-byte GPR prefix decoder and BMI1 (TC-493 / ADR-0296) |
 | 2026-12-29 | [SESSION-20261229-33](sessions/SESSION-20261229-33.md) | Headless C11 embedding API Phase 13 — multi-byte NOP (0F 1F /0), CLDEMOTE, 3DNow! PREFETCH and WAIT… |
-| 2026-12-29 | [SESSION-20261229-32](sessions/SESSION-20261229-32.md) | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 (TC-49… |
