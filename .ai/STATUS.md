@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 487 (Done 487)
-- **Sessions**: 487 (latest: [SESSION-20261229-29](sessions/SESSION-20261229-29.md))
-- **ADRs**: 292
+- **Task cards**: 488 (Done 488)
+- **Sessions**: 488 (latest: [SESSION-20261229-30](sessions/SESSION-20261229-30.md))
+- **ADRs**: 293
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-489](task-cards/TC-489-headless-c11-embedding-api-phase11.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 11 (CLFLUSHOPT/CLWB, CRC32, ADCX/ADOX with per-instruction CPU profile gating) |
 | [TC-488](task-cards/TC-488-headless-c11-embedding-api-phase10.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 10 (0F AE fences/cache/MXCSR and POPCNT/TZCNT/LZCNT/MOVBE with per-instruction CPU profile gating) |
 | [TC-487](task-cards/TC-487-bug079-exec-sib-mod0-base5-disp32.md) | Done | L0 | 2026-12-29 | Fix BUG-079: exec.c decode_modrm misses disp32 for SIB mod=0, base=5 |
 | [TC-486](task-cards/TC-486-fix-cpus-dat-fxsr-parent.md) | Done | L1 | 2026-12-29 | Fix tools/cpus.dat fxsr/sse parent direction |
 | [TC-485](task-cards/TC-485-bug078-bits16-legacy-sse-66.md) | Done | L0 | 2026-12-29 | Fix BUG-078: mode-aware 0x66 operand-size prefix on legacy-SSE GPR rows |
-| [TC-484](task-cards/TC-484-headless-c11-embedding-api-phase9.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 9 (deterministic timing counters, hint/UD2, XCR and legacy syscall entry, FXSAVE/FXRSTOR with per-instruction CPU profile gating) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-30](sessions/SESSION-20261229-30.md) | Headless C11 embedding API Phase 11 — CLFLUSHOPT/CLWB, CRC32 and ADCX/ADOX (TC-489 / ADR-0293) |
 | 2026-12-29 | [SESSION-20261229-29](sessions/SESSION-20261229-29.md) | Headless C11 embedding API Phase 10 — 0F AE fences/cache/MXCSR, POPCNT/TZCNT/LZCNT and MOVBE (TC-48… |
 | 2026-12-29 | [SESSION-20261229-28](sessions/SESSION-20261229-28.md) | Fix BUG-079 SIB mod=0 base=5 disp32 decoding in exec.c and reply to tatum-playground (TC-487) |
 | 2026-12-29 | [SESSION-20261229-27](sessions/SESSION-20261229-27.md) | Fix tools/cpus.dat fxsr/sse parent direction (TC-486) |
 | 2026-12-29 | [SESSION-20261229-26](sessions/SESSION-20261229-26.md) | Send Phase 9 receipt to tatum-playground and fix BUG-078 (TC-485) |
-| 2026-12-29 | [SESSION-20261229-25](sessions/SESSION-20261229-25.md) | Embedding API Phase 9 implementation — TC-484 Slices A–C (RDTSC/RDTSCP/RDPMC, PAUSE/UD2, XGETBV/XSE… |

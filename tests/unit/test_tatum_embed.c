@@ -3152,6 +3152,36 @@ static void cpu_phase10_public_contract(void) {
     }
 }
 
+static void cpu_phase11_public_contract(void) {
+    TatumEmbedCpuConfig cfg;
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 32;
+    cfg.org = 0x100;
+    cfg.mem_size = 0x10000;
+    cfg.cpu_profile = "broadwell";
+    TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    if (cpu) {
+        static const uint8_t code[] = {
+            0x66, 0x0F, 0xAE, 0x33,       /* clwb [ebx] */
+            0xF2, 0x0F, 0x38, 0xF0, 0xC3, /* crc32 eax, bl */
+            0x66, 0x0F, 0x38, 0xF6, 0xC3, /* adcx eax, ebx */
+            0xF3, 0x0F, 0x38, 0xF6, 0xC3  /* adox eax, ebx */
+        };
+        uint64_t val = 0;
+        CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+        CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x2000), 0);
+        CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_AX, 0, 0xFFFFFFFFu), 0);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* clwb */
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* crc32 eax, 0x00 */
+        CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+        CHECK(val != 0xFFFFFFFFu);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* adcx */
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* adox */
+        tatum_embed_cpu_free(cpu);
+    }
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3177,6 +3207,7 @@ static void run_tests(void) {
     cpu_phase9_system_public_contract();
     cpu_sib_mod0_base5_disp32_regression();
     cpu_phase10_public_contract();
+    cpu_phase11_public_contract();
 }
 
 TEST_MAIN()

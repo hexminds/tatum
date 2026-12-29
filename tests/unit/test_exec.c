@@ -8602,13 +8602,13 @@ static void phase10_movbe(void) {
     /* Rejections: mod==3, F2 (CRC32), unsupported op3, truncated op3, LOCK. */
     {
         static const uint8_t mod3[] = {0x0F, 0x38, 0xF0, 0xC3};
-        static const uint8_t crc32[] = {0xF2, 0x0F, 0x38, 0xF0, 0x03};
+        static const uint8_t f2_bad[] = {0xF2, 0x0F, 0x38, 0x00, 0x03};
         static const uint8_t bad_op3[] = {0x0F, 0x38, 0x00, 0xC0};
         static const uint8_t trunc[] = {0x0F, 0x38};
         static const uint8_t lock_mb[] = {0xF0, 0x0F, 0x38, 0xF0, 0x03};
         setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, mod3, sizeof mod3);
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
-        setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc32, sizeof crc32);
+        setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, f2_bad, sizeof f2_bad);
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
         setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, bad_op3, sizeof bad_op3);
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
@@ -8679,6 +8679,308 @@ static void phase10_profile_gating(void) {
     CHECK(exec_step(&g_cpu) == EXEC_OK);
 }
 
+static void phase11_cache_hints(void) {
+    static const uint8_t clflushopt[] = {0x66, 0x0F, 0xAE, 0x3B}; /* clflushopt [ebx] */
+    static const uint8_t clwb[] = {0x66, 0x0F, 0xAE, 0x33};       /* clwb [ebx] */
+    static const uint8_t clwb_no66[] = {0x0F, 0xAE, 0x33};        /* 0F AE /6 without 66 */
+    static const uint8_t clwb_reg[] = {0x66, 0x0F, 0xAE, 0xF1};   /* mod=3, rm!=0 invalid */
+    static const uint8_t lock_clwb[] = {0xF0, 0x66, 0x0F, 0xAE, 0x33};
+    uint64_t f0;
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clflushopt, sizeof clflushopt);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.flags = 0x0CD5u;
+    f0 = g_cpu.flags;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.flags == f0);
+    CHECK(g_cpu.ip == 0x104);
+    CHECK(g_cpu.cycle_count == 1);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clwb, sizeof clwb);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.flags = 0x0CD5u;
+    f0 = g_cpu.flags;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.flags == f0);
+    CHECK(g_cpu.ip == 0x104);
+    CHECK(g_cpu.cycle_count == 1);
+
+    /* Out-of-range memory operand returns EXEC_ERR_MEM_RANGE. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clflushopt, sizeof clflushopt);
+    g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clwb, sizeof clwb);
+    g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+
+    /* Negative cases: missing 66 on /6, mod=3, LOCK. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clwb_no66, sizeof clwb_no66);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clwb_reg, sizeof clwb_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, lock_clwb, sizeof lock_clwb);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase11_crc32(void) {
+    /* RFC 3720 / iSCSI CRC-32C of "123456789" (with ~0 init and ~ final) = 0xE3069283.
+     * So raw instruction starting from 0xFFFFFFFF produces ~0xE3069283 = 0x1CF96D7Cu. */
+    static const uint8_t digits[] = "123456789";
+    static const uint8_t crc_r32_m8[] = {0xF2, 0x0F, 0x38, 0xF0, 0x03}; /* crc32 eax, [ebx] */
+    static const uint8_t crc_r32_r8[] = {0xF2, 0x0F, 0x38, 0xF0, 0xC3}; /* crc32 eax, bl */
+    static const uint8_t crc_r32_m16[] = {0x66, 0xF2, 0x0F,
+                                          0x38, 0xF1, 0x03};             /* crc32 eax, word [ebx] */
+    static const uint8_t crc_r32_r32[] = {0xF2, 0x0F, 0x38, 0xF1, 0xC3}; /* crc32 eax, ebx */
+    static const uint8_t crc_r64_r64[] = {0xF2, 0x48, 0x0F, 0x38, 0xF1, 0xC3}; /* crc32 rax, rbx */
+    static const uint8_t crc_r64_m8[] = {0xF2, 0x48, 0x0F,
+                                         0x38, 0xF0, 0x03}; /* crc32 rax, byte [ebx] */
+    static const uint8_t crc_r32_m8_64[] = {0xF2, 0x0F, 0x38, 0xF0,
+                                            0x03}; /* 32-bit dest keeps upper 32 */
+    static const uint8_t crc_bad_66_f0[] = {0x66, 0xF2, 0x0F, 0x38, 0xF0, 0xC3};
+    static const uint8_t crc_bad_66_w[] = {0x66, 0xF2, 0x48, 0x0F, 0x38, 0xF1, 0xC3};
+    static const uint8_t crc_16[] = {0xF2, 0x0F, 0x38, 0xF0, 0xC3};
+    static const uint8_t lock_crc[] = {0xF0, 0xF2, 0x0F, 0x38, 0xF0, 0x03};
+    static const uint8_t bad_f2_0f[] = {0xF2, 0x0F, 0xB8, 0xC3};
+    uint64_t f0;
+    uint32_t eax_expected;
+
+    /* Feed "123456789" byte-by-byte via memory operand. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_m8, sizeof crc_r32_m8);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    g_cpu.flags = 0x0843u;
+    f0 = g_cpu.flags;
+    for (size_t i = 0; i < 9; i++) {
+        g_mem[0x600 + i] = digits[i];
+        g_cpu.gpr[EXEC_BX] = 0x600 + i;
+        g_cpu.ip = 0x100;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.flags == f0);
+    }
+    CHECK((~((uint32_t)g_cpu.gpr[EXEC_AX])) == 0xE3069283u);
+
+    /* Register byte source crc32 eax, bl. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_r8, sizeof crc_r32_r8);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    for (size_t i = 0; i < 9; i++) {
+        g_cpu.gpr[EXEC_BX] = digits[i];
+        g_cpu.ip = 0x100;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK((~((uint32_t)g_cpu.gpr[EXEC_AX])) == 0xE3069283u);
+
+    /* 16-bit memory source matches two consecutive bytes. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_m16, sizeof crc_r32_m16);
+    g_mem[0x600] = '1';
+    g_mem[0x601] = '2';
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    g_cpu.gpr[EXEC_BX] = 0x600;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    eax_expected = (uint32_t)g_cpu.gpr[EXEC_AX];
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_r8, sizeof crc_r32_r8);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    g_cpu.gpr[EXEC_BX] = '1';
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    g_cpu.ip = 0x100;
+    g_cpu.gpr[EXEC_BX] = '2';
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((uint32_t)g_cpu.gpr[EXEC_AX] == eax_expected);
+
+    /* 32-bit register source matches four bytes LSB-first. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_r32, sizeof crc_r32_r32);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    g_cpu.gpr[EXEC_BX] = 0x34333231u; /* "1234" */
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    eax_expected = (uint32_t)g_cpu.gpr[EXEC_AX];
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_r8, sizeof crc_r32_r8);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    for (int i = 0; i < 4; i++) {
+        g_cpu.gpr[EXEC_BX] = (uint64_t)('1' + i);
+        g_cpu.ip = 0x100;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+    }
+    CHECK((uint32_t)g_cpu.gpr[EXEC_AX] == eax_expected);
+
+    /* 64-bit crc32 rax, rbx zero-extends 32-bit result into rax. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, crc_r64_r64, sizeof crc_r64_r64);
+    g_cpu.gpr[EXEC_AX] = 0xDEAD0000FFFFFFFFull;
+    g_cpu.gpr[EXEC_BX] = 0x3837363534333231ull; /* "12345678" */
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((g_cpu.gpr[EXEC_AX] >> 32) == 0);
+    eax_expected = (uint32_t)g_cpu.gpr[EXEC_AX];
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, crc_r64_m8, sizeof crc_r64_m8);
+    g_cpu.gpr[EXEC_AX] = eax_expected;
+    g_mem[0x600] = '9';
+    g_cpu.gpr[EXEC_BX] = 0x600;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((~g_cpu.gpr[EXEC_AX] & 0xFFFFFFFFull) == 0xE3069283ull);
+    CHECK((g_cpu.gpr[EXEC_AX] >> 32) == 0);
+
+    /* 32-bit dest in 64-bit mode keeps upper 32 bits (engine convention). */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_m8_64, sizeof crc_r32_m8_64);
+    g_cpu.gpr[EXEC_AX] = 0xABCD1234FFFFFFFFull;
+    g_mem[0x600] = '1';
+    g_cpu.gpr[EXEC_BX] = 0x600;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((g_cpu.gpr[EXEC_AX] >> 32) == 0xABCD1234u);
+
+    /* Negative cases. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_bad_66_f0, sizeof crc_bad_66_f0);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, crc_bad_66_w, sizeof crc_bad_66_w);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, crc_16, sizeof crc_16);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, lock_crc, sizeof lock_crc);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, bad_f2_0f, sizeof bad_f2_0f);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase11_adx(void) {
+    static const uint8_t adcx32[] = {0x66, 0x0F, 0x38, 0xF6, 0xC3};       /* adcx eax, ebx */
+    static const uint8_t adox32[] = {0xF3, 0x0F, 0x38, 0xF6, 0xC3};       /* adox eax, ebx */
+    static const uint8_t adcx64[] = {0x66, 0x48, 0x0F, 0x38, 0xF6, 0xC3}; /* adcx rax, rbx */
+    static const uint8_t adox64[] = {0xF3, 0x48, 0x0F, 0x38, 0xF6, 0xC3}; /* adox rax, rbx */
+    static const uint8_t adcx_m32[] = {0x66, 0x0F, 0x38, 0xF6, 0x03};     /* adcx eax, [ebx] */
+    static const uint8_t adx_none[] = {0x0F, 0x38, 0xF6, 0xC3};
+    static const uint8_t adx_both[] = {0x66, 0xF3, 0x0F, 0x38, 0xF6, 0xC3};
+    static const uint8_t adx_f2[] = {0xF2, 0x0F, 0x38, 0xF6, 0xC3};
+    static const uint8_t adx_16[] = {0xF3, 0x0F, 0x38, 0xF6, 0xC3};
+    static const uint8_t lock_adcx[] = {0xF0, 0x66, 0x0F, 0x38, 0xF6, 0x03};
+    uint64_t f0;
+
+    /* 32-bit ADCX: updates CF only, leaves OF/SF/ZF/AF/PF untouched. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adcx32, sizeof adcx32);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    g_cpu.gpr[EXEC_BX] = 0;
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_OF) | (1u << EXEC_F_ZF) | (1u << EXEC_F_AF);
+    f0 = g_cpu.flags;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0);
+    CHECK(g_cpu.flags == f0); /* CF stayed 1, OF/ZF/AF unchanged */
+
+    /* 32-bit ADCX carry clears when no overflow. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adcx32, sizeof adcx32);
+    g_cpu.gpr[EXEC_AX] = 10;
+    g_cpu.gpr[EXEC_BX] = 5;
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_OF) | (1u << EXEC_F_SF) | (1u << EXEC_F_PF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 16);
+    CHECK(g_cpu.flags == ((1u << EXEC_F_OF) | (1u << EXEC_F_SF) | (1u << EXEC_F_PF)));
+
+    /* 32-bit ADOX: updates OF only, leaves CF/SF/ZF/AF/PF untouched. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adox32, sizeof adox32);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFu;
+    g_cpu.gpr[EXEC_BX] = 1;
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_OF) | (1u << EXEC_F_ZF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 1);
+    CHECK(g_cpu.flags == ((1u << EXEC_F_CF) | (1u << EXEC_F_OF) | (1u << EXEC_F_ZF)));
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adox32, sizeof adox32);
+    g_cpu.gpr[EXEC_AX] = 3;
+    g_cpu.gpr[EXEC_BX] = 4;
+    g_cpu.flags = (1u << EXEC_F_OF) | (1u << EXEC_F_CF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 8);
+    CHECK(g_cpu.flags == (1u << EXEC_F_CF)); /* OF cleared, CF unchanged */
+
+    /* 64-bit ADCX and ADOX carry-out. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, adcx64, sizeof adcx64);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFFFFFFFFFull;
+    g_cpu.gpr[EXEC_BX] = 0;
+    g_cpu.flags = (1u << EXEC_F_CF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_OF) == 0);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, adox64, sizeof adox64);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFFFFFFFFFull;
+    g_cpu.gpr[EXEC_BX] = 0;
+    g_cpu.flags = (1u << EXEC_F_OF) | (1u << EXEC_F_CF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_OF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+
+    /* Memory operand. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adcx_m32, sizeof adcx_m32);
+    g_cpu.gpr[EXEC_AX] = 20;
+    g_cpu.gpr[EXEC_BX] = 0x600;
+    g_mem[0x600] = 0x22;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x36);
+
+    /* Negative prefix combinations. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adx_none, sizeof adx_none);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adx_both, sizeof adx_both);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adx_f2, sizeof adx_f2);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, adx_16, sizeof adx_16);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, lock_adcx, sizeof lock_adcx);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase11_profile_gating(void) {
+    static const uint8_t clflushopt[] = {0x66, 0x0F, 0xAE, 0x3B};
+    static const uint8_t clwb[] = {0x66, 0x0F, 0xAE, 0x33};
+    static const uint8_t crc32[] = {0xF2, 0x0F, 0x38, 0xF0, 0xC3};
+    static const uint8_t adcx[] = {0x66, 0x0F, 0x38, 0xF6, 0xC3};
+    static const uint8_t adox[] = {0xF3, 0x0F, 0x38, 0xF6, 0xC3};
+
+    /* pentium3 has SSE but lacks SSE2. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clflushopt, sizeof clflushopt);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("pentium3");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clwb, sizeof clwb);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("pentium3");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    /* core2 lacks SSE4.2 and ADX. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc32, sizeof crc32);
+    g_cpu.profile = cpu_lookup("core2");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adcx, sizeof adcx);
+    g_cpu.profile = cpu_lookup("core2");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    /* nehalem has SSE4.2 but lacks ADX. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc32, sizeof crc32);
+    g_cpu.profile = cpu_lookup("nehalem");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adcx, sizeof adcx);
+    g_cpu.profile = cpu_lookup("nehalem");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adox, sizeof adox);
+    g_cpu.profile = cpu_lookup("nehalem");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    /* broadwell has all Phase 11 features. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clflushopt, sizeof clflushopt);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, clwb, sizeof clwb);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adcx, sizeof adcx);
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, adox, sizeof adox);
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -8740,6 +9042,10 @@ static void run_tests(void) {
     phase10_bitmanip();
     phase10_movbe();
     phase10_profile_gating();
+    phase11_cache_hints();
+    phase11_crc32();
+    phase11_adx();
+    phase11_profile_gating();
 }
 
 TEST_MAIN()

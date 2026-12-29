@@ -1051,6 +1051,26 @@ static uint64_t exec_bswap(uint64_t v, int width) {
     return out;
 }
 
+static uint32_t exec_crc32c_byte(uint32_t crc, uint8_t b) {
+    crc ^= b;
+    for (int i = 0; i < 8; i++) {
+        crc = (crc >> 1) ^ ((crc & 1u) ? 0x82F63B78u : 0u);
+    }
+    return crc;
+}
+
+static uint64_t exec_add_carry(uint64_t a, uint64_t b, int cin, int width, int *cout) {
+    uint64_t mask = (width == 8) ? UINT64_MAX : 0xFFFFFFFFull;
+    uint64_t ua = a & mask;
+    uint64_t ub = b & mask;
+    uint64_t s1 = (ua + ub) & mask;
+    int c1 = (s1 < ua);
+    uint64_t s2 = (s1 + (uint64_t)(cin ? 1 : 0)) & mask;
+    int c2 = (s2 < s1);
+    *cout = c1 | c2;
+    return s2;
+}
+
 /* ADR-0290 D2: second opcode bytes of 0F that can be locked. */
 static int lock_0f_allowed(int cc) {
     switch (cc) {
@@ -1626,8 +1646,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     if (md.rep != 0) {
         if (op == 0x90 && md.rep == 1 && !md.rex_b) {
             /* F3 90 without REX.B is PAUSE (ADR-0291 D2 rule 4). */
-        } else if (op == 0x0F && md.rep == 1) {
-            /* F3 0F B8/BC/BD are POPCNT/TZCNT/LZCNT (ADR-0292 D3). */
+        } else if (op == 0x0F && (md.rep == 1 || md.rep == 2)) {
+            /* F3 0F B8/BC/BD (ADR-0292 D3); F2/F3 0F 38 (ADR-0293 D3/D4). */
         } else {
             switch (op) {
             case 0xA4:
@@ -2662,8 +2682,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED; /* non-lockable 0F opcode (ADR-0290 D2) */
             goto done;
         }
-        if (md.rep != 0 && !(md.rep == 1 && (cc == 0xB8 || cc == 0xBC || cc == 0xBD))) {
-            r = EXEC_ERR_UNSUPPORTED; /* F3 0F only for POPCNT/TZCNT/LZCNT (ADR-0292 D3) */
+        if (md.rep != 0 &&
+            !((md.rep == 1 && (cc == 0xB8 || cc == 0xBC || cc == 0xBD || cc == 0x38)) ||
+              (md.rep == 2 && cc == 0x38))) {
+            r = EXEC_ERR_UNSUPPORTED; /* F3/F2 0F only for Phase 10/11 opcodes (ADR-0292/0293) */
             goto done;
         }
         if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
@@ -3200,12 +3222,67 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
-        if (cc == 0x38) { /* 0F 38 F0/F1: MOVBE r,m / MOVBE m,r (ADR-0292 D3); movbe */
+        if (cc == 0x38) { /* 0F 38: MOVBE, CRC32, ADCX/ADOX (ADR-0292/0293) */
             uint8_t op3 = 0;
             ModRM rm;
             NEED(1);
             FETCH8(op3);
-            if (op3 != 0xF0 && op3 != 0xF1) {
+            if (md.rep == 2 && (op3 == 0xF0 || op3 == 0xF1)) {
+                /* F2 0F 38 F0/F1: CRC32 (ADR-0293 D3); sse42 */
+                int dst_w, src_w;
+                uint64_t src;
+                uint32_t crc;
+                if (cpu->bits == 16 || (op3 == 0xF0 && md.op66) ||
+                    (op3 == 0xF1 && md.op66 && md.rex_w)) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                dst_w = md.rex_w ? 8 : 4;
+                if (op3 == 0xF0) {
+                    src_w = 1;
+                } else if (md.op66) {
+                    src_w = 2;
+                } else {
+                    src_w = dst_w;
+                }
+                GATE_FEAT(CPU_FEAT_SSE42);
+                DECODE_RM();
+                src = rm_get(cpu, &rm, src_w, md.rex);
+                if (cpu->step_err != EXEC_OK) {
+                    goto done;
+                }
+                crc = (uint32_t)op_get(cpu, rm.reg, dst_w, md.rex);
+                for (int i = 0; i < src_w; i++) {
+                    crc = exec_crc32c_byte(crc, (uint8_t)((src >> (i * 8)) & 0xFFu));
+                }
+                op_set(cpu, rm.reg, dst_w, md.rex, (uint64_t)crc);
+                break;
+            }
+            if (op3 == 0xF6) {
+                /* 66 0F 38 F6: ADCX; F3 0F 38 F6: ADOX (ADR-0293 D4); adx */
+                int is_adcx = (md.op66 && md.rep == 0);
+                int is_adox = (md.rep == 1 && !md.op66);
+                int w, cin, cout = 0;
+                uint64_t dst, src, res;
+                if (cpu->bits == 16 || (!is_adcx && !is_adox)) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                w = md.rex_w ? 8 : 4;
+                GATE_FEAT(CPU_FEAT_ADX);
+                DECODE_RM();
+                src = rm_get(cpu, &rm, w, md.rex);
+                if (cpu->step_err != EXEC_OK) {
+                    goto done;
+                }
+                dst = op_get(cpu, rm.reg, w, md.rex);
+                cin = is_adcx ? exec_flag_get(cpu, EXEC_F_CF) : exec_flag_get(cpu, EXEC_F_OF);
+                res = exec_add_carry(dst, src, cin, w, &cout);
+                op_set(cpu, rm.reg, w, md.rex, res);
+                set_flag(cpu, is_adcx ? EXEC_F_CF : EXEC_F_OF, cout);
+                break;
+            }
+            if (md.rep != 0 || (op3 != 0xF0 && op3 != 0xF1)) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
             }
@@ -3247,7 +3324,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 FETCH8(mb);
                 break; /* no-op in single-threaded interpreter */
             }
-            if (mod != 3 && reg == 7) { /* CLFLUSH m */
+            if (mod != 3 && (reg == 7 || (reg == 6 && md.op66))) {
+                /* CLFLUSH / CLFLUSHOPT (/7), CLWB (66 /6) (ADR-0292/0293) */
                 GATE_FEAT(CPU_FEAT_SSE2);
                 FETCH8(mb);
                 if (decode_modrm(c, &ip, mb, &md, &rm)) {

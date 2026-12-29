@@ -1,7 +1,7 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.19
+version: 0.20
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -37,7 +37,7 @@ TC-482 (ADR-0289) adds the Phase 7 embedding features on the same engine: the 38
 
 TC-483 (ADR-0290) adds the Phase 8 embedding features on the same engine: the `F0` LOCK prefix accepted on the lockable memory forms already in the whitelist (single-threaded ordering hint with identical results, `EXEC_ERR_UNSUPPORTED` on non-lockable opcodes or register destinations), `CMPXCHG8B`/`CMPXCHG16B` (`0F C7 /1`), `RDRAND`/`RDSEED` (`0F C7 /6`, `/7`) with deterministic values derived from existing counters/IP and always-succeeding flags, and per-instruction CPU profile gating (`cx8`/`cx16`/`rdrand`/`rdseed`) with ModRM-first `0F C7` dispatch (§2.11, §6.9).
 
-TC-484 (ADR-0291) adds the Phase 9 embedding features on the same engine: deterministic timing counters (`RDTSC` `0F 31`, `RDTSCP` `0F 01 F9`, `RDPMC` `0F 33`), hint and undefined-instruction forms (`PAUSE` `F3 90`, `UD2` `0F 0B`), extended control registers (`XGETBV` `0F 01 D0`, `XSETBV` `0F 01 D1`), legacy system entry (`SYSENTER` `0F 34`, `SYSEXIT` `0F 35` via `EXEC_TRAP_SYSCALL` in all modes), canonical 512-byte `FXSAVE`/`FXRSTOR` (`0F AE /0`, `/1`), and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) with ModRM-first `0F 01`/`0F AE` dispatch (§2.12, §6.10). TC-488 (ADR-0292) adds Phase 10: the remaining core `0F AE` members (`LFENCE`/`MFENCE`/`SFENCE`/`CLFLUSH` gated on `sse2`, `LDMXCSR`/`STMXCSR` gated on `sse` with canonical `0x00001F80`), `F3 0F` bit-manipulation instructions (`POPCNT` `B8`, `TZCNT` `BC`, `LZCNT` `BD`), and `MOVBE` (`0F 38 F0/F1`) (§6.11).
+TC-484 (ADR-0291) adds the Phase 9 embedding features on the same engine: deterministic timing counters (`RDTSC` `0F 31`, `RDTSCP` `0F 01 F9`, `RDPMC` `0F 33`), hint and undefined-instruction forms (`PAUSE` `F3 90`, `UD2` `0F 0B`), extended control registers (`XGETBV` `0F 01 D0`, `XSETBV` `0F 01 D1`), legacy system entry (`SYSENTER` `0F 34`, `SYSEXIT` `0F 35` via `EXEC_TRAP_SYSCALL` in all modes), canonical 512-byte `FXSAVE`/`FXRSTOR` (`0F AE /0`, `/1`), and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) with ModRM-first `0F 01`/`0F AE` dispatch (§2.12, §6.10). TC-488 (ADR-0292) adds Phase 10: the remaining core `0F AE` members (`LFENCE`/`MFENCE`/`SFENCE`/`CLFLUSH` gated on `sse2`, `LDMXCSR`/`STMXCSR` gated on `sse` with canonical `0x00001F80`), `F3 0F` bit-manipulation instructions (`POPCNT` `B8`, `TZCNT` `BC`, `LZCNT` `BD`), and `MOVBE` (`0F 38 F0/F1`) (§6.11). TC-489 (ADR-0293) adds Phase 11: `CLFLUSHOPT`/`CLWB` (`66 0F AE /7`, `/6`, gated on `sse2`), `CRC32` (`F2 0F 38 F0/F1`, Castagnoli `0x82F63B78`, gated on `sse42`), and `ADCX`/`ADOX` (`66/F3 0F 38 F6`, `CF`/`OF` only, gated on `adx`) (§6.12).
 
 ### 1.2 Explicit non-goals
 
@@ -351,6 +351,13 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 - Relaxes top-level `F3 0F` prefix handling strictly for `B8` (`POPCNT`, `popcnt`), `BC` (`TZCNT`, `bmi1`), and `BD` (`LZCNT`, `abm`); `F2 0F *`, missing `F3` on `B8`, and other `F3 0F *` stay `EXEC_ERR_UNSUPPORTED`. Without `F3`, `0F BC`/`0F BD` remain `BSF`/`BSR`.
 - Adds `0F 38 F0/F1` (`MOVBE r,m` / `MOVBE m,r`, gate `movbe`, memory operand only, byte-swap 16/32/64-bit, flags unchanged). `LOCK` (`F0`) is rejected on every Phase 10 opcode.
 
+### 6.12 Phase 11 instructions (TC-489 / ADR-0293)
+
+- Extends `0F AE` (ModRM-first) with `CLFLUSHOPT` (`66 0F AE /7`) and `CLWB` (`66 0F AE /6`), both bounds-checked 1-byte no-ops gated on `sse2` (`0F AE /6` without `66` remains `EXEC_ERR_UNSUPPORTED`).
+- Relaxes top-level `F2/F3 0F` prefix handling strictly for `0F 38` (`F2 0F 38 F0/F1` `CRC32`, `F3 0F 38 F6` `ADOX`). All other `F2 0F *` and non-Phase-10/11 `F3 0F *` stay `EXEC_ERR_UNSUPPORTED`.
+- Adds `CRC32` (`F2 0F 38 F0/F1`, gate `sse42`, 32/64-bit modes, portable C11 Castagnoli loop `0x82F63B78`, flags unchanged; 64-bit `r64` dest zero-extends, 32-bit `r32` dest keeps upper 32 bits in 64-bit mode).
+- Adds `ADCX` (`66 0F 38 F6 /r`, `CF` only) and `ADOX` (`F3 0F 38 F6 /r`, `OF` only), gate `adx`, 32/64-bit modes, portable C11 carry-out. `LOCK` (`F0`) is rejected on every Phase 11 opcode.
+
 ## 7. Unsupported instructions and diagnostic conventions
 
 - Add `DB012` (error): `T` encounters an off-whitelist instruction, truncated instruction, unsupported prefix or out-of-bounds memory access; during TC-159 it is also used for non-16-bit widths. The message distinguishes the cause.
@@ -429,4 +436,5 @@ New tests must go red first then green; `tests/test-cases.cmake` and generated d
 10. **TC-483 (landed)**: embedding Phase 8 — `F0` LOCK prefix on lockable memory forms, `CMPXCHG8B`/`CMPXCHG16B`, `RDRAND`/`RDSEED` and per-instruction CPU profile gating (`cx8`/`cx16`/`rdrand`/`rdseed`) (ADR-0290, §2.11, §6.9).
 11. **TC-484 (landed)**: embedding Phase 9 — deterministic timing (`RDTSC`/`RDTSCP`/`RDPMC`), `PAUSE`/`UD2`, `XGETBV`/`XSETBV`, `SYSENTER`/`SYSEXIT` host trap, canonical 512-byte `FXSAVE`/`FXRSTOR` and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) (ADR-0291, §2.12, §6.10).
 12. **TC-488 (landed)**: embedding Phase 10 — `0F AE` fences/`CLFLUSH`/`LDMXCSR`/`STMXCSR`, `F3 0F` `POPCNT`/`TZCNT`/`LZCNT`, `0F 38` `MOVBE`, and per-instruction CPU profile gating (`sse`/`sse2`/`popcnt`/`bmi1`/`abm`/`movbe`) (ADR-0292, §6.11).
-13. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.
+13. **TC-489 (landed)**: embedding Phase 11 — `CLFLUSHOPT`/`CLWB` (`66 0F AE /7`, `/6`), `CRC32` (`F2 0F 38 F0/F1`), `ADCX`/`ADOX` (`66/F3 0F 38 F6`), and per-instruction CPU profile gating (`sse2`/`sse42`/`adx`) (ADR-0293, §6.12).
+14. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.
