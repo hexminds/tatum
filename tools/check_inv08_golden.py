@@ -125,7 +125,7 @@ GOLDEN_SHA256: dict[str, str] = {
 
 def find_tatum() -> Path | None:
     ext = ".exe" if sys.platform == "win32" else ""
-    for cfg in ("release", "debug"):
+    for cfg in ("debug", "release"):
         cand = ROOT / "build" / cfg / "bin" / f"tatum{ext}"
         if cand.is_file():
             return cand

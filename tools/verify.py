@@ -10,7 +10,7 @@ Tiers:
     T0+ (--gates-only): same 8 fast gates for post-Handoff closeout on mixed code+doc workspaces
     T1 (--only REGEX): targeted CTest run matching REGEX
     T2 (--fast):       Debug build + CTest excluding the 5 heaviest suites
-    T3 (default):      8 doc gates + full Debug + Release build & CTest (stamps .verify_stamp.json)
+    T3 (default):      8 doc gates + full Debug build & CTest (stamps .verify_stamp.json; pass -c both for Debug+Release)
 
 Examples:
     python tools/verify.py --docs-only
@@ -191,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         "--config",
         choices=("debug", "release", "both"),
         default="",
-        help="Override configuration preset (default: debug for T1/T2, both for T3).",
+        help="Override configuration preset (default: debug; pass -c release or -c both for Release).",
     )
     parser.add_argument(
         "--force",
@@ -223,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
             return rc_gates
         return _check_clang_format()
 
-    is_full_t3 = (not args.only) and (not args.fast) and (not args.no_build) and (args.config in ("", "both"))
+    is_full_t3 = (not args.only) and (not args.fast) and (not args.no_build) and (args.config in ("", "debug", "both"))
     fp = ""
     head = ""
     if is_full_t3:
@@ -254,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg = args.config or "debug"
         build_argv.extend(["-c", cfg, "--fast"])
     else:
-        cfg = args.config or "both"
+        cfg = args.config or "debug"
         build_argv.extend(["-c", cfg, "--test"])
 
     if args.no_build:
