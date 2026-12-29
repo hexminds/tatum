@@ -5,22 +5,20 @@
 
 ## Overview
 
-- **Task cards**: 483 (Confirmed 1, Done 482)
-- **Sessions**: 482 (latest: [SESSION-20261229-24](sessions/SESSION-20261229-24.md))
+- **Task cards**: 483 (Done 483)
+- **Sessions**: 483 (latest: [SESSION-20261229-25](sessions/SESSION-20261229-25.md))
 - **ADRs**: 291
 - **Open bugs**: 1 (BUG-078)
 
 ## Active Task Cards
 
-| Card | Status | Level | Title |
-| --- | --- | --- | --- |
-| [TC-484](task-cards/TC-484-headless-c11-embedding-api-phase9.md) | Confirmed | L2 | Headless C11 embedding API Phase 9 (deterministic timing counters, hint/UD2, XCR and legacy syscall entry, FXSAVE/FXRSTOR with per-instruction CPU profile gating) |
+None.
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
-| [TC-484](task-cards/TC-484-headless-c11-embedding-api-phase9.md) | Confirmed | L2 | 2026-12-29 | Headless C11 embedding API Phase 9 (deterministic timing counters, hint/UD2, XCR and legacy syscall entry, FXSAVE/FXRSTOR with per-instruction CPU profile gating) |
+| [TC-484](task-cards/TC-484-headless-c11-embedding-api-phase9.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 9 (deterministic timing counters, hint/UD2, XCR and legacy syscall entry, FXSAVE/FXRSTOR with per-instruction CPU profile gating) |
 | [TC-483](task-cards/TC-483-headless-c11-embedding-api-phase8.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating) |
 | [TC-482](task-cards/TC-482-headless-c11-embedding-api-phase7.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 7 (386/486/686 bit-manipulation, conditional and exchange integer groups with per-instruction CPU profile gating) |
 | [TC-481](task-cards/TC-481-headless-c11-embedding-api-phase6.md) | Done | L2 | 2026-12-29 | Headless C11 embedding API Phase 6 (8086 baseline extras, 186/386 integer forms and per-instruction CPU profile gating) |
@@ -30,8 +28,8 @@
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-29 | [SESSION-20261229-25](sessions/SESSION-20261229-25.md) | Embedding API Phase 9 implementation — TC-484 Slices A–C (RDTSC/RDTSCP/RDPMC, PAUSE/UD2, XGETBV/XSE… |
 | 2026-12-29 | [SESSION-20261229-24](sessions/SESSION-20261229-24.md) | Embedding API Phase 9 scoping — ADR-0291 draft + TC-484 card; Phase 8 receipt sent |
 | 2026-12-29 | [SESSION-20261229-23](sessions/SESSION-20261229-23.md) | Embedding API Phase 8 implementation — TC-483 Slices A–C (LOCK prefix, CMPXCHG8B/16B, RDRAND/RDSEED… |
 | 2026-12-29 | [SESSION-20261229-22](sessions/SESSION-20261229-22.md) | Embedding API Phase 8 scoping — ADR-0290 draft + TC-483 card |
 | 2026-12-29 | [SESSION-20261229-21](sessions/SESSION-20261229-21.md) | Embedding API Phase 7 implementation — TC-482 Slices A–C (conditional, bit-manipulation and exchang… |
-| 2026-12-29 | [SESSION-20261229-20](sessions/SESSION-20261229-20.md) | Embedding API Phase 7 scoping — ADR-0289 draft + TC-482 card |

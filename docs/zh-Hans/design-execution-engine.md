@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.17
+version: 0.18
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -36,6 +36,8 @@ TC-481（ADR-0288）在同一引擎上增加嵌入 Phase 6 能力：8086 基线�
 TC-482（ADR-0289）在同一引擎上增加嵌入 Phase 7 能力：386 条件与位操作形式 `SETcc`、`BT`/`BTS`/`BTR`/`BTC`、`BSF`/`BSR` 与 `SHLD`/`SHRD`，486 交换形式 `XADD`/`CMPXCHG`/`BSWAP`，P6 条件传送 `CMOVcc`，以及按指令 CPU 配置门控（`SETcc`/`BT*`/`BSF`/`BSR`/`SHLD`/`SHRD` 要求 `i386`，`XADD`/`CMPXCHG`/`BSWAP` 要求 `i486`，`CMOVcc` 要求 `i686`）（§2.10、§6.8）。
 
 TC-483（ADR-0290）在同一引擎上增加嵌入 Phase 8 能力：在既有白名单的可锁定内存形式上接受 `F0` LOCK 前缀（单线程排序提示，结果与无锁形式一致；非可锁定操作码或寄存器目的返回 `EXEC_ERR_UNSUPPORTED`），`CMPXCHG8B`/`CMPXCHG16B`（`0F C7 /1`），带由既有计数器/IP 推导的确定性数值与总是成功标志的 `RDRAND`/`RDSEED`（`0F C7 /6`、`/7`），以及按指令 CPU 配置门控（`cx8`/`cx16`/`rdrand`/`rdseed`）与 ModRM 优先的 `0F C7` 分派（§2.11、§6.9）。
+
+TC-484（ADR-0291）在同一引擎上增加嵌入 Phase 9 能力：确定性计时计数器（`RDTSC` `0F 31`、`RDTSCP` `0F 01 F9`、`RDPMC` `0F 33`）、提示与未定义指令形式（`PAUSE` `F3 90`、`UD2` `0F 0B`）、扩展控制寄存器（`XGETBV` `0F 01 D0`、`XSETBV` `0F 01 D1`）、传统系统入口（`SYSENTER` `0F 34`、`SYSEXIT` `0F 35` 全模式走 `EXEC_TRAP_SYSCALL`）、规范 512 字节 `FXSAVE`/`FXRSTOR`（`0F AE /0`、`/1`），以及按指令 CPU 配置门控（`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`）与 ModRM 优先的 `0F 01`/`0F AE` 分派（§2.12、§6.10）。
 
 ### 1.2 明确不做
 
@@ -147,6 +149,14 @@ TC-483（ADR-0290）在同一引擎上增加嵌入 Phase 8 能力：在既有白
 - **`RDRAND` / `RDSEED`**（`0F C7 /6`、`0F C7 /7`）：仅寄存器目的（`rm.mod == 3`；内存形式在门控与完整 ModRM 译码后返回 `EXEC_ERR_UNSUPPORTED`）。总是成功：`CF=1`，`OF`/`SF`/`ZF`/`AF`/`PF=0`；`TF`/`IF`/`DF` 与其他未建模位保持不变。返回值为确定性且与宿主无关：`x = snap_ip ^ (insn_count * 0x9E3779B97F4A7C15) ^ (cycle_count << 32) ^ (0xC7 << 8) ^ reg`，其中 `RDRAND` 取 `reg = 6`、`RDSEED` 取 `reg = 7`（使用步前 `insn_count`/`cycle_count`），随后 `x ^= x >> 30; x *= 0xBF58476D1CE4E5B9; x ^= x >> 27; x *= 0x94D049BB133111EB; x ^= x >> 31`，按 `md.width` 掩码并以 `reg_set(c, rm.rm, md.width, x)` 写入（支持 `REX.B` 扩展寄存器；16 位模式或 `66` 掩码到 16 位并保留槽高位）。周期 = 1。门控：`CPU_FEAT_RDRAND` / `CPU_FEAT_RDSEED`。
 - **`0F C7` 分派与门控时机**（ADR-0290 D4.2）：形式选择子位于 ModRM reg 字段，因此 `0F C7` 分支先取 ModRM 字节（`NEED(1)`；缺失 ModRM 在任何配置上都返回 `EXEC_ERR_TRUNCATED`），计算 `reg = ((mb >> 3) & 7) | (REX.R ? 8 : 0)`，对其他 `/reg` 值（含置位 `REX.R`）在 ModRM 字节之后、任何门控之前返回 `EXEC_ERR_UNSUPPORTED`，再执行所选形式的 `GATE_FEAT`，之后才译码 SIB/displacement 并校验 `mod`。因此在过旧配置上缺失 SIB/displacement 或越界操作数不会被触及（`#UD`/`EXEC_ERR_UD`，段式 16 位模式投递向量 6 并返回 `EXEC_ERR_FAULT`）；具备所需键的配置则返回 `EXEC_ERR_TRUNCATED`/`EXEC_ERR_MEM_RANGE`。`profile == NULL` 或 `"all"` 时不做门控。
 
+### 2.12 Phase 9 指令语义（TC-484 / ADR-0291）
+
+- **计时计数器（`RDTSC` `0F 31`、`RDTSCP` `0F 01 F9`、`RDPMC` `0F 33`）**：读取步前快照计数器（INV-08，时间旅行重放安全）：`RDTSC`（门控 `i586`）写 `EDX:EAX = cycle_count`；`RDTSCP`（门控 `rdtscp`）写 `EDX:EAX = cycle_count` 且 `ECX = 0`；`RDPMC`（门控 `i686`）在 `ECX == 0` 返回 `cycle_count`、`ECX == 1` 返回 `insn_count`、其余选择子返回 `EXEC_ERR_UNSUPPORTED`。三者均采用 32 位 `reg_set(..., 4, ...)` 写入（64 位模式下保留高 32 位），标志不变，周期加 1。
+- **`PAUSE`（`F3 90`）与 `UD2`（`0F 0B`）**：非字符串 REP 检查对 `op == 0x90 && md.rep == 1 && !md.rex_b` 放行；`PAUSE` 门控 `CPU_FEAT_SSE2` 并在所有模式下作为空操作提示执行（`F2 90`、`F3 41..4F 90` 与 `F0 F3 90` 保持 `EXEC_ERR_UNSUPPORTED`）。`UD2` 门控 `CPU_FEAT_I386` 并走 `raise_ud(c, snap_ip, &new_ip)`（平坦 `EXEC_ERR_UD` 零状态变化；段式 16 位向量 6 `EXEC_ERR_FAULT` 投递 6 字节帧）。
+- **`XGETBV`（`0F 01 D0`）、`XSETBV`（`0F 01 D1`）、`SYSENTER`（`0F 34`）、`SYSEXIT`（`0F 35`）**：`XGETBV`（门控 `xsave`）要求 `ECX == 0`，把按配置推导的 `XCR0` 掩码写入 `EDX:EAX`（位 0 `x87`、位 1 `sse`、位 2 `avx`、位 5/6/7 `avx512f`；无配置为 `0xE7`）。`XSETBV`（门控 `xsave`）校验 `ECX == 0`、位 0 置位、无不支持位、AVX 需 SSE、AVX-512 需 SSE+AVX，合法时作为空操作接受（非法返回 `EXEC_ERR_UNSUPPORTED`）。`SYSENTER`/`SYSEXIT`（门控 `i686`）在所有模式下调用 `c->on_trap(c->on_trap_user, EXEC_TRAP_SYSCALL, 0)`（非零推进 `IP`；`NULL`/0 返回 `EXEC_ERR_UNSUPPORTED`）。
+- **`FXSAVE`/`FXSAVE64`（`0F AE /0`）与 `FXRSTOR`/`FXRSTOR64`（`0F AE /1`）**：仅内存操作数（`rm.mod != 3`；门控 `fxsr`）。`FXSAVE` 在首次写入前校验完整 512 字节边界并写入规范确定性镜像（偏移 0 `FCW = 0x037F`、偏移 4 `FTW = 0xFF`、偏移 24 `MXCSR = 0x1F80`、偏移 28 `MXCSR_MASK = 0xFFFF`，其余全零；`step_data_bytes = 512`，`cycle_count += 513`）。`FXRSTOR` 校验边界、读取并丢弃 512 字节（`cycle_count += 513`），不改变任何状态。
+- **`0F 01` 与 `0F AE` 的 ModRM 优先分派**（ADR-0291 D3.4/D4.1）：两分支均先取 ModRM 字节再门控（`NEED(1)` -> 任何配置均返回 `EXEC_ERR_TRUNCATED`）；非 Phase 9 形式（`0F 01` 上的 `SGDT`/`SIDT`/`SWAPGS` 等，`0F AE` 上的 `/2../7` 栅栏/`CLFLUSH`/`LDMXCSR`/`STMXCSR` 或 `REX.R`）在任何门控之前返回 `EXEC_ERR_UNSUPPORTED`。`LOCK`（`F0`）在全部 Phase 9 操作码上均被拒绝。
+
 ## 3. 寄存器模型
 
 `ExecCpu` 内部按 64 位宽度保存通用寄存器，按 `bits` 决定读写宽度：
@@ -177,6 +187,7 @@ TC-483（ADR-0290）在同一引擎上增加嵌入 Phase 8 能力：在既有白
 - `BT` / `BTS` / `BTR` / `BTC`：只改 `CF`（`CF` = 原始位）。`BSF` / `BSR`：只改 `ZF`（源为 0 时置 `ZF=1` 且目的不变）（§2.10）。
 - `SETcc` / `CMOVcc` / `BSWAP`：不改标志。`XADD`：标志同目的与源的 `ADD`。`CMPXCHG`：标志同累加器与目的的 `CMP`（§2.10）。
 - `CMPXCHG8B` / `CMPXCHG16B`：只改 `ZF`（相等时 `ZF=1`，否则 `ZF=0`）；`CF`/`PF`/`AF`/`SF`/`OF` 保持不变。`RDRAND` / `RDSEED`：`CF=1`，`OF`/`SF`/`ZF`/`AF`/`PF=0`，`TF`/`IF`/`DF` 不变（§2.11）。`LOCK`（`F0`）自身不改标志。
+- `RDTSC` / `RDTSCP` / `RDPMC` / `PAUSE` / `XGETBV` / `XSETBV` / `SYSENTER` / `SYSEXIT` / `FXSAVE` / `FXRSTOR`：不改标志（§2.12）。`UD2`：平坦 `EXEC_ERR_UD` 下不变；段式 16 位向量 6 `#UD` 投递时清 `IF`/`TF`。
 - `MUL` / `IMUL`：`CF=OF` 表示低半部溢出（无符号：高半部非零；有符号：高半部不是低半部的符号扩展）；`SF`/`ZF`/`AF`/`PF` 不变。`DIV` / `IDIV`：成功时标志不变；`#DE` 触发向量 0。二/三操作数 `IMUL`（`0F AF`、`69`、`6B`）按 `md.width` 的有符号乘积遵循同一 `CF`/`OF` 规则，且 `SF`/`ZF`/`AF`/`PF` 不变（§2.9）。
 - `LAHF`：不改标志，把固定模式 `SF:ZF:0:AF:0:PF:1:CF` 写入 `AH`。`SAHF`：仅从 `AH` 载入 `SF`/`ZF`/`AF`/`PF`/`CF`；`OF`/`TF`/`IF`/`DF` 不变。
 - `XLAT`/`XLATB`、`PUSHA`/`POPA`、`PUSH imm`、`ENTER`/`LEAVE`、`MOVZX`/`MOVSX`：不改标志。
@@ -258,6 +269,11 @@ TC-483（ADR-0290）在同一引擎上增加嵌入 Phase 8 能力：在既有白
 | `LOCK` 前缀 | `F0` | 全模式；仅可锁定内存形式；非可锁定操作码/寄存器目的返回 `EXEC_ERR_UNSUPPORTED` | 不变 |
 | `CMPXCHG8B` / `CMPXCHG16B` | `0F C7 /1` | `cx8` / `cx16`（64 位 `REX.W`）；仅内存；`EDX:EAX`/`RDX:RAX` 对 m64/m128 | 只改 ZF |
 | `RDRAND` / `RDSEED` | `0F C7 /6`、`0F C7 /7` | `rdrand`/`rdseed`；仅寄存器目的；确定性数值（§2.11） | CF=1，OF/SF/ZF/AF/PF=0 |
+| `RDTSC` / `RDTSCP` / `RDPMC` | `0F 31` · `0F 01 F9` · `0F 33` | `i586`/`rdtscp`/`i686`；步前 `cycle_count`/`insn_count` 写入 `EDX:EAX`（`RDTSCP` `ECX=0`） | 不变 |
+| `PAUSE` / `UD2` | `F3 90` · `0F 0B` | `sse2` 空操作提示（`!REX.B`）/ `i386` 经 `raise_ud` 投递 `#UD` | 不变 / IVT 清 IF,TF |
+| `XGETBV` / `XSETBV` | `0F 01 D0` · `0F 01 D1` | `xsave`；`ECX=0`；配置推导 `XCR0`（无配置 `0xE7`）/ 校验空操作 | 不变 |
+| `SYSENTER` / `SYSEXIT` | `0F 34` · `0F 35` | `i686`；全模式 `EXEC_TRAP_SYSCALL` 宿主陷阱 | 不变 |
+| `FXSAVE` / `FXRSTOR` | `0F AE /0` · `0F AE /1` | `fxsr`；仅内存；规范 512 字节镜像 / 读取并丢弃 512 字节（§2.12） | 不变 |
 
 ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`、`[BP+DI]`、`[SI]`、`[DI]`、`[BP]`、`[BX]`），disp8/disp16 有符号扩展；mod=11 为寄存器直接寻址。不支持 SIB、REX、前缀、立即数扩展与 32/64 位寻址。**（TC-160 已扩展：见 §6.2；本段描述的是 TC-159 的 16 位子集，作为历史记录保留。）**
 
@@ -323,6 +339,12 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 - `0F C7` 分派先取 ModRM 字节再门控（形式选择子位于 ModRM reg 字段，§2.11）；缺失 ModRM 在任何配置上都返回 `EXEC_ERR_TRUNCATED`，其他 `/reg` 值（含 `REX.R`）在任何门控之前返回 `EXEC_ERR_UNSUPPORTED`，具备所需键的配置下缺失 SIB/displacement 返回 `EXEC_ERR_TRUNCATED`，过旧配置则返回 `#UD`。
 - `RDRAND`/`RDSEED` 总是成功（`CF=1`，`OF`/`SF`/`ZF`/`AF`/`PF=0`），数值由 ADR-0290 D4 规则 3 确定（§2.11）；不新增结果码、CLI 选项或诊断码。
 
+### 6.10 Phase 9 指令（TC-484 / ADR-0291）
+
+- 操作码与语义取自 SDM Vol.2 的 `RDTSC`/`RDTSCP`/`RDPMC`/`PAUSE`/`UD2`/`XGETBV`/`XSETBV`/`SYSENTER`/`SYSEXIT`/`FXSAVE`/`FXRSTOR` 页与 SDM Vol.1 §10.5（规范 FXSAVE 布局）。
+- 门控复用既有 `CpuDef` 键：`i586`（`RDTSC`）、`rdtscp`（`RDTSCP`）、`i686`（`RDPMC`/`SYSENTER`/`SYSEXIT`）、`sse2`（`PAUSE`）、`i386`（`UD2`）、`xsave`（`XGETBV`/`XSETBV`）、`fxsr`（`FXSAVE`/`FXRSTOR`）。注：`tools/cpus.dat` 中仅 `pentium2` 与 `athlon` 列出 `fxsr`（与汇编器 `AS083` 门控一致）。
+- `0F 01` 与 `0F AE` 先取 ModRM 字节再门控（同 `0F C7` 的 ModRM 优先规则，§6.9）；非 Phase 9 形式在所有配置上保持 `EXEC_ERR_UNSUPPORTED`，`F0` LOCK 在全部 Phase 9 操作码上被拒绝。不新增结果码、CLI 选项、回调或诊断码。
+
 ## 7. 未支持指令与诊断口径
 
 - 新增 `DB012`（error）：`T` 遇到白名单外指令、截断指令、不支持的前缀或越界内存访问；TC-159 阶段也用于非 16 位位宽。文案区分原因。
@@ -381,6 +403,7 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 | C 单测 `test_exec` / `test_tatum_embed` | Phase 6：`LAHF`/`SAHF`/`XLAT`、`PUSHA`/`POPA`（16/32 位与 64 位拒收）、`PUSH imm`、`ENTER` 层级 0/1/2、`LEAVE`、二/三操作数 `IMUL`、`MOVZX`/`MOVSX`、按指令配置门控（`i80186`/`i386`）与截断优先级、段式向量 6 投递 | ADR-0288 D1–D4 + SDM Vol.2 指令页 + NASM 3.02 字节核对 + 手工推导 |
 | C 单测 `test_exec` / `test_tatum_embed` | Phase 7：`SETcc`/`CMOVcc`、`BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`、`XADD`/`CMPXCHG`/`BSWAP`、按指令配置门控（`i386`/`i486`/`i686`）与截断优先级、段式向量 6 投递 | ADR-0289 D1–D5 + SDM Vol.2 指令页 + SDM Vol.1 §3.1.2.5 + NASM 3.02 字节核对 + 手工推导 |
 | C 单测 `test_exec` / `test_tatum_embed` | Phase 8：可锁定内存形式上的 `LOCK`（`F0`）及与无锁形式一致的结果与拒绝、`CMPXCHG8B`/`CMPXCHG16B`、`RDRAND`/`RDSEED` 确定性数值与标志、按指令配置门控（`cx8`/`cx16`/`rdrand`/`rdseed`）与 ModRM 优先的 `0F C7` 分派、截断优先级、段式向量 6 投递 | ADR-0290 D1–D5 + SDM Vol.2 指令页 + NASM 3.02 字节核对 + 手工推导 |
+| C 单测 `test_exec` / `test_tatum_embed` | Phase 9：`RDTSC`/`RDTSCP`/`RDPMC`、`PAUSE`（`F3 90`）、`UD2`（`0F 0B`）、`XGETBV`/`XSETBV`、`SYSENTER`/`SYSEXIT`（`EXEC_TRAP_SYSCALL`）、`FXSAVE`/`FXRSTOR` 规范 512 字节镜像/越界/回绕、按指令配置门控（`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`）与 ModRM 优先的 `0F 01`/`0F AE` 分派、段式向量 6 投递 | ADR-0291 D1–D6 + SDM Vol.1 §10.5 / Vol.2 指令页 + NASM 3.02 字节核对 + 手工推导 |
 | Python 黑盒 `unit_tests_dbg.py` | `R`/`T` 既有用例、`G` 到 HLT、断点与 DB013 步数上限 | 逐行 stdout + stderr 码 + rc |
 | 回归 | Debug/Release 全量 CTest、`tatum` 全部 Golden、诊断码门禁 | 零变化 |
 
@@ -398,4 +421,5 @@ ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`�
 8. **TC-481（已落地）**：嵌入 Phase 6——`LAHF`/`SAHF`/`XLAT`、`PUSHA`/`POPA`、`PUSH imm`、`ENTER`/`LEAVE`、二/三操作数 `IMUL`、`MOVZX`/`MOVSX` 与按指令 CPU 配置门控（ADR-0288，§2.9、§6.7）。
 9. **TC-482（已落地）**：嵌入 Phase 7——`SETcc`/`CMOVcc`、`BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`、`XADD`/`CMPXCHG`/`BSWAP` 与按指令 CPU 配置门控（`i386`/`i486`/`i686`）（ADR-0289，§2.10、§6.8）。
 10. **TC-483（已落地）**：嵌入 Phase 8——可锁定内存形式上的 `F0` LOCK 前缀、`CMPXCHG8B`/`CMPXCHG16B`、`RDRAND`/`RDSEED` 与按指令 CPU 配置门控（`cx8`/`cx16`/`rdrand`/`rdseed`）（ADR-0290，§2.11、§6.9）。
-11. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。
+11. **TC-484（已落地）**：嵌入 Phase 9——确定性计时计数器（`RDTSC`/`RDTSCP`/`RDPMC`）、`PAUSE`/`UD2`、`XGETBV`/`XSETBV`、`SYSENTER`/`SYSEXIT` 宿主陷阱、规范 512 字节 `FXSAVE`/`FXRSTOR` 与按指令 CPU 配置门控（`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`）（ADR-0291，§2.12、§6.10）。
+12. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。

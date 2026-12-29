@@ -1,7 +1,7 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.17
+version: 0.18
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -36,6 +36,8 @@ TC-481 (ADR-0288) adds the Phase 6 embedding features on the same engine: the 80
 TC-482 (ADR-0289) adds the Phase 7 embedding features on the same engine: the 386 condition and bit-manipulation forms `SETcc`, `BT`/`BTS`/`BTR`/`BTC`, `BSF`/`BSR` and `SHLD`/`SHRD`, the 486 exchange forms `XADD`/`CMPXCHG`/`BSWAP`, the P6 condition move `CMOVcc`, and per-instruction CPU profile gating (`i386` for `SETcc`/`BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`, `i486` for `XADD`/`CMPXCHG`/`BSWAP`, `i686` for `CMOVcc`) (§2.10, §6.8).
 
 TC-483 (ADR-0290) adds the Phase 8 embedding features on the same engine: the `F0` LOCK prefix accepted on the lockable memory forms already in the whitelist (single-threaded ordering hint with identical results, `EXEC_ERR_UNSUPPORTED` on non-lockable opcodes or register destinations), `CMPXCHG8B`/`CMPXCHG16B` (`0F C7 /1`), `RDRAND`/`RDSEED` (`0F C7 /6`, `/7`) with deterministic values derived from existing counters/IP and always-succeeding flags, and per-instruction CPU profile gating (`cx8`/`cx16`/`rdrand`/`rdseed`) with ModRM-first `0F C7` dispatch (§2.11, §6.9).
+
+TC-484 (ADR-0291) adds the Phase 9 embedding features on the same engine: deterministic timing counters (`RDTSC` `0F 31`, `RDTSCP` `0F 01 F9`, `RDPMC` `0F 33`), hint and undefined-instruction forms (`PAUSE` `F3 90`, `UD2` `0F 0B`), extended control registers (`XGETBV` `0F 01 D0`, `XSETBV` `0F 01 D1`), legacy system entry (`SYSENTER` `0F 34`, `SYSEXIT` `0F 35` via `EXEC_TRAP_SYSCALL` in all modes), canonical 512-byte `FXSAVE`/`FXRSTOR` (`0F AE /0`, `/1`), and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) with ModRM-first `0F 01`/`0F AE` dispatch (§2.12, §6.10).
 
 ### 1.2 Explicit non-goals
 
@@ -147,6 +149,14 @@ Add a separate module `src/exec.{h,c}`:
 - **`RDRAND` / `RDSEED`** (`0F C7 /6`, `0F C7 /7`): register destination only (`rm.mod == 3`; memory form returns `EXEC_ERR_UNSUPPORTED` after the gate and full ModRM decode). Always succeeds with `CF=1` and `OF`/`SF`/`ZF`/`AF`/`PF=0`; `TF`/`IF`/`DF` and other unmodeled bits are preserved. The returned value is deterministic and host-independent: `x = snap_ip ^ (insn_count * 0x9E3779B97F4A7C15) ^ (cycle_count << 32) ^ (0xC7 << 8) ^ reg` with `reg = 6` for `RDRAND` and `7` for `RDSEED` (pre-step `insn_count`/`cycle_count`), then `x ^= x >> 30; x *= 0xBF58476D1CE4E5B9; x ^= x >> 27; x *= 0x94D049BB133111EB; x ^= x >> 31`, masked to `md.width` and written with `reg_set(c, rm.rm, md.width, x)` (`REX.B` extended registers supported; 16-bit mode or `66` masks to 16 bits and keeps upper slot bits). Cycle = 1. Gates: `CPU_FEAT_RDRAND` / `CPU_FEAT_RDSEED`.
 - **`0F C7` dispatch and gate placement** (ADR-0290 D4.2): the form selector lives in the ModRM reg field, so the `0F C7` arm fetches the ModRM byte first (`NEED(1)`; a missing ModRM byte returns `EXEC_ERR_TRUNCATED` on every profile), computes `reg = ((mb >> 3) & 7) | (REX.R ? 8 : 0)`, rejects any other `/reg` value (including `REX.R` set) with `EXEC_ERR_UNSUPPORTED` right after the ModRM byte before any gate, runs the selected form's `GATE_FEAT`, and only then decodes SIB/displacement and validates `mod`. On a too-old profile missing SIB/displacement or out-of-range operands are therefore not reached (`#UD`/`EXEC_ERR_UD`, or vector-6 `EXEC_ERR_FAULT` in segmented 16-bit mode); on a profile with the required key they return `EXEC_ERR_TRUNCATED`/`EXEC_ERR_MEM_RANGE`. With `profile == NULL` or `"all"` no gate applies.
 
+### 2.12 Phase 9 instruction semantics (TC-484 / ADR-0291)
+
+- **Timing counters (`RDTSC` `0F 31`, `RDTSCP` `0F 01 F9`, `RDPMC` `0F 33`)**: deterministic counter reads using the pre-step snapshot counters (INV-08, time-travel replay safe): `RDTSC` (gate `i586`) writes `EDX:EAX = cycle_count`; `RDTSCP` (gate `rdtscp`) writes `EDX:EAX = cycle_count` and `ECX = 0`; `RDPMC` (gate `i686`) returns `cycle_count` for `ECX == 0`, `insn_count` for `ECX == 1`, and `EXEC_ERR_UNSUPPORTED` for any other selector. All three use 32-bit `reg_set(..., 4, ...)` writes (preserving upper 32 bits in 64-bit mode), leave flags unchanged, and increment `cycle_count` by 1.
+- **`PAUSE` (`F3 90`) and `UD2` (`0F 0B`)**: the REP-on-non-string check is relaxed for `op == 0x90 && md.rep == 1 && !md.rex_b`; `PAUSE` gates `CPU_FEAT_SSE2` and executes as a no-op hint in all modes (`F2 90`, `F3 41..4F 90` and `F0 F3 90` stay `EXEC_ERR_UNSUPPORTED`). `UD2` gates `CPU_FEAT_I386` and routes through `raise_ud(c, snap_ip, &new_ip)` (flat `EXEC_ERR_UD` unchanged; segmented 16-bit vector-6 `EXEC_ERR_FAULT` with 6-byte frame).
+- **`XGETBV` (`0F 01 D0`), `XSETBV` (`0F 01 D1`), `SYSENTER` (`0F 34`), `SYSEXIT` (`0F 35`)**: `XGETBV` (gate `xsave`) requires `ECX == 0` and writes the profile-derived `XCR0` mask in `EDX:EAX` (bit 0 `x87`, bit 1 `sse`, bit 2 `avx`, bits 5/6/7 `avx512f`; `0xE7` with no profile). `XSETBV` (gate `xsave`) validates `ECX == 0`, bit 0 set, no unsupported bits, AVX requiring SSE, and AVX-512 requiring SSE+AVX, and accepts valid writes as a no-op (invalid requests return `EXEC_ERR_UNSUPPORTED`). `SYSENTER`/`SYSEXIT` (gate `i686`) consult `c->on_trap(c->on_trap_user, EXEC_TRAP_SYSCALL, 0)` in all modes (non-zero advances `IP`; `NULL`/0 returns `EXEC_ERR_UNSUPPORTED`).
+- **`FXSAVE`/`FXSAVE64` (`0F AE /0`) and `FXRSTOR`/`FXRSTOR64` (`0F AE /1`)**: memory operand only (`rm.mod != 3`; gate `fxsr`). `FXSAVE` bounds-checks the full 512-byte range before the first write and writes the canonical deterministic image (`FCW = 0x037F` at offset 0, `FTW = 0xFF` at offset 4, `MXCSR = 0x1F80` at offset 24, `MXCSR_MASK = 0xFFFF` at offset 28, all other bytes zero; `step_data_bytes = 512`, `cycle_count += 513`). `FXRSTOR` bounds-checks, reads and discards 512 bytes (`cycle_count += 513`) with no state change.
+- **`0F 01` and `0F AE` ModRM-first dispatch** (ADR-0291 D3.4/D4.1): both arms fetch the ModRM byte before gating (`NEED(1)` -> `EXEC_ERR_TRUNCATED` on every profile); non-Phase-9 forms (`SGDT`/`SIDT`/`SWAPGS`/etc. on `0F 01`, `/2../7` fences/`CLFLUSH`/`LDMXCSR`/`STMXCSR` or `REX.R` on `0F AE`) return `EXEC_ERR_UNSUPPORTED` before any gate. `LOCK` (`F0`) is rejected on every Phase 9 opcode.
+
 ## 3. Register model
 
 `ExecCpu` stores general-purpose registers internally at 64-bit width, and read/write width is determined by `bits`:
@@ -177,6 +187,7 @@ Per SDM Vol.1 §3.4.3 and each instruction page's Flags Affected section:
 - `BT` / `BTS` / `BTR` / `BTC`: only `CF` changes (`CF` = original bit). `BSF` / `BSR`: only `ZF` changes (zero source sets `ZF=1` and leaves the destination unchanged) (§2.10).
 - `SETcc` / `CMOVcc` / `BSWAP`: no flag changes. `XADD`: flags as `ADD` of destination and source. `CMPXCHG`: flags as `CMP` of accumulator and destination (§2.10).
 - `CMPXCHG8B` / `CMPXCHG16B`: only `ZF` changes (`ZF=1` on equality, `ZF=0` otherwise); `CF`/`PF`/`AF`/`SF`/`OF` stay unchanged. `RDRAND` / `RDSEED`: `CF=1`, `OF`/`SF`/`ZF`/`AF`/`PF=0`, `TF`/`IF`/`DF` unchanged (§2.11). `LOCK` (`F0`) changes no flags of its own.
+- `RDTSC` / `RDTSCP` / `RDPMC` / `PAUSE` / `XGETBV` / `XSETBV` / `SYSENTER` / `SYSEXIT` / `FXSAVE` / `FXRSTOR`: no flag changes (§2.12). `UD2`: unchanged on flat `EXEC_ERR_UD`; clears `IF`/`TF` on segmented 16-bit vector-6 `#UD` delivery.
 - `MUL` / `IMUL`: `CF=OF` report overflow of the low half (unsigned: high half non-zero; signed: high half not the sign extension of the low half); `SF`/`ZF`/`AF`/`PF` unchanged. `DIV` / `IDIV`: flags unchanged on success; `#DE` raises vector 0. Two-/three-operand `IMUL` (`0F AF`, `69`, `6B`) follows the same `CF`/`OF` rule for the signed product at `md.width` and leaves `SF`/`ZF`/`AF`/`PF` unchanged (§2.9).
 - `LAHF`: no flag changes; writes the fixed pattern `SF:ZF:0:AF:0:PF:1:CF` into `AH`. `SAHF`: loads only `SF`/`ZF`/`AF`/`PF`/`CF` from `AH`; `OF`/`TF`/`IF`/`DF` unchanged.
 - `XLAT`/`XLATB`, `PUSHA`/`POPA`, `PUSH imm`, `ENTER`/`LEAVE`, `MOVZX`/`MOVSX`: no flag changes.
@@ -258,6 +269,11 @@ The opcode column is cross-checked bidirectionally against the Opcode tables of 
 | `LOCK` prefix | `F0` | all modes; lockable memory forms only; non-lockable opcode/register destination `EXEC_ERR_UNSUPPORTED` | unchanged |
 | `CMPXCHG8B` / `CMPXCHG16B` | `0F C7 /1` | `cx8` / `cx16` (64-bit `REX.W`); memory only; `EDX:EAX`/`RDX:RAX` vs m64/m128 | only ZF |
 | `RDRAND` / `RDSEED` | `0F C7 /6`, `0F C7 /7` | `rdrand`/`rdseed`; register destination only; deterministic value (§2.11) | CF=1, OF/SF/ZF/AF/PF=0 |
+| `RDTSC` / `RDTSCP` / `RDPMC` | `0F 31` · `0F 01 F9` · `0F 33` | `i586`/`rdtscp`/`i686`; pre-step `cycle_count`/`insn_count` into `EDX:EAX` (`RDTSCP` `ECX=0`) | unchanged |
+| `PAUSE` / `UD2` | `F3 90` · `0F 0B` | `sse2` no-op hint (`!REX.B`) / `i386` `#UD` delivery via `raise_ud` | unchanged / IF,TF on IVT |
+| `XGETBV` / `XSETBV` | `0F 01 D0` · `0F 01 D1` | `xsave`; `ECX=0`; profile-derived `XCR0` (`0xE7` with no profile) / validated no-op | unchanged |
+| `SYSENTER` / `SYSEXIT` | `0F 34` · `0F 35` | `i686`; `EXEC_TRAP_SYSCALL` host trap in all modes | unchanged |
+| `FXSAVE` / `FXRSTOR` | `0F AE /0` · `0F AE /1` | `fxsr`; memory only; canonical 512-byte image / read-and-discard 512 bytes (§2.12) | unchanged |
 
 ModRM memory forms support only the 16-bit addressing table (`[BX+SI]`, `[BX+DI]`, `[BP+SI]`, `[BP+DI]`, `[SI]`, `[DI]`, `[BP]`, `[BX]`), with disp8/disp16 sign-extended; mod=11 is direct register addressing. SIB, REX, prefixes, immediate extension and 32/64-bit addressing are not supported. **(Extended in TC-160: see §6.2; this paragraph describes TC-159's 16-bit subset, retained as a historical record.)**
 
@@ -323,6 +339,12 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 - `0F C7` dispatch fetches the ModRM byte before gating (form selector in the ModRM reg field, §2.11); a missing ModRM byte returns `EXEC_ERR_TRUNCATED` on every profile, other `/reg` values (including `REX.R`) return `EXEC_ERR_UNSUPPORTED` before any gate, and on a profile with the required key missing SIB/displacement returns `EXEC_ERR_TRUNCATED` while a too-old profile returns `#UD`.
 - `RDRAND`/`RDSEED` always succeed (`CF=1`, `OF`/`SF`/`ZF`/`AF`/`PF=0`) with the deterministic value from ADR-0290 D4 rule 3 (§2.11); no new result code, CLI option or diagnostic code is added.
 
+### 6.10 Phase 9 instructions (TC-484 / ADR-0291)
+
+- Opcodes and semantics follow SDM Vol.2 pages `RDTSC`/`RDTSCP`/`RDPMC`/`PAUSE`/`UD2`/`XGETBV`/`XSETBV`/`SYSENTER`/`SYSEXIT`/`FXSAVE`/`FXRSTOR` and SDM Vol.1 §10.5 (canonical FXSAVE layout).
+- Gates reuse existing `CpuDef` keys: `i586` (`RDTSC`), `rdtscp` (`RDTSCP`), `i686` (`RDPMC`/`SYSENTER`/`SYSEXIT`), `sse2` (`PAUSE`), `i386` (`UD2`), `xsave` (`XGETBV`/`XSETBV`), `fxsr` (`FXSAVE`/`FXRSTOR`). Note the documented `tools/cpus.dat` `fxsr` modeling quirk: only `pentium2` and `athlon` list `fxsr` (mirroring assembler `AS083` gating).
+- `0F 01` and `0F AE` fetch the ModRM byte before gating (same ModRM-first rule as `0F C7`, §6.9); non-Phase-9 forms stay `EXEC_ERR_UNSUPPORTED` on every profile, and `F0` LOCK is rejected on every Phase 9 opcode. No new result code, CLI option, callback or diagnostic code is added.
+
 ## 7. Unsupported instructions and diagnostic conventions
 
 - Add `DB012` (error): `T` encounters an off-whitelist instruction, truncated instruction, unsupported prefix or out-of-bounds memory access; during TC-159 it is also used for non-16-bit widths. The message distinguishes the cause.
@@ -381,6 +403,7 @@ The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`
 | C unit tests `test_exec` / `test_tatum_embed` | Phase 6: `LAHF`/`SAHF`/`XLAT`, `PUSHA`/`POPA` (16/32-bit, 64-bit rejection), `PUSH imm`, `ENTER` levels 0/1/2, `LEAVE`, two-/three-operand `IMUL`, `MOVZX`/`MOVSX`, per-instruction profile gating (`i80186`/`i386`) with truncation precedence and segmented vector-6 delivery | ADR-0288 D1–D4 + SDM Vol.2 instruction pages + NASM 3.02 byte checks + manual derivation |
 | C unit tests `test_exec` / `test_tatum_embed` | Phase 7: `SETcc`/`CMOVcc`, `BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`, `XADD`/`CMPXCHG`/`BSWAP`, per-instruction profile gating (`i386`/`i486`/`i686`) with truncation precedence and segmented vector-6 delivery | ADR-0289 D1–D5 + SDM Vol.2 instruction pages + SDM Vol.1 §3.1.2.5 + NASM 3.02 byte checks + manual derivation |
 | C unit tests `test_exec` / `test_tatum_embed` | Phase 8: `LOCK` (`F0`) on lockable memory forms with identical results to unlocked forms and rejections, `CMPXCHG8B`/`CMPXCHG16B`, `RDRAND`/`RDSEED` deterministic values and flags, per-instruction profile gating (`cx8`/`cx16`/`rdrand`/`rdseed`) with ModRM-first `0F C7` dispatch, truncation precedence and segmented vector-6 delivery | ADR-0290 D1–D5 + SDM Vol.2 instruction pages + NASM 3.02 byte checks + manual derivation |
+| C unit tests `test_exec` / `test_tatum_embed` | Phase 9: `RDTSC`/`RDTSCP`/`RDPMC`, `PAUSE` (`F3 90`), `UD2` (`0F 0B`), `XGETBV`/`XSETBV`, `SYSENTER`/`SYSEXIT` via `EXEC_TRAP_SYSCALL`, `FXSAVE`/`FXRSTOR` canonical 512-byte image/bounds/wrap, per-instruction profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) with ModRM-first `0F 01`/`0F AE` dispatch and segmented vector-6 delivery | ADR-0291 D1–D6 + SDM Vol.1 §10.5 / Vol.2 instruction pages + NASM 3.02 byte checks + manual derivation |
 | Python black-box `unit_tests_dbg.py` | Existing `R`/`T` cases, `G` to HLT, breakpoints and DB013 step cap | Line-by-line stdout + stderr code + rc |
 | Regression | Debug/Release full CTest, all `tatum` goldens, diagnostic-code gate | Zero change |
 
@@ -398,4 +421,5 @@ New tests must go red first then green; `tests/test-cases.cmake` and generated d
 8. **TC-481 (landed)**: embedding Phase 6 — `LAHF`/`SAHF`/`XLAT`, `PUSHA`/`POPA`, `PUSH imm`, `ENTER`/`LEAVE`, two-/three-operand `IMUL`, `MOVZX`/`MOVSX` and per-instruction CPU profile gating (ADR-0288, §2.9, §6.7).
 9. **TC-482 (landed)**: embedding Phase 7 — `SETcc`/`CMOVcc`, `BT*`/`BSF`/`BSR`/`SHLD`/`SHRD`, `XADD`/`CMPXCHG`/`BSWAP` and per-instruction CPU profile gating (`i386`/`i486`/`i686`) (ADR-0289, §2.10, §6.8).
 10. **TC-483 (landed)**: embedding Phase 8 — `F0` LOCK prefix on lockable memory forms, `CMPXCHG8B`/`CMPXCHG16B`, `RDRAND`/`RDSEED` and per-instruction CPU profile gating (`cx8`/`cx16`/`rdrand`/`rdseed`) (ADR-0290, §2.11, §6.9).
-11. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.
+11. **TC-484 (landed)**: embedding Phase 9 — deterministic timing (`RDTSC`/`RDTSCP`/`RDPMC`), `PAUSE`/`UD2`, `XGETBV`/`XSETBV`, `SYSENTER`/`SYSEXIT` host trap, canonical 512-byte `FXSAVE`/`FXRSTOR` and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) (ADR-0291, §2.12, §6.10).
+12. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.

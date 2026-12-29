@@ -2,7 +2,7 @@
 card_id: TC-484
 title: Headless C11 embedding API Phase 9 (deterministic timing counters, hint/UD2, XCR and legacy syscall entry, FXSAVE/FXRSTOR with per-instruction CPU profile gating)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -280,27 +280,27 @@ Normative decisions are `ADR-0291` D1–D6.
 
 ## Acceptance
 
-- [ ] `ADR-0291` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0291` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_arch_docs.py` passes; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-Phase-9 paths verified
-- [ ] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.12/§4/§6.10/§9/
+- [x] Byte-identical outputs for existing non-Phase-9 paths verified
+- [x] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.12/§4/§6.10/§9/
       §10, `high-level-design.md`); zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-484`, `handoff-practices.md` updated or explicitly "none"
+- [x] Card `Done`, session cites `TC-484`, `handoff-practices.md` updated or explicitly "none"
 - [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
 
 ## Documents to Sync
 
-- [ ] `docs/design-execution-engine.md` (`+0.1`, 0.17 -> 0.18): §1.1 Phase 9 paragraph, §2.12
+- [x] `docs/design-execution-engine.md` (`+0.1`, 0.17 -> 0.18): §1.1 Phase 9 paragraph, §2.12
       Phase 9 semantics, §4 flag rules, §6 whitelist rows + §6.10 Phase 9, §9 verification row,
       §10 phased plan item 11 and "Not planned" renumber
-- [ ] `docs/high-level-design.md` (`+0.1`, 0.74 -> 0.75): `tatum_embed` Phase 9 surface
-- [ ] `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0291-*.md` + `docs/adr/README.md` (promotion round only)
-- [ ] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
-      `docs/zh-Hans/high-level-design.md`)
+- [x] `docs/high-level-design.md` (`+0.1`, 0.74 -> 0.75): `tatum_embed` Phase 9 surface
+- [x] `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0291-*.md` + `docs/adr/README.md` (promotion round only)
+- [x] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
+      `docs/zh-Hans/high-level-design.md`) or baseline-checked
 
 ## Actual Changes / Deviations (fill in when done)
 
@@ -316,3 +316,16 @@ Normative decisions are `ADR-0291` D1–D6.
   and remaining legacy groups deferred (ADR-0291 D1/§5).
 - 2026-12-29 confirmation round: owner accepted `ADR-0291` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`) via "确认"; implementation may start.
+- 2026-12-29 implementation round (`SESSION-20261229-25`):
+  - Red phase: replaced the 4 existing `0F 0B`/`F3 90` fixtures in `tests/unit/test_exec.c`
+    and added `phase9_timing`, `phase9_system`, `phase9_fxsr`, `phase9_profile_gating` plus
+    `cpu_phase9_system_public_contract` in `tests/unit/test_tatum_embed.c`; red run failed
+    233/5328 checks in `test_exec` and 5/1354 checks in `test_tatum_embed`.
+  - Green phase: implemented `exec_xcr0_mask`, `F3 90` PAUSE REP relaxation + `0x90` arm,
+    and `case 0x0F` arms for `0B` (`UD2`), `31` (`RDTSC`), `33` (`RDPMC`), `34`/`35`
+    (`SYSENTER`/`SYSEXIT`), `01` (`XGETBV`/`XSETBV`/`RDTSCP`), `AE` (`FXSAVE`/`FXRSTOR`)
+    in `src/exec.c` with zero public-header changes and zero deviations from `ADR-0291`.
+  - Verified: `python tools/verify.py --force` green (8/8 docs gates, Debug 344/344 CTest
+    with 2 platform-skipped, Release 344/344 CTest with 2 platform-skipped); synced
+    `docs/design-execution-engine.md` (0.17 -> 0.18), `docs/high-level-design.md`
+    (0.74 -> 0.75), `tests/test-cases.cmake`, `docs/test-cases.md`, and `.ai` indexes.

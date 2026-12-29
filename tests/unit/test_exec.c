@@ -215,7 +215,7 @@ static void stack_call_ret(void) {
 /* --- 失败路径 ---------------------------------------------------- */
 
 static void failure_keeps_state(void) {
-    static const uint8_t unknown[] = {0x0F, 0x0B}; /* UD2，白名单外 */
+    static const uint8_t unknown[] = {0x0F, 0x04}; /* off-whitelist 0F opcode (ADR-0291 D6) */
     setup(0x100, unknown, sizeof unknown);
     g_cpu.gpr[0] = 0x1234;
     g_cpu.flags = fl(6);
@@ -2803,8 +2803,8 @@ static void phase4_real_mode_ud_delivery(void) {
     }
     /* Off-whitelist opcode and invalid form never deliver in segmented mode. */
     {
-        static const uint8_t ud2[] = {0x0F, 0x0B};
-        setup_seg(0x10100, ud2, sizeof ud2, 1);
+        static const uint8_t bad_0f[] = {0x0F, 0x04}; /* off-whitelist (ADR-0291 D6) */
+        setup_seg(0x10100, bad_0f, sizeof bad_0f, 1);
         g_cpu.profile = cpu_lookup("8086");
         g_cpu.seg[0] = 0x1000;
         g_cpu.seg[3] = 0x2000;
@@ -4240,7 +4240,7 @@ static void phase5_strings_rep_and_df(void) {
     /* REP prefix on non-string opcodes, and LOCK, stay unsupported. */
     {
         static const uint8_t bad16[][2] = {
-            {0xF3, 0x90}, /* rep nop/pause */
+            {0xF2, 0x90}, /* repne nop (ADR-0291 D6: F3 90 is PAUSE) */
             {0xF3, 0xC3}  /* rep ret */
         };
         for (size_t i = 0; i < 2; i++) {
@@ -4259,7 +4259,7 @@ static void phase5_strings_rep_and_df(void) {
         before = g_cpu;
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
         CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
-        static const uint8_t rep64[] = {0xF3, 0x90};
+        static const uint8_t rep64[] = {0xF3, 0xC3}; /* rep ret (ADR-0291 D6) */
         setup_bits(64, 0x100, rep64, sizeof rep64);
         before = g_cpu;
         CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
@@ -4482,8 +4482,8 @@ static void phase6_baseline_extras(void) {
         static const uint8_t code[] = {0x9F};
         setup(0x100, code, sizeof code);
         g_cpu.gpr[EXEC_AX] = 0x1234;
-        g_cpu.flags = (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) |
-                                 fl(EXEC_F_ZF) | fl(EXEC_F_SF));
+        g_cpu.flags = (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) |
+                                 fl(EXEC_F_SF));
         CHECK(exec_step(&g_cpu) == EXEC_OK);
         CHECK_I64(g_cpu.gpr[EXEC_AX], 0xD734);
         CHECK_I64(g_cpu.flags,
@@ -4520,9 +4520,9 @@ static void phase6_baseline_extras(void) {
         g_cpu.gpr[EXEC_AX] = 0xD700;
         g_cpu.flags = (uint16_t)(fl(EXEC_F_OF) | fl(EXEC_F_TF) | fl(EXEC_F_IF) | fl(EXEC_F_DF));
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK_I64(g_cpu.flags,
-                  fl(EXEC_F_OF) | fl(EXEC_F_TF) | fl(EXEC_F_IF) | fl(EXEC_F_DF) | fl(EXEC_F_CF) |
-                      fl(EXEC_F_PF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) | fl(EXEC_F_SF));
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_OF) | fl(EXEC_F_TF) | fl(EXEC_F_IF) | fl(EXEC_F_DF) |
+                                   fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) |
+                                   fl(EXEC_F_SF));
         CHECK_I64(g_cpu.ip, 0x101);
         CHECK_I64(exec_cycle_count(&g_cpu), 1);
     }
@@ -4535,8 +4535,7 @@ static void phase6_baseline_extras(void) {
                                  fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) |
                                  fl(EXEC_F_SF));
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK_I64(g_cpu.flags,
-                  fl(EXEC_F_OF) | fl(EXEC_F_TF) | fl(EXEC_F_IF) | fl(EXEC_F_DF));
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_OF) | fl(EXEC_F_TF) | fl(EXEC_F_IF) | fl(EXEC_F_DF));
     }
 
     /* xlatb 16-bit: AL = [DS:BX + AL], one data byte, flags unchanged. */
@@ -5161,8 +5160,7 @@ static void phase6_gate_case(const char *profile_name, int bits, const uint8_t *
     setup_bits(bits, 0x100, code, n);
     CHECK(p != NULL);
     g_cpu.profile = p;
-    g_cpu.gpr[EXEC_SP] =
-        bits == 16 ? 0xFFF8 : (bits == 32 ? 0xFFFFF000ULL : 0xFFFFFFFFFFFFF000ULL);
+    g_cpu.gpr[EXEC_SP] = bits == 16 ? 0xFFF8 : (bits == 32 ? 0xFFFFF000ULL : 0xFFFFFFFFFFFFF000ULL);
     g_cpu.gpr[EXEC_BP] = 0x1000;
     g_cpu.gpr[EXEC_AX] = 1;
     g_cpu.gpr[EXEC_BX] = 2;
@@ -5736,10 +5734,10 @@ static void phase7_bitops(void) {
     /* BT* immediate forms (0F BA /4../7 ib): no address displacement; the
      * immediate is masked modulo the operand size (0x13 & 15 = 3). */
     {
-        static const uint8_t code_bt[] = {0x0F, 0xBA, 0xE0, 0x03};  /* bt ax, 3 */
-        static const uint8_t code_bts[] = {0x0F, 0xBA, 0xE8, 0x04}; /* bts ax, 4 */
-        static const uint8_t code_btr[] = {0x0F, 0xBA, 0xF0, 0x04}; /* btr ax, 4 */
-        static const uint8_t code_btc[] = {0x0F, 0xBA, 0xF9, 0x05}; /* btc cx, 5 */
+        static const uint8_t code_bt[] = {0x0F, 0xBA, 0xE0, 0x03};   /* bt ax, 3 */
+        static const uint8_t code_bts[] = {0x0F, 0xBA, 0xE8, 0x04};  /* bts ax, 4 */
+        static const uint8_t code_btr[] = {0x0F, 0xBA, 0xF0, 0x04};  /* btr ax, 4 */
+        static const uint8_t code_btc[] = {0x0F, 0xBA, 0xF9, 0x05};  /* btc cx, 5 */
         static const uint8_t code_mask[] = {0x0F, 0xBA, 0xE0, 0x13}; /* bt ax, 0x13 */
         setup(0x100, code_bt, sizeof code_bt);
         g_cpu.gpr[EXEC_AX] = 0x0008;
@@ -5792,8 +5790,8 @@ static void phase7_bitops(void) {
     /* 0F BA invalid /reg (outside 4..7) or REX.R: EXEC_ERR_UNSUPPORTED with
      * zero state change; missing imm8 returns EXEC_ERR_TRUNCATED. */
     {
-        static const uint8_t bad0[] = {0x0F, 0xBA, 0xC0, 0x03}; /* /0 */
-        static const uint8_t bad3[] = {0x0F, 0xBA, 0xD8, 0x03}; /* /3 */
+        static const uint8_t bad0[] = {0x0F, 0xBA, 0xC0, 0x03};          /* /0 */
+        static const uint8_t bad3[] = {0x0F, 0xBA, 0xD8, 0x03};          /* /3 */
         static const uint8_t bad_rex[] = {0x44, 0x0F, 0xBA, 0xE0, 0x03}; /* REX.R */
         static const uint8_t no_imm[] = {0x0F, 0xBA, 0xE0};
         setup(0x100, bad0, sizeof bad0);
@@ -5935,9 +5933,8 @@ static void phase7_bitops(void) {
                                  fl(EXEC_F_PF));
         CHECK(exec_step(&g_cpu) == EXEC_OK);
         CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1234);
-        CHECK_I64(g_cpu.flags,
-                  fl(EXEC_F_CF) | fl(EXEC_F_OF) | fl(EXEC_F_SF) | fl(EXEC_F_AF) | fl(EXEC_F_PF) |
-                      fl(EXEC_F_ZF));
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_OF) | fl(EXEC_F_SF) | fl(EXEC_F_AF) |
+                                   fl(EXEC_F_PF) | fl(EXEC_F_ZF));
         CHECK_I64(exec_cycle_count(&g_cpu), 1);
 
         setup(0x100, code_bsf, sizeof code_bsf);
@@ -6285,8 +6282,7 @@ static void phase7_exchange(void) {
                       ((uint64_t)g_mem[0x2003] << 24),
                   0);
         CHECK_I64(g_cpu.gpr[EXEC_CX], 0xFFFFFFFFu);
-        CHECK_I64(g_cpu.flags,
-                  fl(EXEC_F_CF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) | fl(EXEC_F_PF));
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) | fl(EXEC_F_PF));
         CHECK_I64(exec_cycle_count(&g_cpu), 9);
 
         static const uint8_t code64reg[] = {0x48, 0x0F, 0xC1, 0xD8};
@@ -6296,8 +6292,7 @@ static void phase7_exchange(void) {
         CHECK(exec_step(&g_cpu) == EXEC_OK);
         CHECK(g_cpu.gpr[EXEC_AX] == 0);
         CHECK(g_cpu.gpr[EXEC_BX] == 0xFFFFFFFFFFFFFFFFULL);
-        CHECK_I64(g_cpu.flags,
-                  fl(EXEC_F_CF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) | fl(EXEC_F_PF));
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) | fl(EXEC_F_PF));
 
         static const uint8_t code64mem[] = {0x48, 0x0F, 0xC1, 0x0B};
         setup_bits(64, 0x100, code64mem, sizeof code64mem);
@@ -6374,8 +6369,7 @@ static void phase7_exchange(void) {
         CHECK_I64(g_cpu.gpr[EXEC_BX], 0x1235); /* destination unchanged */
         CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1235); /* AX <- destination */
         /* 0x1234 - 0x1235 = 0xFFFF: CF=1, SF=1, PF=1 (0xFF), AF=1, OF=0. */
-        CHECK_I64(g_cpu.flags,
-                  fl(EXEC_F_CF) | fl(EXEC_F_SF) | fl(EXEC_F_PF) | fl(EXEC_F_AF));
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_SF) | fl(EXEC_F_PF) | fl(EXEC_F_AF));
 
         static const uint8_t code_degenerate[] = {0x0F, 0xB1, 0xD8};
         setup(0x100, code_degenerate, sizeof code_degenerate);
@@ -6417,8 +6411,7 @@ static void phase7_exchange(void) {
         CHECK_I64(g_cpu.gpr[EXEC_AX], 0x33333333);
         /* 0x11111111 - 0x33333333 = 0xDDDDDDDE: CF=1, SF=1, PF=1 (0xDE, 6
          * ones), AF=1 (low nibble 1-3 borrows), OF=0. */
-        CHECK_I64(g_cpu.flags,
-                  fl(EXEC_F_CF) | fl(EXEC_F_SF) | fl(EXEC_F_PF) | fl(EXEC_F_AF));
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_SF) | fl(EXEC_F_PF) | fl(EXEC_F_AF));
         CHECK_I64(exec_cycle_count(&g_cpu), 5);
     }
     /* CMPXCHG 64-bit: 48 0F B1 D8 (cmpxchg rax, rbx) and 48 0F B1 13
@@ -6546,8 +6539,7 @@ static void phase7_gate_case(const char *profile_name, int bits, const uint8_t *
     setup_bits(bits, 0x100, code, n);
     CHECK(p != NULL);
     g_cpu.profile = p;
-    g_cpu.gpr[EXEC_SP] =
-        bits == 16 ? 0xFFF8 : (bits == 32 ? 0xFFFFF000ULL : 0xFFFFFFFFFFFFF000ULL);
+    g_cpu.gpr[EXEC_SP] = bits == 16 ? 0xFFF8 : (bits == 32 ? 0xFFFFF000ULL : 0xFFFFFFFFFFFFF000ULL);
     g_cpu.gpr[EXEC_BP] = 0x1000;
     g_cpu.gpr[EXEC_AX] = 1;
     g_cpu.gpr[EXEC_BX] = 2;
@@ -6928,8 +6920,7 @@ static void phase8_lock(void) {
     {
         static const uint8_t lk[] = {0xF0, 0x0F, 0xBA, 0x3F, 0x05};
         static const uint8_t ul[] = {0x0F, 0xBA, 0x3F, 0x05};
-        phase8_lock_pair(16, lk, sizeof lk, ul, sizeof ul, 0x2000, 0, 0, wb20, sizeof wb20,
-                         0x2000);
+        phase8_lock_pair(16, lk, sizeof lk, ul, sizeof ul, 0x2000, 0, 0, wb20, sizeof wb20, 0x2000);
     }
     {
         static const uint8_t lk[] = {0xF0, 0x83, 0x07, 0x01};
@@ -7200,8 +7191,8 @@ static void phase8_cmpxchg(void) {
     /* ADR-0290 D3: CMPXCHG8B (0F C7 /1) and CMPXCHG16B (REX.W). SDM Vol.2
      * CMPXCHG8B/CMPXCHG16B; encodings verified 2026-12-29. */
     static const uint8_t init8[8] = {0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55};
-    uint16_t arith = (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) | fl(EXEC_F_SF) |
-                                fl(EXEC_F_OF));
+    uint16_t arith =
+        (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) | fl(EXEC_F_SF) | fl(EXEC_F_OF));
 
     /* 32-bit CMPXCHG8B equal (0F C7 0B = cmpxchg8b [ebx]): EDX:EAX match ->
      * ZF=1, ECX:EBX written (EBX is also the base 0x2000, so the low
@@ -7461,9 +7452,9 @@ static void phase8_rdrand(void) {
      * (CF=1, OF/SF/ZF/AF/PF=0) with the deterministic SplitMix64-style mix of
      * (snap_ip, insn_count, cycle_count, 0xC7, reg) masked to md.width.
      * Expected values computed from the ADR-0290 D4 rule 3 formula. */
-    uint16_t all_flags = (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) |
-                                    fl(EXEC_F_ZF) | fl(EXEC_F_SF) | fl(EXEC_F_TF) |
-                                    fl(EXEC_F_IF) | fl(EXEC_F_DF) | fl(EXEC_F_OF));
+    uint16_t all_flags =
+        (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_PF) | fl(EXEC_F_AF) | fl(EXEC_F_ZF) | fl(EXEC_F_SF) |
+                   fl(EXEC_F_TF) | fl(EXEC_F_IF) | fl(EXEC_F_DF) | fl(EXEC_F_OF));
     uint16_t after_flags =
         (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_TF) | fl(EXEC_F_IF) | fl(EXEC_F_DF));
 
@@ -7799,6 +7790,560 @@ static void phase8_profile_gating(void) {
     }
 }
 
+/* --- TC-484 / ADR-0291 Slice A: RDTSC, RDTSCP, RDPMC, PAUSE, UD2 ------- */
+
+static void phase9_timing(void) {
+    /* RDTSC (0F 31): returns pre-step cycle_count in EDX:EAX (SDM Vol.2 RDTSC). */
+    {
+        static const uint8_t code[] = {0x0F, 0x31, 0x90, 0x0F, 0x31};
+        setup_bits(32, 0x100, code, sizeof code);
+        g_cpu.flags = 0x0341;
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* pre-step cycle = 0 */
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0);
+        CHECK_I64(g_cpu.gpr[EXEC_DX], 0);
+        CHECK_I64(g_cpu.flags, 0x0341);
+        CHECK_I64(g_cpu.ip, 0x102);
+        CHECK_I64(exec_cycle_count(&g_cpu), 1);
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* NOP: cycle -> 2 */
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* pre-step cycle = 2 */
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 2);
+        CHECK_I64(g_cpu.gpr[EXEC_DX], 0);
+        CHECK_I64(exec_cycle_count(&g_cpu), 3);
+    }
+    /* 64-bit RDTSC preserves upper 32 bits of RAX/RDX (ADR-0291 D2 rule 1). */
+    {
+        static const uint8_t code[] = {0x48, 0x0F, 0x31}; /* REX.W ignored */
+        setup_bits(64, 0x100, code, sizeof code);
+        g_cpu.cycle_count = 0x123456789ABCDEF0ULL;
+        g_cpu.gpr[EXEC_AX] = 0xAAAA555500000000ULL;
+        g_cpu.gpr[EXEC_DX] = 0xBBBB666600000000ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0xAAAA55559ABCDEF0ULL);
+        CHECK(g_cpu.gpr[EXEC_DX] == 0xBBBB666612345678ULL);
+        CHECK_I64(g_cpu.ip, 0x103);
+    }
+    /* 16-bit RDTSC (0F 31). */
+    {
+        static const uint8_t code[] = {0x0F, 0x31};
+        setup(0x100, code, sizeof code);
+        g_cpu.cycle_count = 0x0000000200000005ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 5);
+        CHECK_I64(g_cpu.gpr[EXEC_DX], 2);
+        CHECK_I64(g_cpu.ip, 0x102);
+    }
+    /* RDTSCP (0F 01 F9): EDX:EAX = pre-step cycle_count, ECX = 0 (32-bit writes). */
+    {
+        static const uint8_t code[] = {0x0F, 0x01, 0xF9};
+        setup_bits(64, 0x100, code, sizeof code);
+        g_cpu.cycle_count = 0x0000000700000011ULL;
+        g_cpu.gpr[EXEC_AX] = 0x11110000FFFFFFFFULL;
+        g_cpu.gpr[EXEC_DX] = 0x22220000FFFFFFFFULL;
+        g_cpu.gpr[EXEC_CX] = 0x33330000DEADBEEFULL;
+        g_cpu.flags = 0x0246;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x1111000000000011ULL);
+        CHECK(g_cpu.gpr[EXEC_DX] == 0x2222000000000007ULL);
+        CHECK(g_cpu.gpr[EXEC_CX] == 0x3333000000000000ULL);
+        CHECK_I64(g_cpu.flags, 0x0246);
+        CHECK_I64(g_cpu.ip, 0x103);
+    }
+    /* RDPMC (0F 33): ECX=0 -> cycle_count, ECX=1 -> insn_count, else unsupported. */
+    {
+        static const uint8_t code[] = {0x0F, 0x33, 0x0F, 0x33, 0x0F, 0x33};
+        setup_bits(32, 0x100, code, sizeof code);
+        g_cpu.cycle_count = 0x0000000300000020ULL;
+        g_cpu.insn_count = 0x0000000100000009ULL;
+        g_cpu.gpr[EXEC_CX] = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x20);
+        CHECK_I64(g_cpu.gpr[EXEC_DX], 0x03);
+        g_cpu.gpr[EXEC_CX] = 1;
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* insn_count was incremented to 0x0A */
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x0A);
+        CHECK_I64(g_cpu.gpr[EXEC_DX], 0x01);
+        g_cpu.gpr[EXEC_CX] = 2;
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    /* PAUSE (F3 90): no-op hint in 16/32/64-bit; F2 90 and F3 41 90 rejected. */
+    {
+        static const uint8_t p[] = {0xF3, 0x90};
+        for (int b = 16; b <= 64; b *= 2) {
+            setup_bits(b, 0x100, p, sizeof p);
+            g_cpu.gpr[EXEC_AX] = 0x1234;
+            g_cpu.flags = 0x0341;
+            CHECK(exec_step(&g_cpu) == EXEC_OK);
+            CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1234);
+            CHECK_I64(g_cpu.flags, 0x0341);
+            CHECK_I64(g_cpu.ip, 0x102);
+            CHECK_I64(exec_insn_count(&g_cpu), 1);
+            CHECK_I64(exec_cycle_count(&g_cpu), 1);
+        }
+        static const uint8_t f3_rexw[] = {0xF3, 0x48, 0x90};
+        setup_bits(64, 0x100, f3_rexw, sizeof f3_rexw);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x103);
+
+        static const uint8_t f3_rexb[] = {0xF3, 0x41, 0x90}; /* XCHG r8d, eax + F3 */
+        setup_bits(64, 0x100, f3_rexb, sizeof f3_rexb);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+
+        static const uint8_t f0_pause[] = {0xF0, 0xF3, 0x90}; /* LOCK PAUSE rejected (AS169) */
+        setup_bits(32, 0x100, f0_pause, sizeof f0_pause);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+
+        static const uint8_t f0_rdtsc[] = {0xF0, 0x0F, 0x31}; /* LOCK RDTSC rejected (AS169) */
+        setup_bits(32, 0x100, f0_rdtsc, sizeof f0_rdtsc);
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    /* UD2 (0F 0B): flat EXEC_ERR_UD unchanged; segmented 16-bit vector 6 EXEC_ERR_FAULT. */
+    {
+        static const uint8_t ud2[] = {0x0F, 0x0B};
+        for (int b = 16; b <= 64; b *= 2) {
+            setup_bits(b, 0x100, ud2, sizeof ud2);
+            g_cpu.flags = 0x0341;
+            ExecCpu before = g_cpu;
+            CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+            CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        }
+        setup_seg(0x10100, ud2, sizeof ud2, 1);
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_cpu.flags = 0x0341;
+        /* IVT vector 6 at 0x0018 -> 3000:4000 */
+        g_seg_mem[0x0018] = 0x00;
+        g_seg_mem[0x0019] = 0x40;
+        g_seg_mem[0x001A] = 0x00;
+        g_seg_mem[0x001B] = 0x30;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+        CHECK_I64(g_cpu.seg[0], 0x3000);
+        CHECK_I64(g_cpu.ip, 0x4000);
+        CHECK_I64(g_cpu.gpr[EXEC_SP], 0xFFF2);
+        CHECK_I64(g_cpu.flags, 0x0041); /* IF/TF cleared */
+        CHECK_I64(exec_insn_count(&g_cpu), 0);
+        CHECK_I64(exec_cycle_count(&g_cpu), 0);
+        CHECK_I64(g_seg_mem[0x2FFF2], 0x00); /* pushed IP = 0x0100 */
+        CHECK_I64(g_seg_mem[0x2FFF3], 0x01);
+        CHECK_I64(g_seg_mem[0x2FFF4], 0x00); /* pushed CS = 0x1000 */
+        CHECK_I64(g_seg_mem[0x2FFF5], 0x10);
+        CHECK_I64(g_seg_mem[0x2FFF6], 0x41); /* pushed FLAGS = 0x0341 */
+        CHECK_I64(g_seg_mem[0x2FFF7], 0x03);
+    }
+}
+
+/* --- TC-484 / ADR-0291 Slice B: XGETBV, XSETBV, SYSENTER, SYSEXIT ------ */
+
+static void phase9_system(void) {
+    /* XGETBV (0F 01 D0): profile-derived XCR0; ECX != 0 unsupported. */
+    {
+        static const uint8_t xgetbv[] = {0x0F, 0x01, 0xD0};
+        setup_bits(64, 0x100, xgetbv, sizeof xgetbv);
+        g_cpu.gpr[EXEC_AX] = 0x55550000FFFFFFFFULL;
+        g_cpu.gpr[EXEC_DX] = 0x66660000FFFFFFFFULL;
+        g_cpu.gpr[EXEC_CX] = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* no profile -> 0xE7 */
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x55550000000000E7ULL);
+        CHECK(g_cpu.gpr[EXEC_DX] == 0x6666000000000000ULL);
+        CHECK_I64(g_cpu.ip, 0x103);
+
+        setup_bits(64, 0x100, xgetbv, sizeof xgetbv);
+        g_cpu.profile = cpu_lookup("sandybridge");
+        g_cpu.gpr[EXEC_CX] = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x07);
+        CHECK_I64(g_cpu.gpr[EXEC_DX], 0);
+
+        setup_bits(64, 0x100, xgetbv, sizeof xgetbv);
+        g_cpu.profile = cpu_lookup("icelake");
+        g_cpu.gpr[EXEC_CX] = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xE7);
+        CHECK_I64(g_cpu.gpr[EXEC_DX], 0);
+
+        setup_bits(32, 0x100, xgetbv, sizeof xgetbv);
+        g_cpu.gpr[EXEC_CX] = 1;
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    /* XSETBV (0F 01 D1): validated no-op; invalid ECX/value unsupported. */
+    {
+        static const uint8_t xsetbv[] = {0x0F, 0x01, 0xD1};
+        static const uint32_t good_vals[] = {0x01, 0x03, 0x07, 0xE7};
+        for (size_t i = 0; i < sizeof good_vals / sizeof good_vals[0]; i++) {
+            setup_bits(64, 0x100, xsetbv, sizeof xsetbv);
+            g_cpu.profile = cpu_lookup("icelake");
+            g_cpu.gpr[EXEC_CX] = 0;
+            g_cpu.gpr[EXEC_AX] = good_vals[i];
+            g_cpu.gpr[EXEC_DX] = 0;
+            CHECK(exec_step(&g_cpu) == EXEC_OK);
+            CHECK_I64(g_cpu.ip, 0x103);
+        }
+        /* sandybridge supports up to 0x07, rejects 0xE7. */
+        setup_bits(64, 0x100, xsetbv, sizeof xsetbv);
+        g_cpu.profile = cpu_lookup("sandybridge");
+        g_cpu.gpr[EXEC_CX] = 0;
+        g_cpu.gpr[EXEC_AX] = 0xE7;
+        g_cpu.gpr[EXEC_DX] = 0;
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+
+        /* Invalid XCR0 combinations and non-zero EDX/ECX. */
+        static const uint32_t bad_vals[] = {0x00, 0x02, 0x05, 0x08, 0x23, 0x100};
+        for (size_t i = 0; i < sizeof bad_vals / sizeof bad_vals[0]; i++) {
+            setup_bits(32, 0x100, xsetbv, sizeof xsetbv);
+            g_cpu.gpr[EXEC_CX] = 0;
+            g_cpu.gpr[EXEC_AX] = bad_vals[i];
+            g_cpu.gpr[EXEC_DX] = 0;
+            before = g_cpu;
+            CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+            CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        }
+        setup_bits(32, 0x100, xsetbv, sizeof xsetbv);
+        g_cpu.gpr[EXEC_CX] = 0;
+        g_cpu.gpr[EXEC_AX] = 0x07;
+        g_cpu.gpr[EXEC_DX] = 1; /* high bits outside mask */
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+
+        setup_bits(32, 0x100, xsetbv, sizeof xsetbv);
+        g_cpu.gpr[EXEC_CX] = 1;
+        g_cpu.gpr[EXEC_AX] = 0x07;
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+    /* SYSENTER (0F 34) / SYSEXIT (0F 35): EXEC_TRAP_SYSCALL in all modes. */
+    {
+        static const uint8_t ops[2][2] = {{0x0F, 0x34}, {0x0F, 0x35}};
+        for (int k = 0; k < 2; k++) {
+            for (int b = 16; b <= 64; b *= 2) {
+                setup_bits(b, 0x100, ops[k], 2);
+                TrapLog tl;
+                memset(&tl, 0, sizeof tl);
+                tl.ret = 1;
+                exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+                g_cpu.flags = 0x0341;
+                CHECK(exec_step(&g_cpu) == EXEC_OK);
+                CHECK_I64(tl.calls, 1);
+                CHECK_I64(tl.kind, EXEC_TRAP_SYSCALL);
+                CHECK_I64(tl.vector, 0);
+                CHECK_I64(g_cpu.ip, 0x102);
+                CHECK_I64(g_cpu.flags, 0x0341);
+
+                /* Without hook (or ret == 0) -> EXEC_ERR_UNSUPPORTED unchanged. */
+                setup_bits(b, 0x100, ops[k], 2);
+                ExecCpu before = g_cpu;
+                CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+                CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+            }
+        }
+    }
+    /* Other 0F 01 forms stay unsupported on every profile; missing ModRM -> TRUNCATED. */
+    {
+        static const uint8_t other01[][3] = {
+            {0x0F, 0x01, 0xC0}, /* ENCLV/other */
+            {0x0F, 0x01, 0xD8}, /* VMRUN/other */
+            {0x0F, 0x01, 0xF8}, /* SWAPGS */
+            {0x0F, 0x01, 0x00}  /* SGDT [eax] (mod != 3) */
+        };
+        const CpuDef *profs[] = {NULL, cpu_lookup("8086"), cpu_lookup("icelake")};
+        for (size_t p = 0; p < 3; p++) {
+            int bits = (profs[p] && strcmp(profs[p]->name, "8086") == 0) ? 16 : 32;
+            for (size_t i = 0; i < sizeof other01 / sizeof other01[0]; i++) {
+                setup_bits(bits, 0x100, other01[i], 3);
+                g_cpu.profile = profs[p];
+                ExecCpu before = g_cpu;
+                CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+                CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+            }
+            static const uint8_t trunc01[] = {0x0F, 0x01};
+            setup_bits(bits, 0x100, trunc01, sizeof trunc01);
+            g_cpu.profile = profs[p];
+            CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+        }
+        static const uint8_t f0_01[] = {0xF0, 0x0F, 0x01, 0xD0};
+        setup_bits(32, 0x100, f0_01, sizeof f0_01);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        static const uint8_t rexr_01[] = {0x44, 0x0F, 0x01, 0xD0};
+        setup_bits(64, 0x100, rexr_01, sizeof rexr_01);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        static const uint8_t rexb_01[] = {0x41, 0x0F, 0x01, 0xD0};
+        setup_bits(64, 0x100, rexb_01, sizeof rexb_01);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    }
+}
+
+/* --- TC-484 / ADR-0291 Slice C: FXSAVE / FXRSTOR ----------------------- */
+
+static void phase9_fxsr(void) {
+    /* 32-bit FXSAVE [ebx] (0F AE 03) writes exact canonical 512-byte image. */
+    {
+        static const uint8_t code[] = {0x0F, 0xAE, 0x03};
+        setup_bits(32, 0x100, code, sizeof code);
+        g_cpu.gpr[EXEC_BX] = 0x2000;
+        g_cpu.flags = 0x0341;
+        ExecWriteLog wl;
+        memset(&wl, 0, sizeof wl);
+        exec_set_mem_write_cb(&g_cpu, exec_write_log_cb, &wl);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x103);
+        CHECK_I64(g_cpu.flags, 0x0341);
+        CHECK_I64(exec_cycle_count(&g_cpu), 513); /* 1 + 512 */
+        CHECK_I64(wl.n, 7);                       /* 7 non-zero bytes changed from 0 */
+        for (size_t i = 0; i < 512; i++) {
+            uint8_t want = 0;
+            if (i == 0) {
+                want = 0x7F;
+            } else if (i == 1) {
+                want = 0x03;
+            } else if (i == 4) {
+                want = 0xFF;
+            } else if (i == 24) {
+                want = 0x80;
+            } else if (i == 25) {
+                want = 0x1F;
+            } else if (i == 28 || i == 29) {
+                want = 0xFF;
+            }
+            CHECK_I64(g_mem[0x2000 + i], want);
+        }
+    }
+    /* 64-bit FXSAVE64 [rbx] (48 0F AE 03) and FXRSTOR64 [rbx] (48 0F AE 0B). */
+    {
+        static const uint8_t code[] = {0x48, 0x0F, 0xAE, 0x03, 0x48, 0x0F, 0xAE, 0x0B};
+        setup_bits(64, 0x100, code, sizeof code);
+        g_cpu.gpr[EXEC_BX] = 0x3000;
+        memset(&g_mem[0x3000], 0xAA, 512);
+        CHECK(exec_step(&g_cpu) == EXEC_OK); /* FXSAVE64 overwrites all 512 bytes */
+        CHECK_I64(g_mem[0x3000], 0x7F);
+        CHECK_I64(g_mem[0x3001], 0x03);
+        CHECK_I64(g_mem[0x3002], 0x00);
+        CHECK_I64(g_mem[0x3004], 0xFF);
+        CHECK_I64(g_mem[0x3018], 0x80);
+        CHECK_I64(g_mem[0x3019], 0x1F);
+        CHECK_I64(g_mem[0x301C], 0xFF);
+        CHECK_I64(g_mem[0x301D], 0xFF);
+        CHECK_I64(g_mem[0x31FF], 0x00);
+        CHECK_I64(exec_cycle_count(&g_cpu), 513);
+
+        /* FXRSTOR64 reads 512 bytes (even all-zero), no state change. */
+        memset(&g_mem[0x3000], 0, 512);
+        g_cpu.flags = 0x0246;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x108);
+        CHECK_I64(g_cpu.flags, 0x0246);
+        CHECK_I64(exec_cycle_count(&g_cpu), 1026);
+    }
+    /* Bounds crossing mem_size -> EXEC_ERR_MEM_RANGE with full rollback & 0 callbacks. */
+    {
+        static const uint8_t fxsave[] = {0x0F, 0xAE, 0x03};
+        setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, fxsave, sizeof fxsave);
+        g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE - 256; /* crosses 64 KiB boundary */
+        memset(&g_mem[EXEC_MEM_SIZE - 256], 0x5A, 256);
+        ExecWriteLog wl;
+        memset(&wl, 0, sizeof wl);
+        exec_set_mem_write_cb(&g_cpu, exec_write_log_cb, &wl);
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+        CHECK_I64(wl.n, 0);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        CHECK_I64(g_mem[EXEC_MEM_SIZE - 256], 0x5A);
+
+        static const uint8_t fxrstor[] = {0x0F, 0xAE, 0x0B};
+        setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, fxrstor, sizeof fxrstor);
+        g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE - 256;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    }
+    /* Segmented 16-bit FXSAVE [bx] (0F AE 07) wraps 16-bit offset cleanly. */
+    {
+        static const uint8_t fxsave16[] = {0x0F, 0xAE, 0x07};
+        setup_seg(0x10100, fxsave16, sizeof fxsave16, 1);
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[1] = 0x2000;       /* DS */
+        g_cpu.gpr[EXEC_BX] = 0xFFE0; /* wraps at 0xFFFF -> 0x0000 */
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_seg_mem[0x2FFE0], 0x7F);
+        CHECK_I64(g_seg_mem[0x2FFE1], 0x03);
+        CHECK_I64(g_seg_mem[0x2FFE4], 0xFF);
+        CHECK_I64(g_seg_mem[0x2FFF8], 0x80);
+        CHECK_I64(g_seg_mem[0x2FFF9], 0x1F);
+        CHECK_I64(g_seg_mem[0x2FFFC], 0xFF);
+        CHECK_I64(g_seg_mem[0x2FFFD], 0xFF);
+        CHECK_I64(exec_cycle_count(&g_cpu), 513);
+    }
+    /* Register operand rejected after gate; other 0F AE forms rejected before gate. */
+    {
+        static const uint8_t reg_op[] = {0x0F, 0xAE, 0xC0}; /* mod=3, /0 */
+        setup_bits(32, 0x100, reg_op, sizeof reg_op);
+        g_cpu.profile = cpu_lookup("pentium2");
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+
+        setup_bits(32, 0x100, reg_op, sizeof reg_op);
+        g_cpu.profile = cpu_lookup("pentium4"); /* lacks fxsr -> #UD before mod==3 check */
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+        static const uint8_t other_ae[][3] = {
+            {0x0F, 0xAE, 0x13}, /* LDMXCSR /2 */
+            {0x0F, 0xAE, 0x1B}, /* STMXCSR /3 */
+            {0x0F, 0xAE, 0xE8}, /* LFENCE /5 */
+            {0x0F, 0xAE, 0xF0}, /* MFENCE /6 */
+            {0x0F, 0xAE, 0xF8}, /* SFENCE /7 */
+            {0x0F, 0xAE, 0x3B}  /* CLFLUSH /7 mem */
+        };
+        const CpuDef *profs[] = {NULL, cpu_lookup("8086"), cpu_lookup("pentium2")};
+        for (size_t p = 0; p < 3; p++) {
+            int bits = (profs[p] && strcmp(profs[p]->name, "8086") == 0) ? 16 : 32;
+            for (size_t i = 0; i < sizeof other_ae / sizeof other_ae[0]; i++) {
+                setup_bits(bits, 0x100, other_ae[i], 3);
+                g_cpu.profile = profs[p];
+                CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+            }
+            static const uint8_t trunc_ae[] = {0x0F, 0xAE};
+            setup_bits(bits, 0x100, trunc_ae, sizeof trunc_ae);
+            g_cpu.profile = profs[p];
+            CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+        }
+        static const uint8_t rexr_ae[] = {0x44, 0x0F, 0xAE, 0x03};
+        setup_bits(64, 0x100, rexr_ae, sizeof rexr_ae);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        static const uint8_t f0_ae[] = {0xF0, 0x0F, 0xAE, 0x03};
+        setup_bits(32, 0x100, f0_ae, sizeof f0_ae);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    }
+}
+
+/* --- TC-484 / ADR-0291 Profile Gating Matrix --------------------------- */
+
+static void phase9_profile_gating(void) {
+    /* Table mirrors ADR-0291 D5 rule 3 across CPU models (16-bit mode so every
+     * profile passes the mode-baseline gate). */
+    static const struct {
+        const char *prof;
+        int rdtsc;
+        int rdtscp;
+        int rdpmc;
+        int pause;
+        int xgetbv;
+        int sysenter;
+        int fxsave;
+    } cases[] = {
+        {"8086", 0, 0, 0, 0, 0, 0, 0},     {"386dx", 0, 0, 0, 0, 0, 0, 0},
+        {"486dx", 0, 0, 0, 0, 0, 0, 0},    {"k5", 1, 0, 0, 0, 0, 0, 0},
+        {"pentium", 1, 0, 1, 0, 0, 1, 0},  {"pentium2", 1, 0, 1, 0, 0, 1, 1},
+        {"pentium3", 1, 0, 1, 0, 0, 1, 0}, {"pentium4", 1, 0, 1, 1, 0, 1, 0},
+        {"athlon", 1, 0, 1, 0, 0, 1, 1},   {"sandybridge", 1, 1, 1, 1, 1, 1, 0},
+        {"icelake", 1, 1, 1, 1, 1, 1, 0},  {NULL, 1, 1, 1, 1, 1, 1, 1},
+    };
+    static const uint8_t b_rdtsc[] = {0x0F, 0x31};
+    static const uint8_t b_rdtscp[] = {0x0F, 0x01, 0xF9};
+    static const uint8_t b_rdpmc[] = {0x0F, 0x33};
+    static const uint8_t b_pause[] = {0xF3, 0x90};
+    static const uint8_t b_xgetbv[] = {0x0F, 0x01, 0xD0};
+    static const uint8_t b_sysenter[] = {0x0F, 0x34};
+    static const uint8_t b_fxsave[] = {0x0F, 0xAE, 0x07};
+    static const uint8_t b_ud2[] = {0x0F, 0x0B};
+
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const CpuDef *prof = cases[i].prof ? cpu_lookup(cases[i].prof) : NULL;
+        CHECK(cases[i].prof == NULL || prof != NULL);
+
+        setup(0x100, b_rdtsc, sizeof b_rdtsc);
+        g_cpu.profile = prof;
+        CHECK(exec_step(&g_cpu) == (cases[i].rdtsc ? EXEC_OK : EXEC_ERR_UD));
+
+        setup(0x100, b_rdtscp, sizeof b_rdtscp);
+        g_cpu.profile = prof;
+        CHECK(exec_step(&g_cpu) == (cases[i].rdtscp ? EXEC_OK : EXEC_ERR_UD));
+
+        setup(0x100, b_rdpmc, sizeof b_rdpmc);
+        g_cpu.profile = prof;
+        g_cpu.gpr[EXEC_CX] = 0;
+        CHECK(exec_step(&g_cpu) == (cases[i].rdpmc ? EXEC_OK : EXEC_ERR_UD));
+
+        setup(0x100, b_pause, sizeof b_pause);
+        g_cpu.profile = prof;
+        CHECK(exec_step(&g_cpu) == (cases[i].pause ? EXEC_OK : EXEC_ERR_UD));
+
+        setup(0x100, b_xgetbv, sizeof b_xgetbv);
+        g_cpu.profile = prof;
+        g_cpu.gpr[EXEC_CX] = 0;
+        CHECK(exec_step(&g_cpu) == (cases[i].xgetbv ? EXEC_OK : EXEC_ERR_UD));
+
+        setup(0x100, b_sysenter, sizeof b_sysenter);
+        g_cpu.profile = prof;
+        TrapLog tl;
+        memset(&tl, 0, sizeof tl);
+        tl.ret = 1;
+        exec_set_trap_cb(&g_cpu, trap_stub, &tl);
+        CHECK(exec_step(&g_cpu) == (cases[i].sysenter ? EXEC_OK : EXEC_ERR_UD));
+
+        setup(0x100, b_fxsave, sizeof b_fxsave);
+        g_cpu.profile = prof;
+        g_cpu.gpr[EXEC_BX] = 0x2000;
+        CHECK(exec_step(&g_cpu) == (cases[i].fxsave ? EXEC_OK : EXEC_ERR_UD));
+
+        setup(0x100, b_ud2, sizeof b_ud2);
+        g_cpu.profile = prof;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    }
+
+    /* Segmented 16-bit vector-6 delivery on gated forms (RDTSC on 486dx, PAUSE on pentium3). */
+    {
+        static const uint8_t rdtsc[] = {0x0F, 0x31};
+        setup_seg(0x10100, rdtsc, sizeof rdtsc, 1);
+        g_cpu.profile = cpu_lookup("486dx");
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_seg_mem[0x0018] = 0x00;
+        g_seg_mem[0x0019] = 0x50;
+        g_seg_mem[0x001A] = 0x00;
+        g_seg_mem[0x001B] = 0x30;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+        CHECK_I64(g_cpu.seg[0], 0x3000);
+        CHECK_I64(g_cpu.ip, 0x5000);
+        CHECK_I64(exec_insn_count(&g_cpu), 0);
+
+        static const uint8_t pause[] = {0xF3, 0x90};
+        setup_seg(0x10100, pause, sizeof pause, 1);
+        g_cpu.profile = cpu_lookup("pentium3");
+        g_cpu.seg[0] = 0x1000;
+        g_cpu.seg[3] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0xFFF8;
+        g_seg_mem[0x0018] = 0x34;
+        g_seg_mem[0x0019] = 0x12;
+        g_seg_mem[0x001A] = 0x00;
+        g_seg_mem[0x001B] = 0x40;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+        CHECK_I64(g_cpu.seg[0], 0x4000);
+        CHECK_I64(g_cpu.ip, 0x1234);
+    }
+
+    /* Gate fires before memory bounds check on FXSAVE (pentium4 -> #UD, pentium2 -> MEM_RANGE). */
+    {
+        static const uint8_t fxsave[] = {0x0F, 0xAE, 0x03};
+        setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, fxsave, sizeof fxsave);
+        g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE - 256;
+        g_cpu.profile = cpu_lookup("pentium4");
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+        g_cpu.profile = cpu_lookup("pentium2");
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -7852,6 +8397,10 @@ static void run_tests(void) {
     phase8_cmpxchg();
     phase8_rdrand();
     phase8_profile_gating();
+    phase9_timing();
+    phase9_system();
+    phase9_fxsr();
+    phase9_profile_gating();
 }
 
 TEST_MAIN()
