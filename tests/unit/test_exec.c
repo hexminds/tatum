@@ -8981,6 +8981,186 @@ static void phase11_profile_gating(void) {
     CHECK(exec_step(&g_cpu) == EXEC_OK);
 }
 
+static void phase12_hints(void) {
+    static const uint8_t endbr64[] = {0xF3, 0x0F, 0x1E, 0xFA};
+    static const uint8_t endbr32[] = {0xF3, 0x0F, 0x1E, 0xFB};
+    static const uint8_t serialize[] = {0x0F, 0x01, 0xE8};
+    static const uint8_t endbr64_nof3[] = {0x0F, 0x1E, 0xFA};
+    static const uint8_t endbr_bad[] = {0xF3, 0x0F, 0x1E, 0xFC};
+    static const uint8_t lock_endbr64[] = {0xF0, 0xF3, 0x0F, 0x1E, 0xFA};
+    static const uint8_t lock_serialize[] = {0xF0, 0x0F, 0x01, 0xE8};
+    uint16_t f0 = 0x0CD5u;
+
+    /* ENDBR64 / ENDBR32 / SERIALIZE are deterministic no-ops. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr64, sizeof endbr64);
+    g_cpu.flags = f0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.flags == f0);
+    CHECK(g_cpu.ip == 0x104);
+    CHECK(g_cpu.cycle_count == 1);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, endbr32, sizeof endbr32);
+    g_cpu.flags = f0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.flags == f0);
+    CHECK(g_cpu.ip == 0x104);
+    CHECK(g_cpu.cycle_count == 1);
+
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, endbr64, sizeof endbr64);
+    g_cpu.flags = f0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.flags == f0);
+    CHECK(g_cpu.ip == 0x104);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, serialize, sizeof serialize);
+    g_cpu.flags = f0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.flags == f0);
+    CHECK(g_cpu.ip == 0x103);
+    CHECK(g_cpu.cycle_count == 1);
+
+    /* Negative cases: missing F3, invalid sub-opcode, LOCK prefix. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr64_nof3, sizeof endbr64_nof3);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr_bad, sizeof endbr_bad);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, lock_endbr64, sizeof lock_endbr64);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, lock_serialize, sizeof lock_serialize);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase12_rdpid(void) {
+    static const uint8_t rdpid_eax[] = {0xF3, 0x0F, 0xC7, 0xF8};       /* rdpid eax/rax */
+    static const uint8_t rdpid_r12[] = {0xF3, 0x41, 0x0F, 0xC7, 0xFC}; /* rdpid r12 */
+    static const uint8_t rdpid_mem[] = {0xF3, 0x0F, 0xC7, 0x3B};       /* mod!=3 */
+    static const uint8_t f3_cx8[] = {0xF3, 0x0F, 0xC7, 0x0B};          /* F3 0F C7 /1 */
+    static const uint8_t f3_rdrand[] = {0xF3, 0x0F, 0xC7, 0xF0};       /* F3 0F C7 /6 */
+    static const uint8_t lock_rdpid[] = {0xF0, 0xF3, 0x0F, 0xC7, 0xF8};
+    uint16_t f0 = 0x0CD5u;
+
+    /* 32-bit mode clears low 32 bits of EAX (reg_set(..., 4, 0) keeps upper 32 bits). */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, rdpid_eax, sizeof rdpid_eax);
+    g_cpu.gpr[EXEC_AX] = 0x123456789ABCDEF0ULL;
+    g_cpu.flags = f0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x1234567800000000ULL);
+    CHECK(g_cpu.flags == f0);
+    CHECK(g_cpu.ip == 0x104);
+
+    /* 64-bit mode writes 0 to full 64-bit RAX and R12. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdpid_eax, sizeof rdpid_eax);
+    g_cpu.gpr[EXEC_AX] = 0xDEADBEEFCAFEBABEULL;
+    g_cpu.flags = f0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0ULL);
+    CHECK(g_cpu.flags == f0);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdpid_r12, sizeof rdpid_r12);
+    g_cpu.gpr[12] = 0x0123456789ABCDEFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[12] == 0ULL);
+
+    /* Negative cases: 16-bit mode, memory operand, /1, /6, LOCK. */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, rdpid_eax, sizeof rdpid_eax);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdpid_mem, sizeof rdpid_mem);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, f3_cx8, sizeof f3_cx8);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, f3_rdrand, sizeof f3_rdrand);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, lock_rdpid, sizeof lock_rdpid);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase12_prefetch(void) {
+    static const uint8_t p_nta[] = {0x0F, 0x18, 0x03}; /* prefetchnta [ebx] */
+    static const uint8_t p_t0[] = {0x0F, 0x18, 0x0B};  /* prefetcht0 [ebx] */
+    static const uint8_t p_t1[] = {0x0F, 0x18, 0x13};  /* prefetcht1 [ebx] */
+    static const uint8_t p_t2[] = {0x0F, 0x18, 0x1B};  /* prefetcht2 [ebx] */
+    static const uint8_t p_w[] = {0x0F, 0x0D, 0x0B};   /* prefetchw [ebx] */
+    static const uint8_t p_wt1[] = {0x0F, 0x0D, 0x13}; /* prefetchwt1 [ebx] */
+    static const uint8_t p_reg[] = {0x0F, 0x18, 0xC0}; /* mod=3 invalid */
+    static const uint8_t p_bad[] = {0x0F, 0x18, 0x23}; /* /4 invalid */
+    static const uint8_t pw_bad[] = {0x0F, 0x0D, 0x03}; /* /0 invalid */
+    static const uint8_t lock_pw[] = {0xF0, 0x0F, 0x0D, 0x0B};
+    const uint8_t *cases[] = {p_nta, p_t0, p_t1, p_t2, p_w, p_wt1};
+    uint16_t f0 = 0x0CD5u;
+    size_t i;
+
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, cases[i], 3);
+        g_cpu.gpr[EXEC_BX] = 0x500;
+        g_cpu.flags = f0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.flags == f0);
+        CHECK(g_cpu.ip == 0x103);
+        CHECK(g_cpu.cycle_count == 1);
+
+        setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, cases[i], 3);
+        g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    }
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, p_reg, sizeof p_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, p_bad, sizeof p_bad);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, pw_bad, sizeof pw_bad);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, lock_pw, sizeof lock_pw);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase12_profile_gating(void) {
+    static const uint8_t endbr64[] = {0xF3, 0x0F, 0x1E, 0xFA};
+    static const uint8_t serialize[] = {0x0F, 0x01, 0xE8};
+    static const uint8_t rdpid[] = {0xF3, 0x0F, 0xC7, 0xF8};
+    static const uint8_t p_t0[] = {0x0F, 0x18, 0x0B};
+    static const uint8_t p_w[] = {0x0F, 0x0D, 0x0B};
+    static const uint8_t p_wt1[] = {0x0F, 0x0D, 0x13};
+
+    /* broadwell lacks cet, serialize, rdpid, prefetchwt1; has sse and prefetchw. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, endbr64, sizeof endbr64);
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, serialize, sizeof serialize);
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdpid, sizeof rdpid);
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, p_wt1, sizeof p_wt1);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, p_w, sizeof p_w);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* knl has prefetchwt1, prefetchw, and sse. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, p_wt1, sizeof p_wt1);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("knl");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* k5 lacks SSE; pentium3 has SSE but lacks prefetchw. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, p_t0, sizeof p_t0);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("k5");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, p_t0, sizeof p_t0);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("pentium3");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, p_w, sizeof p_w);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("pentium3");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -9046,6 +9226,10 @@ static void run_tests(void) {
     phase11_crc32();
     phase11_adx();
     phase11_profile_gating();
+    phase12_hints();
+    phase12_rdpid();
+    phase12_prefetch();
+    phase12_profile_gating();
 }
 
 TEST_MAIN()

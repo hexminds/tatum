@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.20
+version: 0.21
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -37,7 +37,7 @@ TC-482（ADR-0289）在同一引擎上增加嵌入 Phase 7 能力：386 条件�
 
 TC-483（ADR-0290）在同一引擎上增加嵌入 Phase 8 能力：在既有白名单的可锁定内存形式上接受 `F0` LOCK 前缀（单线程排序提示，结果与无锁形式一致；非可锁定操作码或寄存器目的返回 `EXEC_ERR_UNSUPPORTED`），`CMPXCHG8B`/`CMPXCHG16B`（`0F C7 /1`），带由既有计数器/IP 推导的确定性数值与总是成功标志的 `RDRAND`/`RDSEED`（`0F C7 /6`、`/7`），以及按指令 CPU 配置门控（`cx8`/`cx16`/`rdrand`/`rdseed`）与 ModRM 优先的 `0F C7` 分派（§2.11、§6.9）。
 
-TC-484（ADR-0291）在同一引擎上增加嵌入 Phase 9 能力：确定性计时计数器（`RDTSC` `0F 31`、`RDTSCP` `0F 01 F9`、`RDPMC` `0F 33`）、提示与未定义指令形式（`PAUSE` `F3 90`、`UD2` `0F 0B`）、扩展控制寄存器（`XGETBV` `0F 01 D0`、`XSETBV` `0F 01 D1`）、传统系统入口（`SYSENTER` `0F 34`、`SYSEXIT` `0F 35` 全模式走 `EXEC_TRAP_SYSCALL`）、规范 512 字节 `FXSAVE`/`FXRSTOR`（`0F AE /0`、`/1`），以及按指令 CPU 配置门控（`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`）与 ModRM 优先的 `0F 01`/`0F AE` 分派（§2.12、§6.10）。
+TC-484（ADR-0291）在同一引擎上增加嵌入 Phase 9 能力：确定性计时计数器（`RDTSC` `0F 31`、`RDTSCP` `0F 01 F9`、`RDPMC` `0F 33`）、提示与未定义指令形式（`PAUSE` `F3 90`、`UD2` `0F 0B`）、扩展控制寄存器（`XGETBV` `0F 01 D0`、`XSETBV` `0F 01 D1`）、传统系统入口（`SYSENTER` `0F 34`、`SYSEXIT` `0F 35` 全模式走 `EXEC_TRAP_SYSCALL`）、规范 512 字节 `FXSAVE`/`FXRSTOR`（`0F AE /0`、`/1`），以及按指令 CPU 配置门控（`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`）与 ModRM 优先的 `0F 01`/`0F AE` 分派（§2.12、§6.10）。TC-488（ADR-0292）增加 Phase 10：`0F AE` 组 `LFENCE`/`MFENCE`/`SFENCE`/`CLFLUSH`/`LDMXCSR`/`STMXCSR`、`F3 0F` 位操作 `POPCNT`/`TZCNT`/`LZCNT` 与 `MOVBE`（`0F 38 F0/F1`）。TC-489（ADR-0293）增加 Phase 11：`CLFLUSHOPT`/`CLWB`（`66 0F AE /7`、`/6`）、`CRC32`（`F2 0F 38 F0/F1`）与 `ADCX`/`ADOX`（`66/F3 0F 38 F6`）。TC-490（ADR-0294）增加 Phase 12：`ENDBR64`/`ENDBR32`（`F3 0F 1E FA/FB`，`cet`）、`SERIALIZE`（`0F 01 E8`，`serialize`）、`RDPID`（`F3 0F C7 /7`，确定性返回 `0`，`rdpid`），以及带 1 字节越界检查的 `PREFETCHNTA`/`T0`/`T1`/`T2`/`PREFETCHW`/`PREFETCHWT1`（`0F 18 /0..3`、`0F 0D /1..2`，`sse`/`prefetchw`/`prefetchwt1`）。
 
 ### 1.2 明确不做
 

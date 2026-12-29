@@ -1,7 +1,7 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.20
+version: 0.21
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-29
@@ -37,7 +37,7 @@ TC-482 (ADR-0289) adds the Phase 7 embedding features on the same engine: the 38
 
 TC-483 (ADR-0290) adds the Phase 8 embedding features on the same engine: the `F0` LOCK prefix accepted on the lockable memory forms already in the whitelist (single-threaded ordering hint with identical results, `EXEC_ERR_UNSUPPORTED` on non-lockable opcodes or register destinations), `CMPXCHG8B`/`CMPXCHG16B` (`0F C7 /1`), `RDRAND`/`RDSEED` (`0F C7 /6`, `/7`) with deterministic values derived from existing counters/IP and always-succeeding flags, and per-instruction CPU profile gating (`cx8`/`cx16`/`rdrand`/`rdseed`) with ModRM-first `0F C7` dispatch (§2.11, §6.9).
 
-TC-484 (ADR-0291) adds the Phase 9 embedding features on the same engine: deterministic timing counters (`RDTSC` `0F 31`, `RDTSCP` `0F 01 F9`, `RDPMC` `0F 33`), hint and undefined-instruction forms (`PAUSE` `F3 90`, `UD2` `0F 0B`), extended control registers (`XGETBV` `0F 01 D0`, `XSETBV` `0F 01 D1`), legacy system entry (`SYSENTER` `0F 34`, `SYSEXIT` `0F 35` via `EXEC_TRAP_SYSCALL` in all modes), canonical 512-byte `FXSAVE`/`FXRSTOR` (`0F AE /0`, `/1`), and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) with ModRM-first `0F 01`/`0F AE` dispatch (§2.12, §6.10). TC-488 (ADR-0292) adds Phase 10: the remaining core `0F AE` members (`LFENCE`/`MFENCE`/`SFENCE`/`CLFLUSH` gated on `sse2`, `LDMXCSR`/`STMXCSR` gated on `sse` with canonical `0x00001F80`), `F3 0F` bit-manipulation instructions (`POPCNT` `B8`, `TZCNT` `BC`, `LZCNT` `BD`), and `MOVBE` (`0F 38 F0/F1`) (§6.11). TC-489 (ADR-0293) adds Phase 11: `CLFLUSHOPT`/`CLWB` (`66 0F AE /7`, `/6`, gated on `sse2`), `CRC32` (`F2 0F 38 F0/F1`, Castagnoli `0x82F63B78`, gated on `sse42`), and `ADCX`/`ADOX` (`66/F3 0F 38 F6`, `CF`/`OF` only, gated on `adx`) (§6.12).
+TC-484 (ADR-0291) adds the Phase 9 embedding features on the same engine: deterministic timing counters (`RDTSC` `0F 31`, `RDTSCP` `0F 01 F9`, `RDPMC` `0F 33`), hint and undefined-instruction forms (`PAUSE` `F3 90`, `UD2` `0F 0B`), extended control registers (`XGETBV` `0F 01 D0`, `XSETBV` `0F 01 D1`), legacy system entry (`SYSENTER` `0F 34`, `SYSEXIT` `0F 35` via `EXEC_TRAP_SYSCALL` in all modes), canonical 512-byte `FXSAVE`/`FXRSTOR` (`0F AE /0`, `/1`), and per-instruction CPU profile gating (`i586`/`rdtscp`/`i686`/`sse2`/`i386`/`xsave`/`fxsr`) with ModRM-first `0F 01`/`0F AE` dispatch (§2.12, §6.10). TC-488 (ADR-0292) adds Phase 10: the remaining core `0F AE` members (`LFENCE`/`MFENCE`/`SFENCE`/`CLFLUSH` gated on `sse2`, `LDMXCSR`/`STMXCSR` gated on `sse` with canonical `0x00001F80`), `F3 0F` bit-manipulation instructions (`POPCNT` `B8`, `TZCNT` `BC`, `LZCNT` `BD`), and `MOVBE` (`0F 38 F0/F1`) (§6.11). TC-489 (ADR-0293) adds Phase 11: `CLFLUSHOPT`/`CLWB` (`66 0F AE /7`, `/6`, gated on `sse2`), `CRC32` (`F2 0F 38 F0/F1`, Castagnoli `0x82F63B78`, gated on `sse42`), and `ADCX`/`ADOX` (`66/F3 0F 38 F6`, `CF`/`OF` only, gated on `adx`) (§6.12). TC-490 (ADR-0294) adds Phase 12: `ENDBR64`/`ENDBR32` (`F3 0F 1E FA/FB`, gated on `cet`), `SERIALIZE` (`0F 01 E8`, gated on `serialize`), `RDPID` (`F3 0F C7 /7`, returning deterministic `0`, gated on `rdpid`), and bounds-checked `PREFETCHNTA`/`T0`/`T1`/`T2`/`PREFETCHW`/`PREFETCHWT1` (`0F 18 /0..3`, `0F 0D /1..2`, gated on `sse`/`prefetchw`/`prefetchwt1`).
 
 ### 1.2 Explicit non-goals
 

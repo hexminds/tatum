@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 488 张：Done 488。
+> 收录 489 张：Done 489。
 
 ## By Status
 
-### Done（488）
+### Done（489）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -498,3 +498,4 @@
 | TC-487 | Fix BUG-079: exec.c decode_modrm misses disp32 for SIB mod=0, base=5 | L0 | 2026-12-29 | [TC-487-bug079-exec-sib-mod0-base5-disp32.md](TC-487-bug079-exec-sib-mod0-base5-disp32.md) |
 | TC-488 | Headless C11 embedding API Phase 10 (0F AE fences/cache/MXCSR and POPCNT/TZCNT/LZCNT/MOVBE with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-488-headless-c11-embedding-api-phase10.md](TC-488-headless-c11-embedding-api-phase10.md) |
 | TC-489 | Headless C11 embedding API Phase 11 (CLFLUSHOPT/CLWB, CRC32, ADCX/ADOX with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-489-headless-c11-embedding-api-phase11.md](TC-489-headless-c11-embedding-api-phase11.md) |
+| TC-490 | Headless C11 embedding API Phase 12 (ENDBR32/64, SERIALIZE, RDPID and PREFETCH hints with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-490-headless-c11-embedding-api-phase12.md](TC-490-headless-c11-embedding-api-phase12.md) |

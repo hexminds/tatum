@@ -3182,6 +3182,40 @@ static void cpu_phase11_public_contract(void) {
     }
 }
 
+static void cpu_phase12_public_contract(void) {
+    TatumEmbedCpuConfig cfg;
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 64;
+    cfg.org = 0x100;
+    cfg.mem_size = 0x10000;
+    cfg.cpu_profile = NULL; /* all features enabled */
+    TatumEmbedCpu *cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    if (cpu) {
+        static const uint8_t code[] = {
+            0xF3, 0x0F, 0x1E, 0xFA, /* endbr64 */
+            0x0F, 0x01, 0xE8,       /* serialize */
+            0xF3, 0x0F, 0xC7, 0xF8, /* rdpid rax */
+            0x0F, 0x18, 0x0B,       /* prefetcht0 [rbx] */
+            0x0F, 0x0D, 0x0B,       /* prefetchw [rbx] */
+            0x0F, 0x0D, 0x13        /* prefetchwt1 [rbx] */
+        };
+        uint64_t val = 0;
+        CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+        CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x2000), 0);
+        CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_AX, 0, 0xDEADBEEFULL), 0);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* endbr64 */
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* serialize */
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* rdpid */
+        CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+        CHECK_I64((int64_t)val, 0);
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* prefetcht0 */
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* prefetchw */
+        CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* prefetchwt1 */
+        tatum_embed_cpu_free(cpu);
+    }
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3208,6 +3242,7 @@ static void run_tests(void) {
     cpu_sib_mod0_base5_disp32_regression();
     cpu_phase10_public_contract();
     cpu_phase11_public_contract();
+    cpu_phase12_public_contract();
 }
 
 TEST_MAIN()

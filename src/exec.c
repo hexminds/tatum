@@ -2682,10 +2682,11 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED; /* non-lockable 0F opcode (ADR-0290 D2) */
             goto done;
         }
-        if (md.rep != 0 &&
-            !((md.rep == 1 && (cc == 0xB8 || cc == 0xBC || cc == 0xBD || cc == 0x38)) ||
-              (md.rep == 2 && cc == 0x38))) {
-            r = EXEC_ERR_UNSUPPORTED; /* F3/F2 0F only for Phase 10/11 opcodes (ADR-0292/0293) */
+        if (md.rep != 0 && !((md.rep == 1 && (cc == 0xB8 || cc == 0xBC || cc == 0xBD ||
+                                              cc == 0x38 || cc == 0x1E || cc == 0xC7)) ||
+                             (md.rep == 2 && cc == 0x38))) {
+            r = EXEC_ERR_UNSUPPORTED; /* F3/F2 0F only for Phase 10/11/12 opcodes
+                                         (ADR-0292/0293/0294) */
             goto done;
         }
         if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
@@ -3023,6 +3024,16 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 r = EXEC_ERR_UNSUPPORTED; /* RDRAND/RDSEED are not lockable */
                 goto done;
             }
+            if (md.rep == 1) { /* F3 0F C7 /7: RDPID (ADR-0294) */
+                if (md.bits == 16 || ((mb >> 6) & 3) != 3 || reg != 7) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                GATE_FEAT(CPU_FEAT_RDPID);
+                FETCH8(mb);
+                reg_set(cpu, (mb & 7) | (md.rex_b ? 8 : 0), md.bits == 64 ? 8 : 4, 0);
+                break;
+            }
             if (reg == 1) {
                 if (md.width == 8) {
                     GATE_FEAT(CPU_FEAT_CX16);
@@ -3041,6 +3052,16 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             if (decode_modrm(c, &ip, mb, &md, &rm)) {
                 r = EXEC_ERR_TRUNCATED;
                 goto done;
+            }
+            if (md.rep == 1) { /* F3 0F C7 /7: RDPID (ADR-0294) */
+                if (md.bits == 16 || ((mb >> 6) & 3) != 3 || reg != 7) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                GATE_FEAT(CPU_FEAT_RDPID);
+                FETCH8(mb);
+                reg_set(cpu, (mb & 7) | (md.rex_b ? 8 : 0), md.bits == 64 ? 8 : 4, 0);
+                break;
             }
             if (reg == 1) {
                 int seg16 = c->segmented && c->bits == 16;
@@ -3173,6 +3194,65 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
+        if (cc == 0x1E) { /* F3 0F 1E FA/FB: ENDBR64 / ENDBR32 (ADR-0294) */
+            uint8_t mb = 0;
+            if (md.rep != 1) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            NEED(1);
+            FETCH8(mb);
+            if (mb != 0xFA && mb != 0xFB) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_CET);
+            break;
+        }
+        if (cc == 0x18 || cc == 0x0D) { /* PREFETCHh / PREFETCHW / PREFETCHWT1 (ADR-0294) */
+            uint8_t mb = 0;
+            int mod, reg;
+            ModRM rm;
+            int seg16 = c->segmented && c->bits == 16;
+            NEED(1);
+            mb = fetch_peek8(c, ip);
+            mod = (mb >> 6) & 3;
+            reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
+            if (mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            if (cc == 0x18) {
+                if (reg > 3) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                GATE_FEAT(CPU_FEAT_SSE);
+            } else if (reg == 1) {
+                GATE_FEAT(CPU_FEAT_PREFETCHW);
+            } else if (reg == 2) {
+                GATE_FEAT(CPU_FEAT_PREFETCHWT1);
+            } else {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            FETCH8(mb);
+            if (decode_modrm(c, &ip, mb, &md, &rm)) {
+                r = EXEC_ERR_TRUNCATED;
+                goto done;
+            }
+            if (seg16) {
+                uint64_t a = seg_lin(c, rm.seg, (uint16_t)rm.addr);
+                if (!mem_range_ok(c, a, 1)) {
+                    r = EXEC_ERR_MEM_RANGE;
+                    goto done;
+                }
+            } else if (!c->wrap_64k && !mem_range_ok(c, rm.addr, 1)) {
+                r = EXEC_ERR_MEM_RANGE;
+                goto done;
+            }
+            break; /* bounds-checked no-op */
+        }
         if (cc == 0x01) { /* 0F 01: XGETBV (D0), XSETBV (D1), RDTSCP (F9) (ADR-0291) */
             uint8_t mb = 0;
             int mod, reg, rm;
@@ -3181,6 +3261,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             mod = (mb >> 6) & 3;
             reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
             rm = (mb & 7) | (md.rex_b ? 8 : 0);
+            if (mod == 3 && reg == 5 && rm == 0) { /* SERIALIZE (0F 01 E8) (ADR-0294) */
+                GATE_FEAT(CPU_FEAT_SERIALIZE);
+                break;
+            }
             if (mod == 3 && reg == 7 && rm == 1) { /* RDTSCP (0F 01 F9) */
                 uint64_t tsc = cpu->cycle_count;
                 GATE_FEAT(CPU_FEAT_RDTSCP);
