@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 483 张：Done 483。
+> 收录 484 张：Done 484。
 
 ## By Status
 
-### Done（483）
+### Done（484）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -493,3 +493,4 @@
 | TC-482 | Headless C11 embedding API Phase 7 (386/486/686 bit-manipulation, conditional and exchange integer groups with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-482-headless-c11-embedding-api-phase7.md](TC-482-headless-c11-embedding-api-phase7.md) |
 | TC-483 | Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-483-headless-c11-embedding-api-phase8.md](TC-483-headless-c11-embedding-api-phase8.md) |
 | TC-484 | Headless C11 embedding API Phase 9 (deterministic timing counters, hint/UD2, XCR and legacy syscall entry, FXSAVE/FXRSTOR with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-484-headless-c11-embedding-api-phase9.md](TC-484-headless-c11-embedding-api-phase9.md) |
+| TC-485 | Fix BUG-078: mode-aware 0x66 operand-size prefix on legacy-SSE GPR rows | L0 | 2026-12-29 | [TC-485-bug078-bits16-legacy-sse-66.md](TC-485-bug078-bits16-legacy-sse-66.md) |

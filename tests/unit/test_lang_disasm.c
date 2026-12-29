@@ -334,8 +334,15 @@ static const DecCase DEC_CASES[] = {
      *     （漏掉就永远选表里排在前面的 32 位行） --- */
     {64, "F3 0F B8 C3", "popcnt eax, ebx", false},
     {64, "F3 48 0F B8 C3", "popcnt rax, rbx", false},
-    {64, "F3 66 0F B8 C3", "popcnt ax, bx", false},   /* 双强制前缀 F3+66 */
+    {64, "66 F3 0F B8 C3", "popcnt ax, bx", false},   /* TC-485: 0x66 before mandatory F3 */
     {64, "66 F2 0F 38 F1 C0", "crc32 eax, ax", false},/* 双强制前缀 66+F2 */
+    {16, "0F C7 F0", "rdrand ax", false},             /* TC-485 / BUG-078 */
+    {16, "66 0F C7 F0", "rdrand eax", false},
+    {16, "F3 0F B8 C3", "popcnt ax, bx", false},
+    {16, "66 F3 0F B8 C3", "popcnt eax, ebx", false},
+    {32, "66 F3 0F B8 C3", "popcnt ax, bx", false},
+    {16, "F2 0F 38 F1 C0", "crc32 eax, ax", false},
+    {16, "66 F2 0F 38 F1 C0", "crc32 eax, eax", false},
     {64, "0F C7 08", "cmpxchg8b qword [rax]", false},
     {64, "48 0F C7 08", "cmpxchg16b [rax]", false},
     {64, "F0 48 0F C7 08", "lock cmpxchg16b [rax]", false},

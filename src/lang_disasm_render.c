@@ -1225,8 +1225,20 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
  * 「有没有 66/F3/F2」这种集合比法会把 `F3 66 0F B8` 判给 pp=1 的行
  * （68 位宽形式），结果是整条退成 db。 */
 bool pp_matches(const Ctx *c, const InsnForm *f) {
-    int want[2] = {f->pp & 3, (f->pp >> 2) & 3};
-    int m = (want[1] != 0) ? 2 : (want[0] != 0 ? 1 : 0);
+    /* TC-485 / BUG-078: mode-aware 0x66 operand-size override precedes mandatory pp. */
+    int want[3] = {0, 0, 0};
+    int m = 0;
+    if ((f->op16 && c->bits != 16) || (f->op32 && c->bits == 16)) {
+        want[m++] = 1;
+    }
+    int pp1 = f->pp & 3;
+    int pp2 = (f->pp >> 2) & 3;
+    if (pp1 != 0) {
+        want[m++] = pp1;
+    }
+    if (pp2 != 0) {
+        want[m++] = pp2;
+    }
     if (m != c->npfx) {
         return false;
     }

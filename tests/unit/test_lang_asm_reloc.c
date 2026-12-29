@@ -4619,7 +4619,7 @@ static void run_tests(void) {
         asm_ok("popcnt rax, rbx\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xF3, 0x66, 0x0F, 0xB8, 0xC3};
+        const unsigned char w[] = {0x66, 0xF3, 0x0F, 0xB8, 0xC3};
         asm_ok("popcnt ax, bx\n", w, sizeof w);
     }
     {

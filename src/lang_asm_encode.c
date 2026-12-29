@@ -1903,7 +1903,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
     unsigned char opc[1] = {f->opc};
 
     if (f->kind == 10) {
-        if (!emit_legacy_modrm(a, b, 1, 0, false, reg_field, 0x0F, rm,
+        if (!emit_legacy_modrm(a, b, 1, 0, false, false, false, reg_field, 0x0F, rm,
                                (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0, rmd->kind == OPK_MMX,
                                rm_vec_w, rm_mem_w, d->mn, line, col)) {
             return false;
@@ -1912,9 +1912,9 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         return true;
     }
     if (f->kind == 1) {
-        if (!emit_legacy_modrm(a, b, f->map, f->pp, f->w != 0, reg_field, f->opc, rm,
-                               (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0, rmd->kind == OPK_MMX,
-                               rm_vec_w, rm_mem_w, d->mn, line, col)) {
+        if (!emit_legacy_modrm(a, b, f->map, f->pp, f->w != 0, f->op16 != 0, f->op32 != 0,
+                               reg_field, f->opc, rm, (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
+                               rmd->kind == OPK_MMX, rm_vec_w, rm_mem_w, d->mn, line, col)) {
             return false;
         }
         return emit_trailing_imm(a, f, ol, gw, b, d->mn, line, col);

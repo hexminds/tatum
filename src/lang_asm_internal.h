@@ -980,9 +980,9 @@ bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll, int vvvv,
                      const unsigned char *opc, int nopc, const Operand *rm, bool vec_rm,
                      bool kreg_rm, int rm_vec_w, int mem_w, int tuple_n, bool z, int aaa, bool br,
                      const char *mn, int line, int col, int scc, int dfv);
-bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int reg_field, unsigned char opc,
-                       const Operand *rm, bool vec_rm, bool mmx_rm, int rm_vec_w, int mem_w,
-                       const char *mn, int line, int col);
+bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w, bool op16, bool op32,
+                       int reg_field, unsigned char opc, const Operand *rm, bool vec_rm,
+                       bool mmx_rm, int rm_vec_w, int mem_w, const char *mn, int line, int col);
 
 /* ---- lang_asm_names.c ---- */
 /* The register/mnemonic name tables moved to src/lang_vocab.c (TC-419); the

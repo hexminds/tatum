@@ -593,9 +593,9 @@ bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll, int vvvv,
  * map：1=0F、2=0F38、3=0F3A；pp：0、1=66、2=F3、3=F2（强制前缀）。
  * vec_rm：rm 必须是 xmm 寄存器（否则为通用寄存器）；rm_vec_w：向量 rm
  * 的期望宽度；mem_w：内存期望宽度（0 表示不检查）。 */
-bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int reg_field, unsigned char opc,
-                       const Operand *rm, bool vec_rm, bool mmx_rm, int rm_vec_w, int mem_w,
-                       const char *mn, int line, int col) {
+bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w, bool op16, bool op32,
+                       int reg_field, unsigned char opc, const Operand *rm, bool vec_rm,
+                       bool mmx_rm, int rm_vec_w, int mem_w, const char *mn, int line, int col) {
     if (reg_field < 0 || reg_field > 15) {
         diag_error_c_at("AS194", a->file, line, col, "invalid ModRM register encoding");
         return false;
@@ -643,6 +643,10 @@ bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int reg_field, 
         use_me = true;
     }
 
+    /* TC-485 / BUG-078: mode-aware operand-size override precedes mandatory prefixes. */
+    if ((op16 && a->bits != 16) || (op32 && a->bits == 16)) {
+        put8(b, 0x66);
+    }
     static const unsigned char pfx[] = {0, 0x66, 0xF3, 0xF2};
     int pp1 = pp & 3;
     int pp2 = (pp >> 2) & 3;

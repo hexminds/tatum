@@ -1081,5 +1081,10 @@
 - **Symptom**: in `bits 16`, `rdrand ax` assembles to `66 0f c7 f0` while NASM 3.02 emits `0f c7 f0`, and `rdrand eax` assembles to `0f c7 f0` while NASM emits `66 0f c7 f0` (same inversion for `rdseed`; `movbe ax, [bx]` → tatum `66 0f 38 f0 07` vs NASM `0f 38 f0 07`; `movbe eax, [ebx]` → tatum `67 0f 38 f0 03` vs NASM `67 66 0f 38 f0 03`). `bits 32` and `bits 64` agree with NASM for all of these.
 - **Trigger**: any legacy-SSE row (`SSE.66`/`SSE.NP`/...) assembled in `bits 16` where the `66` byte selects operand size instead of being a mandatory SSE prefix.
 - **Root Cause**: `emit_legacy_modrm()` (`src/lang_asm_encode_legacy.c:646-654`) writes the forced `pp` prefix byte unconditionally; `tools/insns.dat:1715-1720` models `rdrand`/`rdseed` `r16` as `SSE.66` and `r32` as `SSE.NP`, so in 16-bit mode the operand-size prefix is inverted instead of being decided by `want_size_prefix()`.
-- **Status**: `Open` — confirmed 2026-12-29 during `ADR-0290`/`TC-483` scoping; out of Phase 8 scope (executor work). No fix card yet.
+- **Status**: `Fixed` (2026-12-29, `TC-485`) — added `O16`/`O32` flags to `ENC_LEGACY_RE` in
+  `tools/gen_insn_tables.py` (reusing existing `InsnForm.op16`/`op32`), converted 147 paired
+  `r16`/`r32` rows in `tools/insns.dat` (`rdrand`/`rdseed`/`movbe`/`popcnt`/`lzcnt`/`tzcnt`/
+  `crc32`/`movrs`/`hint_nop0..63`), emitted mode-aware `0x66` before mandatory `pp` in
+  `emit_legacy_modrm()`, and updated `pp_matches()` in `src/lang_disasm_render.c`. Verified with
+  18/18 NASM 3.02 byte-exact `tc485-*` matrix cases and `test_lang_disasm`.
 - **Lesson**: when verifying new instruction fixtures in `bits 16`, compare tatum bytes with NASM 3.02; do not assume `SSE.66`/`SSE.NP` rows are mode-aware.

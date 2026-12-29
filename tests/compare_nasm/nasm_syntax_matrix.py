@@ -2601,6 +2601,25 @@ CASES = [
     ('tc303-b64-push-strict-qword-1', 'bits 64\npush strict qword 1\n'),
     ('tc303-b64-push-word-1', 'bits 64\npush word 1\n'),
     ('tc303-b16-push-dword-1', 'bits 16\npush dword 1\n'),
+    # TC-485 / BUG-078: bits 16/32 legacy-SSE GPR rows with mode-aware 0x66 prefix.
+    ('tc485-b16-rdrand-ax', 'bits 16\nrdrand ax\n'),
+    ('tc485-b16-rdrand-eax', 'bits 16\nrdrand eax\n'),
+    ('tc485-b16-rdseed-ax', 'bits 16\nrdseed ax\n'),
+    ('tc485-b16-rdseed-eax', 'bits 16\nrdseed eax\n'),
+    ('tc485-b16-movbe-ax', 'bits 16\nmovbe ax, [bx]\n'),
+    ('tc485-b16-movbe-eax', 'bits 16\nmovbe eax, [ebx]\n'),
+    ('tc485-b16-popcnt-ax', 'bits 16\npopcnt ax, bx\n'),
+    ('tc485-b16-popcnt-eax', 'bits 16\npopcnt eax, ebx\n'),
+    ('tc485-b16-lzcnt-ax', 'bits 16\nlzcnt ax, bx\n'),
+    ('tc485-b16-lzcnt-eax', 'bits 16\nlzcnt eax, ebx\n'),
+    ('tc485-b16-tzcnt-ax', 'bits 16\ntzcnt ax, bx\n'),
+    ('tc485-b16-tzcnt-eax', 'bits 16\ntzcnt eax, ebx\n'),
+    ('tc485-b16-crc32-ax', 'bits 16\ncrc32 eax, bx\n'),
+    ('tc485-b16-crc32-eax', 'bits 16\ncrc32 eax, ebx\n'),
+    ('tc485-b16-hn1-ax', 'bits 16\nhint_nop1 ax\n'),
+    ('tc485-b16-hn1-eax', 'bits 16\nhint_nop1 eax\n'),
+    ('tc485-b32-popcnt-ax', 'bits 32\npopcnt ax, bx\n'),
+    ('tc485-b32-crc32-ax', 'bits 32\ncrc32 eax, bx\n'),
 ]
 
 # TC-301 / ADR-0213：-O0/-O1 三档对拍。nasm 与 tatum 加同一个档位，判 same。

@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 483 份：当前 312 份，归档 171 份。
+> 收录 484 份：当前 313 份，归档 171 份。
 
-### 2026-12（312 份）
+### 2026-12（313 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-26` | Send Phase 9 receipt to tatum-playground and fix BUG-078 (TC-485) | [SESSION-20261229-26.md](SESSION-20261229-26.md) |
 | 2026-12-29 | `SESSION-20261229-25` | Embedding API Phase 9 implementation — TC-484 Slices A–C (RDTSC/RDTSCP/RDPMC, PAUSE/UD2, XGETBV/XSE… | [SESSION-20261229-25.md](SESSION-20261229-25.md) |
 | 2026-12-29 | `SESSION-20261229-24` | Embedding API Phase 9 scoping — ADR-0291 draft + TC-484 card; Phase 8 receipt sent | [SESSION-20261229-24.md](SESSION-20261229-24.md) |
 | 2026-12-29 | `SESSION-20261229-23` | Embedding API Phase 8 implementation — TC-483 Slices A–C (LOCK prefix, CMPXCHG8B/16B, RDRAND/RDSEED… | [SESSION-20261229-23.md](SESSION-20261229-23.md) |

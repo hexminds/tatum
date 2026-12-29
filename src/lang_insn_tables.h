@@ -50,8 +50,8 @@ typedef struct {
     unsigned char no66;   /* kind=4：宽度为 2 时不发射 0x66（描述符指令） */
     unsigned char stk;    /* kind=4：立即数的宽度声明是操作数尺寸（ADR-0214）；
                            * word→2 字节操作数、dword→4、qword→8（字段仍 imm32） */
-    unsigned char op16;   /* kind=2：16 位操作数形式，默认操作数为 32/64 时先发 0x66 */
-    unsigned char op32;   /* kind=2：32 位操作数形式，默认操作数为 16 时先发 0x66 */
+    unsigned char op16;   /* kind=1/2：16 位操作数形式，默认操作数为 32/64 时先发 0x66 */
+    unsigned char op32;   /* kind=1/2：32 位操作数形式，默认操作数为 16 时先发 0x66 */
     unsigned char only64; /* kind=2：仅 64 位模式可编码（CDQE/CQO/SWAPGS） */
     unsigned char n64;    /* kind=2：非 64 位模式才可编码（push/pop 段寄存器的
                            * 单字节形式：64 位下非法，16/32 位合法） */

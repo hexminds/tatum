@@ -545,7 +545,7 @@ ENC_EVEX_RE = re.compile(
 # （ADR-0126：操作数即地址的 umonitor/movdir64b/enqcmd(s)）；强制前缀可写
 # 两个（如 F3+66），按书写顺序发出。
 ENC_LEGACY_RE = re.compile(
-    r"^SSE\.((?:(?:A16|A32|A64|W|N64|ASMONLY)\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
+    r"^SSE\.((?:(?:A16|A32|A64|W|N64|ASMONLY|O16|O32)\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
     r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?$"
 )
 
@@ -1339,6 +1339,10 @@ def parse() -> list[Form]:
                             ia = int(flag[1:])
                         elif flag == "N64":
                             n64 = 1
+                        elif flag == "O16":
+                            op16 = 1
+                        elif flag == "O32":
+                            op32 = 1
                         elif flag in ("W", "ASMONLY"):
                             # ASMONLY（ADR-0206）只在此处放行，no_disasm
                             # 在下面由 flags 统一取值。
@@ -2017,8 +2021,8 @@ typedef struct {
     unsigned char no66;   /* kind=4：宽度为 2 时不发射 0x66（描述符指令） */
     unsigned char stk;    /* kind=4：立即数的宽度声明是操作数尺寸（ADR-0214）；
                            * word→2 字节操作数、dword→4、qword→8（字段仍 imm32） */
-    unsigned char op16;   /* kind=2：16 位操作数形式，默认操作数为 32/64 时先发 0x66 */
-    unsigned char op32;   /* kind=2：32 位操作数形式，默认操作数为 16 时先发 0x66 */
+    unsigned char op16;   /* kind=1/2：16 位操作数形式，默认操作数为 32/64 时先发 0x66 */
+    unsigned char op32;   /* kind=1/2：32 位操作数形式，默认操作数为 16 时先发 0x66 */
     unsigned char only64; /* kind=2：仅 64 位模式可编码（CDQE/CQO/SWAPGS） */
     unsigned char n64;    /* kind=2：非 64 位模式才可编码（push/pop 段寄存器的
                            * 单字节形式：64 位下非法，16/32 位合法） */
