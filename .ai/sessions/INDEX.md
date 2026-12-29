@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 490 份：当前 319 份，归档 171 份。
+> 收录 491 份：当前 320 份，归档 171 份。
 
-### 2026-12（319 份）
+### 2026-12（320 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-29 | `SESSION-20261229-33` | Headless C11 embedding API Phase 13 — multi-byte NOP (0F 1F /0), CLDEMOTE, 3DNow! PREFETCH and WAIT… | [SESSION-20261229-33.md](SESSION-20261229-33.md) |
 | 2026-12-29 | `SESSION-20261229-32` | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 (TC-49… | [SESSION-20261229-32.md](SESSION-20261229-32.md) |
 | 2026-12-29 | `SESSION-20261229-31` | Headless C11 embedding API Phase 12 — ENDBR32/64, SERIALIZE, RDPID and PREFETCH hints (TC-490 / ADR… | [SESSION-20261229-31.md](SESSION-20261229-31.md) |
 | 2026-12-29 | `SESSION-20261229-30` | Headless C11 embedding API Phase 11 — CLFLUSHOPT/CLWB, CRC32 and ADCX/ADOX (TC-489 / ADR-0293) | [SESSION-20261229-30.md](SESSION-20261229-30.md) |

@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 490 张：Done 490。
+> 收录 491 张：Done 491。
 
 ## By Status
 
-### Done（490）
+### Done（491）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -500,3 +500,4 @@
 | TC-489 | Headless C11 embedding API Phase 11 (CLFLUSHOPT/CLWB, CRC32, ADCX/ADOX with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-489-headless-c11-embedding-api-phase11.md](TC-489-headless-c11-embedding-api-phase11.md) |
 | TC-490 | Headless C11 embedding API Phase 12 (ENDBR32/64, SERIALIZE, RDPID and PREFETCH hints with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-490-headless-c11-embedding-api-phase12.md](TC-490-headless-c11-embedding-api-phase12.md) |
 | TC-491 | Add cet, serialize and rdpid to named CPU model rows and sync design-execution-engine.md §10 | L1 | 2026-12-29 | [TC-491-cpus-dat-cet-serialize-rdpid.md](TC-491-cpus-dat-cet-serialize-rdpid.md) |
+| TC-492 | Headless C11 embedding API Phase 13 (multi-byte NOP 0F 1F /0, CLDEMOTE, 3DNow! PREFETCH and WAIT/FWAIT with per-instruction CPU profile gating) | L2 | 2026-12-29 | [TC-492-headless-c11-embedding-api-phase13.md](TC-492-headless-c11-embedding-api-phase13.md) |

@@ -9083,7 +9083,8 @@ static void phase12_prefetch(void) {
     static const uint8_t p_wt1[] = {0x0F, 0x0D, 0x13}; /* prefetchwt1 [ebx] */
     static const uint8_t p_reg[] = {0x0F, 0x18, 0xC0}; /* mod=3 invalid */
     static const uint8_t p_bad[] = {0x0F, 0x18, 0x23}; /* /4 invalid */
-    static const uint8_t pw_bad[] = {0x0F, 0x0D, 0x03}; /* /0 invalid */
+    static const uint8_t pw_bad[] = {0x0F, 0x0D,
+                                     0x1B}; /* /3 invalid (/0 is PREFETCH per ADR-0295) */
     static const uint8_t lock_pw[] = {0xF0, 0x0F, 0x0D, 0x0B};
     const uint8_t *cases[] = {p_nta, p_t0, p_t1, p_t2, p_w, p_wt1};
     uint16_t f0 = 0x0CD5u;
@@ -9191,6 +9192,197 @@ static void phase12_profile_gating(void) {
     CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
 }
 
+/* ---------------- TC-492 / ADR-0295 Phase 13 ---------------- */
+
+static void phase13_multibyte_nop(void) {
+    /* 0F 1F 00 (nop dword [eax]) and unmapped base: no bounds check! */
+    static const uint8_t nop3[] = {0x0F, 0x1F, 0x00};
+    static const uint8_t nop4[] = {0x0F, 0x1F, 0x40, 0x00};
+    static const uint8_t nop8[] = {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00};
+    static const uint8_t nop6_66[] = {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00};
+    static const uint8_t nop_reg[] = {0x0F, 0x1F, 0xC0};
+    static const uint8_t nop_bad_reg[] = {0x0F, 0x1F, 0x08};     /* /1 */
+    static const uint8_t nop_rex_r[] = {0x44, 0x0F, 0x1F, 0x00}; /* /8 */
+    static const uint8_t nop_lock[] = {0xF0, 0x0F, 0x1F, 0x00};
+    static const uint8_t nop_trunc1[] = {0x0F, 0x1F};
+    static const uint8_t nop_trunc2[] = {0x0F, 0x1F, 0x84, 0x00};
+    static const uint8_t nop_f3[] = {0xF3, 0x0F, 0x1F, 0x00};
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, nop3, sizeof nop3);
+    g_cpu.gpr[EXEC_AX] = 0xDEADBEEFULL; /* deliberately out of range */
+    g_cpu.flags = (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_ZF));
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x103);
+    CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_ZF));
+    CHECK_I64(exec_cycle_count(&g_cpu), 1);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, nop4, sizeof nop4);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x104);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop8, sizeof nop8);
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFF00000000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x108);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop6_66, sizeof nop6_66);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x106);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop_reg, sizeof nop_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x103);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop_bad_reg, sizeof nop_bad_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop_rex_r, sizeof nop_rex_r);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop_lock, sizeof nop_lock);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop_f3, sizeof nop_f3);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop_trunc1, sizeof nop_trunc1);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, nop_trunc2, sizeof nop_trunc2);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+}
+
+static void phase13_cldemote_prefetch(void) {
+    static const uint8_t cldemote[] = {0x0F, 0x1C, 0x03}; /* cldemote [rbx] */
+    static const uint8_t cldemote_reg[] = {0x0F, 0x1C, 0xC0};
+    static const uint8_t cldemote_bad_reg[] = {0x0F, 0x1C, 0x0B};     /* /1 */
+    static const uint8_t cldemote_rex_r[] = {0x44, 0x0F, 0x1C, 0x03}; /* /8 */
+    static const uint8_t cldemote_lock[] = {0xF0, 0x0F, 0x1C, 0x03};
+    static const uint8_t cldemote_trunc[] = {0x0F, 0x1C};
+    static const uint8_t prefetch[] = {0x0F, 0x0D, 0x03}; /* prefetch [rbx] */
+    static const uint8_t prefetch_reg[] = {0x0F, 0x0D, 0xC0};
+    static const uint8_t prefetch_lock[] = {0xF0, 0x0F, 0x0D, 0x03};
+
+    /* CLDEMOTE valid flat 64-bit */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote, sizeof cldemote);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.flags = fl(EXEC_F_OF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x103);
+    CHECK_I64(g_cpu.flags, fl(EXEC_F_OF));
+    CHECK_I64(exec_cycle_count(&g_cpu), 1);
+
+    /* CLDEMOTE out-of-range flat */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote, sizeof cldemote);
+    g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+
+    /* CLDEMOTE segmented 16-bit in-range and out-of-range (0F 1C 07 = [BX]). */
+    {
+        static const uint8_t cldemote16[] = {0x0F, 0x1C, 0x07};
+        setup_seg(0x100, cldemote16, sizeof cldemote16, 1);
+        g_cpu.gpr[EXEC_BX] = 0x100;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x103);
+
+        setup_seg_small(0x100, cldemote16, sizeof cldemote16);
+        g_cpu.seg[1] = 0xFFFF; /* DS */
+        g_cpu.gpr[EXEC_BX] = 0xFFFF;
+        g_cpu.a20_enabled = 1;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    }
+
+    /* CLDEMOTE negative forms */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote_reg, sizeof cldemote_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote_bad_reg, sizeof cldemote_bad_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote_rex_r, sizeof cldemote_rex_r);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote_lock, sizeof cldemote_lock);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote_trunc, sizeof cldemote_trunc);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+
+    /* 3DNow! PREFETCH (0F 0D /0) valid, bounds check, and negative forms */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, prefetch, sizeof prefetch);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK_I64(g_cpu.ip, 0x103);
+    CHECK_I64(exec_cycle_count(&g_cpu), 1);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, prefetch, sizeof prefetch);
+    g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, prefetch_reg, sizeof prefetch_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, prefetch_lock, sizeof prefetch_lock);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase13_wait(void) {
+    static const uint8_t wait_op[] = {0x9B};
+    static const uint8_t wait_lock[] = {0xF0, 0x9B};
+    static const uint8_t wait_f2[] = {0xF2, 0x9B};
+    static const uint8_t wait_f3[] = {0xF3, 0x9B};
+
+    for (int i = 0; i < 3; i++) {
+        int bits = i == 0 ? 16 : (i == 1 ? 32 : 64);
+        setup_flat_mem(bits, 0x100, g_mem, EXEC_MEM_SIZE, wait_op, sizeof wait_op);
+        g_cpu.flags = (uint16_t)(fl(EXEC_F_CF) | fl(EXEC_F_SF));
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.ip, 0x101);
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_SF));
+        CHECK_I64(exec_cycle_count(&g_cpu), 1);
+    }
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, wait_lock, sizeof wait_lock);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, wait_f2, sizeof wait_f2);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, wait_f3, sizeof wait_f3);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase13_profile_gating(void) {
+    static const uint8_t nop3[] = {0x0F, 0x1F, 0x00};
+    static const uint8_t cldemote[] = {0x0F, 0x1C, 0x03};
+    static const uint8_t prefetch[] = {0x0F, 0x0D, 0x03};
+    static const uint8_t wait_op[] = {0x9B};
+
+    /* k5 lacks i686; pentium3 has i686. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, nop3, sizeof nop3);
+    g_cpu.profile = cpu_lookup("k5");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, nop3, sizeof nop3);
+    g_cpu.profile = cpu_lookup("pentium3");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* WAIT is baseline i8086+: allowed on k5. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, wait_op, sizeof wait_op);
+    g_cpu.profile = cpu_lookup("k5");
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* broadwell lacks cldemote and amd3dnow; profile == NULL enables both. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote, sizeof cldemote);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, prefetch, sizeof prefetch);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = cpu_lookup("broadwell");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cldemote, sizeof cldemote);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = NULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, prefetch, sizeof prefetch);
+    g_cpu.gpr[EXEC_BX] = 0x500;
+    g_cpu.profile = NULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -9260,6 +9452,10 @@ static void run_tests(void) {
     phase12_rdpid();
     phase12_prefetch();
     phase12_profile_gating();
+    phase13_multibyte_nop();
+    phase13_cldemote_prefetch();
+    phase13_wait();
+    phase13_profile_gating();
 }
 
 TEST_MAIN()

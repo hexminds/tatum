@@ -2472,6 +2472,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
         break;
     }
+    case 0x9B: /* WAIT / FWAIT: deterministic no-op (ADR-0295 D4) */
+        break;
     case 0x9C: { /* PUSHF/PUSHFD/PUSHFQ (ADR-0286 D3 rule 1) */
         int sp_w = md.bits == 16 ? 2 : 8;
         uint64_t step = (uint64_t)md.stack_w;
@@ -3209,7 +3211,27 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             GATE_FEAT(CPU_FEAT_CET);
             break;
         }
-        if (cc == 0x18 || cc == 0x0D) { /* PREFETCHh / PREFETCHW / PREFETCHWT1 (ADR-0294) */
+        if (cc == 0x1F) { /* 0F 1F /0: multi-byte NOP r/m (ADR-0295 D2) */
+            uint8_t mb = 0;
+            int reg;
+            ModRM rm;
+            NEED(1);
+            mb = fetch_peek8(c, ip);
+            reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
+            if (reg != 0) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_I686);
+            FETCH8(mb);
+            if (decode_modrm(c, &ip, mb, &md, &rm)) {
+                r = EXEC_ERR_TRUNCATED;
+                goto done;
+            }
+            break; /* no memory access / no bounds check */
+        }
+        if (cc == 0x18 || cc == 0x0D || cc == 0x1C) {
+            /* PREFETCHh / PREFETCH / PREFETCHW / PREFETCHWT1 / CLDEMOTE (ADR-0294/0295) */
             uint8_t mb = 0;
             int mod, reg;
             ModRM rm;
@@ -3228,6 +3250,14 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                     goto done;
                 }
                 GATE_FEAT(CPU_FEAT_SSE);
+            } else if (cc == 0x1C) {
+                if (reg != 0) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                GATE_FEAT(CPU_FEAT_CLDEMOTE);
+            } else if (reg == 0) {
+                GATE_FEAT(CPU_FEAT_AMD3DNOW);
             } else if (reg == 1) {
                 GATE_FEAT(CPU_FEAT_PREFETCHW);
             } else if (reg == 2) {
