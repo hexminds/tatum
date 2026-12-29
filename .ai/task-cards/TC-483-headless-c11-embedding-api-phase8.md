@@ -2,7 +2,7 @@
 card_id: TC-483
 title: Headless C11 embedding API Phase 8 (LOCK-prefixed atomic forms, CMPXCHG8B/CMPXCHG16B and RDRAND/RDSEED with per-instruction CPU profile gating)
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-29
 confirmed: 2026-12-29
@@ -259,26 +259,26 @@ Normative decisions are `ADR-0290` D1–D6.
 
 ## Acceptance
 
-- [ ] `ADR-0290` `Accepted` and this card `Confirmed` before any implementation edit
-- [ ] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
-- [ ] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
-- [ ] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
+- [x] `ADR-0290` `Accepted` and this card `Confirmed` before any implementation edit
+- [x] Red phase recorded per slice, then green: targeted tests + full Debug/Release CTest
+- [x] `python tools/verify.py --force`: gates, Debug and Release CTest green, no new warnings
+- [x] `tests/test-cases.cmake` + regenerated `docs/test-cases.md` pass `--check`;
       `check_arch_docs.py` passes; `.ai` indexes regenerated
-- [ ] Byte-identical outputs for existing non-Phase-8 paths verified
-- [ ] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.11/§4/§6.9/§9/§10,
+- [x] Byte-identical outputs for existing non-Phase-8 paths verified
+- [x] Controlled docs bumped once each (`design-execution-engine.md` §1.1/§2.11/§4/§6.9/§9/§10,
       `high-level-design.md`); zh-Hans mirrors synced or baseline-registered
-- [ ] Card `Done`, session cites `TC-483`, `handoff-practices.md` updated or explicitly "none"
+- [x] Card `Done`, session cites `TC-483`, `handoff-practices.md` updated or explicitly "none"
 - [ ] Commit(s) only with owner authorization (`AGENTS.md` §9)
 
 ## Documents to Sync
 
-- [ ] `docs/design-execution-engine.md` (`+0.1`, 0.16 -> 0.17): §1.1 Phase 8 paragraph, §2.11
+- [x] `docs/design-execution-engine.md` (`+0.1`, 0.16 -> 0.17): §1.1 Phase 8 paragraph, §2.11
       Phase 8 semantics, §4 flag rules, §6 whitelist rows + §6.9 Phase 8, §9 verification row,
       §10 phased plan item 10 and "Not planned" renumber
-- [ ] `docs/high-level-design.md` (`+0.1`, 0.73 -> 0.74): `tatum_embed` Phase 8 surface
-- [ ] `docs/test-cases.md` (regenerated only)
-- [ ] `docs/adr/0290-*.md` + `docs/adr/README.md` (promotion round only)
-- [ ] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
+- [x] `docs/high-level-design.md` (`+0.1`, 0.73 -> 0.74): `tatum_embed` Phase 8 surface
+- [x] `docs/test-cases.md` (regenerated only)
+- [x] `docs/adr/0290-*.md` + `docs/adr/README.md` (promotion round only; already `Accepted` 0.2)
+- [x] zh-Hans mirrors of the bumped docs synced (`docs/zh-Hans/design-execution-engine.md`,
       `docs/zh-Hans/high-level-design.md`)
 
 ## Actual Changes / Deviations (fill in when done)
@@ -295,3 +295,32 @@ Normative decisions are `ADR-0290` D1–D6.
   out of Phase 8 scope.
 - 2026-12-29 confirmation round: owner accepted `ADR-0290` (`Proposed` -> `Accepted`, 0.1 -> 0.2)
   and confirmed this card (`Draft` -> `Confirmed`) via "确认"; implementation may start.
+- 2026-12-29 implementation round (session `SESSION-20261229-23`):
+  - Red phase: after adding all four `test_exec` cases and the public embed case,
+    `test_exec` failed `429 of 4234 checks`, `test_tatum_embed` failed `55 of 1325 checks`
+    (targeted `python tools/verify.py --only "test_exec|test_tatum_embed"`).
+  - Green: `src/exec.c` only (no header, CLI, diagnostic, result-code or `tatum_embed.c`
+    change): `StepMode.lock`, `lock_opcode_allowed`/`lock_0f_allowed` predicates checked after
+    the opcode byte (and `0F` second byte), `F0` parsed in both prefix loops, memory-destination
+    `rm.mod != 3` checks in the lockable arms (`00..3D` ALU, `08/09/20/21/30/31`, group-1
+    `80/81/83` excluding `/7`, `86/87`, `F6/F7` only `/2../3`, `FE/FF`, `0F AB/B3/BB`,
+    `0F BA /5../7`, `0F C0/C1`, `0F B0/B1`, `0F C7 /1`), and the `0F C7` arm with
+    ModRM-first form selection, per-form `GATE_FEAT` (`cx8`/`cx16`/`rdrand`/`rdseed`),
+    `CMPXCHG8B`/`CMPXCHG16B` (segmented 16-bit 16-byte split with offset wrap) and the
+    deterministic `RDRAND`/`RDSEED` mix. No `tools/insns.dat`, `tools/cpus.dat` or
+    `src/lang_asm_names.c` change.
+  - Green result: `test_exec` 4477 checks, `test_tatum_embed` 1337 checks, both pass.
+  - Test expectation fixes during green: locked vs unlocked `IP` differs by the 1-byte prefix
+    so `phase8_lock_pair` compares registers/flags/counters/write log/memory but not `IP`;
+    `CMPXCHG8B` writes `ECX:EBX` with `EBX` at the lower address (low dword = replacement
+    low); `RDRAND`/`RDSEED` are 3-byte instructions (`IP = 0x103`, 64-bit `0x104`) and the
+    second `RDRAND` at `0x103` with `insn_count = cycle_count = 1` yields `0xC7BEA3A1`;
+    public `tatum_embed_cpu_reg_set` masks to the mode width (16-bit fixtures use 16-bit
+    halves, zero upper halves for `CMPXCHG8B`); the public write callback only reports bytes
+    whose value changed (16-bit `lock xadd` `{5,0}` -> `{8,0}` emits one callback).
+  - `0F C7` missing ModRM is `EXEC_ERR_TRUNCATED` on every profile; `/reg` outside `{1,6,7}`
+    (including `REX.R`) is `EXEC_ERR_UNSUPPORTED` before the gate; gate precedes
+    SIB/displacement decode (deviation from the Phase 6/7 gate-before-ModRM precedence is the
+    planned ADR-0290 D4.2 rule).
+  - Phase 8 cases live inside the existing `test_exec` / `test_tatum_embed` CTest entries; no
+    new CTest case IDs (`tests/unit/CMakeLists.txt` untouched).

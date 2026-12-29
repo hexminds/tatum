@@ -575,6 +575,7 @@ typedef struct {
     int stack_w;      /* stack slot width: 2 in 16/66-bit, 8 in 64-bit mode, else width */
     int seg_override; /* 16-bit segmented mode: 0..3 (CS/DS/ES/SS), -1 = none */
     int rep;          /* 0 none, 1 REP/REPE (F3), 2 REPNE (F2); last prefix wins */
+    int lock;         /* F0 LOCK prefix seen (ADR-0290 D2) */
 } StepMode;
 
 typedef struct {
@@ -979,6 +980,61 @@ static void rm_put(ExecCpu *c, const ModRM *m, int w, int rex, uint64_t v) {
         mem_put_seg(c, m->seg, (uint16_t)m->addr, w, v);
     } else {
         mem_put(c, m->addr, w, v);
+    }
+}
+
+/* ADR-0290 D2: opcodes that can carry a LOCK (F0) prefix on a memory
+ * destination, mirroring lock_allowed_mnemonic + the AS170 memory-first rule
+ * in src/lang_asm_names.c. Sub-opcode checks (group-1 /7, F6/F7 /2../3,
+ * 0F BA /4, 0F C7 /1) happen inside the arms after the ModRM reg field is
+ * known. */
+static int lock_opcode_allowed(int op) {
+    switch (op) {
+    case 0x00:
+    case 0x01: /* ADD r/m, r */
+    case 0x08:
+    case 0x09: /* OR r/m, r */
+    case 0x10:
+    case 0x11: /* ADC r/m, r */
+    case 0x18:
+    case 0x19: /* SBB r/m, r */
+    case 0x20:
+    case 0x21: /* AND r/m, r */
+    case 0x28:
+    case 0x29: /* SUB r/m, r */
+    case 0x30:
+    case 0x31: /* XOR r/m, r */
+    case 0x80:
+    case 0x81:
+    case 0x83: /* group 1 immediates */
+    case 0x86:
+    case 0x87: /* XCHG r/m, r */
+    case 0xFE:
+    case 0xFF: /* INC/DEC r/m */
+    case 0xF6:
+    case 0xF7: /* NEG/NOT r/m (/2, /3) */
+    case 0x0F: /* BTS/BTR/BTC, XADD, CMPXCHG, CMPXCHG8B/16B */
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* ADR-0290 D2: second opcode bytes of 0F that can be locked. */
+static int lock_0f_allowed(int cc) {
+    switch (cc) {
+    case 0xAB:
+    case 0xB3:
+    case 0xBB: /* BTS/BTR/BTC r/m, r */
+    case 0xBA: /* BTS/BTR/BTC r/m, imm8 (/4 BT checked in the arm) */
+    case 0xC0:
+    case 0xC1: /* XADD */
+    case 0xB0:
+    case 0xB1: /* CMPXCHG */
+    case 0xC7: /* CMPXCHG8B/16B (/1 checked in the arm) */
+        return 1;
+    default:
+        return 0;
     }
 }
 
@@ -1478,9 +1534,14 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 md.rep = (p == 0xF3) ? 1 : 2;
                 continue;
             }
-            if (p == 0x67 || p == 0xF0) {
+            if (p == 0x67) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
+            }
+            if (p == 0xF0) { /* LOCK (ADR-0290 D2) */
+                ip++;
+                md.lock = 1;
+                continue;
             }
             break;
         }
@@ -1501,6 +1562,12 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 ip++;
                 ip = (uint16_t)ip;
                 md.rep = (p == 0xF3) ? 1 : 2;
+                continue;
+            }
+            if (p == 0xF0) { /* LOCK (ADR-0290 D2) */
+                ip++;
+                ip = (uint16_t)ip;
+                md.lock = 1;
                 continue;
             }
             if (cpu->segmented) {
@@ -1542,6 +1609,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
         }
+    }
+    if (md.lock && !lock_opcode_allowed(op)) {
+        r = EXEC_ERR_UNSUPPORTED; /* non-lockable opcode (ADR-0290 D2 rule 4) */
+        goto done;
     }
 
     switch (op) {
@@ -1589,6 +1660,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         ModRM rm;
         uint64_t a, b;
         DECODE_RM();
+        if (md.lock && rm.mod == 3) {
+            r = EXEC_ERR_UNSUPPORTED; /* LOCK requires a memory destination */
+            goto done;
+        }
         a = rm_get(cpu, &rm, w, md.rex);
         b = op_get(cpu, rm.reg, w, md.rex);
         rm_put(cpu, &rm, w, md.rex, b);
@@ -1724,6 +1799,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             rm.reg = 0;
         } else {
             DECODE_RM();
+            if (md.lock && rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED; /* LOCK requires a memory destination */
+                goto done;
+            }
             a = to_rm ? rm_get(c, &rm, w, md.rex) : op_get(c, rm.reg, w, md.rex);
             b = to_rm ? op_get(c, rm.reg, w, md.rex) : rm_get(c, &rm, w, md.rex);
         }
@@ -1767,6 +1846,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         ModRM rm;
         uint64_t a, b, out;
         DECODE_RM();
+        if (md.lock && rm.mod == 3) {
+            r = EXEC_ERR_UNSUPPORTED; /* LOCK requires a memory destination */
+            goto done;
+        }
         if (to_rm) {
             a = rm_get(c, &rm, w, md.rex);
             b = op_get(c, rm.reg, w, md.rex);
@@ -1817,6 +1900,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         DECODE_RM();
         if (rm.reg > 7) {
             r = EXEC_ERR_UNSUPPORTED; /* REX.R on opcode-extension group */
+            goto done;
+        }
+        if (md.lock && (rm.reg == 7 || rm.mod == 3)) {
+            r = EXEC_ERR_UNSUPPORTED; /* CMP (/7) and registers are not lockable */
             goto done;
         }
         nb = (op == 0x80 || op == 0x83) ? 1 : (md.width == 2 ? 2 : 4);
@@ -1940,6 +2027,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         DECODE_RM();
         if (rm.reg > 7) {
             r = EXEC_ERR_UNSUPPORTED; /* REX.R on opcode-extension group */
+            goto done;
+        }
+        if (md.lock && (rm.reg < 2 || rm.reg > 3 || rm.mod == 3)) {
+            r = EXEC_ERR_UNSUPPORTED; /* only NOT/NEG memory forms are lockable */
             goto done;
         }
         if (rm.reg <= 1) { /* TEST r/m, imm */
@@ -2213,6 +2304,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         DECODE_RM();
         if (rm.reg > 1) {
             r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        if (md.lock && rm.mod == 3) {
+            r = EXEC_ERR_UNSUPPORTED; /* LOCK requires a memory destination */
             goto done;
         }
         a = rm_get(c, &rm, w, md.rex);
@@ -2522,6 +2617,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         uint8_t cc;
         NEED(1);
         FETCH8(cc);
+        if (md.lock && !lock_0f_allowed(cc)) {
+            r = EXEC_ERR_UNSUPPORTED; /* non-lockable 0F opcode (ADR-0290 D2) */
+            goto done;
+        }
         if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
             GATE_FEAT(CPU_FEAT_I486);
             uint32_t eax, ebx, ecx, edx;
@@ -2607,6 +2706,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             uint64_t off, bitidx, v;
             GATE_FEAT(CPU_FEAT_I386);
             DECODE_RM();
+            if (md.lock && rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED; /* LOCK requires a memory destination */
+                goto done;
+            }
             off = op_get(cpu, rm.reg, md.width, md.rex);
             bitidx = off & (uint64_t)(nbits - 1);
             if (rm.mod != 3) {
@@ -2649,6 +2752,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             DECODE_RM();
             if (rm.reg < 4 || rm.reg > 7) {
                 r = EXEC_ERR_UNSUPPORTED; /* /0../3 or REX.R */
+                goto done;
+            }
+            if (md.lock && (rm.reg == 4 || rm.mod == 3)) {
+                r = EXEC_ERR_UNSUPPORTED; /* BT (/4) and registers are not lockable */
                 goto done;
             }
             NEED(1);
@@ -2737,6 +2844,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             uint64_t dst, src, sum;
             GATE_FEAT(CPU_FEAT_I486);
             DECODE_RM();
+            if (md.lock && rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED; /* LOCK requires a memory destination */
+                goto done;
+            }
             dst = rm_get(cpu, &rm, w, md.rex);
             src = op_get(cpu, rm.reg, w, md.rex);
             if (cpu->step_err != EXEC_OK) {
@@ -2754,6 +2865,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             uint64_t acc, dst, src;
             GATE_FEAT(CPU_FEAT_I486);
             DECODE_RM();
+            if (md.lock && rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED; /* LOCK requires a memory destination */
+                goto done;
+            }
             acc = op_get(cpu, 0, w, md.rex);
             dst = rm_get(cpu, &rm, w, md.rex);
             src = op_get(cpu, rm.reg, w, md.rex);
@@ -2781,6 +2896,127 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 out = (out << 8) | ((v >> (8 * i)) & 0xFFu);
             }
             reg_set(cpu, reg, md.width, out);
+            break;
+        }
+        if (cc == 0xC7) { /* 0F C7 /1 CMPXCHG8B/16B, /6 RDRAND, /7 RDSEED (ADR-0290) */
+            uint8_t mb;
+            int reg;
+            ModRM rm;
+            NEED(1);
+            mb = fetch_peek8(c, ip);
+            reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
+            if (md.lock && reg != 1) {
+                r = EXEC_ERR_UNSUPPORTED; /* RDRAND/RDSEED are not lockable */
+                goto done;
+            }
+            if (reg == 1) {
+                if (md.width == 8) {
+                    GATE_FEAT(CPU_FEAT_CX16);
+                } else {
+                    GATE_FEAT(CPU_FEAT_CX8);
+                }
+            } else if (reg == 6) {
+                GATE_FEAT(CPU_FEAT_RDRAND);
+            } else if (reg == 7) {
+                GATE_FEAT(CPU_FEAT_RDSEED);
+            } else {
+                r = EXEC_ERR_UNSUPPORTED; /* /0, /2../5 or REX.R */
+                goto done;
+            }
+            FETCH8(mb);
+            if (decode_modrm(c, &ip, mb, &md, &rm)) {
+                r = EXEC_ERR_TRUNCATED;
+                goto done;
+            }
+            if (reg == 1) {
+                int seg16 = c->segmented && c->bits == 16;
+                uint16_t a0 = (uint16_t)rm.addr;
+                if (rm.mod == 3) {
+                    r = EXEC_ERR_UNSUPPORTED; /* CMPXCHG8B/16B need memory */
+                    goto done;
+                }
+                if (md.width == 8) {
+                    /* CMPXCHG16B: RDX:RAX vs m128; equal writes RCX:RBX. */
+                    uint64_t lo = seg16 ? mem_get_seg(c, rm.seg, a0, 8) : mem_get(c, rm.addr, 8);
+                    uint64_t hi;
+                    if (c->step_err != EXEC_OK) {
+                        goto done;
+                    }
+                    hi = seg16 ? mem_get_seg(c, rm.seg, (uint16_t)(a0 + 8), 8)
+                               : mem_get(c, rm.addr + 8, 8);
+                    if (c->step_err != EXEC_OK) {
+                        goto done;
+                    }
+                    if (c->gpr[EXEC_AX] == lo && c->gpr[EXEC_DX] == hi) {
+                        set_flag(cpu, EXEC_F_ZF, 1);
+                        if (seg16) {
+                            mem_put_seg(c, rm.seg, a0, 8, c->gpr[EXEC_BX]);
+                            mem_put_seg(c, rm.seg, (uint16_t)(a0 + 8), 8, c->gpr[EXEC_CX]);
+                        } else {
+                            mem_put(c, rm.addr, 8, c->gpr[EXEC_BX]);
+                            mem_put(c, rm.addr + 8, 8, c->gpr[EXEC_CX]);
+                        }
+                        if (c->step_err != EXEC_OK) {
+                            goto done;
+                        }
+                    } else {
+                        set_flag(cpu, EXEC_F_ZF, 0);
+                        c->gpr[EXEC_AX] = lo;
+                        c->gpr[EXEC_DX] = hi;
+                    }
+                } else {
+                    /* CMPXCHG8B: EDX:EAX vs m64; equal writes ECX:EBX. */
+                    uint64_t v = seg16 ? mem_get_seg(c, rm.seg, a0, 8) : mem_get(c, rm.addr, 8);
+                    uint32_t lo, hi;
+                    if (c->step_err != EXEC_OK) {
+                        goto done;
+                    }
+                    lo = (uint32_t)v;
+                    hi = (uint32_t)(v >> 32);
+                    if ((uint32_t)c->gpr[EXEC_AX] == lo && (uint32_t)c->gpr[EXEC_DX] == hi) {
+                        uint64_t repl = (uint64_t)(uint32_t)c->gpr[EXEC_BX] |
+                                        ((uint64_t)(uint32_t)c->gpr[EXEC_CX] << 32);
+                        set_flag(cpu, EXEC_F_ZF, 1);
+                        if (seg16) {
+                            mem_put_seg(c, rm.seg, a0, 8, repl);
+                        } else {
+                            mem_put(c, rm.addr, 8, repl);
+                        }
+                        if (c->step_err != EXEC_OK) {
+                            goto done;
+                        }
+                    } else {
+                        set_flag(cpu, EXEC_F_ZF, 0);
+                        reg_set(cpu, EXEC_AX, 4, lo);
+                        reg_set(cpu, EXEC_DX, 4, hi);
+                    }
+                }
+                break;
+            }
+            {
+                /* RDRAND (/6) / RDSEED (/7): register destination only;
+                 * deterministic value from counters, IP and form selector. */
+                uint64_t x;
+                if (rm.mod != 3) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                x = snap_ip ^ (cpu->insn_count * 0x9E3779B97F4A7C15ULL) ^ (cpu->cycle_count << 32) ^
+                    (0xC7ULL << 8) ^ (uint64_t)reg;
+                x ^= x >> 30;
+                x *= 0xBF58476D1CE4E5B9ULL;
+                x ^= x >> 27;
+                x *= 0x94D049BB133111EBULL;
+                x ^= x >> 31;
+                x &= width_mask(md.width);
+                reg_set(cpu, rm.rm, md.width, x);
+                set_flag(cpu, EXEC_F_CF, 1);
+                set_flag(cpu, EXEC_F_OF, 0);
+                set_flag(cpu, EXEC_F_SF, 0);
+                set_flag(cpu, EXEC_F_ZF, 0);
+                set_flag(cpu, EXEC_F_AF, 0);
+                set_flag(cpu, EXEC_F_PF, 0);
+            }
             break;
         }
         if (md.bits == 16) {
