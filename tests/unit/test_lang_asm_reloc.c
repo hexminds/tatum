@@ -13206,6 +13206,35 @@ static void run_tests(void) {
     asm_fail_msg("cpu piledriver\nvpaddq ymm0, ymm1, ymm2\n", "AVX2");
     asm_fail_msg("cpu piledriver\nrdfsbase rax\n", "FSGSBASE");
     asm_fail_msg("cpu x64\npclmulqdq xmm0, xmm1, 0\n", "PCLMUL");
+    /* TC-500: pclmul and fsgsbase backfill across named CPU rows. */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x00};
+        asm_ok("cpu bulldozer\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu piledriver\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu steamroller\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu zen\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu zen2\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu zen3\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu westmere\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu sandybridge\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu ivybridge\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu kabylake\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+        asm_ok("cpu alderlake\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x48, 0x0F, 0xAE, 0xC0};
+        asm_ok("cpu steamroller\nrdfsbase rax\n", w, sizeof w);
+        asm_ok("cpu zen\nrdfsbase rax\n", w, sizeof w);
+        asm_ok("cpu zen3\nrdfsbase rax\n", w, sizeof w);
+        asm_ok("cpu zen4\nrdfsbase rax\n", w, sizeof w);
+        asm_ok("cpu ivybridge\nrdfsbase rax\n", w, sizeof w);
+        asm_ok("cpu skylake-avx512\nrdfsbase rax\n", w, sizeof w);
+        asm_ok("cpu alderlake\nrdfsbase rax\n", w, sizeof w);
+    }
+    asm_fail_msg("cpu bulldozer\nrdfsbase rax\n", "FSGSBASE");
+    asm_fail_msg("cpu piledriver\nrdfsbase rax\n", "FSGSBASE");
+    asm_fail_msg("cpu westmere\nrdfsbase rax\n", "FSGSBASE");
+    asm_fail_msg("cpu sandybridge\nrdfsbase rax\n", "FSGSBASE");
     /* GFNI（TC-051）：传统 SSE 三条 + VEX/EVEX 各三条，共 9 条形式 */
     {
         const unsigned char w[] = {0x66, 0x0F, 0x38, 0xCF, 0xCA};

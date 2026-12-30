@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 498 份：当前 327 份，归档 171 份。
+> 收录 499 份：当前 328 份，归档 171 份。
 
-### 2026-12（327 份）
+### 2026-12（328 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-30 | `SESSION-20261230-41` | Backfill pclmul and fsgsbase across named CPU model rows (TC-500) | [SESSION-20261230-41.md](SESSION-20261230-41.md) |
 | 2026-12-30 | `SESSION-20261230-40` | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299 / TC-499) | [SESSION-20261230-40.md](SESSION-20261230-40.md) |
 | 2026-12-29 | `SESSION-20261229-39` | Report FSGSBASE in CPUID leaf 7 EBX[0] (ADR-0298 / TC-498) | [SESSION-20261229-39.md](SESSION-20261229-39.md) |
 | 2026-12-29 | `SESSION-20261229-38` | Attach avx2, fsgsbase and pclmul to excavator named CPU model row (TC-497) | [SESSION-20261229-38.md](SESSION-20261229-38.md) |

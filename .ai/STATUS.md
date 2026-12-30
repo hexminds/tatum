@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 498 (Done 498)
-- **Sessions**: 498 (latest: [SESSION-20261230-40](sessions/SESSION-20261230-40.md))
+- **Task cards**: 499 (Done 499)
+- **Sessions**: 499 (latest: [SESSION-20261230-41](sessions/SESSION-20261230-41.md))
 - **ADRs**: 299
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-500](task-cards/TC-500-cpus-dat-pclmul-fsgsbase-backfill.md) | Done | L1 | 2026-12-30 | Backfill pclmul and fsgsbase across named CPU model rows |
 | [TC-499](task-cards/TC-499-link-uefi-subsystem.md) | Done | L2 | 2026-12-30 | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299) |
 | [TC-498](task-cards/TC-498-cpuid-fsgsbase-ebx0.md) | Done | L2 | 2026-12-29 | Report FSGSBASE in CPUID leaf 7 EBX[0] (ADR-0298) |
 | [TC-497](task-cards/TC-497-cpus-dat-excavator-avx2-fsgsbase-pclmul.md) | Done | L1 | 2026-12-29 | Attach avx2, fsgsbase and pclmul to the excavator named CPU model row |
 | [TC-496](task-cards/TC-496-cpus-dat-bmi2-excavator.md) | Done | L1 | 2026-12-29 | Attach bmi2 to the excavator named CPU model row |
-| [TC-495](task-cards/TC-495-cpus-dat-cldemote-sapphirerapids.md) | Done | L1 | 2026-12-29 | Attach cldemote to the sapphirerapids named CPU model row |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-30 | [SESSION-20261230-41](sessions/SESSION-20261230-41.md) | Backfill pclmul and fsgsbase across named CPU model rows (TC-500) |
 | 2026-12-30 | [SESSION-20261230-40](sessions/SESSION-20261230-40.md) | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299 / TC-499) |
 | 2026-12-29 | [SESSION-20261229-39](sessions/SESSION-20261229-39.md) | Report FSGSBASE in CPUID leaf 7 EBX[0] (ADR-0298 / TC-498) |
 | 2026-12-29 | [SESSION-20261229-38](sessions/SESSION-20261229-38.md) | Attach avx2, fsgsbase and pclmul to excavator named CPU model row (TC-497) |
 | 2026-12-29 | [SESSION-20261229-37](sessions/SESSION-20261229-37.md) | Attach bmi2 to excavator named CPU model row (TC-496) |
-| 2026-12-29 | [SESSION-20261229-36](sessions/SESSION-20261229-36.md) | Attach cldemote to sapphirerapids named CPU model row (TC-495) |

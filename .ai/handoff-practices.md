@@ -113,6 +113,8 @@
 - 计划类文档的 frontmatter `status:` 只能取 Accepted / Archived / Deprecated / Draft；想表达「已做完」写正文里的 "Status: Done."，别把 frontmatter 写成 `Done`——`check_docs` 会判非法值。出处：TC-423、`docs/plan/architecture-remediation-plan.md`。
 - 英文受控文档升版后，其中文镜像立刻变成「落后」：`tests/check_docs.py --mirror-parity` 只接受登记在 `tests/zh_hans_mirror_baseline.txt` 里的落后项（路径相对 `docs/`、POSIX 写法）。翻译滞后是常态，改完英文源要么同步镜像、要么登记基线，否则门禁红。出处：TC-417、TC-423、`AGENTS.md` §1。
 - 拆巨型单测程序时用「检查项总数守恒」当判据：拆分后各程序末行的 `N checks passed` 之和必须等于拆分前那一个程序的总数（TC-423：15205 = 628 + 231 + 531 + 13815）。只看「全绿」抓不到丢用例。出处：TC-423。
+- `python tools/format.py` 只管 git 跟踪的 `src/**` 与 `include/tatum/**`，不要传 `tests/` 路径：它会对测试文件套用 `src` 的 `.clang-format`，把整份单测重排成数千行无关差异（门禁 `--check` 本就不看 tests）。误传后直接 `git checkout -- <test file>` 再重打本轮新增块。出处：TC-500 接手轮。
+- 接手时验证已改完但尚未落盘的数据卡：可用「备份 `tools/cpus.dat` 与生成表 → 用 `git show HEAD:tools/cpus.dat` 覆盖并重生成 → 跑目标用例复现红相位 → 还原备份并核对 md5」补红相位证据，比开新 worktree 全量重编快。出处：TC-500 接手轮。
 
 ## 3. 指令表与编码器
 

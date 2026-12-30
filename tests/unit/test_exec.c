@@ -765,7 +765,7 @@ static void cpuid_leaves_per_profile(void) {
     /* haswell: leaf 7 present; vendor intel; leaf 1 ECX/EDX and leaf 7 EBX. */
     check_cpuid("haswell", 64, 0, 0, 7, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
     check_cpuid("haswell", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x7800101u);
-    check_cpuid("haswell", 64, 7, 0, 0, 0x128, 0, 0);
+    check_cpuid("haswell", 64, 7, 0, 0, 0x129, 0, 0);
     check_cpuid("haswell", 64, 7, 1, 0, 0, 0, 0);
     check_cpuid("haswell", 64, 0x80000000u, 0, 0x80000001u, 0, 0, 0);
     check_cpuid("haswell", 64, 0x80000001u, 0, 0, 0, 0x20, 0x20000800u);
@@ -773,13 +773,13 @@ static void cpuid_leaves_per_profile(void) {
     /* zen4: AuthenticAMD; leaf 7 EBX/ECX/EDX; extended leaf ECX 5/6. */
     check_cpuid("zen4", 64, 0, 0, 7, 0x68747541u, 0x444d4163u, 0x69746e65u);
     check_cpuid("zen4", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x7800101u);
-    check_cpuid("zen4", 64, 7, 0, 0, 0xf02f0128u, 0x405f42, 0x100);
+    check_cpuid("zen4", 64, 7, 0, 0, 0xf02f0129u, 0x405f42, 0x100);
     check_cpuid("zen4", 64, 7, 2, 0, 0, 0, 0);
     check_cpuid("zen4", 64, 0x80000001u, 0, 0, 0, 0x60, 0x20000800u);
 
     /* bulldozer: XOP/FMA4/TBM bits; no leaf 7 keys so max basic leaf is 1. */
     check_cpuid("bulldozer", 64, 0, 0, 1, 0x68747541u, 0x444d4163u, 0x69746e65u);
-    check_cpuid("bulldozer", 64, 1, 0, 0x6f0, 0, 0x1ed82201u, 0x7800101u);
+    check_cpuid("bulldozer", 64, 1, 0, 0x6f0, 0, 0x1ed82203u, 0x7800101u);
     check_cpuid("bulldozer", 64, 7, 0, 0, 0, 0, 0);
     check_cpuid("bulldozer", 64, 0x80000001u, 0, 0, 0, 0x210860u, 0x20000800u);
 
@@ -817,6 +817,26 @@ static void cpuid_leaves_per_profile(void) {
     }
     cpuid_exec(cpu_lookup("piledriver"), 64, 7, 0, r);
     CHECK((r[1] & (1u << 0)) == 0);
+
+    /* TC-500: pclmul/fsgsbase backfill across named CPU rows. */
+    {
+        cpuid_exec(cpu_lookup("steamroller"), 64, 1, 0, r);
+        CHECK((r[2] & (1u << 1)) != 0);
+        cpuid_exec(cpu_lookup("steamroller"), 64, 7, 0, r);
+        CHECK((r[1] & (1u << 0)) != 0);
+        cpuid_exec(cpu_lookup("piledriver"), 64, 1, 0, r);
+        CHECK((r[2] & (1u << 1)) != 0);
+        cpuid_exec(cpu_lookup("zen"), 64, 1, 0, r);
+        CHECK((r[2] & (1u << 1)) != 0);
+        cpuid_exec(cpu_lookup("zen"), 64, 7, 0, r);
+        CHECK((r[1] & (1u << 0)) != 0);
+        cpuid_exec(cpu_lookup("westmere"), 64, 1, 0, r);
+        CHECK((r[2] & (1u << 1)) != 0);
+        cpuid_exec(cpu_lookup("westmere"), 64, 7, 0, r);
+        CHECK((r[1] & (1u << 0)) == 0);
+        cpuid_exec(cpu_lookup("ivybridge"), 64, 7, 0, r);
+        CHECK((r[1] & (1u << 0)) != 0);
+    }
 }
 
 /* --- TC-477 / ADR-0284 D5: segmented 16-bit translation and A20 ----- */
