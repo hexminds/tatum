@@ -837,6 +837,14 @@ static void cpuid_leaves_per_profile(void) {
         cpuid_exec(cpu_lookup("ivybridge"), 64, 7, 0, r);
         CHECK((r[1] & (1u << 0)) != 0);
     }
+
+    /* TC-501: knl row audit adds aes, pclmul, fma, f16c, bmi2, rdseed, adx,
+     * fsgsbase; expected registers derived from src/exec.c CPUID bit rules. */
+    check_cpuid("knl", 64, 0, 0, 7, 0x756e6547u, 0x6c65746eu, 0x49656e69u);
+    check_cpuid("knl", 64, 1, 0, 0x6f0, 0, 0x7ed83203u, 0x7800101u);
+    check_cpuid("knl", 64, 7, 0, 0, 0x1c0d0129u, 0, 0);
+    check_cpuid("knl", 64, 7, 1, 0, 0, 0, 0);
+    check_cpuid("knl", 64, 0x80000001u, 0, 0, 0, 0x20, 0x20000800u);
 }
 
 /* --- TC-477 / ADR-0284 D5: segmented 16-bit translation and A20 ----- */
@@ -9192,6 +9200,18 @@ static void phase12_profile_gating(void) {
     g_cpu.gpr[EXEC_BX] = 0x500;
     g_cpu.profile = cpu_lookup("knl");
     CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* TC-501: knl has RDSEED in its audited row; haswell lacks rdseed. */
+    {
+        static const uint8_t rdseed_rax[] = {0x48, 0x0F, 0xC7, 0xF8};
+        setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdseed_rax, sizeof rdseed_rax);
+        g_cpu.profile = cpu_lookup("knl");
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+        setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdseed_rax, sizeof rdseed_rax);
+        g_cpu.profile = cpu_lookup("haswell");
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    }
 
     /* k5 lacks SSE; pentium3 has SSE but lacks prefetchw. */
     setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, p_t0, sizeof p_t0);

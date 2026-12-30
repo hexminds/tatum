@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 499 张：Done 499。
+> 收录 500 张：Done 500。
 
 ## By Status
 
-### Done（499）
+### Done（500）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -509,3 +509,4 @@
 | TC-498 | Report FSGSBASE in CPUID leaf 7 EBX[0] (ADR-0298) | L2 | 2026-12-29 | [TC-498-cpuid-fsgsbase-ebx0.md](TC-498-cpuid-fsgsbase-ebx0.md) |
 | TC-499 | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299) | L2 | 2026-12-30 | [TC-499-link-uefi-subsystem.md](TC-499-link-uefi-subsystem.md) |
 | TC-500 | Backfill pclmul and fsgsbase across named CPU model rows | L1 | 2026-12-30 | [TC-500-cpus-dat-pclmul-fsgsbase-backfill.md](TC-500-cpus-dat-pclmul-fsgsbase-backfill.md) |
+| TC-501 | Audit the knl named CPU model row and attach eight existing ISA keys | L1 | 2026-12-30 | [TC-501-cpus-dat-knl-row-audit.md](TC-501-cpus-dat-knl-row-audit.md) |

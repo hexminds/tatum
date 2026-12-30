@@ -13235,6 +13235,42 @@ static void run_tests(void) {
     asm_fail_msg("cpu piledriver\nrdfsbase rax\n", "FSGSBASE");
     asm_fail_msg("cpu westmere\nrdfsbase rax\n", "FSGSBASE");
     asm_fail_msg("cpu sandybridge\nrdfsbase rax\n", "FSGSBASE");
+    /* TC-501: knl row audit — AES-NI, PCLMUL, FMA, F16C, BMI2, RDSEED, ADX,
+     * FSGSBASE enabled; SHA-NI and AVX512BW stay disabled. */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDC, 0xC1};
+        asm_ok("cpu knl\naesenc xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x00};
+        asm_ok("cpu knl\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0x98, 0xC2};
+        asm_ok("cpu knl\nvfmadd132ps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x79, 0x1D, 0xC8, 0x00};
+        asm_ok("cpu knl\nvcvtps2ph xmm0, xmm1, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0xE3, 0xF6, 0xC1};
+        asm_ok("cpu knl\nmulx rax, rbx, rcx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xC7, 0xF8};
+        asm_ok("cpu knl\nrdseed rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x48, 0x0F, 0x38, 0xF6, 0xC3};
+        asm_ok("cpu knl\nadcx rax, rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x48, 0x0F, 0xAE, 0xC0};
+        asm_ok("cpu knl\nrdfsbase rax\n", w, sizeof w);
+    }
+    asm_fail_msg("cpu knl\nsha256rnds2 xmm0, xmm1\n", "requires SHA");
+    asm_fail_msg("cpu knl\nvpbroadcastb zmm0, xmm1\n", "AVX-512BW");
     /* GFNI（TC-051）：传统 SSE 三条 + VEX/EVEX 各三条，共 9 条形式 */
     {
         const unsigned char w[] = {0x66, 0x0F, 0x38, 0xCF, 0xCA};
