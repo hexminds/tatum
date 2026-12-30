@@ -1,10 +1,10 @@
 ---
 title: tatum-link 命令手册（PE32+/PE32、ELF64/ELF32、Mach-O、OMF/MZ 链接器）
 doc_id: REF-LINK
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 source_of_truth: false
 ---
 
@@ -25,7 +25,7 @@ tatum-link [options] object...
 | `-e <symbol>` | 入口符号（除非 `--oformat=binary`，否则必需） |
 | `-l <name>` | 库：DLL / 共享对象 / 静态 `.lib`（可重复） |
 | `-L <dir>` | 库搜索目录（可重复） |
-| `--subsystem <name>` | `console`（默认）或 `windows` —— 仅 PE 输出 |
+| `--subsystem <name>` | `console`（默认）、`windows`、`efi_application`、`efi_boot_service_driver`、`efi_runtime_driver` —— 仅 PE 输出 |
 | `--image-base <address>` | 基址（各格式默认值见下表） |
 | `--lma-base <address>` | 仅 ELF 静态：物理加载地址（`PT_LOAD p_paddr`）；默认等于 `--image-base` |
 | `--dynamic-linker <path>` | ELF 解释器路径 |
@@ -84,7 +84,14 @@ ELF64 本地执行 TLS（ADR-0283 D4/D5）：`.tdata`/`.tbss` 输入保留 `SHF_
 
 ### 3.3 `--subsystem`、`--image-base`、`--lma-base`、`--dynamic-linker`
 
-- `--subsystem console|windows` 设置 PE 子系统（`3`/`2`）；默认 `console`。仅对 PE 输出有效（对 ELF/Mach-O/OMF 报 `LK009`）。
+- `--subsystem <name>` 设置 PE 子系统：`console`（`3`，默认）、`windows`（`2`）、
+  `efi_application`（`10`）、`efi_boot_service_driver`（`11`）、`efi_runtime_driver`（`12`）；
+  其它名字报 `LK009`（退出码 2）。仅对 PE32+/PE32 输出有效（对 ELF/Mach-O、16 位 OMF、`-T`、
+  `--oformat=binary` 与 KEX 报 `LK009`）。三个 `efi_*` 值写入 UEFI 映像使用的 PE 格式
+  `IMAGE_SUBSYSTEM_EFI_*` 编码（UEFI 规范 §4.1）。不传 `-l` 的 PE 链接本来就是零导入映像
+  （无 `.idata`，导入/IAT 数据目录为 0）；`--reloc` 产出 `.reloc` `DIR64` 表并清除
+  `IMAGE_FILE_RELOCS_STRIPPED`，不传 `--reloc` 时该标志保持置位。`--reloc` 不会因
+  `efi_*` 值自动开启：固件可能把映像加载到首选基址之外时请显式传入。
 - `--image-base <address>` 覆盖默认基址（见上表）。PE32 基址必须能放进 32 位；ELF 与 Mach-O 基址必须 4 KiB 对齐（Mach-O 还须非零）——否则 `LK009`。
 - `--lma-base <address>` 为静态输出设置 ELF `PT_LOAD p_paddr`；默认等于 `--image-base`。仅对静态 ELF 有效（动态或非 ELF 报 `LK009`）。
 - `--dynamic-linker <path>` 设置 ELF 解释器；默认 `/lib64/ld-linux-x86-64.so.2`（64 位）或 `/lib/ld-linux.so.2`（32 位）。仅 ELF 输出。
@@ -194,6 +201,12 @@ PE32 GUI 程序：
 tatum-link -o app.exe -e main --subsystem windows main.obj
 ```
 
+PE32+ UEFI 应用程序（无宿主导入、可重定位）：
+
+```sh
+tatum-link -o app.efi -e EfiMain --subsystem efi_application --reloc main.obj
+```
+
 Mach-O 可执行文件：
 
 ```sh
@@ -271,7 +284,9 @@ tatum-link -o image.bin --oformat=binary --section-first .text obj1.o obj2.o
 - 16 位 OMF：无远公共符号，无 4 GByte 段，无 DOS 扩展器输出；32 位 OMF：无 `LOC=11` 48 位指针，32 位模块中无 16 位节。
 - ELF/Mach-O 动态链接导入函数，并按上述规则导入数据（PE `__imp_`、ELF64 仅 GOT、Mach-O `__got`）；TLS 符号导入总是报 `LK017`，ELF32 数据导入报 `LK017`。ELF64 TLS 仅支持静态本地执行；动态/initial-exec/TLV TLS 不在范围内，且 `tatum-link` 不拉取 Mach-O 归档成员。
 - `-T` 仅支持 ADR-0279 子集：无 `MEMORY`、`PROVIDE`、`KEEP()`、`SORT`、`ASSERT`、`ADDR`/`SIZEOF`、输入符号表达式、GOT/PLT 重定位或动态输出。
-- `--subsystem windows` GUI 设置只改变头部；不提供 WinMain 入口或任何 CRT 启动。
+- `--subsystem windows` GUI 设置与 `efi_*` UEFI 值只改变头部：`windows` 不提供 WinMain 入口或
+  任何 CRT 启动，EFI 值不增加 UEFI Boot Services 导入或 `.efi` 专用输出模式（需要可重定位
+  映像时请传 `--reloc`）。
 
 ## 7. 参考
 

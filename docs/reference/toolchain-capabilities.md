@@ -1,10 +1,10 @@
 ---
 title: Tatum Toolchain Capabilities
 doc_id: REF-TOOLCHAINS
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 source_of_truth: false
 ---
 
@@ -189,7 +189,7 @@ Per [`charter.md`](../charter.md) §3, Tatum does **not** provide: a compatibili
 
 ### 5.2 Linking defaults
 
-`tatum-link` sniffs the input object's magic bytes to pick the target (no `-f`): the input format determines both the output format and the default image base (table in §3.6). `--image-base` overrides the default; `--subsystem console|windows` selects the PE subsystem (PE output only).
+`tatum-link` sniffs the input object's magic bytes to pick the target (no `-f`): the input format determines both the output format and the default image base (table in §3.6). `--image-base` overrides the default; `--subsystem` selects the PE subsystem: `console` (default), `windows`, `efi_application`, `efi_boot_service_driver` or `efi_runtime_driver` (PE output only).
 
 ## 6. Unverified surface
 

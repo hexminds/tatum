@@ -1971,6 +1971,12 @@ source_of_truth: false
 - **测试条件**：tests/link/pe64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Windows 宿主运行，非 Windows 或缺少产物时以 77 退出按跳过处理
 - **可能出现的测试结果**：通过：退出码 0，正例退出码 42 且导入表正确、五条负例的退出码与诊断码符合；失败：产物无法加载、退出码不符或导入表/诊断码与期望不符
 
+### uefi_e2e
+
+- **测试目的**：tatum-link PE UEFI 子系统端到端（TC-499 / ADR-0299）：用 tatum -f win64 汇编只含 EfiMain（mov rax, EfiMain 与 ret）的对象，不传 -l 分别以 --subsystem efi_application/efi_boot_service_driver/efi_runtime_driver 链接并解析 PE32+ 头——Machine 0x8664、Magic 0x020B、OptionalHeader 0xF0、Subsystem 10/11/12、AddressOfEntryPoint 等于 .text RVA、导入目录与 IAT 目录 RVA/Size 全 0、无 .idata 与 .reloc 节、Characteristics 带 RELOCS_STRIPPED、.text 首字节 48 B8 与 8 字节绝对地址等于 image_base + RVA、无选项与 console/windows 仍为 3/2；--reloc 链接验证 Characteristics 去 RELOCS_STRIPPED、.reloc 目录与节一致、首块 page 0x1000 size 0x0C 一条 offset 0x002 的 DIR64；负例 efi_unknown 与 ELF64 输入 + efi_application 均报 LK009 退出码 2
+- **测试条件**：tests/link/uefi_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构与字节断言，不设运行断言，缺少产物时以 77 退出
+- **可能出现的测试结果**：通过：退出码 0，PE32+ 头字段、零导入目录、重定位表与负例诊断码均符合；失败：Subsystem、入口、导入目录、Characteristics、.reloc 字节或诊断码与期望不符
+
 ### elf64_e2e
 
 - **测试目的**：tatum-link ELF64 端到端（TC-309 / TC-382 / TC-393）：用 tatum -f elf64 汇编夹具并静态链接，所有宿主检查 ET_EXEC、无 PT_INTERP、两次链接逐字节一致；Linux 宿主追加运行并断言退出码 42、以 -l c 动态链接 glibc 检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc 以及 LK014。所有宿主还覆盖高半核 --image-base 与 --lma-base（默认 p_paddr == p_vaddr；显式 LMA 时 PT_LOAD p_paddr = lma_base + 段偏移而 p_vaddr 保持高半核；非 PT_LOAD 头不变）；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012、基址/LMA 越过位宽 LK008 与 --lma-base 非法数值/动态 ELF/非 ELF 输出的 LK009。另以 -g/--emit-symtab 验证静态 ELF64 产物含 .symtab/.strtab 与非 alloc .debug_* 节、_start 符号携带最终 VMA 且 DW_AT_low_pc/DW_LNE_set_address/aranges 已回填；负例 -g 配 -l/ELF32/PE/--oformat=binary 报 LK009

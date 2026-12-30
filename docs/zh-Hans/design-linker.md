@@ -1,10 +1,10 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 category: design
 source_of_truth: true
 ---
@@ -105,7 +105,8 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 头部：PE32+ magic `0x20B`，可选头 `0xF0`，16 个数据目录；
   导入目录索引 1，IAT 索引 12；时间戳与校验和写 0，保证可复现。
 - 特征：`EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE | RELOCS_STRIPPED`（`0x0023`）；
-  Subsystem 默认 console（3），可改 windows（2）。
+  Subsystem 默认 console（3），可改 windows（2）、efi_application（10）、
+  efi_boot_service_driver（11）或 efi_runtime_driver（12）（ADR-0299）。
 
 ## 5. 导入与跳转桩
 

@@ -1,10 +1,10 @@
 ---
 title: The toolchain — tatum-dbg, tatum-link, tatum-ar
 doc_id: LEARN-TOOLCHAIN
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-30
 category: guide
 source_of_truth: false
 ---
@@ -81,7 +81,7 @@ tatum-link [options] object...
   -e <symbol>        entry symbol
   -l <name>          library (DLL / shared object / static .lib, repeatable)
   -L <dir>           library search directory
-  --subsystem <name> console (default) or windows (PE only)
+  --subsystem <name> console (default), windows or efi_* (PE only)
   --image-base <addr>  base address (per-format defaults)
   --lma-base <addr>    ELF physical load address
   --dynamic-linker <path>

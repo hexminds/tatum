@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 category: design
 source_of_truth: true
 ---
@@ -107,7 +107,8 @@ read MH_OBJECT (possibly multiple; merge four section kinds by segname/sectname 
 - Headers: PE32+ magic `0x20B`, optional header `0xF0`, 16 data directories;
   import directory index 1, IAT index 12; timestamp and checksum written as 0 for reproducibility.
 - Characteristics: `EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE | RELOCS_STRIPPED`
-  (`0x0023`); Subsystem defaults to console (3), can be changed to windows (2).
+  (`0x0023`); Subsystem defaults to console (3), can be changed to windows (2),
+  efi_application (10), efi_boot_service_driver (11) or efi_runtime_driver (12) (ADR-0299).
 
 ## 5. Imports and jump stubs
 

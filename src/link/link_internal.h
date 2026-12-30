@@ -506,7 +506,8 @@ bool link_macho_write_file(const LinkImage *img, const char *path);
 /* SHA-256（link_sha256.c）。 */
 void link_sha256(const uint8_t *data, size_t len, uint8_t out[32]);
 
-/* PE32+ 写出（link_pe.c）。subsystem：2=windows、3=console。 */
+/* PE32+ writer (link_pe.c). subsystem: 2=windows, 3=console, 10..12=EFI
+ * (PE Format specification, ADR-0299). */
 bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out);
 bool link_pe_write_file(const LinkImage *img, uint16_t subsystem, const char *path);
 

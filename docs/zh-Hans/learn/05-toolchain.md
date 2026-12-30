@@ -1,10 +1,10 @@
 ---
 title: 工具链——tatum-dbg、tatum-link、tatum-ar
 doc_id: LEARN-TOOLCHAIN
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-30
 category: guide
 source_of_truth: false
 ---
@@ -81,7 +81,7 @@ tatum-link [options] object...
   -e <symbol>        入口符号
   -l <name>          库（DLL / 共享对象 / 静态 .lib，可重复）
   -L <dir>           库搜索目录
-  --subsystem <name> console（默认）或 windows（仅 PE）
+  --subsystem <name> console（默认）、windows 或 efi_*（仅 PE）
   --image-base <addr>  基地址（按格式有默认值）
   --lma-base <addr>    ELF 物理加载地址
   --dynamic-linker <path>

@@ -1,10 +1,10 @@
 ---
 title: Tatum 工具链能力现状
 doc_id: REF-TOOLCHAINS
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 source_of_truth: false
 ---
 
@@ -189,7 +189,7 @@ ADR-0257 将四项残余的 `tatum-link` 边界项声明为非目标，逐项记
 
 ### 5.2 链接默认项
 
-`tatum-link` 通过嗅探输入对象的魔术字节选定目标（无需 `-f`）：输入格式同时决定输出格式与默认镜像基址（见 §3.6 表）。`--image-base` 覆盖默认值；`--subsystem console|windows` 选择 PE 子系统（仅 PE 输出）。
+`tatum-link` 通过嗅探输入对象的魔术字节选定目标（无需 `-f`）：输入格式同时决定输出格式与默认镜像基址（见 §3.6 表）。`--image-base` 覆盖默认值；`--subsystem` 选择 PE 子系统：`console`（默认）、`windows`、`efi_application`、`efi_boot_service_driver` 或 `efi_runtime_driver`（仅 PE 输出）。
 
 ## 6. 未验证面
 

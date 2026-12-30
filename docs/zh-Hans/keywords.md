@@ -1,10 +1,10 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.41
+version: 0.42
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-30
 category: design
 source_of_truth: true
 ---
@@ -849,7 +849,7 @@ tatum [options] <input>
 | `-e` | 符号 | 入口符号，必需 |
 | `-l` | DLL 名 | 导入 DLL，可重复 |
 | `-L` | 目录 | DLL 搜索目录，可重复 |
-| `--subsystem` | `console`/`windows` | 子系统，默认 `console` |
+| `--subsystem` | `console`/`windows`/`efi_application`/`efi_boot_service_driver`/`efi_runtime_driver` | PE 子系统，默认 `console` |
 | `--image-base` | 地址 | 镜像基址，默认 `0x140000000` |
 | `-h`/`--help` | — | 帮助 |
 | `--version` | — | 版本 |

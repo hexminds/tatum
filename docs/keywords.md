@@ -1,10 +1,10 @@
 ---
 title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.41
+version: 0.42
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-30
 category: design
 source_of_truth: true
 ---
@@ -853,7 +853,7 @@ The linker is a separate executable (ADR-0219); its options do not change `tatum
 | `-e` | symbol | Entry symbol, required |
 | `-l` | DLL name | Import DLL, repeatable |
 | `-L` | directory | DLL search directory, repeatable |
-| `--subsystem` | `console`/`windows` | Subsystem, default `console` |
+| `--subsystem` | `console`/`windows`/`efi_application`/`efi_boot_service_driver`/`efi_runtime_driver` | PE subsystem, default `console` |
 | `--image-base` | address | Image base, default `0x140000000` |
 | `-h`/`--help` | — | Help |
 | `--version` | — | Version |

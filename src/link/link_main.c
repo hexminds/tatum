@@ -438,7 +438,8 @@ static void usage(void) {
         "  -e <symbol>               entry symbol\n"
         "  -l <name>                 library: DLL / shared object / static .lib (repeatable)\n"
         "  -L <dir>                  library search directory (repeatable)\n"
-        "  --subsystem <name>        console (default) or windows (PE only)\n"
+        "  --subsystem <name>        console (default), windows, efi_application,\n"
+        "                            efi_boot_service_driver or efi_runtime_driver (PE only)\n"
         "  --image-base <address>    64-bit defaults: 0x140000000 (PE) / 0x400000 (ELF)\n"
         "                            / 0x100000000 (Mach-O); 32-bit: 0x400000 /\n"
         "                            0x08048000 / 0x1000\n"
@@ -571,12 +572,26 @@ static int link_cli_parse_argv(LinkCli *o, int argc, char **argv) {
         } else if (strcmp(name, "libpath") == 0) {
             strlist_add(&o->paths, r.arg);
         } else if (strcmp(name, "subsystem") == 0) {
+            static const struct {
+                const char *name;
+                uint16_t code;
+            } table[] = {
+                {"console", 3},
+                {"windows", 2},
+                {"efi_application", 10},
+                {"efi_boot_service_driver", 11},
+                {"efi_runtime_driver", 12},
+            };
             o->subsystem_given = true;
-            if (strcmp(r.arg, "console") == 0) {
-                o->subsystem = 3;
-            } else if (strcmp(r.arg, "windows") == 0) {
-                o->subsystem = 2;
-            } else {
+            bool found = false;
+            for (size_t k = 0; k < sizeof table / sizeof table[0]; k++) {
+                if (strcmp(r.arg, table[k].name) == 0) {
+                    o->subsystem = table[k].code;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
                 diag_error_c("LK009", "tatum-link", 0, "unknown subsystem '%s'", r.arg);
                 return 2;
             }

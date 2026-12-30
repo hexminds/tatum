@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.61
+version: 0.62
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 category: guide
 source_of_truth: false
 ---
@@ -2465,7 +2465,7 @@ tatum-link -o app -e _start -l system app.o
 | `-e <symbol>` | Entry symbol (required) |
 | `-l <name>` | PE: import DLL; ELF: shared library name; Mach-O: dylib name. Repeatable |
 | `-L <dir>` | Library search directory, repeatable |
-| `--subsystem console\|windows` | PE subsystem, default console; reports `LK009` for ELF/Mach-O |
+| `--subsystem <name>` | PE subsystem: `console` (default, 3), `windows` (2), `efi_application` (10), `efi_boot_service_driver` (11), `efi_runtime_driver` (12); unknown names and ELF/Mach-O/OMF report `LK009` |
 | `--image-base <addr>` | Image base; 64-bit defaults PE `0x140000000`, ELF `0x400000`, Mach-O `0x100000000`; 32-bit defaults PE `0x400000`, ELF `0x08048000`, Mach-O `0x1000`; an ELF image whose base plus image size exceeds the width reports `LK008` |
 | `--lma-base <addr>` | ELF static only: physical load address of `PT_LOAD` segments (`p_paddr = addr + segment offset`), `p_vaddr` unchanged; reports `LK009` for non-ELF output or with `-l`, `LK008` on overflow |
 | `--dynamic-linker <path>` | ELF interpreter, 64-bit default `/lib64/ld-linux-x86-64.so.2`, 32-bit default `/lib/ld-linux.so.2`; reports `LK009` for Mach-O |

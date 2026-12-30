@@ -1,10 +1,10 @@
 ---
 title: tatum-link Command Manual (PE32+/PE32, ELF64/ELF32, Mach-O, OMF/MZ Linker)
 doc_id: REF-LINK
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 source_of_truth: false
 ---
 
@@ -25,7 +25,7 @@ tatum-link [options] object...
 | `-e <symbol>` | Entry symbol (required unless `--oformat=binary`) |
 | `-l <name>` | Library: DLL / shared object / static `.lib` (repeatable) |
 | `-L <dir>` | Library search directory (repeatable) |
-| `--subsystem <name>` | `console` (default) or `windows` — PE output only |
+| `--subsystem <name>` | `console` (default), `windows`, `efi_application`, `efi_boot_service_driver`, `efi_runtime_driver` — PE output only |
 | `--image-base <address>` | Base address (per-format defaults below) |
 | `--lma-base <address>` | ELF static only: physical load address (`PT_LOAD p_paddr`); defaults to `--image-base` |
 | `--dynamic-linker <path>` | ELF interpreter path |
@@ -84,7 +84,16 @@ The meaning of `-l <name>` depends on the target format:
 
 ### 3.3 `--subsystem`, `--image-base`, `--lma-base`, `--dynamic-linker`
 
-- `--subsystem console|windows` sets the PE subsystem (`3`/`2`); default `console`. Valid only for PE output (`LK009` for ELF/Mach-O/OMF).
+- `--subsystem <name>` sets the PE subsystem: `console` (`3`, default), `windows` (`2`),
+  `efi_application` (`10`), `efi_boot_service_driver` (`11`), `efi_runtime_driver` (`12`);
+  any other name reports `LK009` (exit 2). Valid only for PE32+/PE32 output (`LK009` for
+  ELF/Mach-O, 16-bit OMF, `-T`, `--oformat=binary` and KEX). The three `efi_*` values write the PE
+  Format `IMAGE_SUBSYSTEM_EFI_*` codes used by UEFI images (UEFI Specification §4.1). A PE
+  link without `-l` already produces a zero-import image (no `.idata`, import/IAT data
+  directories zero); `--reloc` emits a `.reloc` `DIR64` table and clears
+  `IMAGE_FILE_RELOCS_STRIPPED`, whereas a link without `--reloc` keeps that flag set.
+  `--reloc` is not enabled implicitly for the `efi_*` values: pass it when firmware may
+  load the image away from its preferred base.
 - `--image-base <address>` overrides the default base (table above). PE32 bases must fit in 32 bits; ELF and Mach-O bases must be 4 KiB-aligned (Mach-O also nonzero) — otherwise `LK009`.
 - `--lma-base <address>` sets the ELF `PT_LOAD p_paddr` for static output; defaults to `--image-base`. Valid only for static ELF (`LK009` if dynamic or non-ELF).
 - `--dynamic-linker <path>` sets the ELF interpreter; defaults to `/lib64/ld-linux-x86-64.so.2` (64-bit) or `/lib/ld-linux.so.2` (32-bit). ELF output only.
@@ -216,6 +225,12 @@ PE32 GUI program:
 tatum-link -o app.exe -e main --subsystem windows main.obj
 ```
 
+PE32+ UEFI application (no host imports, relocatable):
+
+```sh
+tatum-link -o app.efi -e EfiMain --subsystem efi_application --reloc main.obj
+```
+
 Mach-O executable:
 
 ```sh
@@ -293,7 +308,9 @@ Diagnostics go to stderr with the `LK` prefix (`docs/diagnostics.md`):
 - 16-bit OMF: no far commons, no 4 GByte segments, no DOS-extender output; 32-bit OMF: no `LOC=11` 48-bit pointers, no 16-bit sections in 32-bit modules.
 - ELF/Mach-O dynamic linking imports functions, plus data imports under the rules above (`__imp_` on PE, GOT-only on ELF64, `__got` on Mach-O); TLS symbol imports always report `LK017`, and ELF32 data imports report `LK017`. ELF64 TLS is local-exec static only; dynamic/initial-exec/TLV TLS is out of scope, and `tatum-link` does not pull Mach-O archive members.
 - `-T` supports only the ADR-0279 subset: no `MEMORY`, `PROVIDE`, `KEEP()`, `SORT`, `ASSERT`, `ADDR`/`SIZEOF`, input-symbol expressions, GOT/PLT relocations or dynamic output.
-- The `--subsystem windows` GUI setting changes the header only; it does not provide a WinMain entry or any CRT startup.
+- The `--subsystem windows` GUI setting and the `efi_*` UEFI values change the header only:
+  `windows` provides no WinMain entry or CRT startup, and the EFI values add no UEFI Boot
+  Services imports or `.efi`-specific output mode (link with `--reloc` for a relocatable image).
 
 ## 7. References
 

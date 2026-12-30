@@ -107,6 +107,17 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(link_pe64_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # tatum-link PE UEFI subsystem end-to-end (TC-499 / ADR-0299): win64 COFF
+    # linked with --subsystem efi_application/efi_boot_service_driver/
+    # efi_runtime_driver and no -l, checking PE32+ header fields, zero import
+    # directories, RELOCS_STRIPPED and the --reloc DIR64 table on every host.
+    add_test(NAME uefi_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/uefi_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(uefi_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # tatum-link ELF64 端到端（TC-309）：Linux 上汇编 → 静态/动态链接 → 运行，
     # 断言退出码与 ELF 结构；非 Linux 以 77 跳过。
     add_test(NAME elf64_e2e
