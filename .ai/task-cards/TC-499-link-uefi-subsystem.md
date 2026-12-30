@@ -146,7 +146,7 @@ confirmation before implementation). `ADR-0299` is
 - [x] Full verification per `AGENTS.md` §2.2 (CLI option row: success/failure paths, rc/stderr contract, doc sync): `python tools/verify.py --force` passed 8/8 docs gates + Debug **345/345**; `python tools/build.py -c release -j 4 --test` passed Release **345/345** (2 host-conditional skips: `elf32_e2e`, `macho64_e2e`).
 - [x] Generated artifacts regenerated and passing their check scripts (`docs/test-cases.md` via `tools/gen_test_docs.py`, 346 cases; `.ai` indexes via `gen_ai_index.py`).
 - [x] Controlled documents bumped once this round: `docs/adr/README.md` 1.282→1.283, `docs/reference/tatum-link.md` 0.6→0.7, `docs/keywords.md` 0.41→0.42, `docs/guide-user-manual.md` 0.61→0.62, `docs/learn/05-toolchain.md` 0.1→0.2, `docs/reference/toolchain-capabilities.md` 0.4→0.5, `docs/design-linker.md` 0.35→0.36, `docs/traceability.md` 0.85→0.86 (+ matching `docs/zh-Hans/` mirrors).
-- [ ] Commit message contains a type prefix and a number anchor (awaiting owner authorization).
+- [x] Commit message contains a type prefix and a number anchor: committed as `ab658883` (`feat(link): TC-499 add PE UEFI subsystem values to tatum-link --subsystem`).
 - [x] No new compiler warnings from touched files (pre-existing C4244 warnings in untouched `src/link/link_script.c` appear on clean rebuilds).
 - [x] Handoff receipt written to `matum/.ai/inbox/` and incoming note removed from `.ai/inbox/`.
 
@@ -190,4 +190,5 @@ confirmation before implementation). `ADR-0299` is
   Debug 345/345; `python tools/build.py -c release -j 4 --test` Release 345/345 (2 host
   skips). Pre-existing C4244 warnings in untouched `src/link/link_script.c` appear during
   clean rebuilds (flagged by MSVC 14.52), not introduced by this card.
-- Deviations from the design proposal: none. Commit not made (awaiting owner authorization).
+- Deviations from the design proposal: none. Committed as `ab658883`; receipt added to
+  `matum/.ai/inbox/TATUM-TC-499-pe-uefi-subsystem-receipt.md` and the incoming note deleted.
