@@ -1,10 +1,10 @@
 ---
 title: "以 `#ident`/`#sym` 与编译期字符串强化原生 tatum 卫生展开（L2）"
 adr_id: ADR-0261
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-31
 category: decision
 source_of_truth: false
 ---
@@ -73,7 +73,7 @@ source_of_truth: false
 ```
 
 - **长度上界**：合成的标识符超过 255 字节报告 `EX076`。
-- **区间运算符的词法约束**：`..` 只有在不紧跟标识符起始字符时才是区间运算符。词法把 `..` 前缀的名字整体扫描成一个标识符——NASM 的 `..start`、保留的 `wrt` 名 `..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym`，以及预处理器产出的 `..@6.bs`——因此右端点是标识符的区间必须在运算符与端点之间分隔：写 `#for (i in 0 .. n)` 或 `#for (i in 0..(n))`。紧凑写法 `#for (i in 0..n)` 会把 `..n` 词法分析成一个标识符并报告 `PA004`。
+- **`..` 的词法边界（已在词法层面由 TC-502 解决，2026-12-31）**：除 `..@` 卫生标号外，以 `..` 开头的标识符（`..start`、`wrt ..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym` / `..tpoff`）仅在 `--syntax=nasm` 方言下生效。在原生 `tatum`（lang）方言中，普通用户标识符规则为 `[A-Za-z_][A-Za-z0-9_]*`，不能以 `@` 开头，因此 `..@` 卫生标号与区间右端点完全不相交。词法器（`src/lang_lexer.c`）按 `lx.nasm ? is_nasm_id_start(lx.p[2]) : lx.p[2] == '@'` 分派：非 NASM 方言下仅 `..@` 整体扫成标识符，其余所有 `..` 直接切为区间运算符。因此 `0..n`、`n..m`、`(a+1)..n`、`0..(n)` 与 `0 ..n` 全部在**词法层面**一次解决，`src/lang_parser.c` 零改动。
 
 ### D2 带类型的编译期字符串值（`LVAL_STR`）
 

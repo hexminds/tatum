@@ -1,10 +1,10 @@
 ---
 title: "Strengthen native tatum hygienic expansion with #ident/#sym and compile-time strings (L2)"
 adr_id: ADR-0261
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-31
 category: decision
 source_of_truth: false
 ---
@@ -73,7 +73,7 @@ Both forms appear only inside the token stream of a **normal assembly statement*
 ```
 
 - **Length bound**: synthesized identifiers exceeding 255 bytes report `EX076`.
-- **Lexical constraint on the range operator**: `..` is the range operator only when it is not immediately followed by an identifier-start character. The lexer scans a `..`-prefixed name as one identifier — NASM's `..start` and the reserved `wrt` names `..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym`, plus the preprocessor-produced `..@6.bs` — so a range whose right endpoint is an identifier must separate the operator from the endpoint: write `#for (i in 0 .. n)` or `#for (i in 0..(n))`. The compact spelling `#for (i in 0..n)` lexes `..n` as a single identifier and reports `PA004`.
+- **Lexical boundary of `..` (resolved at the lexer layer by TC-502, 2026-12-31)**: `..`-prefixed identifiers other than `..@` hygienic labels (`..start`, `wrt ..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym` / `..tpoff`) are scoped to `--syntax=nasm`. In native `tatum` (lang), ordinary user identifiers match `[A-Za-z_][A-Za-z0-9_]*` and cannot start with `@`, so `..@` and range endpoints are strictly disjoint. The lexer (`src/lang_lexer.c`) dispatches `lx.nasm ? is_nasm_id_start(lx.p[2]) : lx.p[2] == '@'`: only `..@` is scanned as a single identifier in non-NASM dialects, and every other `..` lexes directly as the range operator. Consequently `0..n`, `n..m`, `(a+1)..n`, `0..(n)`, and `0 ..n` are all resolved purely at the **lexer layer** with zero changes to the parser (`src/lang_parser.c`).
 
 ### D2 Typed compile-time string values (`LVAL_STR`)
 

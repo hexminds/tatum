@@ -824,6 +824,29 @@ static void run_float_const_tests(void) {
                    "compile-time type mismatch: hex() expects an integer");
 }
 
+/* TC-502: compact and asymmetric #for range spelling (0..n, n..m, 0 ..n). */
+static void run_compact_range_tests(void) {
+    /* Compact right endpoint identifier. */
+    exec_ok("#const n = 3\n#for (i in 0..n) {\n    db i\n}\n", "db 0\ndb 1\ndb 2\n");
+    /* Both endpoints identifiers, no spaces. */
+    exec_ok("#const a = 1\n#const b = 4\n#for (i in a..b) {\n    db i\n}\n", "db 1\ndb 2\ndb 3\n");
+    /* Left endpoint is parenthesized expression. */
+    exec_ok("#const a = 1\n#const n = 4\n#for (i in (a+1)..n) {\n    db i\n}\n", "db 2\ndb 3\n");
+    /* Parenthesized range endpoint. */
+    exec_ok("#const n = 2\n#for (i in 0..(n)) {\n    db i\n}\n", "db 0\ndb 1\n");
+    /* Asymmetric spacing: space before .., none after. */
+    exec_ok("#const n = 3\n#for (i in 0 ..n) {\n    db i\n}\n", "db 0\ndb 1\ndb 2\n");
+    /* Asymmetric spacing with trailing arithmetic expression. */
+    exec_ok("#const n = 2\n#for (i in 0 ..n+1) {\n    db i\n}\n", "db 0\ndb 1\ndb 2\n");
+    /* Existing symmetric and right-spaced spellings remain valid. */
+    exec_ok("#const n = 2\n#for (i in 0 .. n) {\n    db i\n}\n", "db 0\ndb 1\n");
+    exec_ok("#const n = 2\n#for (i in 0.. n) {\n    db i\n}\n", "db 0\ndb 1\n");
+    /* Compact range inside a macro using hygienic #ident (..@N.name unaffected). */
+    exec_ok(
+        "#macro m(n: value) {\n    #for (i in 0..n) {\n        dq #ident(e, i)\n    }\n}\nm(2)\n",
+        "dq ..@1.e0\ndq ..@1.e1\n");
+}
+
 /* ADR-0261 D1：#ident / #sym 标识符合成、卫生命名空间与错误路径。 */
 static void run_ident_sym_tests(void) {
     /* #ident 合成卫生名 ..@<展开序号>.<部件>。 */
@@ -1563,6 +1586,9 @@ static void run_tests(void) {
 
     /* ADR-0261 D1 / #ident 与 #sym 标识符合成 */
     run_ident_sym_tests();
+
+    /* TC-502 / compact and asymmetric #for range spelling */
+    run_compact_range_tests();
 
     /* ADR-0276 D2 / TC-458 native #struct layout directive */
     run_struct_tests();

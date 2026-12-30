@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 500 (Done 500)
-- **Sessions**: 500 (latest: [SESSION-20261230-42](sessions/SESSION-20261230-42.md))
+- **Task cards**: 501 (Done 501)
+- **Sessions**: 501 (latest: [SESSION-20261231-01](sessions/SESSION-20261231-01.md))
 - **ADRs**: 299
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-502](task-cards/TC-502-compact-range-operator.md) | Done | L1 | 2026-12-31 | Scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels |
 | [TC-501](task-cards/TC-501-cpus-dat-knl-row-audit.md) | Done | L1 | 2026-12-30 | Audit the knl named CPU model row and attach eight existing ISA keys |
 | [TC-500](task-cards/TC-500-cpus-dat-pclmul-fsgsbase-backfill.md) | Done | L1 | 2026-12-30 | Backfill pclmul and fsgsbase across named CPU model rows |
 | [TC-499](task-cards/TC-499-link-uefi-subsystem.md) | Done | L2 | 2026-12-30 | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299) |
 | [TC-498](task-cards/TC-498-cpuid-fsgsbase-ebx0.md) | Done | L2 | 2026-12-29 | Report FSGSBASE in CPUID leaf 7 EBX[0] (ADR-0298) |
-| [TC-497](task-cards/TC-497-cpus-dat-excavator-avx2-fsgsbase-pclmul.md) | Done | L1 | 2026-12-29 | Attach avx2, fsgsbase and pclmul to the excavator named CPU model row |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-31 | [SESSION-20261231-01](sessions/SESSION-20261231-01.md) | TC-502 scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels |
 | 2026-12-31 | [SESSION-20261230-42](sessions/SESSION-20261230-42.md) | Complete TC-501 knl row audit verification and close-out |
 | 2026-12-30 | [SESSION-20261230-41](sessions/SESSION-20261230-41.md) | Backfill pclmul and fsgsbase across named CPU model rows (TC-500) |
 | 2026-12-30 | [SESSION-20261230-40](sessions/SESSION-20261230-40.md) | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299 / TC-499) |
 | 2026-12-29 | [SESSION-20261229-39](sessions/SESSION-20261229-39.md) | Report FSGSBASE in CPUID leaf 7 EBX[0] (ADR-0298 / TC-498) |
-| 2026-12-29 | [SESSION-20261229-38](sessions/SESSION-20261229-38.md) | Attach avx2, fsgsbase and pclmul to excavator named CPU model row (TC-497) |

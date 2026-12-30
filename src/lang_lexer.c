@@ -950,11 +950,12 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool, LangTokVec *o
             continue;
         }
 
-        /* `..` 开头的标识符（`..start`、pp 产出的 `..@6.bs`）整体扫描；
-         * 它不只属于 NASM 方言——预处理器在任何方言下都会产出 `..@N.name`
-         * 作为上下文局部标号（TC-117 smartalign）。`0..5` 这类区间以数字
-         * 开头，不进这里。 */
-        if (c == '.' && lx.p[1] == '.' && is_nasm_id_start((unsigned char)lx.p[2])) {
+        /* `..@N.name` 是预处理器/宏卫生机制产出的局部标号（所有方言都需要）；
+         * 其他 `..` 开头的标识符（`..start`、`wrt ..gotpc` 等）仅属于 NASM 方言。
+         * 非 NASM 方言下普通用户标识符不允许以 `@` 开头，因此 `0..n`、`n..m`、
+         * `0 ..n` 等区间全部直接在词法层切为 `..` 运算符（TC-502）。 */
+        if (c == '.' && lx.p[1] == '.' &&
+            (lx.nasm ? is_nasm_id_start((unsigned char)lx.p[2]) : lx.p[2] == '@')) {
             if (!scan_ident(&lx, out)) {
                 return false;
             }

@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 500 份：当前 329 份，归档 171 份。
+> 收录 501 份：当前 330 份，归档 171 份。
 
-### 2026-12（329 份）
+### 2026-12（330 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-31 | `SESSION-20261231-01` | TC-502 scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels | [SESSION-20261231-01.md](SESSION-20261231-01.md) |
 | 2026-12-31 | `SESSION-20261230-42` | Complete TC-501 knl row audit verification and close-out | [SESSION-20261230-42.md](SESSION-20261230-42.md) |
 | 2026-12-30 | `SESSION-20261230-41` | Backfill pclmul and fsgsbase across named CPU model rows (TC-500) | [SESSION-20261230-41.md](SESSION-20261230-41.md) |
 | 2026-12-30 | `SESSION-20261230-40` | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299 / TC-499) | [SESSION-20261230-40.md](SESSION-20261230-40.md) |

@@ -1,10 +1,10 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.133
+version: 1.134
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-31
 category: design
 source_of_truth: true
 ---
@@ -61,7 +61,7 @@ source_of_truth: true
 
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`, ASCII only.
 - Multi-character operators: `..` (range), `...` (variadic suffix), `::` (static namespace qualifier, tokenized as a single `SCOPE` token ahead of single `:`), `<<` `>>` `<=` `>=` `==` `!=` `<>` `&&` `||`, matched longest-first with `...` taking priority over `..`. `=` and `<>` are NASM's "equal / not equal" spellings (ADR-0075 D7), synonymous with `==` `!=`; both expression paths (preprocessor and lang) recognize them and both `--syntax` settings accept them.
-- **The `..` boundary**: `..` is the range operator only when it is **not** immediately followed by an identifier-start character (an ASCII letter, `_`, `@`, `?`, or a byte >= 0x80). A name that begins with `..` is scanned as one identifier — NASM's `..start`, the preprocessor-produced `..@6.bs`, and the reserved `wrt` names `..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym`. A range whose right endpoint is an identifier must therefore separate the operator from the endpoint: write `0 .. n` or `0..(n)`. The compact `0..n` lexes `..n` as one identifier and reports `PA004`.
+- **The `..` boundary (resolved at the lexer layer)**: `..`-prefixed identifiers other than hygienic labels (`..@N.name`) — namely NASM's `..start` and reserved `wrt` names `..gotpc` / `..gotoff` / `..got` / `..plt` / `..sym` / `..tpoff` — are scoped to `--syntax=nasm`. In native `tatum` (and other non-NASM dialects), ordinary identifiers cannot start with `@`, so the lexer (`src/lang_lexer.c`) dispatches `lx.nasm ? is_nasm_id_start(lx.p[2]) : lx.p[2] == '@'`. Only `..@` is scanned as a single identifier; every other `..` lexes directly as the range operator, resolving `0..n`, `n..m`, `(a+1)..n`, `0..(n)`, and `0 ..n` purely at the lexer layer with no parser splitting (`src/lang_parser.c` unchanged; TC-502).
 - Numeric literals:
   - Decimal, such as `123`;
   - Hex `0x`/`0X`, binary `0b`/`0B`, octal `0o`/`0O`, such as `0x1F`, `0b1010`, `0o17`; at least one valid digit must follow the base prefix, otherwise it is an invalid numeric literal (such as `0x`, `0b2`, `0o8`);
@@ -1003,7 +1003,7 @@ db Header.len           ; 1 (packed: no padding)
 - `step 0` is an error.
 - Ascending requires `i < b`, descending `i > b`; zero iterations when the start does not satisfy the condition.
 - `0..7` means 0 through 6; eight elements are written `0..8`.
-- The right endpoint may be an expression, but `..` must not be immediately followed by an identifier-start character (see §2.4): write `0 .. n` or `0..(n)`. The compact `0..n` lexes `..n` as one identifier and reports `PA004`.
+- The right endpoint may be an expression; compact (`0..n`, `n..m`, `(a+1)..n`), spaced (`0 .. n`, `0.. n`), parenthesized (`0..(n)`), and asymmetric (`0 ..n`) forms are all supported (see §2.4, TC-502).
 
 ### 5.3 Jumps
 
