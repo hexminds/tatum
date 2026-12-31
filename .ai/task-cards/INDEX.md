@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 507 张：Done 507。
+> 收录 508 张：Done 508。
 
 ## By Status
 
-### Done（507）
+### Done（508）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -517,3 +517,4 @@
 | TC-506 | Fix BUG-081: exec.c reg8_set() zeroes bits 16..63 on AH/CH/DH/BH writes | L0 | 2026-12-31 | [TC-506-exec-reg8-preserve-upper.md](TC-506-exec-reg8-preserve-upper.md) |
 | TC-507 | Fix BUG-082: exec.c POP SP/ESP/RSP (0x5C) overwrites popped value with sp + step | L0 | 2026-12-31 | [TC-507-exec-pop-sp.md](TC-507-exec-pop-sp.md) |
 | TC-508 | Fix BUG-083: exec.c CMOVcc does not zero-extend 32-bit dest when false in 64-bit mode | L0 | 2026-12-31 | [TC-508-exec-cmovcc-false-zero-extend.md](TC-508-exec-cmovcc-false-zero-extend.md) |
+| TC-509 | Fix BUG-084: exec.c XADD writeback order loses sum when src and dst alias | L0 | 2026-12-31 | [TC-509-exec-xadd-alias-order.md](TC-509-exec-xadd-alias-order.md) |

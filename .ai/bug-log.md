@@ -1141,3 +1141,13 @@
 - **Root Cause**: The `CMOVcc` arm in `exec_step()` (`src/exec.c:2788`) only calls `op_set()` when `jcc_taken()` is true, skipping the 32-bit-in-64-bit zero-extension when false.
 - **Status**: `Fixed` (2026-12-31, `TC-508`) — added `else if (md.bits == 64 && md.width == 4) { reg_set(cpu, rm.reg, 4, reg_get(cpu, rm.reg, 4)); }` in `exec_step()`'s `CMOVcc` handler (`src/exec.c`). Verified with `exec_cmovcc_false_zero_extend()` (TDD red 2/6351 → green 6351/6351) and full Debug/Release CTest (345/345 each, 2 Windows skips).
 - **Lesson**: In x86-64, 32-bit `CMOVcc` is a destination-writing instruction even when the condition is false (SDM Vol. 2A `CMOVcc` "Operation"); `reg_set()` alone only handles the true branch.
+
+## BUG-084 `exec.c` `XADD` writeback order loses sum when `src` and `dst` alias
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; `XADD` register writeback order in `src/exec.c`).
+- **Symptom**: Executing `xadd r, r` where both operands are the same register (e.g. `xadd eax, eax` with `eax = 5`) leaves the old value (`5`) in the register instead of `2 * old` (`10`), while still updating flags for `5 + 5`.
+- **Trigger**: Any `0F C0` or `0F C1` register-to-register `XADD` with `rm.rm == rm.reg`.
+- **Root Cause**: `exec_step()` (`src/exec.c:3013-3014`) calls `rm_put(..., sum)` before `op_set(..., dst)`, so the second write overwrites the sum with `dst`.
+- **Status**: `Fixed` (2026-12-31, `TC-509`) — reordered `op_set(cpu, rm.reg, w, md.rex, dst)` before `rm_put(cpu, &rm, w, md.rex, sum)` in `exec_step()`'s `XADD` handler (`src/exec.c`). Verified with `exec_xadd_self_alias()` (TDD red 5/6361 → green 6361/6361) and full Debug/Release CTest (345/345 each, 2 Windows skips).
+- **Lesson**: Match SDM pseudocode write order (`SRC := DEST; DEST := TEMP;`) so self-aliasing register operands keep `DEST`'s final value.

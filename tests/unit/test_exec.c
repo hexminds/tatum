@@ -10333,6 +10333,44 @@ static void exec_cmovcc_false_zero_extend(void) {
     }
 }
 
+static void exec_xadd_self_alias(void) {
+    /* Intel SDM Vol. 2C XADD: SRC := old_DEST; DEST := TEMP. When SRC and DEST
+     * name the same register, the sum must win. */
+    {
+        static const uint8_t code[] = {
+            0x0F, 0xC0, 0xC0, /* xadd al, al */
+            0x0F, 0xC1, 0xC0, /* xadd ax, ax */
+        };
+        setup_bits(16, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x1205;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 0x120A);
+        g_cpu.gpr[EXEC_AX] = 0x0123;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 0x0246);
+    }
+    {
+        static const uint8_t code[] = {0x0F, 0xC1, 0xC0}; /* xadd eax, eax */
+        setup_bits(32, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 5;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 10);
+    }
+    {
+        static const uint8_t code[] = {
+            0x0F, 0xC1, 0xC0,       /* xadd eax, eax (zero-extends RAX) */
+            0x48, 0x0F, 0xC1, 0xC0, /* xadd rax, rax */
+        };
+        setup_bits(64, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0xFFFFFFFF00000005ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 10);
+        g_cpu.gpr[EXEC_AX] = 0x0102030405060708ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x020406080A0C0E10ULL);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10418,6 +10456,7 @@ static void run_tests(void) {
     exec_reg8_preserve_upper();
     exec_pop_sp();
     exec_cmovcc_false_zero_extend();
+    exec_xadd_self_alias();
 }
 
 TEST_MAIN()

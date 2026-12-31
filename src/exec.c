@@ -3010,8 +3010,9 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             }
             sum = (dst + src) & width_mask(w);
             add_flags_carry(cpu, dst, src, w, 0);
-            rm_put(cpu, &rm, w, md.rex, sum);
+            /* Intel SDM Vol. 2C XADD: SRC := old_DEST; DEST := TEMP. */
             op_set(cpu, rm.reg, w, md.rex, dst);
+            rm_put(cpu, &rm, w, md.rex, sum);
             break;
         }
         if (cc == 0xB0 || cc == 0xB1) { /* CMPXCHG (SDM Vol.2 CMPXCHG); requires i486 */
