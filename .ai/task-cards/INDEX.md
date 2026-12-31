@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 505 张：Done 505。
+> 收录 506 张：Done 506。
 
 ## By Status
 
-### Done（505）
+### Done（506）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -515,3 +515,4 @@
 | TC-504 | Fix BUG-080: exec.c missing MOV moffs opcodes A0-A3 | L0 | 2026-12-31 | [TC-504-exec-moffs-a0-a3.md](TC-504-exec-moffs-a0-a3.md) |
 | TC-505 | Zero-extend 32-bit GPR writes in 64-bit mode in exec.c (ADR-0300) | L2 | 2026-12-31 | [TC-505-exec-zero-extend-32bit-in-64bit.md](TC-505-exec-zero-extend-32bit-in-64bit.md) |
 | TC-506 | Fix BUG-081: exec.c reg8_set() zeroes bits 16..63 on AH/CH/DH/BH writes | L0 | 2026-12-31 | [TC-506-exec-reg8-preserve-upper.md](TC-506-exec-reg8-preserve-upper.md) |
+| TC-507 | Fix BUG-082: exec.c POP SP/ESP/RSP (0x5C) overwrites popped value with sp + step | L0 | 2026-12-31 | [TC-507-exec-pop-sp.md](TC-507-exec-pop-sp.md) |

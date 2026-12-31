@@ -3709,10 +3709,14 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x5F: { /* POP r16/r32/r64 */
         int sp_w = md.bits == 16 ? 2 : 8;
         int dst_w = md.stack_w == 8 ? 8 : md.width;
+        int dst = (op & 7) | (md.rex_b ? 8 : 0);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(c, EXEC_SP, sp_w);
-        reg_set(cpu, (op & 7) | (md.rex_b ? 8 : 0), dst_w, stack_get(cpu, &md, sp, md.stack_w));
+        uint64_t val = stack_get(cpu, &md, sp, md.stack_w);
+        /* Intel SDM Vol. 2B POP: advance SP before writing dst so POP SP/ESP/RSP
+         * keeps the popped value rather than sp + step. */
         reg_set(cpu, EXEC_SP, sp_w, sp + step);
+        reg_set(cpu, dst, dst_w, val);
         break;
     }
     case 0x60: { /* PUSHA (ADR-0288 D3): 16/32-bit modes only */

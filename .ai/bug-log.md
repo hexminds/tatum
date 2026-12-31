@@ -1121,3 +1121,13 @@
 - **Root Cause**: `reg8_set()` (`src/exec.c:135`) masks the existing GPR with `& 0x00FFULL` instead of `& ~0xFF00ULL`.
 - **Status**: `Fixed` (2026-12-31, `TC-506`) — changed `reg8_set()` (`src/exec.c:135`) mask from `& 0x00FFULL` to `& ~0xFF00ULL`, matching `LAHF` and Intel SDM Vol. 1 §3.4.1.1. Verified with `exec_reg8_preserve_upper()` (TDD red 10/6332 → green 6332/6332) and full Debug/Release CTest (345/345 each, 2 Windows skips).
 - **Lesson**: High-byte register masks must clear only bits 8..15 (`~0xFF00ULL`), never upper bits above bit 15.
+
+## BUG-082 `exec.c` `POP SP`/`ESP`/`RSP` (`0x5C`) overwrites popped value with `sp + step`
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; `POP` register writeback order in `src/exec.c`).
+- **Symptom**: Executing `pop sp` (16-bit), `pop esp` (32-bit), or `pop rsp` (64-bit) (`0x5C`) discards the value loaded from the stack and leaves `SP`/`ESP`/`RSP` set to `old_sp + step`.
+- **Trigger**: Any `0x5C` instruction without `REX.B` (in 16/32/64-bit modes).
+- **Root Cause**: `case 0x58..0x5F` in `exec_step()` (`src/exec.c:3713-3714`) writes the popped value to `dst` first and unconditionally writes `sp + step` to `EXEC_SP` afterward.
+- **Status**: `Fixed` (2026-12-31, `TC-507`) — reordered `reg_set(cpu, EXEC_SP, sp_w, sp + step)` before `reg_set(cpu, dst, dst_w, val)` in `case 0x58..0x5F` (`src/exec.c`). Verified with `exec_pop_sp()` (TDD red 6/6343 → green 6343/6343) and Debug/Release CTest (345/345 passed including standalone `unit_python` rerun after transient Windows `IO004` race).
+- **Lesson**: Per Intel SDM Vol. 2B `POP`, always read the stack slot, increment `SP`/`ESP`/`RSP`, and write the destination register last so `POP SP/ESP/RSP` does not clobber itself.

@@ -10239,6 +10239,62 @@ static void exec_reg8_preserve_upper(void) {
     }
 }
 
+static void exec_pop_sp(void) {
+    /* Intel SDM Vol. 2B POP: read [SP], increment SP, then write dst so
+     * POP SP/ESP/RSP (0x5C) keeps the popped value instead of sp + step. */
+    {
+        static const uint8_t code[] = {0x5C}; /* pop sp */
+        setup_bits(16, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_SP] = 0x2000;
+        g_mem[0x2000] = 0x34;
+        g_mem[0x2001] = 0x12;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_SP], 0x1234);
+    }
+    {
+        static const uint8_t code[] = {0x5C}; /* pop esp */
+        setup_bits(32, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_SP] = 0x2000;
+        g_mem[0x2000] = 0x78;
+        g_mem[0x2001] = 0x56;
+        g_mem[0x2002] = 0x34;
+        g_mem[0x2003] = 0x12;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_SP], (int64_t)0x12345678u);
+    }
+    {
+        static const uint8_t code[] = {
+            0x5C,       /* pop rsp */
+            0x41, 0x5C, /* pop r12 */
+            0x66, 0x5C, /* pop sp (16-bit operand size) */
+        };
+        setup_bits(64, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_SP] = 0x2000;
+        /* [0x2000] = 0x0000000000003000 (new RSP) */
+        g_mem[0x2000] = 0x00;
+        g_mem[0x2001] = 0x30;
+        /* [0x3000] = 0x1122334455667788 (new R12) */
+        g_mem[0x3000] = 0x88;
+        g_mem[0x3001] = 0x77;
+        g_mem[0x3002] = 0x66;
+        g_mem[0x3003] = 0x55;
+        g_mem[0x3004] = 0x44;
+        g_mem[0x3005] = 0x33;
+        g_mem[0x3006] = 0x22;
+        g_mem[0x3007] = 0x11;
+        /* [0x3008] = 0x4455 (new SP) */
+        g_mem[0x3008] = 0x55;
+        g_mem[0x3009] = 0x44;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_SP], 0x3000);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[12], (int64_t)0x1122334455667788ULL);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_SP], 0x3008);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_SP], 0x4455);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10322,6 +10378,7 @@ static void run_tests(void) {
     phase15_profile_gating();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
+    exec_pop_sp();
 }
 
 TEST_MAIN()

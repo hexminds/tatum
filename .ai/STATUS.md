@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 505 (Done 505)
-- **Sessions**: 505 (latest: [SESSION-20261231-05](sessions/SESSION-20261231-05.md))
+- **Task cards**: 506 (Done 506)
+- **Sessions**: 506 (latest: [SESSION-20261231-06](sessions/SESSION-20261231-06.md))
 - **ADRs**: 300
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-507](task-cards/TC-507-exec-pop-sp.md) | Done | L0 | 2026-12-31 | Fix BUG-082: exec.c POP SP/ESP/RSP (0x5C) overwrites popped value with sp + step |
 | [TC-506](task-cards/TC-506-exec-reg8-preserve-upper.md) | Done | L0 | 2026-12-31 | Fix BUG-081: exec.c reg8_set() zeroes bits 16..63 on AH/CH/DH/BH writes |
 | [TC-505](task-cards/TC-505-exec-zero-extend-32bit-in-64bit.md) | Done | L2 | 2026-12-31 | Zero-extend 32-bit GPR writes in 64-bit mode in exec.c (ADR-0300) |
 | [TC-504](task-cards/TC-504-exec-moffs-a0-a3.md) | Done | L0 | 2026-12-31 | Fix BUG-080: exec.c missing MOV moffs opcodes A0-A3 |
 | [TC-503](task-cards/TC-503-tinycc-c11-warnings.md) | Done | L0 | 2026-12-31 | Fix two TinyCC C11 warnings in link_ehframe.c and lang_obj_macho.c |
-| [TC-502](task-cards/TC-502-compact-range-operator.md) | Done | L1 | 2026-12-31 | Scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-31 | [SESSION-20261231-06](sessions/SESSION-20261231-06.md) | TC-507 fix BUG-082 POP SP/ESP/RSP (0x5C) overwrites popped value |
 | 2026-12-31 | [SESSION-20261231-05](sessions/SESSION-20261231-05.md) | TC-506 fix BUG-081 reg8_set() zeroes bits 16..63 on AH/CH/DH/BH writes |
 | 2026-12-31 | [SESSION-20261231-04](sessions/SESSION-20261231-04.md) | TC-505 ADR-0300 zero-extend 32-bit GPR writes in 64-bit mode |
 | 2026-12-31 | [SESSION-20261231-03](sessions/SESSION-20261231-03.md) | TC-504 fix BUG-080 missing MOV moffs opcodes A0-A3 in exec.c |
 | 2026-12-31 | [SESSION-20261231-02](sessions/SESSION-20261231-02.md) | TC-503 fix two TinyCC C11 warnings from matum ADR-0070 S2 handoff |
-| 2026-12-31 | [SESSION-20261231-01](sessions/SESSION-20261231-01.md) | TC-502 scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels |
