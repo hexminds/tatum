@@ -1675,6 +1675,32 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     }
 
     switch (op) {
+    case 0xA0:
+    case 0xA1:
+    case 0xA2:
+    case 0xA3: { /* MOV AL/rAX, moffs and MOV moffs, AL/rAX */
+        int aw = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
+        int w = (op == 0xA0 || op == 0xA2) ? 1 : md.width;
+        uint64_t addr;
+        NEED(aw);
+        addr = fetch_le(c, &ip, aw, md.bits);
+        if (c->segmented && md.bits == 16) {
+            int seg_idx = md.seg_override >= 0 ? md.seg_override : 1; /* DS */
+            if (op == 0xA0 || op == 0xA1) {
+                reg_set(cpu, 0, w, mem_get_seg(c, seg_idx, (uint16_t)addr, w));
+            } else {
+                mem_put_seg(c, seg_idx, (uint16_t)addr, w, reg_get(cpu, 0, w));
+            }
+        } else {
+            if (op == 0xA0 || op == 0xA1) {
+                reg_set(cpu, 0, w, mem_get(c, addr, w));
+            } else {
+                mem_put(c, addr, w, reg_get(cpu, 0, w));
+            }
+        }
+        break;
+    }
+
     case 0xA4:
     case 0xA5:
     case 0xA6:

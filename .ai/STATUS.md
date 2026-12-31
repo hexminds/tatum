@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 502 (Done 502)
-- **Sessions**: 502 (latest: [SESSION-20261231-02](sessions/SESSION-20261231-02.md))
+- **Task cards**: 503 (Done 503)
+- **Sessions**: 503 (latest: [SESSION-20261231-03](sessions/SESSION-20261231-03.md))
 - **ADRs**: 299
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-504](task-cards/TC-504-exec-moffs-a0-a3.md) | Done | L0 | 2026-12-31 | Fix BUG-080: exec.c missing MOV moffs opcodes A0-A3 |
 | [TC-503](task-cards/TC-503-tinycc-c11-warnings.md) | Done | L0 | 2026-12-31 | Fix two TinyCC C11 warnings in link_ehframe.c and lang_obj_macho.c |
 | [TC-502](task-cards/TC-502-compact-range-operator.md) | Done | L1 | 2026-12-31 | Scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels |
 | [TC-501](task-cards/TC-501-cpus-dat-knl-row-audit.md) | Done | L1 | 2026-12-30 | Audit the knl named CPU model row and attach eight existing ISA keys |
 | [TC-500](task-cards/TC-500-cpus-dat-pclmul-fsgsbase-backfill.md) | Done | L1 | 2026-12-30 | Backfill pclmul and fsgsbase across named CPU model rows |
-| [TC-499](task-cards/TC-499-link-uefi-subsystem.md) | Done | L2 | 2026-12-30 | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-31 | [SESSION-20261231-03](sessions/SESSION-20261231-03.md) | TC-504 fix BUG-080 missing MOV moffs opcodes A0-A3 in exec.c |
 | 2026-12-31 | [SESSION-20261231-02](sessions/SESSION-20261231-02.md) | TC-503 fix two TinyCC C11 warnings from matum ADR-0070 S2 handoff |
 | 2026-12-31 | [SESSION-20261231-01](sessions/SESSION-20261231-01.md) | TC-502 scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels |
 | 2026-12-31 | [SESSION-20261230-42](sessions/SESSION-20261230-42.md) | Complete TC-501 knl row audit verification and close-out |
 | 2026-12-30 | [SESSION-20261230-41](sessions/SESSION-20261230-41.md) | Backfill pclmul and fsgsbase across named CPU model rows (TC-500) |
-| 2026-12-30 | [SESSION-20261230-40](sessions/SESSION-20261230-40.md) | PE UEFI subsystem values for tatum-link --subsystem (ADR-0299 / TC-499) |

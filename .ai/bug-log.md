@@ -1101,3 +1101,13 @@
 - **Root Cause**: `decode_modrm()` (`src/exec.c:949-968`) sets `base = 16` (no base register) for `mod == 0 && (sib & 7) == 5`, then initializes `dbytes = 0` afterward without setting `dbytes = 4` for the SIB `mod=0, base=5` case.
 - **Status**: `Fixed` (2026-12-29, `TC-487`) — moved `int dbytes = 0;` before `if (rm_low == 4)` in `decode_modrm()` (`src/exec.c`) and set `dbytes = 4;` inside `if (mod == 0 && (sib & 7) == 5)`. Verified with 32-bit flat `mov byte [0xB8000], 0x41` and `mov eax, [esi*4 + 0x2000]`, 64-bit `lea` with positive/negative `disp32` and `[r8*4 - 0x20]`, and `tatum_embed_cpu_step()` write-callback regression test.
 - **Lesson**: When decoding SIB `base == 5`, always couple `base = 16` (no base) with `dbytes = 4` per Intel SDM Vol. 2A Table 2-3.
+
+## BUG-080 `exec.c` missing `MOV` `moffs` opcodes `A0`–`A3` (returns `EXEC_ERR_UNSUPPORTED` / code 1)
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; missing primary opcode arms in `src/exec.c`).
+- **Symptom**: In 8086 real mode, `mov al, [0x1081]` (`A0 81 10`) traps with `EXEC_ERR_UNSUPPORTED` (code 1), while register-indirect `mov al, [bx]` (`8A 07`) succeeds. The same omission affects `A1` (`mov rAX, moffs`), `A2` (`mov moffs, al`), and `A3` (`mov moffs, rAX`) in 16/32/64-bit modes.
+- **Trigger**: Executing any `MOV` accumulator-to/from-moffs instruction (`0xA0`–`0xA3`).
+- **Root Cause**: `exec_step()` in `src/exec.c` has no `case 0xA0:`/`0xA1:`/`0xA2:`/`0xA3:` arm in its primary opcode `switch`, so they fall through to `default: r = EXEC_ERR_UNSUPPORTED;`.
+- **Status**: `Fixed` (2026-12-31, `TC-504`) — added `case 0xA0: case 0xA1: case 0xA2: case 0xA3:` in `exec_step()` (`src/exec.c`), handling 16/32/64-bit `moffs` offset width, byte vs `md.width` operand size, `DS` default + segment override in 16-bit segmented mode, and flat `mem_get`/`mem_put` otherwise. Verified with `exec_moffs_a0_a3()` (TDD red 50/6314 → green 6314/6314) and full Debug/Release CTest (345/345 each, 2 Windows skips).
+- **Lesson**: Disassembly and assembly supporting an encoding does not imply `exec_step()` implements its primary opcode; keep an executor test for every emitted short form (`A0`–`A3`).

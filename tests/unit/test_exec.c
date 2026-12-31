@@ -10027,6 +10027,169 @@ static void phase15_profile_gating(void) {
     CHECK(exec_step(&g_cpu) == EXEC_OK);
 }
 
+static void exec_moffs_a0_a3(void) {
+    /* 16-bit segmented: exact inbox repro (C6 06 81 10 42; A0 81 10; F4). */
+    {
+        static const uint8_t code[] = {
+            0xC6, 0x06, 0x81, 0x10, 0x42, /* mov byte [0x1081], 0x42 */
+            0xA0, 0x81, 0x10,             /* mov al, [0x1081] */
+            0xF4,                         /* hlt */
+        };
+        setup_seg(0x1000, code, sizeof code, 1);
+        g_cpu.seg[0] /* CS */ = 0;
+        g_cpu.seg[1] /* DS */ = 0;
+        g_cpu.gpr[EXEC_AX] = 0xAA00;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xAA42); /* AH preserved */
+        CHECK_I64(g_cpu.ip, 0x1008);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.halted);
+    }
+    /* 16-bit segmented: A0/A1/A2/A3 with DS default and ES segment override. */
+    {
+        static const uint8_t code[] = {
+            0xA2, 0x00, 0x02,       /* mov [0x0200], al */
+            0xA3, 0x02, 0x02,       /* mov [0x0202], ax */
+            0x26, 0xA0, 0x04, 0x02, /* mov al, es:[0x0204] */
+            0x26, 0xA1, 0x06, 0x02, /* mov ax, es:[0x0206] */
+            0x26, 0xA2, 0x08, 0x02, /* mov es:[0x0208], al */
+        };
+        setup_seg(0x1000, code, sizeof code, 1);
+        g_cpu.seg[0] /* CS */ = 0;
+        g_cpu.seg[1] /* DS */ = 0x0100; /* linear 0x1000 */
+        g_cpu.seg[2] /* ES */ = 0x0200; /* linear 0x2000 */
+        g_cpu.gpr[EXEC_AX] = 0x3412;
+        g_seg_mem[0x2204] = 0x7E;
+        g_seg_mem[0x2206] = 0xCD;
+        g_seg_mem[0x2207] = 0xAB;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_seg_mem[0x1200], 0x12);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_seg_mem[0x1202], 0x12);
+        CHECK_I64(g_seg_mem[0x1203], 0x34);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x347E);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xABCD);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_seg_mem[0x2208], 0xCD);
+        CHECK_I64(g_cpu.ip, 0x1012);
+    }
+    /* 16-bit flat: A0/A1/A2/A3 round-trip. */
+    {
+        static const uint8_t code[] = {
+            0xA2, 0x50, 0x02, /* mov [0x0250], al */
+            0xA3, 0x52, 0x02, /* mov [0x0252], ax */
+            0xA0, 0x50, 0x02, /* mov al, [0x0250] */
+            0xA1, 0x52, 0x02, /* mov ax, [0x0252] */
+        };
+        setup(0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0xBEEF;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_mem[0x0250], 0xEF);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_mem[0x0252], 0xEF);
+        CHECK_I64(g_mem[0x0253], 0xBE);
+        g_cpu.gpr[EXEC_AX] = 0x1100;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x11EF);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xBEEF);
+    }
+    /* 32-bit flat: moffs32 and 0x66 operand-size override. */
+    {
+        static const uint8_t code[] = {
+            0xA3, 0x00, 0x20, 0x00, 0x00,       /* mov [0x2000], eax */
+            0xA2, 0x04, 0x20, 0x00, 0x00,       /* mov [0x2004], al */
+            0xA1, 0x00, 0x20, 0x00, 0x00,       /* mov eax, [0x2000] */
+            0xA0, 0x04, 0x20, 0x00, 0x00,       /* mov al, [0x2004] */
+            0x66, 0xA3, 0x06, 0x20, 0x00, 0x00, /* mov [0x2006], ax */
+            0x66, 0xA1, 0x06, 0x20, 0x00, 0x00, /* mov ax, [0x2006] */
+        };
+        setup_bits(32, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x12345678u;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_mem[0x2004], 0x78);
+        g_cpu.gpr[EXEC_AX] = 0x99999900u;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678u);
+        g_cpu.gpr[EXEC_AX] = 0xAABBCC00u;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0xAABBCC78u);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_mem[0x2006], 0x78);
+        CHECK_I64(g_mem[0x2007], 0xCC);
+        g_cpu.gpr[EXEC_AX] = 0x11220000u;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x1122CC78u);
+    }
+    /* 64-bit flat: moffs64 with AL, EAX, and REX.W RAX. */
+    {
+        static const uint8_t code[] = {
+            0x48, 0xA3, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* mov [0x2000], rax */
+            0x48, 0xA1, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* mov rax, [0x2000] */
+            0xA0, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,       /* mov al, [0x2000] */
+            0xA2, 0x08, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,       /* mov [0x2008], al */
+            0xA3, 0x10, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,       /* mov [0x2010], eax */
+            0xA1, 0x10, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,       /* mov eax, [0x2010] */
+        };
+        setup_bits(64, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        g_cpu.gpr[EXEC_AX] = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x1122334455667788ULL);
+        g_cpu.gpr[EXEC_AX] = 0x0102030405060700ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x0102030405060788ULL);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(g_mem[0x2008], 0x88);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        g_cpu.gpr[EXEC_AX] = 0xFFFFFFFF00000000ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX],
+                  (int64_t)0xFFFFFFFF05060788ULL); /* matches exec.c reg_set() */
+    }
+    /* Error paths: truncated, out-of-range, LOCK, and REP leave state unchanged. */
+    {
+        static const uint8_t trunc[] = {0xA0, 0x81};
+        static const uint8_t lock_a0[] = {0xF0, 0xA0, 0x00, 0x02};
+        static const uint8_t rep_a0[] = {0xF3, 0xA0, 0x00, 0x02};
+        ExecCpu before;
+
+        setup_seg(0x1000, trunc, sizeof trunc, 1);
+        g_cpu.seg[0] = 0;
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+        CHECK(memcmp(&g_cpu, &before, sizeof before) == 0);
+
+        setup_seg(0x1000, lock_a0, sizeof lock_a0, 1);
+        g_cpu.seg[0] = 0;
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&g_cpu, &before, sizeof before) == 0);
+
+        setup_seg(0x1000, rep_a0, sizeof rep_a0, 1);
+        g_cpu.seg[0] = 0;
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(memcmp(&g_cpu, &before, sizeof before) == 0);
+    }
+    {
+        static const uint8_t oob[] = {0xA0, 0xFF, 0xFF};
+        ExecCpu before;
+        setup_seg(0x1000, oob, sizeof oob, 1);
+        g_cpu.seg[0] = 0;
+        g_cpu.seg[1] = 0xFFFF; /* linear 0x10FFEF >= mem_size (0x100000) */
+        g_cpu.mem_size = 0x100000;
+        before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+        CHECK(memcmp(&g_cpu, &before, sizeof before) == 0);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10108,6 +10271,7 @@ static void run_tests(void) {
     phase15_bmi2_64();
     phase15_bmi2_rejections();
     phase15_profile_gating();
+    exec_moffs_a0_a3();
 }
 
 TEST_MAIN()
