@@ -2,9 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 512 张：Done 512。
+> 收录 513 张：In Progress 1、Done 512。
 
 ## By Status
+
+### In Progress（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-514 | Ignore local cross-repo handoff directory .ai/inbox/* | L0 | 2027-01-01 | [TC-514-gitignore-ai-inbox.md](TC-514-gitignore-ai-inbox.md) |
 
 ### Done（512）
 

@@ -5,24 +5,26 @@
 
 ## Overview
 
-- **Task cards**: 512 (Done 512)
+- **Task cards**: 513 (In Progress 1, Done 512)
 - **Sessions**: 512 (latest: [SESSION-20270101-01](sessions/SESSION-20270101-01.md))
 - **ADRs**: 301
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-None.
+| Card | Status | Level | Title |
+| --- | --- | --- | --- |
+| [TC-514](task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | Ignore local cross-repo handoff directory .ai/inbox/* |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-514](task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | 2027-01-01 | Ignore local cross-repo handoff directory .ai/inbox/* |
 | [TC-513](task-cards/TC-513-configurable-input-line-limits.md) | Done | L2 | 2027-01-01 | Implement ADR-0301: configurable --max-input-bytes and --max-line-bytes ceilings |
 | [TC-512](task-cards/TC-512-exec-reg-set-preserve-upper.md) | Done | L0 | 2026-12-31 | Fix BUG-088: exec_reg_set() zeroes bits 16..63 on high-byte writes |
 | [TC-511](task-cards/TC-511-exec-32bit-sp-ea-and-rdpid-cleanup.md) | Done | L0 | 2026-12-31 | Fix BUG-086/BUG-087: 32-bit sp_w & ModRM EA wrap, remove dead RDPID block |
 | [TC-510](task-cards/TC-510-exec-rol-ror-mod.md) | Done | L0 | 2026-12-31 | Fix BUG-085: exec.c ROL/ROR missing modulo operand-width reduction |
-| [TC-509](task-cards/TC-509-exec-xadd-alias-order.md) | Done | L0 | 2026-12-31 | Fix BUG-084: exec.c XADD writeback order loses sum when src and dst alias |
 
 ## Recent 5 Sessions
 
