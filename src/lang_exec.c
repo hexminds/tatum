@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_exec_internal.h"
 
 /* lang_exec.c: 入口、语句控制（#local/#while/#repeat/#for）、源标记与清理。 */

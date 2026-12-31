@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """COFF（win64）结构对拍：tatum 与 NASM 3.02 的 ``.obj`` 比结构，不比整文件。
 
 **为什么不能逐字节对拍**：NASM 的 COFF 头里写 ``TimeDateStamp``（每次不同），

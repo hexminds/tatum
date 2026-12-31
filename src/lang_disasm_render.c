@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_disasm_internal.h"
 
 /* lang_disasm_render.c: 寄存器名、各 kind 渲染、VEX/EVEX 装饰符与文本输出。 */

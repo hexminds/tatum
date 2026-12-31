@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum 的黑盒单元测试（Python 版）。
 
 自动发现并运行 tests/golden 目录下全部 golden 测试用例，同时保留

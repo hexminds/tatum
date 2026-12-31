@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_asm_internal.h"
 
 /* lang_asm_encode_legacy.c: 手写编码路径：字符串、in/out、描述符与 VEX/EVEX 前缀。 */

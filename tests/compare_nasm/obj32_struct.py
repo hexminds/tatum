@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """32 位目标文件结构对拍：tatum 与 NASM 3.02 的 elf32 / win32 / macho32 产物比结构。
 
 **为什么不逐字节比**（三种格式各有几条刻意差异，逐字节必然假红）：

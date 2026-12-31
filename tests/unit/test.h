@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 极简单元测试框架：每个测试可执行文件为单一翻译单元 */
 #ifndef TATUM_TEST_H
 #define TATUM_TEST_H

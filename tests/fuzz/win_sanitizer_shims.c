@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* TC-149 / ADR-0107 §8：clang-cl + libFuzzer 树的 Windows sanitizer 符号桩。
  *
  * 本机 LLVM 23 的 clang_rt.ubsan_standalone 引用了 MSVC 私有 C++ 符号

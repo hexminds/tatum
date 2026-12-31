@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """内存压力基线（`security-privacy.md` §2 的 T-02 测量脚本）。
 
 用法::

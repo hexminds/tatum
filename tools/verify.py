@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """Cross-repo unified verification entry point for tatum (T0-T3).
 
 Delegates build and CTest execution to `tools/build.py` so both scripts share

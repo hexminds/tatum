@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """变异 fuzz 冒烟入口（ADR-0055 / TC-072、TC-085）。
 
 每轮先掷 **mode**，两条出口都要打到（ADR-0055 D8）：

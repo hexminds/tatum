@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 新语言执行器（lang_exec）单元测试。
  *
  * 经 lex -> parse -> exec -> IR 渲染走完整前端路径，覆盖作用域与重定义、

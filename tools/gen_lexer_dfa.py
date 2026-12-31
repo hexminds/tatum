@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """从 tools/lexer-dfa.json 生成词法 DFA 的文档与代码制品。
 
 输出（默认相对仓库根）：

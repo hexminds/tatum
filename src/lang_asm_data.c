@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_asm_internal.h"
 
 /* lang_asm_data.c: 数据伪指令、incbin、align/res 与原始字节发射。 */

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "preproc_internal.h"
 
 /* preproc_dep.c: 依赖收集与 -M 输出。 */

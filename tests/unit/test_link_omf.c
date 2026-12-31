@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 16 位 DOS OMF 读取、合并与 MZ/COM 写出单元测试（TC-312）。 */
 
 #include "test.h"

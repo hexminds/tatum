@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 反汇编器接口（ADR-0053 / docs/design-disassembler.md）。
  *
  * 与汇编器共享 insns.dat 单一数据源，输入字节、输出可被 tatum 重新汇编

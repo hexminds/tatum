@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* `tatum --disasm` 的实现：读文件 → 逐条反汇编 → 打印。
  *
  * 版式与 `tatum-dbg` 的 `U` 命令一致：`地址  字节  文本`。地址列宽随

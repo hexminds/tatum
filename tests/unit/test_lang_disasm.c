@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 反汇编器单元测试（ADR-0053 / docs/design-disassembler.md）。
  *
  * 一张表同时验两件事：

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* NASM 测试套件移植用例（宏 / 预处理器分类）
  *
  * 用例源自 NASM 测试套件（nasm/test/ 下的 .asm 文件，BSD-2-Clause），已按 tatum 的

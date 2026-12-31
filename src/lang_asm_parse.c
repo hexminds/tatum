@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_asm_internal.h"
 
 /* lang_asm_parse.c: 寄存器/操作数/内存/装饰符解析、表达式记号切分与字符字面量。 */

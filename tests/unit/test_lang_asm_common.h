@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 汇编器单元测试共享助手（由 test_lang_asm.c 拆分）。
  *
  * data / expr / symbol / reloc 四个拆分文件共用：文本驻留池、诊断捕获、

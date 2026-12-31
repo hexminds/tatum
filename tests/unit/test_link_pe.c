@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link PE32+ 写出与导入表单元测试（TC-308）。 */
 
 #include "test.h"

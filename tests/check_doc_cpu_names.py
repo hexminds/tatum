@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """校验 docs/syntax-v0.1.md 的 cpu 名称与 tools/cpus.dat 一致。
 
 两向检查：

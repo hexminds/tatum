@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_disasm_internal.h"
 
 /* lang_disasm_decode.c: 候选索引、前缀/ModRM/SIB 解码、宽度与立即数长度。 */

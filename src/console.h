@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 控制台文本编码（TC-147 / ADR-0252）：让 Windows 控制台正确显示我们写的
  * UTF-8 字节，并让从控制台读到的字节是 UTF-8。
  *

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_obj_internal.h"
 
 /* lang_obj_coff.c: COFF (win64/win32) writer：节头、重定位、符号与字符串表。 */

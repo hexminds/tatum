@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 新语言符号表（lang_symbol）单元测试：定义、查找、重复定义诊断。 */
 
 #include "test.h"

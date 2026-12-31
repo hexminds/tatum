@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Offline integer execution engine (ADR-0112 / docs/design-execution-engine.md).
  *
  * One execution core parameterised by operand width (16/32/64) serves all

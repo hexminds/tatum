@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 目标对象中间表示与 bin/elf64 writer 单元测试。
  * 直接构建 IR 或经 lex -> parse -> exec -> assemble 全链路。 */
 

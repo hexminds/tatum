@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """会话启动上下文的体积门禁。
 
 只依赖 Python 3 标准库（AGENTS.md §3 INV-05）。上限来自 TC-238：

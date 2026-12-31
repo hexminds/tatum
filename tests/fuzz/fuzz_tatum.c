@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 覆盖率引导 fuzz 的进程内入口（ADR-0105 / TC-145）。
  *
  * 三条路径按首字节分派，比例沿用 ADR-0055 D8 的「汇编 2/3、反汇编 1/3」：

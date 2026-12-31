@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "preproc_internal.h"
 
 /* preproc_expand.c: 宏实参解析与代入、展开引擎、宏解析与回溯帧。 */

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum 公共 API（库化预留）。
  * 提供按文件路径与按已打开流两种入口。 */
 #ifndef TATUM_TATUM_H

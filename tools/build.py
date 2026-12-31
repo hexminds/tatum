@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """Cross-platform build and test entry point for tatum (Windows / Linux / macOS).
 
 Uses only the Python 3 standard library (INV-05, INV-08). Replaces the need
@@ -49,6 +51,7 @@ DOC_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("check_arch_docs", ("tools/check_arch_docs.py",)),
     ("check_context_budget", ("tools/check_context_budget.py",)),
     ("check_context_budget --boot", ("tools/check_context_budget.py", "--boot")),
+    ("check_copyright", ("tools/check_copyright.py",)),
 )
 
 

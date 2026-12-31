@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link export table and PE ASLR unit tests (TC-464 / ADR-0280).
  *
  * Fixtures are built in memory; the only file I/O is a temporary .def file

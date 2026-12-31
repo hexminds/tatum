@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "preproc_internal.h"
 
 /* preproc_func.c: 预处理器函数的输出辅助、实参求值与全部 `%函数`

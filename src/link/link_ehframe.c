@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* .eh_frame 合并（ADR-0282 D4）：CIE 去重与 FDE 指针重写。
  *
  * 输入对象各自带一条 CIE（同一 ABI 的 CIE 内容逐字节相同），链接期把它们

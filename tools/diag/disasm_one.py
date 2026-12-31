@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """快速单条诊断：给字节与模式，打印反汇编文本并尝试重编。
 
 用法::

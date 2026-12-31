@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Console code-page alignment test (TC-147 / ADR-0252).
  *
  * The platform boundary is deliberately asymmetric: stdout/stderr use UCRT's

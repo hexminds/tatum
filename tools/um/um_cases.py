@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 # -*- coding: utf-8 -*-
 """用户手册示例用例集（由 tools/um/um_check.py 载入）。
 

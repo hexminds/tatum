@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_obj_internal.h"
 
 /* lang_obj_elf.c: ELF64/ELF32 writer：节布局、符号/重定位表。

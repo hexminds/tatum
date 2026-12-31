@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """真实 NASM 语料的端到端差分：tatum 预处理 + NASM 汇编 vs 纯 NASM 汇编。
 
 对每个源文件：

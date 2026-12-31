@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """拆开 NASM 的遍数状态机：为什么「固定 2 趟」这个说法是错的。
 
 三个问题，三组实验（判据都在源码里，脚本只负责复现）：

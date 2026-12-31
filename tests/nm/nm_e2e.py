@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-nm ELF64 符号表列印端到端测试（TC-416 / ADR-0262 Phase 1）。
 
 用 tatum -f elf64 现场汇编夹具 tests/nm/fixtures/nm_basic.asm，然后调用

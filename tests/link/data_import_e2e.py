@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link data import end-to-end test (TC-466 / ADR-0283 Slice A).
 
 Covers PE __imp_<name> IAT slots (no .text thunk), ELF64 STT_OBJECT imports

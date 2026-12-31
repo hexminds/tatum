@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "diag.h"
 
 #include "diag_suppress.h" /* 码 → 级别的生成表与规格校验（ADR-0057 D6） */

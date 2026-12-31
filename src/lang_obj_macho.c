@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_obj_internal.h"
 
 /* lang_obj_macho.c: Mach-O (macho64/macho32) writer：加载命令、重定位与符号表。 */

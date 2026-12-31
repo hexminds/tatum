@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link DOS OMF/MZ 端到端测试（TC-312 / ADR-0223）。
 
 所有宿主做结构 Golden：tatum -f omf 产出的记录序列与校验和、tatum-link

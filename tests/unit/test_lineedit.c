@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* raw-mode 行编辑器的单测（ADR-0104 / TC-143）。
  *
  * 平台层（`le_term_init` / `le_read_key`）不在覆盖范围内——它需要真终端，

@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """逐条对比原始 5150 BIOS ROM 与 tatum 产物，把差异收敛成可读的 hunks。
 
 用法::

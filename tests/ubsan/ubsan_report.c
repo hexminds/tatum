@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* UBSan report 模式的自定义 handler（ADR-0107 / TC-148）。
  *
  * 本机 LLVM 23 的 clang_rt.ubsan_standalone 链不上（ADR-0067 §2.5、ADR-0107

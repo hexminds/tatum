@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* pipeline.c: top-level dialect/mode orchestration and public tatum_run_* API (TC-442).
  *
  * Bridges tatum_preproc (text expansion) and tatum_asm (language/assembler pipeline)

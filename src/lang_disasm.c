@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_disasm_internal.h"
 
 /* lang_disasm.c: 公共入口、输出缓冲与清单行渲染。 */

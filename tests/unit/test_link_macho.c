@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link Mach-O 64 MH_OBJECT 读取、合并、布局与重定位单元测试
  * （TC-310）。输入为内存中手工构造的对象字节，不依赖 macOS 工具。 */
 

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 批处理反汇编入口（`tatum --disasm`，ADR-0053 D8）。 */
 #ifndef TATUM_DISASM_CMD_H
 #define TATUM_DISASM_CMD_H

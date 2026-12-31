@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link ELF64 动态库导出与 .dynamic/.rela.plt 单元测试（TC-309）。 */
 
 #include "test.h"

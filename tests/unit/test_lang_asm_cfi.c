@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* .cfi_* 指令族单元测试（ADR-0282 D2/D3）。
  *
  * 覆盖：CIE/FDE 逐字节布局（x86-64 与 i386 两套 ABI）、多帧共用 CIE、

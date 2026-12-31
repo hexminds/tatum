@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link linker script and --keep-section unit tests (TC-463 / ADR-0279).
  *
  * All fixtures are built in memory; no external files or tools are needed. */

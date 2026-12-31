@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Microsoft Library 写出/读取与 OMF 符号收集单元测试（TC-321 / ADR-0226）。 */
 
 #include "test.h"

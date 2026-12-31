@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link Mach-O 64 端到端（TC-310）。
 
 所有宿主都做结构检查：用 ``tatum -f macho64`` 汇编夹具，``tatum-link``

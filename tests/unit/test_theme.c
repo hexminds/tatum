@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 终端配色模块的单测（ADR-0103 / TC-142）。
  *
  * 覆盖：默认角色表、角色名双向映射、扁平 JSONC 的接受与拒绝路径、

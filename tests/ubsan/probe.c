@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* UBSan report 模式的人工探针（ADR-0107 / TC-148），不进 CTest。
  *
  * 故意制造一个有符号溢出。接线正确时 stderr 应打印本文件里 `x = x + 1`

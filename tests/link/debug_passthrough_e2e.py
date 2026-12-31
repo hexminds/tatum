@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link `-g` debug passthrough end-to-end test (TC-465 / ADR-0282 Slice B).
 
 Covers the widened `-g` contract decided by ADR-0282 D6/D7/D9:

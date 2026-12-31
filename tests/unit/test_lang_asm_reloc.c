@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 汇编器指令编码与重定位单元测试（由 test_lang_asm.c 拆分）。
  *
  * 覆盖指令编码、寻址模式、扩展寄存器（EGPR）、各 ISA 扩展与

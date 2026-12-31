@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* .eh_frame 合并（ADR-0282 D4）。 */
 
 #ifndef TATUM_LINK_EHFRAME_H

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 # 单元测试 → 分层库映射（TC-423）。列表保持原有注册顺序不变，避免 CTest
 # 用例顺序波动；条目格式为 <test>:<lib>，按测试目标所属模块归到对应分层库：
 # 工具层 tatum_util、汇编流水线 tatum_asm、文本预处理器 tatum_preproc。

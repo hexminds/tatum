@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 前端文本驻留池（lang_pool）单元测试。
  *
  * 覆盖内容去重（相同内容同一指针）、长度口径（含内嵌 NUL 与空串）、

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link 32 位 OMF → PE32 端到端测试（TC-320 / ADR-0225）。
 
 所有宿主做结构 Golden：`tatum -f omf` 产出 OMF-386（P 位、0x9D、

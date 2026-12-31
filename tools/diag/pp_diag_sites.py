@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """列出 preproc.c 每个诊断调用点的所在函数与文案，便于按语义分批赋码。
 
 用法：python tools/diag/pp_diag_sites.py [file]

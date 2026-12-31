@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_asm_internal.h"
 
 /* lang_asm_output.c: 清单渲染、对象收尾、ROM 构建与资源释放。 */

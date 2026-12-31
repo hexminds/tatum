@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """Configure local git hooks for tatum (Windows / Linux / macOS).
 
 Uses only the Python 3 standard library (INV-05). Intended for contributors who

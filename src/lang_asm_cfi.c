@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* .cfi_* 指令族：DWARF 4 §7.4 调用帧信息，产出 ELF .eh_frame。
  *
  * 字节布局以 GCC 15（binutils）产出的 .eh_frame 为准（2026-12-29 在远端

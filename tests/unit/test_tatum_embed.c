@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Unit tests for the headless C11 embedding API Phase 1 (ADR-0281 / TC-475).
  *
  * Expected byte encodings follow Intel SDM Vol.2 opcode tables and NASM 3.02

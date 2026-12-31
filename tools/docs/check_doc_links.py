@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """文档相对链接检查（源 docs/ 与站点镜像通用）。
 
 默认检查 docs/ 下所有 Markdown 的相对链接：目标必须存在；落在 docs/

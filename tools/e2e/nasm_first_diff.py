@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """定位 .text 第一处字节不同的语句：按偏移而不是按行号对齐。
 
 清单里的字节可能被截断（nasm 长串会写成 `<rep Nh>`），所以不以字节串为准：

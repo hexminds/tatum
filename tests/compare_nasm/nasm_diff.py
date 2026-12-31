@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """8086 形式级对拍：tatum 与 NASM 3.02 在 ``bits 16`` + ``cpu 8086`` 下
 逐例比字节，用来钉住「哪些写法必须逐字节一致、哪些是已知差异」。
 

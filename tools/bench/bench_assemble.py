@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """汇编器端到端耗时基线（F 组性能工作的测量脚本）。
 
 用法：

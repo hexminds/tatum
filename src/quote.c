@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 引号字面量的唯一解码实现（ADR-0069）。
  *
  * NASM 的语义是「转义属于反引号」而不是「转义属于引号」：

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 汇编器数据伪指令单元测试（由 test_lang_asm.c 拆分）。
  *
  * 覆盖数据定义伪指令、引号/转义、收窄、org/section/cpu、

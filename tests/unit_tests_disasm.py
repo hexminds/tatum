@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """反汇编出口的黑盒测试（ADR-0053 / docs/design-disassembler.md §9）。
 
 两件事：

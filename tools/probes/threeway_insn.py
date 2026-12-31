@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """MASM / NASM / tatum 三方对拍：同一语句，各产什么字节。
 
 用途：找出「三家在等价编码上各选各的」那一批语句，作为逐字节对拍白名单

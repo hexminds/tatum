@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_asm_internal.h"
 
 /* lang_asm_directive.c: bits/default/cpu、org/section 与 ASM86 语句子集。 */

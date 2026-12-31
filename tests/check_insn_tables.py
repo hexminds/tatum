@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """校验两个生成器（tools/gen_insn_tables.py、tools/gen_cpu_tables.py）
 及其产物。
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link 平二进制输出端到端测试（TC-392 / ADR-0246）。
 
 所有宿主做结构/字节 Golden，不涉及宿主运行：用 tatum -f elf64 现场汇编夹具，

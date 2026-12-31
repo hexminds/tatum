@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """NASM 3.02 指令覆盖审计（ADR-0115 / TC-163）。
 
 以 NASM 3.02 手册 Appendix F 为候选全集，用固定模板做黑盒双汇编，

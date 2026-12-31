@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """运行 CTest 并生成自包含的 HTML 测试报告。
 
 版式模板在 tests/report/ 下（template.html 为总览页、case.template.html 为

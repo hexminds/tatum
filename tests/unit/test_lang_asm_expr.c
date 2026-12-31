@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 汇编器表达式求值单元测试（由 test_lang_asm.c 拆分）。
  *
  * 覆盖远指针符号求值、操作数宽度默认、FIXED n64 限定、

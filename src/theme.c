@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 终端配色与主题（ADR-0103）。
  *
  * 本文件只做三件事：角色表与 SGR 原语、扁平 JSONC 主题解析、显示级

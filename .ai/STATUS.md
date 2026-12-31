@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 513 (In Progress 1, Done 512)
-- **Sessions**: 512 (latest: [SESSION-20270101-01](sessions/SESSION-20270101-01.md))
+- **Task cards**: 514 (In Progress 1, Done 513)
+- **Sessions**: 513 (latest: [SESSION-20270101-02](sessions/SESSION-20270101-02.md))
 - **ADRs**: 301
 - **Open bugs**: 0 (none)
 
@@ -20,18 +20,18 @@
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-515](task-cards/TC-515-apache-2-spdx-headers.md) | Done | L2 | 2027-01-01 | Adopt Apache-2.0 LICENSE, NOTICE, and English two-line SPDX headers |
 | [TC-514](task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | 2027-01-01 | Ignore local cross-repo handoff directory .ai/inbox/* |
 | [TC-513](task-cards/TC-513-configurable-input-line-limits.md) | Done | L2 | 2027-01-01 | Implement ADR-0301: configurable --max-input-bytes and --max-line-bytes ceilings |
 | [TC-512](task-cards/TC-512-exec-reg-set-preserve-upper.md) | Done | L0 | 2026-12-31 | Fix BUG-088: exec_reg_set() zeroes bits 16..63 on high-byte writes |
 | [TC-511](task-cards/TC-511-exec-32bit-sp-ea-and-rdpid-cleanup.md) | Done | L0 | 2026-12-31 | Fix BUG-086/BUG-087: 32-bit sp_w & ModRM EA wrap, remove dead RDPID block |
-| [TC-510](task-cards/TC-510-exec-rol-ror-mod.md) | Done | L0 | 2026-12-31 | Fix BUG-085: exec.c ROL/ROR missing modulo operand-width reduction |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-01 | [SESSION-20270101-02](sessions/SESSION-20270101-02.md) | Adopt Apache-2.0 LICENSE, NOTICE, check_copyright.py, and SPDX headers |
 | 2027-01-01 | [SESSION-20270101-01](sessions/SESSION-20270101-01.md) | P30 Phase 4 decisions + ADR-0301 TC-513 configurable input/line byte limits |
 | 2026-12-31 | [SESSION-20261231-11](sessions/SESSION-20261231-11.md) | TC-512 fix BUG-088 exec_reg_set() high-byte upper-bit preservation |
 | 2026-12-31 | [SESSION-20261231-10](sessions/SESSION-20261231-10.md) | TC-511 fix BUG-086/BUG-087 32-bit sp_w & ModRM EA wrap, remove dead RDPID block |
 | 2026-12-31 | [SESSION-20261231-09](sessions/SESSION-20261231-09.md) | TC-510 fix BUG-085 ROL/ROR missing modulo operand-width reduction |
-| 2026-12-31 | [SESSION-20261231-08](sessions/SESSION-20261231-08.md) | TC-509 fix BUG-084 XADD writeback order for self-aliasing registers |

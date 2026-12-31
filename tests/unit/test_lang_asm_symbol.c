@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 汇编器符号与清单单元测试（由 test_lang_asm.c 拆分）。
  *
  * 覆盖标签/局部标签、符号表、清单输出、交叉引用（xref）、

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 逐指令单元测试：通过内存源驱动 pp_process_stream，覆盖每条预处理指令。
  * 每个 CHECK 之前的注释说明该用例针对的隐藏特性（易被忽略的语义细节）。 */
 #include "test.h"

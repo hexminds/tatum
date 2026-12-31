@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * MASM B5 procedure model: PROC parameters, LOCAL, USES, PROTO, INVOKE.
  * Implements ADR-0231 B5 / TC-364.
  */

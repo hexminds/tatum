@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link 平二进制输出与节排序单元测试（TC-392 / ADR-0246）。 */
 
 #include "test.h"

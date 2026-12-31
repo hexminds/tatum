@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link Linux ELF32 端到端测试（TC-311 / ADR-0222）。
 
 所有宿主做结构检查：ELFCLASS32 / EM_386 / ET_EXEC、32 位程序头/节头、

@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """MASM 方言预处理器端到端测试（TC-328 / ADR-0231 B3）。
 
 每个夹具都是一份完整的 `--syntax masm` 源，期望字节按手工推导（ADR-0231

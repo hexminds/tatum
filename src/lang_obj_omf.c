@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "lang_obj_internal.h"
 
 /* lang_obj_omf.c: OMF 目标文件写出（ADR-0223 / ADR-0224）。

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """把 stage1.bin / stage2.bin 拼成 1.44 MiB 软盘镜像 boot64.img。
 
 用法（在 examples/boot64/ 下）：

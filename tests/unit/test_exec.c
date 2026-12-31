@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 16 位离线执行引擎的单测（ADR-0112 / TC-159）。
  *
  * 期望值出处：SDM Vol.2 各指令页的 Operation / Flags Affected 小节；

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "preproc_internal.h"
 
 /* preproc_macro.c: 多行宏执行、%rep、%push/%pop/%repl、%stacksize/%arg/%local、%rotate。 */

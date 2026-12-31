@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link ELF64 ET_REL 读取、合并、布局与重定位单元测试（TC-309）。 */
 
 #include "test.h"

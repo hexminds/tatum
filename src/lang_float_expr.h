@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #ifndef TATUM_LANG_FLOAT_EXPR_H
 #define TATUM_LANG_FLOAT_EXPR_H
 

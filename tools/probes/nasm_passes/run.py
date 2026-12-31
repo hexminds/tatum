@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """量 NASM 的遍数，以及「每遍重跑预处理器」的实际代价。
 
 两个问题，两种量法：

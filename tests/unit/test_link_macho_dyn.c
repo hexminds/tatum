@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-link Mach-O 动态链接单元测试（TC-310）：假 dylib 导出、
  * __stubs/__got、绑定 opcodes 与错误路径。 */
 

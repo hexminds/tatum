@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """tatum-link ELF64 local-exec TLS end-to-end test (TC-466 / ADR-0283 Slice B).
 
 Covers assembler `.tdata`/`.tbss` marking (SHF_TLS, STT_TLS), `wrt ..tpoff`

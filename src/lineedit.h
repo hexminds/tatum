@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* raw-mode 行编辑器与实时语法高亮（ADR-0104）。
  *
  * 分两层：

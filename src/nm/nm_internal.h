@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #ifndef TATUM_NM_INTERNAL_H
 #define TATUM_NM_INTERNAL_H
 

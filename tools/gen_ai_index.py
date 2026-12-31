@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """生成 .ai/sessions/INDEX.md 与 .ai/task-cards/INDEX.md。
 
 两份索引都是生成物：由本脚本按目录现状重写，**不要手工编辑**。

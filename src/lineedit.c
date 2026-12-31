@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* raw-mode 行编辑器的编辑器核心与实时语法高亮（ADR-0104）。
  * 按键解析与平台层见 lineedit_input.c；分层说明见 lineedit.h。
  *

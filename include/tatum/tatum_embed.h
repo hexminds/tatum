@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Headless C11 embedding API (Phase 1, ADR-0281).
  *
  * Self-contained public surface for in-memory assembly, disassembly and

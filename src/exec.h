@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* 离线机器码执行引擎（ADR-0112 / docs/design-execution-engine.md）。
  *
  * 本批只执行 16 位整数白名单；寄存器模型一次定义到 64 位，供后续卡扩展。

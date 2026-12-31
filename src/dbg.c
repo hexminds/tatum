@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* tatum-dbg —— 交互式汇编前端（ADR-0052）。
  *
  * 进入命令态后按单字母命令操作（DOS DEBUG 风格）：`A` 进汇编模式逐行

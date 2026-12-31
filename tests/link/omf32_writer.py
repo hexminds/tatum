@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """32 位 OMF writer 语义对拍（TC-319 / ADR-0224）。
 
 用 `tatum --syntax nasm -f omf` 汇编 `bits 32` 夹具，逐记录校验

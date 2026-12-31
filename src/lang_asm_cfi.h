@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Hexminds Technology Co., Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* .cfi_* 指令族（ADR-0282 D2/D3）。
  *
  * 只在 NASM 方言 + ELF 对象格式下可用：产出 ELF .eh_frame 的 CIE/FDE，

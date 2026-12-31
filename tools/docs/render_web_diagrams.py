@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """把 docs/web/dot/*.dot 渲染为 docs/web/img/*.svg（Graphviz，生成期工具）。
 
 dot 不在 PATH 时探测常见安装位置（Windows 默认安装目录）。渲染产物

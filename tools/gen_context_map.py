@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """生成 docs/context-map.md：文档章节 → 起始行 → 约体量。
 
 只依赖 Python 3 标准库（AGENTS.md §3 INV-05）。

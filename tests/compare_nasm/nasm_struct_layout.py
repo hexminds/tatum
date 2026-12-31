@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
 """Layout cross-check for native `#struct` (ADR-0276 / TC-458).
 
 The native dialect describes a record layout with `#struct`, NASM with `struc`,
