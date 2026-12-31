@@ -1151,3 +1151,13 @@
 - **Root Cause**: `exec_step()` (`src/exec.c:3013-3014`) calls `rm_put(..., sum)` before `op_set(..., dst)`, so the second write overwrites the sum with `dst`.
 - **Status**: `Fixed` (2026-12-31, `TC-509`) — reordered `op_set(cpu, rm.reg, w, md.rex, dst)` before `rm_put(cpu, &rm, w, md.rex, sum)` in `exec_step()`'s `XADD` handler (`src/exec.c`). Verified with `exec_xadd_self_alias()` (TDD red 5/6361 → green 6361/6361) and full Debug/Release CTest (345/345 each, 2 Windows skips).
 - **Lesson**: Match SDM pseudocode write order (`SRC := DEST; DEST := TEMP;`) so self-aliasing register operands keep `DEST`'s final value.
+
+## BUG-085 `exec.c` `ROL`/`ROR` missing modulo operand-width reduction
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; rotate count reduction in `src/exec.c`).
+- **Symptom**: For 8-bit and 16-bit `ROL`/`ROR` with `(count & 0x1F) >= w * 8`, `exec.c` runs the unreduced count instead of reducing modulo `w * 8`: `rol al, 8` (with `AL=0x80, CF=0`) sets `CF=1` instead of leaving `CF=0`, and `rol al, 9` fails to update `OF` even though `tempCOUNT == 1`.
+- **Trigger**: Any `0xC0/C1/D2/D3` `/0` (`ROL`) or `/1` (`ROR`) with `w == 1` or `w == 2` and `(count & 0x1F) >= w * 8` (not divisible by 32).
+- **Root Cause**: `exec_step()` (`src/exec.c:2098`) reduces `count` modulo `w * 8 + 1` only for `RCL`/`RCR` (`rm.reg >= 2`), omitting modulo `w * 8` for `ROL`/`ROR` (`rm.reg <= 1`).
+- **Status**: `Fixed` (2026-12-31, `TC-510`) — replaced the `RCL`/`RCR`-only modulo in `exec_step()` (`src/exec.c`) with `count %= (rm.reg >= 2) ? (w * 8 + 1) : (w * 8);`. Verified with `exec_rol_ror_mod()` (TDD red 1/6373 → green 6373/6373) and full Debug/Release CTest (345/345 each, 2 Windows skips).
+- **Lesson**: Per Intel SDM Vol. 2B `RCL/RCR/ROL/ROR`, reduce masked counts modulo `size` for `ROL`/`ROR` and modulo `size + 1` for `RCL`/`RCR` before checking `count == 0` or `count == 1`.

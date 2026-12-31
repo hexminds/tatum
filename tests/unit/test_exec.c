@@ -10371,6 +10371,44 @@ static void exec_xadd_self_alias(void) {
     }
 }
 
+static void exec_rol_ror_mod(void) {
+    /* Intel SDM Vol. 2B ROL/ROR: tempCOUNT = (COUNT & countMASK) MOD size.
+     * For 8-bit/16-bit operands, multiples of size leave flags unchanged and
+     * size + 1 updates OF (same rule as RCL/RCR mod size + 1). */
+    {
+        static const uint8_t code[] = {
+            0xC0, 0xC0, 0x08, /* rol al, 8 -> count 0, CF stays 0 */
+            0xC0, 0xC8, 0x08, /* ror al, 8 -> count 0, CF stays 0 */
+            0xC0, 0xC0, 0x09, /* rol al, 9 -> count 1, 0x80 -> 0x01, CF=1, OF=1 */
+            0xC1, 0xC8, 0x10, /* ror ax, 16 -> count 0, CF stays 0 */
+        };
+        setup_bits(16, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x0080;
+        g_cpu.flags = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 0x0080);
+        CHECK_I64(g_cpu.flags, 0);
+
+        g_cpu.gpr[EXEC_AX] = 0x0001;
+        g_cpu.flags = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 0x0001);
+        CHECK_I64(g_cpu.flags, 0);
+
+        g_cpu.gpr[EXEC_AX] = 0x0080;
+        g_cpu.flags = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 0x0001);
+        CHECK_I64(g_cpu.flags, fl(EXEC_F_CF) | fl(EXEC_F_OF));
+
+        g_cpu.gpr[EXEC_AX] = 0x0001;
+        g_cpu.flags = 0;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], 0x0001);
+        CHECK_I64(g_cpu.flags, 0);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10457,6 +10495,7 @@ static void run_tests(void) {
     exec_pop_sp();
     exec_cmovcc_false_zero_extend();
     exec_xadd_self_alias();
+    exec_rol_ror_mod();
 }
 
 TEST_MAIN()

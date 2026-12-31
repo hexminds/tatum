@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 508 (Done 508)
-- **Sessions**: 508 (latest: [SESSION-20261231-08](sessions/SESSION-20261231-08.md))
+- **Task cards**: 509 (Done 509)
+- **Sessions**: 509 (latest: [SESSION-20261231-09](sessions/SESSION-20261231-09.md))
 - **ADRs**: 300
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-510](task-cards/TC-510-exec-rol-ror-mod.md) | Done | L0 | 2026-12-31 | Fix BUG-085: exec.c ROL/ROR missing modulo operand-width reduction |
 | [TC-509](task-cards/TC-509-exec-xadd-alias-order.md) | Done | L0 | 2026-12-31 | Fix BUG-084: exec.c XADD writeback order loses sum when src and dst alias |
 | [TC-508](task-cards/TC-508-exec-cmovcc-false-zero-extend.md) | Done | L0 | 2026-12-31 | Fix BUG-083: exec.c CMOVcc does not zero-extend 32-bit dest when false in 64-bit mode |
 | [TC-507](task-cards/TC-507-exec-pop-sp.md) | Done | L0 | 2026-12-31 | Fix BUG-082: exec.c POP SP/ESP/RSP (0x5C) overwrites popped value with sp + step |
 | [TC-506](task-cards/TC-506-exec-reg8-preserve-upper.md) | Done | L0 | 2026-12-31 | Fix BUG-081: exec.c reg8_set() zeroes bits 16..63 on AH/CH/DH/BH writes |
-| [TC-505](task-cards/TC-505-exec-zero-extend-32bit-in-64bit.md) | Done | L2 | 2026-12-31 | Zero-extend 32-bit GPR writes in 64-bit mode in exec.c (ADR-0300) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2026-12-31 | [SESSION-20261231-09](sessions/SESSION-20261231-09.md) | TC-510 fix BUG-085 ROL/ROR missing modulo operand-width reduction |
 | 2026-12-31 | [SESSION-20261231-08](sessions/SESSION-20261231-08.md) | TC-509 fix BUG-084 XADD writeback order for self-aliasing registers |
 | 2026-12-31 | [SESSION-20261231-07](sessions/SESSION-20261231-07.md) | TC-508 fix BUG-083 CMOVcc false-branch zero-extension in 64-bit mode |
 | 2026-12-31 | [SESSION-20261231-06](sessions/SESSION-20261231-06.md) | TC-507 fix BUG-082 POP SP/ESP/RSP (0x5C) overwrites popped value |
 | 2026-12-31 | [SESSION-20261231-05](sessions/SESSION-20261231-05.md) | TC-506 fix BUG-081 reg8_set() zeroes bits 16..63 on AH/CH/DH/BH writes |
-| 2026-12-31 | [SESSION-20261231-04](sessions/SESSION-20261231-04.md) | TC-505 ADR-0300 zero-extend 32-bit GPR writes in 64-bit mode |

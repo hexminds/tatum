@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 508 份：当前 337 份，归档 171 份。
+> 收录 509 份：当前 338 份，归档 171 份。
 
-### 2026-12（337 份）
+### 2026-12（338 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-31 | `SESSION-20261231-09` | TC-510 fix BUG-085 ROL/ROR missing modulo operand-width reduction | [SESSION-20261231-09.md](SESSION-20261231-09.md) |
 | 2026-12-31 | `SESSION-20261231-08` | TC-509 fix BUG-084 XADD writeback order for self-aliasing registers | [SESSION-20261231-08.md](SESSION-20261231-08.md) |
 | 2026-12-31 | `SESSION-20261231-07` | TC-508 fix BUG-083 CMOVcc false-branch zero-extension in 64-bit mode | [SESSION-20261231-07.md](SESSION-20261231-07.md) |
 | 2026-12-31 | `SESSION-20261231-06` | TC-507 fix BUG-082 POP SP/ESP/RSP (0x5C) overwrites popped value | [SESSION-20261231-06.md](SESSION-20261231-06.md) |

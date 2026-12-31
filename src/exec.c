@@ -2095,9 +2095,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         a = rm_get(c, &rm, w, md.rex);
         count &= (w == 8) ? 0x3F : 0x1F;
         if (rm.reg <= 3) { /* rotates (ADR-0287 D2) */
-            if (rm.reg >= 2) {
-                count %= (w * 8 + 1); /* RCL/RCR count modulo size + 1 */
-            }
+            /* Intel SDM Vol. 2B: RCL/RCR mod (size + 1); ROL/ROR mod size. */
+            count %= (rm.reg >= 2) ? (w * 8 + 1) : (w * 8);
             if (count == 0) {
                 break; /* masked/reduced count 0: value and flags unchanged */
             }
