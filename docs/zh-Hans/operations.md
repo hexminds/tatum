@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.69
+version: 0.70
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-31
 category: quality
 source_of_truth: true
 ---
@@ -296,6 +296,8 @@ cmake --build build-ubsan-report --target ubsan_probe
 **Python 输出编码**（`PYTHONIOENCODING=utf-8`）：本仓的 Python 工具会打印中文消息，若 stdout 的编码无法表示这些字符，脚本会以 `UnicodeEncodeError: 'charmap' codec` 中止。Windows 上由控制台代码页决定（cp1252 代码页无法编码中文）；GitHub Actions 的 Windows runner 用的是 cp1252，这就是 `.github/workflows/ci.yml` 在工作流级设 `PYTHONIOENCODING: utf-8` 的原因。本地已由 `tools/env_config.py:sanitized_env()` 强制同一变量（`docs/process/environment-reproducibility.md` §1）；从代码页为西文的老 `cmd.exe` 手工跑工具时需自行设置。
 
 **sanitizer 树动态链接**（`TATUM_STATIC_LINK=OFF`）：独立二进制（`tatum`、`tatum-dbg`、`tatum-link`、`tatum-ar`、`tatum-nm`）在非 MSVC、非 Apple 平台带 `-static` 链接。ASan/UBSan 需要动态加载器，静态链接的 sanitizer 运行时会在链接期报 `undefined reference to _DYNAMIC`——这正是 `sanitizers` CI 作业此前建不起来的原因。`TATUM_STATIC_LINK`（默认 `ON`）为这类树关掉静态链接；`.github/workflows/sanitizers.yml` 传 `OFF`。
+
+**TinyCC 构建动态链接**（`TATUM_STATIC_LINK=OFF`）：在 Linux x86-64 上使用 TinyCC（`tcc 0.9.28rc`，`matum` `ADR-0070` / `TC-0289` 实测）构建 `tatum` 与 `tatum-link` 时需传 `-DTATUM_STATIC_LINK=OFF`。若保持默认 `ON`（`-static`），在 glibc 上会因 `tcc` 不附带静态 `libgcc` / `libgcc_eh` 而报 `unresolved reference to '_Unwind_Resume'` 等链接错误；传 `OFF` 时 `tatum` 与 `tatum-link` 109/109 全部编译并链接通过（其中两条 C11 告警已于 `TC-503` 修复：`src/link/link_ehframe.c` 补 `<stdlib.h>`，`src/lang_obj_macho.c` 补 `(const char *)body[i]`）。
 
 ## 3. 本机环境限制（实测）
 

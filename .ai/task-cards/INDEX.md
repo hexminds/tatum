@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 501 张：Done 501。
+> 收录 502 张：Done 502。
 
 ## By Status
 
-### Done（501）
+### Done（502）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -511,3 +511,4 @@
 | TC-500 | Backfill pclmul and fsgsbase across named CPU model rows | L1 | 2026-12-30 | [TC-500-cpus-dat-pclmul-fsgsbase-backfill.md](TC-500-cpus-dat-pclmul-fsgsbase-backfill.md) |
 | TC-501 | Audit the knl named CPU model row and attach eight existing ISA keys | L1 | 2026-12-30 | [TC-501-cpus-dat-knl-row-audit.md](TC-501-cpus-dat-knl-row-audit.md) |
 | TC-502 | Scope ..-prefixed identifiers to NASM dialect and ..@ hygienic labels | L1 | 2026-12-31 | [TC-502-compact-range-operator.md](TC-502-compact-range-operator.md) |
+| TC-503 | Fix two TinyCC C11 warnings in link_ehframe.c and lang_obj_macho.c | L0 | 2026-12-31 | [TC-503-tinycc-c11-warnings.md](TC-503-tinycc-c11-warnings.md) |

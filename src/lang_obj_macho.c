@@ -433,7 +433,7 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
         while (out->len < sec_off[i]) {
             objfmt_put_u8(out, 0);
         }
-        sbuf_putn(out, body[i] ? body[i] : s->bytes.data, s->bytes.len);
+        sbuf_putn(out, body[i] ? (const char *)body[i] : s->bytes.data, s->bytes.len);
     }
 
     /* 5. 重定位：r_address 为节内偏移；目标为节符号时走「本地」形式

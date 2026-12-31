@@ -1,10 +1,10 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.69
+version: 0.70
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-31
 category: quality
 source_of_truth: true
 ---
@@ -302,6 +302,8 @@ Three pitfalls (measured in ADR-0055 §1, 2026-11-21):
 **Python output encoding** (`PYTHONIOENCODING=utf-8`): the repository's Python tools print Chinese messages, so a stdout whose encoding cannot represent them aborts the script with `UnicodeEncodeError: 'charmap' codec`. On Windows the console code page decides (a cp1252 code page cannot encode Chinese); the GitHub Actions Windows runners use cp1252, which is why `.github/workflows/ci.yml` sets `PYTHONIOENCODING: utf-8` at the workflow level. Locally `tools/env_config.py:sanitized_env()` already forces the same variable (`docs/process/environment-reproducibility.md` §1); set it by hand when running a tool from a legacy `cmd.exe` with a Western code page.
 
 **Sanitizer trees link dynamically** (`TATUM_STATIC_LINK=OFF`): the standalone binaries (`tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm`) link with `-static` on non-MSVC, non-Apple platforms. ASan/UBSan need a dynamic loader, and a statically linked sanitizer runtime fails at link time with `undefined reference to _DYNAMIC` — the reason the `sanitizers` CI job could not build. `TATUM_STATIC_LINK` (default `ON`) turns the static link off for such trees; `.github/workflows/sanitizers.yml` passes `OFF`.
+
+**TinyCC builds link dynamically** (`TATUM_STATIC_LINK=OFF`): when building `tatum` and `tatum-link` on Linux x86-64 with TinyCC (`tcc 0.9.28rc`, measured in `matum` `ADR-0070` / `TC-0289`), pass `-DTATUM_STATIC_LINK=OFF`. With the default `ON` (`-static`) on glibc, `tcc` fails to link because it does not ship static `libgcc` / `libgcc_eh` archives (`unresolved reference to '_Unwind_Resume'` etc.); with `OFF`, `tatum` and `tatum-link` build 109/109 cleanly (two C11 warnings fixed in `TC-503`: `<stdlib.h>` in `src/link/link_ehframe.c` and `(const char *)body[i]` in `src/lang_obj_macho.c`).
 
 ## 3. Local environment limits (measured)
 
