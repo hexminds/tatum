@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 511 张：Done 511。
+> 收录 512 张：Done 512。
 
 ## By Status
 
-### Done（511）
+### Done（512）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -521,3 +521,4 @@
 | TC-510 | Fix BUG-085: exec.c ROL/ROR missing modulo operand-width reduction | L0 | 2026-12-31 | [TC-510-exec-rol-ror-mod.md](TC-510-exec-rol-ror-mod.md) |
 | TC-511 | Fix BUG-086/BUG-087: 32-bit sp_w & ModRM EA wrap, remove dead RDPID block | L0 | 2026-12-31 | [TC-511-exec-32bit-sp-ea-and-rdpid-cleanup.md](TC-511-exec-32bit-sp-ea-and-rdpid-cleanup.md) |
 | TC-512 | Fix BUG-088: exec_reg_set() zeroes bits 16..63 on high-byte writes | L0 | 2026-12-31 | [TC-512-exec-reg-set-preserve-upper.md](TC-512-exec-reg-set-preserve-upper.md) |
+| TC-513 | Implement ADR-0301: configurable --max-input-bytes and --max-line-bytes ceilings | L2 | 2027-01-01 | [TC-513-configurable-input-line-limits.md](TC-513-configurable-input-line-limits.md) |

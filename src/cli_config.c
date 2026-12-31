@@ -195,6 +195,12 @@ int cli_resolve_config(CliArgs *a) {
     if (a->read_buffer >= 0) {
         cfg->read_buffer = a->read_buffer;
     }
+    if (a->max_input_bytes_set) {
+        cfg->max_input_bytes = a->max_input_bytes;
+    }
+    if (a->max_line_bytes_set) {
+        cfg->max_line_bytes = a->max_line_bytes;
+    }
     if (a->debug_info) {
         cfg->debug_info = 1;
     }

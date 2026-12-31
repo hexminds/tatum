@@ -16,6 +16,8 @@
   "max-include": 32,
   "max-rep": 1000,
   "read-buffer": 0,
+  "max-input-bytes": 0,
+  "max-line-bytes": 0,
   "branch-relax": "auto",
   "number-overflow": "error",
   "suppress": []

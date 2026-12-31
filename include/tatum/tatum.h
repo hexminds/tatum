@@ -148,19 +148,21 @@ typedef struct TatumPreprocOptions {
     int n_include_dirs;
     const char *const *defines; /* predefined macros (-D), "name" or "name=value" */
     int n_defines;
-    int emit_line_markers;        /* non-zero: emit %line source markers */
-    char prefix;                  /* directive prefix character, 0 = default '%' */
-    char comment;                 /* legacy single line-comment char, 0 = default ';' */
-    const TatumComment *comments; /* comment rule table; NULL = built-in defaults */
-    int n_comments;               /* number of comment rules (max TATUM_MAX_COMMENTS) */
-    int comment_keep_priority;    /* non-zero: keepable wins on delimiter conflict */
-    int whitespace_preserve;      /* non-zero: preserve original inter-token whitespace */
-    int empty_ws_drop;            /* non-zero: drop trailing whitespace after empty macro */
-    int comment_nesting;          /* non-zero: allow nested block comments */
-    int max_depth;                /* macro recursion limit; 0 = TATUM_DEFAULT_MAX_DEPTH */
-    int max_include;              /* include nesting limit; 0 = TATUM_DEFAULT_MAX_INCLUDE */
-    int max_rep;                  /* %rep/#repeat limit; 0 = TATUM_DEFAULT_MAX_REP */
-    int read_buffer;              /* ring-buffer initial bytes; 0 = line reads */
+    int emit_line_markers;              /* non-zero: emit %line source markers */
+    char prefix;                        /* directive prefix character, 0 = default '%' */
+    char comment;                       /* legacy single line-comment char, 0 = default ';' */
+    const TatumComment *comments;       /* comment rule table; NULL = built-in defaults */
+    int n_comments;                     /* number of comment rules (max TATUM_MAX_COMMENTS) */
+    int comment_keep_priority;          /* non-zero: keepable wins on delimiter conflict */
+    int whitespace_preserve;            /* non-zero: preserve original inter-token whitespace */
+    int empty_ws_drop;                  /* non-zero: drop trailing whitespace after empty macro */
+    int comment_nesting;                /* non-zero: allow nested block comments */
+    int max_depth;                      /* macro recursion limit; 0 = TATUM_DEFAULT_MAX_DEPTH */
+    int max_include;                    /* include nesting limit; 0 = TATUM_DEFAULT_MAX_INCLUDE */
+    int max_rep;                        /* %rep/#repeat limit; 0 = TATUM_DEFAULT_MAX_REP */
+    int read_buffer;                    /* ring-buffer initial bytes; 0 = line reads */
+    unsigned long long max_input_bytes; /* max bytes per input file; 0 = unlimited (ADR-0301) */
+    unsigned long long max_line_bytes;  /* max bytes per line excl. EOL; 0 = unlimited (ADR-0301) */
 } TatumPreprocOptions;
 
 typedef struct TatumAsmOptions {

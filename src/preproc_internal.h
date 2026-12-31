@@ -193,6 +193,10 @@ typedef struct {
     int track_line_off;    /* 顶层内存源：像文件源一样应用 %line 偏移（ADR-0281） */
     const char *file;      /* 诊断文件名 */
     const LexRules *rules; /* 文件源多行记录组装所用的词法规则 */
+    unsigned long long max_input_bytes;
+    unsigned long long max_line_bytes;
+    unsigned long long bytes_read;
+    bool limit_failed;
 } Src;
 
 /* ================================================================
@@ -321,6 +325,7 @@ bool ppfunc_expand(PP *pp, const char *file, TokVec *tv, size_t *pi, int depth);
 
 /* ---- preproc_source.c ---- */
 void src_init_file(Src *s, FILE *fp, const char *path, const LexRules *rules, int read_buffer);
+void src_set_limits(Src *s, unsigned long long max_input_bytes, unsigned long long max_line_bytes);
 void src_init_lines(Src *s, const char *const *lines, const int *line_nums, size_t n, int line,
                     const char *file);
 void src_destroy(Src *s);

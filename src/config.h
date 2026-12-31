@@ -25,15 +25,17 @@ typedef struct {
     int max_rep;                               /* %rep 单次迭代上限 */
     int read_buffer;                           /* 预处理环形读缓冲容量；
                                                 * 0 = 按行读入（ADR-0096） */
-    int debug_info;                            /* 非 0：输出 DWARF 调试信息
-                                                * （ADR-0099 / TC-136） */
-    int branch_relax;                          /* 分支位移策略：
-                                                * TATUM_BRANCH_RELAX_AUTO/NONE */
-    int number_overflow;                       /* 收窄点越界策略（ADR-0068）：
-                                                * TATUM_NUMBER_OVERFLOW_ERROR/WARN */
-    char suppress[TATUM_MAX_SUPPRESS][6];      /* 抑制规格（ADR-0057）：
-                                                * "AS014"（码）或 "AS"（前缀） */
-    int n_suppress;                            /* 抑制规格条数 */
+    unsigned long long max_input_bytes;        /* 单文件输入字节上限；0 = 不限制（ADR-0301） */
+    unsigned long long max_line_bytes;    /* 单行字节上限（不含换行）；0 = 不限制（ADR-0301） */
+    int debug_info;                       /* 非 0：输出 DWARF 调试信息
+                                           * （ADR-0099 / TC-136） */
+    int branch_relax;                     /* 分支位移策略：
+                                           * TATUM_BRANCH_RELAX_AUTO/NONE */
+    int number_overflow;                  /* 收窄点越界策略（ADR-0068）：
+                                           * TATUM_NUMBER_OVERFLOW_ERROR/WARN */
+    char suppress[TATUM_MAX_SUPPRESS][6]; /* 抑制规格（ADR-0057）：
+                                           * "AS014"（码）或 "AS"（前缀） */
+    int n_suppress;                       /* 抑制规格条数 */
 } TatumConfig;
 
 typedef enum {

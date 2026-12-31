@@ -49,6 +49,8 @@ DIAG_CODE(IO004, error, 写入输出文件失败)
 DIAG_CODE(IO005, error, 读取输入文件失败（已打开但读取出错）)
 DIAG_CODE(IO006, error, 无法打开输入文件)
 DIAG_CODE(IO007, error, 无法创建临时文件)
+DIAG_CODE(IO008, error, input file exceeds --max-input-bytes limit (ADR-0301))
+DIAG_CODE(IO009, error, input line exceeds --max-line-bytes limit (ADR-0301))
 
 /* ---------------- LX：词法与记号 ---------------- */
 DIAG_CODE(LX001, error, 字符串字面量在行末或输入结束前没有闭合（preproc 与 lang 两个词法器共用）)

@@ -291,19 +291,58 @@ static bool resolve_include_path(const Exec *ex, const char *rel, SBuf *resolved
     return false;
 }
 
-static bool read_file_all(const char *path, SBuf *out) {
+static bool read_file_all(Exec *ex, const char *path, SBuf *out, int line, int col,
+                          bool *limit_failed) {
+    *limit_failed = false;
     FILE *fp = fopen_utf8(path, "rb");
     if (!fp) {
         return false;
     }
+    unsigned long long max_in = ex->opt ? ex->opt->preproc.max_input_bytes : 0;
+    unsigned long long max_ln = ex->opt ? ex->opt->preproc.max_line_bytes : 0;
+    unsigned long long total = 0;
     char buf[4096];
     size_t n;
     while ((n = fread(buf, 1, sizeof buf, fp)) > 0) {
+        total += (unsigned long long)n;
+        if (max_in > 0 && total > max_in) {
+            fclose(fp);
+            *limit_failed = true;
+            exec_fail(ex, line, col, "IO008",
+                      "input file '%s' exceeds --max-input-bytes limit (%llu bytes)", path, max_in);
+            return false;
+        }
         sbuf_putn(out, buf, n);
     }
     bool ok = !ferror(fp);
     fclose(fp);
-    return ok;
+    if (!ok) {
+        return false;
+    }
+    if (max_ln > 0) {
+        const char *text = out->data ? out->data : "";
+        size_t lno = 1;
+        size_t start = 0;
+        for (size_t i = 0; i <= out->len; i++) {
+            if (i == out->len || text[i] == '\n') {
+                size_t end = i;
+                if (end > start && text[end - 1] == '\r') {
+                    end--;
+                }
+                if ((unsigned long long)(end - start) > max_ln) {
+                    *limit_failed = true;
+                    exec_fail(ex, line, col, "IO009",
+                              "input line in '%s' line %zu exceeds --max-line-bytes limit "
+                              "(%llu bytes)",
+                              path, lno, max_ln);
+                    return false;
+                }
+                lno++;
+                start = i + 1;
+            }
+        }
+    }
+    return true;
 }
 
 static bool push_inc_frame(Exec *ex, const char *file, const char *canon, bool is_import, int line,
@@ -378,9 +417,13 @@ static bool exec_include(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) 
 
     SBuf src;
     sbuf_init(&src);
-    if (!read_file_all(interned_path, &src)) {
+    bool limit_failed = false;
+    if (!read_file_all(ex, interned_path, &src, s->line, s->col, &limit_failed)) {
         pop_inc_frame(ex);
         sbuf_free(&src);
+        if (limit_failed) {
+            return false;
+        }
         return exec_fail(ex, s->line, s->col, "EX056", "cannot read include file '%s'",
                          interned_path);
     }
@@ -647,9 +690,13 @@ static bool exec_import(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         }
         SBuf src;
         sbuf_init(&src);
-        if (!read_file_all(interned_path, &src)) {
+        bool limit_failed = false;
+        if (!read_file_all(ex, interned_path, &src, s->line, s->col, &limit_failed)) {
             pop_inc_frame(ex);
             sbuf_free(&src);
+            if (limit_failed) {
+                return false;
+            }
             return exec_fail(ex, s->line, s->col, "EX056", "cannot read import file '%s'",
                              interned_path);
         }

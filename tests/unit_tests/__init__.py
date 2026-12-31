@@ -4138,6 +4138,142 @@ class TestReadBuffer(TatumTestCase):
             self.assertIn("invalid read-buffer", proc.stderr)
 
 
+class TestInputLineLimits(TatumTestCase):
+    """Configurable input-size and line-length ceilings (ADR-0301 / TC-513)."""
+
+    def _tmpdir(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        return td.name
+
+    def _run_file(self, src_bytes, *args):
+        d = self._tmpdir()
+        p = Path(d) / "in.asm"
+        p.write_bytes(src_bytes)
+        out = Path(d) / "out.bin"
+        proc = subprocess.run(
+            [BINARY, "--no-config", *args, "-o", str(out), str(p)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        return proc, p, out
+
+    def _run_stdin(self, src_bytes, *args):
+        d = self._tmpdir()
+        out = Path(d) / "out.bin"
+        proc = subprocess.run(
+            [BINARY, "--no-config", *args, "-o", str(out), "-"],
+            input=src_bytes, capture_output=True
+        )
+        proc.stderr_text = proc.stderr.decode("utf-8", errors="replace")
+        proc.stdout_text = proc.stdout.decode("utf-8", errors="replace")
+        return proc, out
+
+    def test_default_zero_in_show_config(self):
+        proc = subprocess.run(
+            [BINARY, "--show-config=default"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('"max-input-bytes": 0', proc.stdout)
+        self.assertIn('"max-line-bytes": 0', proc.stdout)
+
+    def test_invalid_values(self):
+        for opt in ("--max-input-bytes", "--max-line-bytes"):
+            for bad in ("-1", "abc", "99999999999999999999999999"):
+                proc, _, _ = self._run_file(b"nop\n", f"{opt}={bad}")
+                self.assertEqual(proc.returncode, 2, f"{opt}={bad}: {proc.stderr}")
+                self.assertIn("CL003", proc.stderr)
+
+    def test_cli_zero_overrides_config(self):
+        d = self._tmpdir()
+        cfg = Path(d) / "tatum.jsonc"
+        cfg.write_text('{"max-input-bytes": 100, "max-line-bytes": 20}\n', encoding="utf-8")
+        proc = subprocess.run(
+            [BINARY, f"--config={cfg}", "--show-config=actual",
+             "--max-input-bytes=0", "--max-line-bytes=0"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('"max-input-bytes": 0', proc.stdout)
+        self.assertIn('"max-line-bytes": 0', proc.stdout)
+
+    def test_max_input_bytes_boundary_tatum(self):
+        src = b"nop\n"  # 4 bytes
+        ok, _, _ = self._run_file(src, "--max-input-bytes=4")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        bad, _, _ = self._run_file(src, "--max-input-bytes=3")
+        self.assertEqual(bad.returncode, 1, bad.stderr)
+        self.assertIn("IO008", bad.stderr)
+
+    def test_max_input_bytes_boundary_stdin_and_nasm(self):
+        src = b"bits 16\nnop\n"  # 12 bytes
+        ok, _ = self._run_stdin(src, "--syntax=nasm", "--max-input-bytes=12")
+        self.assertEqual(ok.returncode, 0, ok.stderr_text)
+        bad, _ = self._run_stdin(src, "--syntax=nasm", "--max-input-bytes=11")
+        self.assertEqual(bad.returncode, 1, bad.stderr_text)
+        self.assertIn("IO008", bad.stderr_text)
+
+    def test_max_input_bytes_include_nasm_and_tatum(self):
+        d = self._tmpdir()
+        inc = Path(d) / "inc.asm"
+        inc.write_bytes(b"nop\nnop\n")  # 8 bytes
+        main_nasm = Path(d) / "m.asm"
+        main_nasm.write_bytes(b'bits 16\n%include "inc.asm"\n')
+        out = Path(d) / "o.bin"
+        bad = subprocess.run(
+            [BINARY, "--no-config", "--syntax=nasm", "-I", str(d),
+             "--max-input-bytes=7", "-o", str(out), str(main_nasm)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        self.assertEqual(bad.returncode, 1, bad.stderr)
+        self.assertIn("IO008", bad.stderr)
+
+        main_ttm = Path(d) / "m.ttm"
+        main_ttm.write_bytes(b'#include "inc.asm"\n')
+        bad2 = subprocess.run(
+            [BINARY, "--no-config", "-I", str(d),
+             "--max-input-bytes=7", "-o", str(out), str(main_ttm)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        self.assertEqual(bad2.returncode, 1, bad2.stderr)
+        self.assertIn("IO008", bad2.stderr)
+
+    def test_max_input_bytes_disasm(self):
+        d = self._tmpdir()
+        binp = Path(d) / "code.bin"
+        binp.write_bytes(b"\x90\x90\x90\x90")  # 4 bytes
+        ok = subprocess.run(
+            [BINARY, "--no-config", "--disasm", "--max-input-bytes=4", str(binp)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        bad = subprocess.run(
+            [BINARY, "--no-config", "--disasm", "--max-input-bytes=3", str(binp)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        self.assertEqual(bad.returncode, 1, bad.stderr)
+        self.assertIn("IO008", bad.stderr)
+
+    def test_max_line_bytes_lf_and_crlf_tatum_and_nasm(self):
+        # "bits 16" is 7 bytes; CRLF excluded
+        for eol in (b"\n", b"\r\n"):
+            src = b"bits 16" + eol + b"nop" + eol
+            for extra in ((), ("--syntax=nasm",)):
+                ok, _, _ = self._run_file(src, *extra, "--max-line-bytes=7")
+                self.assertEqual(ok.returncode, 0, f"{eol!r} {extra}: {ok.stderr}")
+                bad, _, _ = self._run_file(src, *extra, "--max-line-bytes=6")
+                self.assertEqual(bad.returncode, 1, f"{eol!r} {extra}: {bad.stderr}")
+                self.assertIn("IO009", bad.stderr)
+
+    def test_max_line_bytes_nasm_ring_buffer(self):
+        src = b"bits 16\nnop\n"
+        ok, _, _ = self._run_file(src, "--syntax=nasm", "--read-buffer=4", "--max-line-bytes=7")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        bad, _, _ = self._run_file(src, "--syntax=nasm", "--read-buffer=4", "--max-line-bytes=6")
+        self.assertEqual(bad.returncode, 1, bad.stderr)
+        self.assertIn("IO009", bad.stderr)
+
+
 class TestColorTheme(unittest.TestCase):
     """终端配色与主题（ADR-0103 / TC-142）。
 
@@ -5725,6 +5861,7 @@ INLINE_TEST_CLASSES = [
     TestWinDebugInfo,
     TestWarningErrorPolicy,
     TestReadBuffer,
+    TestInputLineLimits,
     TestOptimizeFlag,
     TestNasmSyntax,
     TestMasmSyntax,

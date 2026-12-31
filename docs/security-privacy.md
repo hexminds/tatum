@@ -1,10 +1,10 @@
 ---
 title: Tatum Security and Privacy Design
 doc_id: SEC
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -89,6 +89,8 @@ All limits are **explicit config items**; exceeding them gives a diagnostic and 
 | Macro expansion recursion depth | 256 | `--max-depth` / `max-depth` | Error naming the owning macro |
 | `%include` nesting depth | 64 | `--max-include` / `max-include` | Error naming the include-chain location |
 | `%rep` single-iteration count | 1 000 000 | `--max-rep` / `max-rep` | Error (equal to the limit allowed, exceeding rejected) |
+| Per-file input bytes | 0 (unlimited) | `--max-input-bytes` / `max-input-bytes` | `IO008` when `> limit` (`ADR-0301`) |
+| Per-line bytes (excl. EOL) | 0 (unlimited) | `--max-line-bytes` / `max-line-bytes` | `IO009` when `> limit` (`ADR-0301`) |
 
 Boundary-value semantics (equal to the limit allowed) are pinned by cases such as `golden_max_rep_cli` (5 iterations exactly at the limit) and `golden_max_rep_exceeded`, see [`testing.md`](./testing.md) §4.2 and [`test-cases.md`](./test-cases.md).
 

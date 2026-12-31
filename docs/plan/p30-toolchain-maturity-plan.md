@@ -1,10 +1,10 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 category: plan
 source_of_truth: false
 ---
@@ -174,11 +174,11 @@ Addresses the primary product-level gap between `tatum`'s assembler and its surr
 
 Not scheduled until the owner explicitly authorizes scope/charter changes:
 
-| ID | Topic | Trade-off | Level |
-| --- | --- | --- | --- |
-| **D-01** | Object-aware symbolic disassembly (`tatum --disasm <obj>` / `tatum-objdump`) & `tatum-objcopy` | Requires relaxing `charter.md` §3.3; low implementation cost because `link_elf.c`/`link_coff.c` readers already exist | **L3** |
-| **D-02** | Configurable hard input-size / line-length ceiling (`security-privacy.md` §2.1 T-02) | Closes linear memory growth on untrusted inputs, but changes red-zone CLI contract | **L2/L3** |
-| **D-03** | `docs/zh-Hans/` mirror parity policy | Currently 219 mirrors lag behind English; recommend zero-lag for user-facing specs/manuals and exempting closed historical ADRs | **L2** |
+| ID | Topic | Trade-off | Level | Status |
+| --- | --- | --- | --- | --- |
+| **D-01** | Object-aware symbolic disassembly (`tatum --disasm <obj>` / `tatum-objdump`) & `tatum-objcopy` | Requires relaxing `charter.md` §3.3; low implementation cost because `link_elf.c`/`link_coff.c` readers already exist | **L3** | Deferred (2026-12-31) |
+| **D-02** | Configurable hard input-size / line-length ceiling (`security-privacy.md` §2.1 T-02) | Option A chosen: opt-in `--max-input-bytes` / `--max-line-bytes` with default `0` (unlimited) | **L2** | `ADR-0301` Accepted (`TC-513`) |
+| **D-03** | `docs/zh-Hans/` mirror parity policy | Currently 216 mirrors lag behind English | **L2** | Deferred (2026-12-31) |
 
 ---
 

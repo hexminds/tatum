@@ -89,9 +89,10 @@ int cli_run(CliArgs *a) {
         for (int i = 0; i < cfg->n_suppress; i++) {
             sup[i] = cfg->suppress[i];
         }
-        return disasm_run_file(a->input, a->disasm_bits, a->disasm_base, stdout, sup,
-                               cfg->n_suppress, a->show_suppressed ? 1 : 0, &a->theme,
-                               a->color_out ? 1 : 0, a->color_err ? 1 : 0);
+        return disasm_run_file_limited(a->input, a->disasm_bits, a->disasm_base, stdout, sup,
+                                       cfg->n_suppress, a->show_suppressed ? 1 : 0, &a->theme,
+                                       a->color_out ? 1 : 0, a->color_err ? 1 : 0,
+                                       cfg->max_input_bytes);
     }
 
     /* 执行模式归一化（ADR-0260 D4）：-E 与 --no-preprocess 是两种互斥的显式
@@ -362,6 +363,8 @@ int cli_run(CliArgs *a) {
     opt.preproc.max_include = cfg->max_include;
     opt.preproc.max_rep = cfg->max_rep;
     opt.preproc.read_buffer = cfg->read_buffer;
+    opt.preproc.max_input_bytes = cfg->max_input_bytes;
+    opt.preproc.max_line_bytes = cfg->max_line_bytes;
     opt.asm_opt.branch_relax = cfg->branch_relax;
     opt.asm_opt.opt_level = a->opt_level;
     opt.asm_opt.number_overflow = cfg->number_overflow;

@@ -71,7 +71,8 @@ static void disasm_sink(void *user, int level, const char *code, const char *fil
  * ================================================================ */
 
 /* 整读一个文件；path 为 "-" 读标准输入。返回 0 成功。 */
-static int read_all(const char *path, unsigned char **out, size_t *out_n) {
+static int read_all(const char *path, unsigned char **out, size_t *out_n,
+                    unsigned long long max_input_bytes) {
     FILE *fp = NULL;
     bool close_it = false;
 
@@ -113,6 +114,16 @@ static int read_all(const char *path, unsigned char **out, size_t *out_n) {
         }
         size_t got = fread(buf + n, 1, cap - n, fp);
         n += got;
+        if (max_input_bytes > 0 && (unsigned long long)n > max_input_bytes) {
+            diag_error_c("IO008", path, 0,
+                         "input file exceeds --max-input-bytes limit (%llu bytes)",
+                         max_input_bytes);
+            free(buf);
+            if (close_it) {
+                fclose(fp);
+            }
+            return 1;
+        }
         if (got == 0) {
             break;
         }
@@ -249,6 +260,14 @@ static void ds_summary(const DsStats *st) {
 int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
                     const char *const *suppress, int n_suppress, int show_suppressed,
                     const TatumTheme *theme, int color_out, int color_err) {
+    return disasm_run_file_limited(path, bits, base, out, suppress, n_suppress, show_suppressed,
+                                   theme, color_out, color_err, 0);
+}
+
+int disasm_run_file_limited(const char *path, int bits, uint64_t base, FILE *out,
+                            const char *const *suppress, int n_suppress, int show_suppressed,
+                            const TatumTheme *theme, int color_out, int color_err,
+                            unsigned long long max_input_bytes) {
     unsigned char *buf = NULL;
     size_t n = 0;
     Diag diag;
@@ -264,7 +283,7 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
         (void)diag_add_suppress(&diag, suppress[i]);
     }
 
-    if (read_all(path, &buf, &n) != 0) {
+    if (read_all(path, &buf, &n, max_input_bytes) != 0) {
         if (show_suppressed) {
             diag_report_suppressed();
         }

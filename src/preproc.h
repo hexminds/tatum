@@ -47,8 +47,10 @@ typedef struct {
     int max_include;                           /* %include 嵌套上限 */
     int max_rep;                               /* %rep 单次迭代上限 */
     int read_buffer;                           /* 环形读缓冲初始容量；0 = 按行读入 */
-    FILE *out;                                 /* 文件出口；为 NULL 时写 out_mem */
-    SBuf *out_mem;                             /* 内存出口（两段流水线的中间结果，ADR-0071 D3） */
+    unsigned long long max_input_bytes;        /* 单文件输入字节上限；0 = 不限制（ADR-0301） */
+    unsigned long long max_line_bytes; /* 单行字节上限（不含换行）；0 = 不限制（ADR-0301） */
+    FILE *out;                         /* 文件出口；为 NULL 时写 out_mem */
+    SBuf *out_mem;                     /* 内存出口（两段流水线的中间结果，ADR-0071 D3） */
     int include_depth;
     bool fatal;        /* %fatal 置位：立即终止后续处理 */
     bool aliases_off;  /* %aliases off：%defalias 别名不再展开 */

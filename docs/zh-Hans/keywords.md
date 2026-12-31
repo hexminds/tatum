@@ -1,10 +1,10 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.42
+version: 0.43
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -709,6 +709,9 @@ tatum [options] <input>
       --max-depth <n>      宏展开递归上限（默认 256）
       --max-include <n>    %include 嵌套上限（默认 64）
       --max-rep <n>        %rep 单次迭代上限（默认 1000000）
+      --max-input-bytes <n>
+                           单文件输入字节上限（0 = 不限制，默认 0）
+      --max-line-bytes <n> 单行字节上限，不含行尾（0 = 不限制，默认 0）
       --max-errors <n>     一次运行最多报多少条错误（默认 20，0 = 不限制）
       --branch-relax <auto|none>
                            直接分支位移策略（默认 auto）
@@ -763,6 +766,7 @@ tatum [options] <input>
 - `--whitespace` 只接受 `normalize` 或 `preserve`：`preserve`（默认）表示原地替换，删除/替换宏文本时保留其余记号之间的原始空白字节（空格与制表符均原样输出）；`normalize` 表示被修改的行按记号重新渲染时把相邻记号之间的空白归一化为单个空格。取值非法按用法错误拒绝（退出码 2）。多个 `--whitespace` 以最后一次为准。
 - `--comment-nesting` 只接受 `on` 或 `off`：`on` 表示块注释支持嵌套，`off` 表示遇到首个结束符即终止（默认）。取值非法按用法错误拒绝（退出码 2）。多个 `--comment-nesting` 以最后一次为准。
 - `--max-depth`/`--max-include`/`--max-rep` 只接受十进制正整数（1–1000000000）：分别设置宏展开递归上限（默认 256）、`%include` 嵌套上限（默认 64）与 `%rep` 单次迭代上限（默认 1000000）。取值非法按用法错误拒绝（退出码 2）。多个同名选项以最后一次为准。达到上限的判定为“实际值 ≥ 上限”：例如 `--max-rep=5` 时 5 次迭代允许，6 次报错。
+- `--max-input-bytes`/`--max-line-bytes` 接受非负十进制整数（`0` = 不限制，默认 `0`，`ADR-0301`）：分别设置单文件原始字节上限（`IO008`）与单行字节上限（不含 `\r`/`\n`，`IO009`）。取值非法报 `CL003`（退出码 2）。边界语义为 `size == limit` 允许、`size > limit` 拒绝（退出码 1）。命令行传 `0` 可显式覆盖配置文件中的非零值。
 - `--max-errors` 接受十进制数（0–1000000000），默认 20，`0` 表示不限制：一次运行最多输出多少条 `error`，达到后补一条 `too many errors (limit N), stopping` 并停止继续收集（警告与附注不受限制）。它作用于原生 tatum 与所有会汇编的模式；纯文本预处理的 `-E` 路径逐行扫逐行报，不查上限（ADR-0039 §5 把「`%` 前端接入上限」列为复审触发条件）。它也没有对应的配置键，只能从命令行给出。取值非法按用法错误拒绝（退出码 2）。
 - `--show-config default` 输出当前版本的内置默认配置，`--show-config actual` 输出按“命令行 > 配置文件 > 内置默认”合并后的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要输入文件；输出格式与配置文件语法一致，可作为配置文件重新读取。取值非法按用法错误拒绝（退出码 2）。
 - `--branch-relax` 只接受 `auto` 或 `none`（默认 `auto`），作用于汇编（原生 tatum 与文本预处理方言的汇编阶段）：`auto` 把直接 `jmp`/`jcc` 迭代松弛到可行的最短位移（rel8，必要时升级为 rel32）；`none` 不做松弛，固定使用 rel32。取值非法按用法错误拒绝（退出码 2）。
@@ -810,6 +814,8 @@ tatum [options] <input>
   - `"max-depth"`：正整数，默认 `256`；宏展开递归上限，等价于命令行 `--max-depth`；
   - `"max-include"`：正整数，默认 `64`；`%include` 嵌套上限，等价于命令行 `--max-include`；
   - `"max-rep"`：正整数，默认 `1000000`；`%rep` 单次迭代上限，等价于命令行 `--max-rep`。三者取值范围均为 1–1000000000。
+  - `"max-input-bytes"`：非负整数，默认 `0`（不限制）；单文件输入字节上限，等价于 `--max-input-bytes`（`ADR-0301`）。
+  - `"max-line-bytes"`：非负整数，默认 `0`（不限制）；单行字节上限（不含行尾），等价于 `--max-line-bytes`（`ADR-0301`）。
   - `"branch-relax"`：字符串 `"auto"` 或 `"none"`，默认 `"auto"`；lang 前端直接分支的位移策略，等价于命令行 `--branch-relax`。
   - `"number-overflow"`：字符串 `"error"` 或 `"warn"`，默认 `"error"`；lang 前端收窄点越界策略，等价于命令行 `--number-overflow`（ADR-0068）。
 - `comments` 数组最多 8 条规则（允许空数组与尾逗号）。每条规则是一个对象，支持以下键：

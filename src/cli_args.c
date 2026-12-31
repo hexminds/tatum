@@ -7,6 +7,7 @@
 #include "theme.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +35,8 @@ static const OptSpec OPTIONS[] = {
     {"max-rep", 0, true},
     {"max-errors", 0, true},
     {"read-buffer", 0, true},
+    {"max-input-bytes", 0, true},
+    {"max-line-bytes", 0, true},
     {"suppress", 0, true},
     {"show-suppressed", 0, false},
     {NULL, 'W', true}, /* -Werror / -Wno-* / -Werror=<spec>（ADR-0100） */
@@ -114,6 +117,10 @@ void usage(FILE *fp) {
                 " of <n>\n"
                 "                           bytes (0 = line reads, default 0;"
                 " max 16777216)\n"
+                "      --max-input-bytes <n> max raw bytes per input file"
+                " (0 = unlimited, default 0)\n"
+                "      --max-line-bytes <n> max bytes per line excluding EOL"
+                " (0 = unlimited, default 0)\n"
                 "      --suppress <spec>    silence diagnostics by code or prefix"
                 " (e.g. AS014, PP;\n"
                 "                           repeatable, comma-separated;"
@@ -280,6 +287,25 @@ static bool parse_limit_allow_zero(const char *arg, int *out) {
         }
     }
     *out = (int)value;
+    return true;
+}
+
+static bool parse_u64_allow_zero_cli(const char *arg, unsigned long long *out) {
+    if (!arg || !*arg) {
+        return false;
+    }
+    unsigned long long value = 0;
+    for (const char *p = arg; *p; p++) {
+        if (*p < '0' || *p > '9') {
+            return false;
+        }
+        unsigned digit = (unsigned)(*p - '0');
+        if (value > (ULLONG_MAX - digit) / 10ULL) {
+            return false;
+        }
+        value = value * 10ULL + digit;
+    }
+    *out = value;
     return true;
 }
 
@@ -686,6 +712,30 @@ static int cli_long_source_option(CliArgs *a, const OptResult *r) {
             return 2;
         }
         a->read_buffer = n;
+        return 1;
+    }
+    if (strcmp(r->name, "max-input-bytes") == 0) {
+        unsigned long long v = 0;
+        if (!parse_u64_allow_zero_cli(r->arg, &v)) {
+            diag_tool_error_c("CL003", "invalid max-input-bytes '%s' (expected 0..%llu)", r->arg,
+                              ULLONG_MAX);
+            usage(stderr);
+            return 2;
+        }
+        a->max_input_bytes = v;
+        a->max_input_bytes_set = true;
+        return 1;
+    }
+    if (strcmp(r->name, "max-line-bytes") == 0) {
+        unsigned long long v = 0;
+        if (!parse_u64_allow_zero_cli(r->arg, &v)) {
+            diag_tool_error_c("CL003", "invalid max-line-bytes '%s' (expected 0..%llu)", r->arg,
+                              ULLONG_MAX);
+            usage(stderr);
+            return 2;
+        }
+        a->max_line_bytes = v;
+        a->max_line_bytes_set = true;
         return 1;
     }
     if (strcmp(r->name, "max-errors") == 0) {

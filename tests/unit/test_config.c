@@ -31,18 +31,15 @@ static size_t print_to_buf(const TatumConfig *cfg, char *buf, size_t cap) {
 
 /* 逐字段比较两份配置（用于 config_print → config_parse_text 回读校验） */
 static bool same_config(const TatumConfig *a, const TatumConfig *b) {
-    if (a->n_comments != b->n_comments ||
-        a->directive_prefix != b->directive_prefix ||
+    if (a->n_comments != b->n_comments || a->directive_prefix != b->directive_prefix ||
         a->line_markers != b->line_markers ||
         a->comment_keep_priority != b->comment_keep_priority ||
-        a->whitespace_preserve != b->whitespace_preserve ||
-        a->empty_ws_drop != b->empty_ws_drop ||
-        a->comment_nesting != b->comment_nesting ||
-        a->max_depth != b->max_depth || a->max_include != b->max_include ||
-        a->max_rep != b->max_rep || a->read_buffer != b->read_buffer ||
-        a->branch_relax != b->branch_relax ||
-        a->number_overflow != b->number_overflow ||
-        a->n_suppress != b->n_suppress) {
+        a->whitespace_preserve != b->whitespace_preserve || a->empty_ws_drop != b->empty_ws_drop ||
+        a->comment_nesting != b->comment_nesting || a->max_depth != b->max_depth ||
+        a->max_include != b->max_include || a->max_rep != b->max_rep ||
+        a->read_buffer != b->read_buffer || a->max_input_bytes != b->max_input_bytes ||
+        a->max_line_bytes != b->max_line_bytes || a->branch_relax != b->branch_relax ||
+        a->number_overflow != b->number_overflow || a->n_suppress != b->n_suppress) {
         return false;
     }
     for (int i = 0; i < a->n_suppress; i++) {
@@ -54,8 +51,7 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         const TatumComment *ca = &a->comments[i];
         const TatumComment *cb = &b->comments[i];
         if (ca->is_block != cb->is_block || ca->keep != cb->keep ||
-            strcmp(ca->start, cb->start) != 0 ||
-            strcmp(ca->end, cb->end) != 0) {
+            strcmp(ca->start, cb->start) != 0 || strcmp(ca->end, cb->end) != 0) {
             return false;
         }
     }
@@ -67,8 +63,7 @@ static void expect_ok(const char *text, TatumConfig *cfg) {
     CHECK(config_parse_text(text, cfg, &err) == CONFIG_OK);
 }
 
-static void expect_error(const char *text, int want_line,
-                         const char *want_msg) {
+static void expect_error(const char *text, int want_line, const char *want_msg) {
     TatumConfig cfg;
     ConfigError err;
     ConfigStatus st = config_parse_text(text, &cfg, &err);
@@ -128,21 +123,18 @@ static void run_tests(void) {
     CHECK_I64(cfg.comment_keep_priority, 1);
     expect_ok("{\"comment-priority\": \"discard\"}", &cfg);
     CHECK_I64(cfg.comment_keep_priority, 0);
-    expect_error("{\"comment-priority\": \"bogus\"}", 1,
-                 "invalid value of 'comment-priority'");
+    expect_error("{\"comment-priority\": \"bogus\"}", 1, "invalid value of 'comment-priority'");
     expect_error("{\n  \"comment-priority\": \"keep\",\n"
                  "  \"comment-priority\": \"discard\"\n}\n",
                  3, "duplicate key 'comment-priority'");
-    expect_error("{\"comment-priority\": 1}", 1,
-                 "must be a string");
+    expect_error("{\"comment-priority\": 1}", 1, "must be a string");
 
     /* 空白模式：preserve（默认）/ normalize */
     expect_ok("{\"whitespace\": \"preserve\"}", &cfg);
     CHECK_I64(cfg.whitespace_preserve, 1);
     expect_ok("{\"whitespace\": \"normalize\"}", &cfg);
     CHECK_I64(cfg.whitespace_preserve, 0);
-    expect_error("{\"whitespace\": \"bogus\"}", 1,
-                 "invalid value of 'whitespace'");
+    expect_error("{\"whitespace\": \"bogus\"}", 1, "invalid value of 'whitespace'");
     expect_error("{\n  \"whitespace\": \"preserve\",\n"
                  "  \"whitespace\": \"normalize\"\n}\n",
                  3, "duplicate key 'whitespace'");
@@ -153,8 +145,7 @@ static void run_tests(void) {
     CHECK_I64(cfg.empty_ws_drop, 1);
     expect_ok("{\"empty-ws\": \"keep\"}", &cfg);
     CHECK_I64(cfg.empty_ws_drop, 0);
-    expect_error("{\"empty-ws\": \"bogus\"}", 1,
-                 "invalid value of 'empty-ws'");
+    expect_error("{\"empty-ws\": \"bogus\"}", 1, "invalid value of 'empty-ws'");
     expect_error("{\n  \"empty-ws\": \"keep\",\n"
                  "  \"empty-ws\": \"drop\"\n}\n",
                  3, "duplicate key 'empty-ws'");
@@ -171,8 +162,7 @@ static void run_tests(void) {
                  3, "duplicate key 'comment-nesting'");
 
     /* 预处理器上限：正整数，1..1000000000 */
-    expect_ok("{\"max-depth\": 64, \"max-include\": 8, \"max-rep\": 100}",
-              &cfg);
+    expect_ok("{\"max-depth\": 64, \"max-include\": 8, \"max-rep\": 100}", &cfg);
     CHECK_I64(cfg.max_depth, 64);
     CHECK_I64(cfg.max_include, 8);
     CHECK_I64(cfg.max_rep, 100);
@@ -183,12 +173,10 @@ static void run_tests(void) {
     expect_error("{\"max-rep\": 1.5}", 1, "must be an integer");
     expect_error("{\"max-rep\": \"100\"}", 1, "must be an integer");
     expect_error("{\"max-depth\": 1000000001}", 1, "between 1 and");
-    expect_error("{\n  \"max-depth\": 1,\n  \"max-depth\": 2\n}\n", 3,
-                 "duplicate key 'max-depth'");
+    expect_error("{\n  \"max-depth\": 1,\n  \"max-depth\": 2\n}\n", 3, "duplicate key 'max-depth'");
     expect_error("{\n  \"max-include\": 1,\n  \"max-include\": 2\n}\n", 3,
                  "duplicate key 'max-include'");
-    expect_error("{\n  \"max-rep\": 1,\n  \"max-rep\": 2\n}\n", 3,
-                 "duplicate key 'max-rep'");
+    expect_error("{\n  \"max-rep\": 1,\n  \"max-rep\": 2\n}\n", 3, "duplicate key 'max-rep'");
 
     /* 流读入块大小（ADR-0096）：0..16777216，0 = 按行读入 */
     expect_ok("{\"read-buffer\": 0}", &cfg);
@@ -203,13 +191,28 @@ static void run_tests(void) {
     expect_error("{\n  \"read-buffer\": 8,\n  \"read-buffer\": 16\n}\n", 3,
                  "duplicate key 'read-buffer'");
 
+    /* 输入字节数与单行长度上限（ADR-0301）：0 = 不限制 */
+    expect_ok("{\"max-input-bytes\": 0, \"max-line-bytes\": 0}", &cfg);
+    CHECK_I64(cfg.max_input_bytes, 0);
+    CHECK_I64(cfg.max_line_bytes, 0);
+    expect_ok("{\"max-input-bytes\": 1024, \"max-line-bytes\": 128}", &cfg);
+    CHECK_I64(cfg.max_input_bytes, 1024);
+    CHECK_I64(cfg.max_line_bytes, 128);
+    expect_error("{\"max-input-bytes\": -1}", 1, "must be an integer");
+    expect_error("{\"max-input-bytes\": 1.5}", 1, "must be an integer");
+    expect_error("{\"max-line-bytes\": -1}", 1, "must be an integer");
+    expect_error("{\"max-line-bytes\": 1.5}", 1, "must be an integer");
+    expect_error("{\n  \"max-input-bytes\": 8,\n  \"max-input-bytes\": 16\n}\n", 3,
+                 "duplicate key 'max-input-bytes'");
+    expect_error("{\n  \"max-line-bytes\": 8,\n  \"max-line-bytes\": 16\n}\n", 3,
+                 "duplicate key 'max-line-bytes'");
+
     /* 分支位移策略：auto / none */
     expect_ok("{\"branch-relax\": \"none\"}", &cfg);
     CHECK_I64(cfg.branch_relax, TATUM_BRANCH_RELAX_NONE);
     expect_ok("{\"branch-relax\": \"auto\"}", &cfg);
     CHECK_I64(cfg.branch_relax, TATUM_BRANCH_RELAX_AUTO);
-    expect_error("{\"branch-relax\": \"short\"}", 1,
-                 "expected 'auto' or 'none'");
+    expect_error("{\"branch-relax\": \"short\"}", 1, "expected 'auto' or 'none'");
     expect_error("{\n  \"branch-relax\": \"auto\",\n"
                  "  \"branch-relax\": \"none\"\n}\n",
                  3, "duplicate key 'branch-relax'");
@@ -219,8 +222,7 @@ static void run_tests(void) {
     CHECK_I64(cfg.number_overflow, TATUM_NUMBER_OVERFLOW_WARN);
     expect_ok("{\"number-overflow\": \"error\"}", &cfg);
     CHECK_I64(cfg.number_overflow, TATUM_NUMBER_OVERFLOW_ERROR);
-    expect_error("{\"number-overflow\": \"silent\"}", 1,
-                 "expected 'error' or 'warn'");
+    expect_error("{\"number-overflow\": \"silent\"}", 1, "expected 'error' or 'warn'");
     expect_error("{\n  \"number-overflow\": \"warn\",\n"
                  "  \"number-overflow\": \"error\"\n}\n",
                  3, "duplicate key 'number-overflow'");
@@ -279,22 +281,18 @@ static void run_tests(void) {
     /* 重复键 */
     expect_error("{\n  \"comment\": \";\",\n  \"comment\": \"#\"\n}\n", 3,
                  "duplicate key 'comment'");
-    expect_error("{\n  \"comments\": [],\n  \"comments\": []\n}\n", 3,
-                 "duplicate key 'comments'");
+    expect_error("{\n  \"comments\": [],\n  \"comments\": []\n}\n", 3, "duplicate key 'comments'");
 
     /* 类型错误 */
-    expect_error("{\n  \"line-markers\": \"yes\"\n}\n", 2,
-                 "must be a boolean");
-    expect_error("{\n  \"line-markers\": 1\n}\n", 2,
-                 "must be a boolean");
+    expect_error("{\n  \"line-markers\": \"yes\"\n}\n", 2, "must be a boolean");
+    expect_error("{\n  \"line-markers\": 1\n}\n", 2, "must be a boolean");
     expect_error("{\n  \"comment\": true\n}\n", 2, "must be a string");
     expect_error("{\n  \"comments\": \"/*\"\n}\n", 2, "must be an array");
 
     /* 字符值错误 */
     expect_error("{\"comment\": \"ab\"}", 1, "single character");
     expect_error("{\"comment\": \"a\"}", 1, "invalid comment character");
-    expect_error("{\"directive-prefix\": \"#\"}", 1,
-                 "invalid directive prefix character");
+    expect_error("{\"directive-prefix\": \"#\"}", 1, "invalid directive prefix character");
 
     /* \u 转义明确拒绝 */
     expect_error("{\"comment\": \"\\u003b\"}", 1, "\\u escape");
@@ -302,28 +300,23 @@ static void run_tests(void) {
     /* 注释符与前缀不得相同 */
     expect_error("{\"comment\": \"%\"}", 1, "must differ");
     expect_error("{\"directive-prefix\": \";\"}", 1, "invalid directive");
-    expect_error("{\"comment\": \"!\", \"directive-prefix\": \"!\"}", 1,
-                 "must differ");
+    expect_error("{\"comment\": \"!\", \"directive-prefix\": \"!\"}", 1, "must differ");
     expect_error("{\"directive-prefix\": \"/\","
                  " \"comments\": [{\"start\": \"/*\", \"end\": \"*/\"}]}",
                  1, "must differ");
 
     /* comments 条目合法性 */
-    expect_error("{\"comment\": \";\", \"comments\": []}", 1,
-                 "mutually exclusive");
+    expect_error("{\"comment\": \";\", \"comments\": []}", 1, "mutually exclusive");
     expect_error("{\"comments\": [{\"bogus\": \"x\"}]}", 1, "unknown key");
     expect_error("{\"comments\": [{\"line\": \";\", \"start\": \"//\"}]}", 1,
                  "either 'line' or 'start'");
-    expect_error("{\"comments\": [{\"line\": \";\", \"end\": \"*/\"}]}", 1,
-                 "must not have 'end'");
-    expect_error("{\"comments\": [{\"start\": \"/*\"}]}", 1,
-                 "requires 'end'");
+    expect_error("{\"comments\": [{\"line\": \";\", \"end\": \"*/\"}]}", 1, "must not have 'end'");
+    expect_error("{\"comments\": [{\"start\": \"/*\"}]}", 1, "requires 'end'");
     expect_error("{\"comments\": [{\"start\": \"/***\", \"end\": \"*/\"}]}", 1,
                  "1-3 comment characters");
     expect_error("{\"comments\": [{\"line\": \";\"}, {\"line\": \";\"}]}", 1,
                  "duplicate comment delimiter");
-    expect_error("{\"comments\": [{\"line\": \";\", \"keep\": 1}]}", 1,
-                 "must be a boolean");
+    expect_error("{\"comments\": [{\"line\": \";\", \"keep\": 1}]}", 1, "must be a boolean");
 
     /* 语法错误 */
     expect_error("{", 1, "expected");
@@ -425,24 +418,18 @@ static void run_tests(void) {
 
         /* error 码不可抑制；未登记与长度非法都报错 */
         ConfigError serr;
-        CHECK(config_parse_text("{\"suppress\": [\"PP071\"]}", &sc, &serr) ==
-              CONFIG_ERROR);
+        CHECK(config_parse_text("{\"suppress\": [\"PP071\"]}", &sc, &serr) == CONFIG_ERROR);
         CHECK(strstr(serr.message, "cannot be suppressed") != NULL);
-        CHECK(config_parse_text("{\"suppress\": [\"ZZ999\"]}", &sc, &serr) ==
-              CONFIG_ERROR);
-        CHECK(config_parse_text("{\"suppress\": [\"as014\"]}", &sc, &serr) ==
-              CONFIG_ERROR);
-        CHECK(config_parse_text("{\"suppress\": [\"P\"]}", &sc, &serr) ==
-              CONFIG_ERROR);
+        CHECK(config_parse_text("{\"suppress\": [\"ZZ999\"]}", &sc, &serr) == CONFIG_ERROR);
+        CHECK(config_parse_text("{\"suppress\": [\"as014\"]}", &sc, &serr) == CONFIG_ERROR);
+        CHECK(config_parse_text("{\"suppress\": [\"P\"]}", &sc, &serr) == CONFIG_ERROR);
         /* 必须是非空字符串数组 */
-        CHECK(config_parse_text("{\"suppress\": \"PP\"}", &sc, &serr) ==
-              CONFIG_ERROR);
+        CHECK(config_parse_text("{\"suppress\": \"PP\"}", &sc, &serr) == CONFIG_ERROR);
     }
 
     /* 文件读取：不存在 → NOT_FOUND；存在则解析 */
     const char *tmp = "test_config_tmp.jsonc";
-    CHECK(config_load_file("test_config_missing.jsonc", &cfg, &err) ==
-          CONFIG_NOT_FOUND);
+    CHECK(config_load_file("test_config_missing.jsonc", &cfg, &err) == CONFIG_NOT_FOUND);
 
     FILE *fp = fopen(tmp, "wb");
     CHECK(fp != NULL);

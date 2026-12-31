@@ -36,6 +36,8 @@ void pp_init(PP *pp, FILE *out) {
     pp->max_include = TATUM_DEFAULT_MAX_INCLUDE;
     pp->max_rep = TATUM_DEFAULT_MAX_REP;
     pp->read_buffer = TATUM_DEFAULT_READ_BUFFER;
+    pp->max_input_bytes = 0;
+    pp->max_line_bytes = 0;
     pp->aliases_off = false;
     pp->sane_empty = false;
     pp->line_off = 0;
@@ -840,11 +842,15 @@ static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     Src src;
     LexRules rules = pp_rules(pp);
     src_init_file(&src, fp, name, &rules, pp->read_buffer);
+    src_set_limits(&src, pp->max_input_bytes, pp->max_line_bytes);
     pp_do_src_body(pp, &src, name);
+    if (src.limit_failed) {
+        pp->fatal = true;
+    }
 }
 
 bool pp_do_file(PP *pp, const char *path) {
-    FILE *fp = fopen_utf8(path, "r");
+    FILE *fp = fopen_utf8(path, "rb");
     if (!fp) {
         diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", path);
         return false;
@@ -1030,6 +1036,8 @@ static void pp_apply_options(PP *pp, const TatumOptions *opt) {
         pp->empty_ws_drop = opt->preproc.empty_ws_drop;
         pp->comment_nesting = opt->preproc.comment_nesting;
         pp->read_buffer = opt->preproc.read_buffer; /* 0 保持按行路径 */
+        pp->max_input_bytes = opt->preproc.max_input_bytes;
+        pp->max_line_bytes = opt->preproc.max_line_bytes;
         if (opt->preproc.max_depth > 0) {
             pp->max_depth = opt->preproc.max_depth;
         }

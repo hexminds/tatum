@@ -24,4 +24,10 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
                     const char *const *suppress, int n_suppress, int show_suppressed,
                     const TatumTheme *theme, int color_out, int color_err);
 
+/* Variant with per-file input-byte ceiling (0 = unlimited, ADR-0301). */
+int disasm_run_file_limited(const char *path, int bits, uint64_t base, FILE *out,
+                            const char *const *suppress, int n_suppress, int show_suppressed,
+                            const TatumTheme *theme, int color_out, int color_err,
+                            unsigned long long max_input_bytes);
+
 #endif /* TATUM_DISASM_CMD_H */

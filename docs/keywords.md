@@ -1,10 +1,10 @@
 ---
 title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.42
+version: 0.43
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -710,6 +710,9 @@ tatum [options] <input>
       --max-depth <n>      Macro expansion recursion limit (default 256)
       --max-include <n>    %include nesting limit (default 64)
       --max-rep <n>        %rep per-invocation iteration limit (default 1000000)
+      --max-input-bytes <n>
+                           max raw bytes per input file (0 = unlimited, default 0)
+      --max-line-bytes <n> max bytes per line excluding EOL (0 = unlimited, default 0)
       --max-errors <n>     maximum errors per run (default 20, 0 = unlimited)
       --branch-relax <auto|none>
                            direct-branch displacement strategy (default auto)
@@ -766,6 +769,7 @@ tatum [options] <input>
 - `--whitespace` accepts only `normalize` or `preserve`: `preserve` (default) means in-place replacement that keeps the original whitespace bytes (spaces and tabs) between all other tokens when macro text is deleted/replaced; `normalize` means modified lines are re-rendered from tokens with whitespace between adjacent tokens normalized to one space. Invalid values are usage errors (exit code 2). Multiple `--whitespace` options use the last one.
 - `--comment-nesting` accepts only `on` or `off`: `on` enables nested block comments; `off` stops at the first end marker (default). Invalid values are usage errors (exit code 2). Multiple `--comment-nesting` options use the last one.
 - `--max-depth`/`--max-include`/`--max-rep` accept only positive decimal integers (1–1000000000): macro expansion recursion limit (default 256), `%include` nesting limit (default 64), and `%rep` per-invocation iteration limit (default 1000000), respectively. Invalid values are usage errors (exit code 2). Multiple options of the same name use the last one. The limit is checked as "actual value ≥ limit": with `--max-rep=5`, 5 iterations are allowed and 6 report an error.
+- `--max-input-bytes`/`--max-line-bytes` accept non-negative decimal integers (`0` = unlimited, default `0`, `ADR-0301`): per-file raw byte ceiling (`IO008`) and per-line byte ceiling excluding trailing `\r`/`\n` (`IO009`), respectively. Invalid values report `CL003` (exit code 2). Boundary semantics allow `size == limit` and reject `size > limit` (exit code 1). CLI `0` explicitly overrides a non-zero config file value.
 - `--max-errors` accepts a decimal number (0–1000000000), default 20, with `0` meaning unlimited: the maximum number of `error` diagnostics emitted in one run; once reached, `too many errors (limit N), stopping` is appended and further collection stops (warnings and notes are unlimited). It applies to native tatum and all assembling modes; the pure text-preprocessor `-E` path reports line by line without checking this limit (ADR-0039 §5 lists "`%` frontend limit integration" as a review trigger). There is no config key; it can only be passed on the command line. Invalid values are usage errors (exit code 2).
 - `--show-config default` prints the version's built-in default configuration; `--show-config actual` prints the effective configuration after merging "command line > config file > built-in defaults". Both are JSON on stdout and exit immediately without an input file; the format is identical to the config file syntax and can be fed back as a config. Invalid values are usage errors (exit code 2).
 - `--branch-relax` accepts only `auto` or `none` (default `auto`) and applies to assembly (native tatum and the assembly stage of the text-preprocessed dialects): `auto` relaxes direct `jmp`/`jcc` displacements to the shortest feasible form (rel8, upgrading to rel32 if needed); `none` performs no relaxation and always uses rel32. Invalid values are usage errors (exit code 2).
@@ -814,6 +818,8 @@ tatum [options] <input>
   - `"max-depth"`: positive integer, default `256`; macro expansion recursion limit, equivalent to `--max-depth`;
   - `"max-include"`: positive integer, default `64`; `%include` nesting limit, equivalent to `--max-include`;
   - `"max-rep"`: positive integer, default `1000000`; `%rep` per-invocation iteration limit, equivalent to `--max-rep`. All three accept 1–1000000000.
+  - `"max-input-bytes"`: non-negative integer, default `0` (unlimited); per-file raw byte ceiling, equivalent to `--max-input-bytes` (`ADR-0301`).
+  - `"max-line-bytes"`: non-negative integer, default `0` (unlimited); per-line byte ceiling excluding EOL, equivalent to `--max-line-bytes` (`ADR-0301`).
   - `"branch-relax"`: string `"auto"` or `"none"`, default `"auto"`;     direct-branch displacement strategy for assembly, equivalent to `--branch-relax`.
   - `"number-overflow"`: string `"error"` or `"warn"`, default `"error"`;     narrowing-point overflow policy for assembly, equivalent to `--number-overflow` (ADR-0068).
 - The `comments` array holds at most 8 rules (empty arrays and trailing commas are allowed). Each rule is an object supporting these keys:

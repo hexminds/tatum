@@ -43,20 +43,24 @@ typedef struct {
     bool line_markers;
     bool debug_info;
     bool dependencies;
-    bool emit_dep_file;                       /* -MD: assemble and emit .d file (ADR-0267) */
-    const char *dep_file;                     /* -MF <file> */
-    const char *dep_target;                   /* -MT <target> */
-    char prefix;                              /* 0 表示命令行未指定，沿用配置文件/默认 */
-    char comment;                             /* 0 表示命令行未指定 */
-    int comment_keep_priority;                /* -1 表示命令行未指定 */
-    int whitespace_preserve;                  /* -1 表示命令行未指定 */
-    int empty_ws_drop;                        /* -1 表示命令行未指定 */
-    int comment_nesting;                      /* -1 表示命令行未指定 */
-    int max_depth;                            /* 0 表示命令行未指定 */
-    int max_include;                          /* 0 表示命令行未指定 */
-    int max_rep;                              /* 0 表示命令行未指定 */
-    int max_errors;                           /* 0 表示命令行未指定 */
-    int read_buffer;                          /* -1 表示命令行未指定；0 = 按行读入 */
+    bool emit_dep_file;                 /* -MD: assemble and emit .d file (ADR-0267) */
+    const char *dep_file;               /* -MF <file> */
+    const char *dep_target;             /* -MT <target> */
+    char prefix;                        /* 0 表示命令行未指定，沿用配置文件/默认 */
+    char comment;                       /* 0 表示命令行未指定 */
+    int comment_keep_priority;          /* -1 表示命令行未指定 */
+    int whitespace_preserve;            /* -1 表示命令行未指定 */
+    int empty_ws_drop;                  /* -1 表示命令行未指定 */
+    int comment_nesting;                /* -1 表示命令行未指定 */
+    int max_depth;                      /* 0 表示命令行未指定 */
+    int max_include;                    /* 0 表示命令行未指定 */
+    int max_rep;                        /* 0 表示命令行未指定 */
+    int max_errors;                     /* 0 表示命令行未指定 */
+    int read_buffer;                    /* -1 表示命令行未指定；0 = 按行读入 */
+    unsigned long long max_input_bytes; /* 单文件输入字节上限；0 = 不限制 */
+    bool max_input_bytes_set;
+    unsigned long long max_line_bytes; /* 单行字节上限（不含换行）；0 = 不限制 */
+    bool max_line_bytes_set;
     char suppress_cli[TATUM_MAX_SUPPRESS][6]; /* --suppress 累积（ADR-0057） */
     int n_suppress_cli;
     WarnCli warn_cli;            /* -W/-w 提升层（ADR-0100） */

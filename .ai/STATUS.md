@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 511 (Done 511)
-- **Sessions**: 511 (latest: [SESSION-20261231-11](sessions/SESSION-20261231-11.md))
-- **ADRs**: 300
+- **Task cards**: 512 (Done 512)
+- **Sessions**: 512 (latest: [SESSION-20270101-01](sessions/SESSION-20270101-01.md))
+- **ADRs**: 301
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-513](task-cards/TC-513-configurable-input-line-limits.md) | Done | L2 | 2027-01-01 | Implement ADR-0301: configurable --max-input-bytes and --max-line-bytes ceilings |
 | [TC-512](task-cards/TC-512-exec-reg-set-preserve-upper.md) | Done | L0 | 2026-12-31 | Fix BUG-088: exec_reg_set() zeroes bits 16..63 on high-byte writes |
 | [TC-511](task-cards/TC-511-exec-32bit-sp-ea-and-rdpid-cleanup.md) | Done | L0 | 2026-12-31 | Fix BUG-086/BUG-087: 32-bit sp_w & ModRM EA wrap, remove dead RDPID block |
 | [TC-510](task-cards/TC-510-exec-rol-ror-mod.md) | Done | L0 | 2026-12-31 | Fix BUG-085: exec.c ROL/ROR missing modulo operand-width reduction |
 | [TC-509](task-cards/TC-509-exec-xadd-alias-order.md) | Done | L0 | 2026-12-31 | Fix BUG-084: exec.c XADD writeback order loses sum when src and dst alias |
-| [TC-508](task-cards/TC-508-exec-cmovcc-false-zero-extend.md) | Done | L0 | 2026-12-31 | Fix BUG-083: exec.c CMOVcc does not zero-extend 32-bit dest when false in 64-bit mode |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-01 | [SESSION-20270101-01](sessions/SESSION-20270101-01.md) | P30 Phase 4 decisions + ADR-0301 TC-513 configurable input/line byte limits |
 | 2026-12-31 | [SESSION-20261231-11](sessions/SESSION-20261231-11.md) | TC-512 fix BUG-088 exec_reg_set() high-byte upper-bit preservation |
 | 2026-12-31 | [SESSION-20261231-10](sessions/SESSION-20261231-10.md) | TC-511 fix BUG-086/BUG-087 32-bit sp_w & ModRM EA wrap, remove dead RDPID block |
 | 2026-12-31 | [SESSION-20261231-09](sessions/SESSION-20261231-09.md) | TC-510 fix BUG-085 ROL/ROR missing modulo operand-width reduction |
 | 2026-12-31 | [SESSION-20261231-08](sessions/SESSION-20261231-08.md) | TC-509 fix BUG-084 XADD writeback order for self-aliasing registers |
-| 2026-12-31 | [SESSION-20261231-07](sessions/SESSION-20261231-07.md) | TC-508 fix BUG-083 CMOVcc false-branch zero-extension in 64-bit mode |

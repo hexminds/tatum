@@ -58,6 +58,13 @@ static size_t ring_fill(Src *s) {
         first = free_n;
     }
     size_t n1 = fread(s->ring + s->ring_tail, 1, first, s->fp);
+    s->bytes_read += (unsigned long long)n1;
+    if (s->max_input_bytes > 0 && s->bytes_read > s->max_input_bytes) {
+        s->limit_failed = true;
+        diag_error_c("IO008", s->path, s->cur + 1,
+                     "input file exceeds --max-input-bytes limit (%llu bytes)", s->max_input_bytes);
+        return 0;
+    }
     s->ring_tail = (s->ring_tail + n1) % s->ring_cap;
     s->ring_used += n1;
     if (n1 < first) {
@@ -68,6 +75,13 @@ static size_t ring_fill(Src *s) {
         return n1;
     }
     size_t n2 = fread(s->ring + s->ring_tail, 1, second, s->fp);
+    s->bytes_read += (unsigned long long)n2;
+    if (s->max_input_bytes > 0 && s->bytes_read > s->max_input_bytes) {
+        s->limit_failed = true;
+        diag_error_c("IO008", s->path, s->cur + 1,
+                     "input file exceeds --max-input-bytes limit (%llu bytes)", s->max_input_bytes);
+        return 0;
+    }
     s->ring_tail = (s->ring_tail + n2) % s->ring_cap;
     s->ring_used += n2;
     return n1 + n2;
@@ -123,6 +137,14 @@ static bool read_logical_line_line(Src *s, int *start) {
                 break;
             }
             size_t l = strlen(buf);
+            s->bytes_read += (unsigned long long)l;
+            if (s->max_input_bytes > 0 && s->bytes_read > s->max_input_bytes) {
+                s->limit_failed = true;
+                diag_error_c("IO008", s->path, *cur + 1,
+                             "input file exceeds --max-input-bytes limit (%llu bytes)",
+                             s->max_input_bytes);
+                return false;
+            }
             sbuf_putn(out, buf, l);
             if (l > 0 && buf[l - 1] == '\n') {
                 break;
@@ -133,6 +155,13 @@ static bool read_logical_line_line(Src *s, int *start) {
         while (out->len > 0 &&
                (out->data[out->len - 1] == '\n' || out->data[out->len - 1] == '\r')) {
             out->data[--out->len] = '\0';
+        }
+        if (s->max_line_bytes > 0 && (unsigned long long)out->len > s->max_line_bytes) {
+            s->limit_failed = true;
+            diag_error_c("IO009", s->path, *cur,
+                         "input line exceeds --max-line-bytes limit (%llu bytes)",
+                         s->max_line_bytes);
+            return false;
         }
 
         if (eof) {
@@ -170,6 +199,13 @@ static bool read_logical_line_stream(Src *s, int *start) {
                    (out->data[out->len - 1] == '\n' || out->data[out->len - 1] == '\r')) {
                 out->data[--out->len] = '\0';
             }
+            if (s->max_line_bytes > 0 && (unsigned long long)out->len > s->max_line_bytes) {
+                s->limit_failed = true;
+                diag_error_c("IO009", s->path, s->cur,
+                             "input line exceeds --max-line-bytes limit (%llu bytes)",
+                             s->max_line_bytes);
+                return false;
+            }
             if (out->len > 0 && out->data[out->len - 1] == '\\') {
                 out->data[--out->len] = '\0';
                 first = false;
@@ -181,6 +217,9 @@ static bool read_logical_line_stream(Src *s, int *start) {
             ring_grow(s);
         }
         if (ring_fill(s) == 0) {
+            if (s->limit_failed) {
+                return false;
+            }
             if (first && s->ring_used == 0) {
                 return false;
             }
@@ -197,6 +236,13 @@ static bool read_logical_line_stream(Src *s, int *start) {
             while (out->len > 0 &&
                    (out->data[out->len - 1] == '\n' || out->data[out->len - 1] == '\r')) {
                 out->data[--out->len] = '\0';
+            }
+            if (s->max_line_bytes > 0 && (unsigned long long)out->len > s->max_line_bytes) {
+                s->limit_failed = true;
+                diag_error_c("IO009", s->path, s->cur + 1,
+                             "input line exceeds --max-line-bytes limit (%llu bytes)",
+                             s->max_line_bytes);
+                return false;
             }
             return true;
         }
@@ -227,6 +273,11 @@ void src_init_file(Src *s, FILE *fp, const char *path, const LexRules *rules, in
         }
         s->ring_cap = (size_t)read_buffer;
     }
+}
+
+void src_set_limits(Src *s, unsigned long long max_input_bytes, unsigned long long max_line_bytes) {
+    s->max_input_bytes = max_input_bytes;
+    s->max_line_bytes = max_line_bytes;
 }
 
 void src_init_lines(Src *s, const char *const *lines, const int *line_nums, size_t n, int line,

@@ -98,16 +98,50 @@ static bool lang_srcmap_build_early(const char *name, const char *text, const La
     return early->n != 0;
 }
 
-static bool read_all(FILE *in, const char *name, SBuf *out) {
+static bool read_all(FILE *in, const char *name, SBuf *out, unsigned long long max_input_bytes) {
     char buf[4096];
     size_t n;
+    unsigned long long total = 0;
 
     while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
+        total += (unsigned long long)n;
+        if (max_input_bytes > 0 && total > max_input_bytes) {
+            diag_error_c("IO008", name, 0,
+                         "input file exceeds --max-input-bytes limit (%llu bytes)",
+                         max_input_bytes);
+            return false;
+        }
         sbuf_putn(out, buf, n);
     }
     if (ferror(in)) {
         diag_error_c("IO005", NULL, 0, "cannot read input file '%s'", name);
         return false;
+    }
+    return true;
+}
+
+static bool check_line_limits(const char *name, const char *text, size_t len,
+                              unsigned long long max_line_bytes) {
+    if (max_line_bytes == 0) {
+        return true;
+    }
+    size_t line = 1;
+    size_t start = 0;
+    for (size_t i = 0; i <= len; i++) {
+        if (i == len || text[i] == '\n') {
+            size_t end = i;
+            if (end > start && text[end - 1] == '\r') {
+                end--;
+            }
+            if ((unsigned long long)(end - start) > max_line_bytes) {
+                diag_error_c("IO009", name, (int)line,
+                             "input line exceeds --max-line-bytes limit (%llu bytes)",
+                             max_line_bytes);
+                return false;
+            }
+            line++;
+            start = i + 1;
+        }
     }
     return true;
 }
@@ -279,9 +313,15 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output, const 
         return 1;
     }
 
+    unsigned long long max_in = opt ? opt->preproc.max_input_bytes : 0;
+    unsigned long long max_ln = opt ? opt->preproc.max_line_bytes : 0;
     SBuf src;
     sbuf_init(&src);
-    if (!read_all(in, name, &src)) {
+    if (!read_all(in, name, &src, max_in)) {
+        sbuf_free(&src);
+        return 1;
+    }
+    if (!check_line_limits(name, src.data ? src.data : "", src.len, max_ln)) {
         sbuf_free(&src);
         return 1;
     }
