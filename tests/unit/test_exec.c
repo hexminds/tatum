@@ -5721,7 +5721,7 @@ static void phase7_conditions(void) {
         g_mem[0x3003] = 0x55;
         g_cpu.flags = 0; /* ZF=0 -> taken */
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[EXEC_AX] == 0x1111111155667788ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000055667788ULL);
         CHECK_I64(g_cpu.ip, 0x103);
         CHECK_I64(exec_cycle_count(&g_cpu), 5);
     }
@@ -6620,13 +6620,13 @@ static void phase7_exchange(void) {
         setup_bits(64, 0x100, code_r8d, sizeof code_r8d);
         g_cpu.gpr[8] = 0xAABBCCDD11223344ULL;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[8] == 0xAABBCCDD44332211ULL);
+        CHECK(g_cpu.gpr[8] == 0x0000000044332211ULL);
 
         static const uint8_t code_eax[] = {0x0F, 0xC8};
         setup_bits(64, 0x100, code_eax, sizeof code_eax);
         g_cpu.gpr[EXEC_AX] = 0x1111111122334455ULL;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[EXEC_AX] == 0x1111111155443322ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000055443322ULL);
     }
 }
 
@@ -7376,8 +7376,8 @@ static void phase8_cmpxchg(void) {
         static const uint8_t m[8] = {0xEF, 0xBE, 0xAD, 0xDE, 0x78, 0x56, 0x34, 0x12};
         memcpy(&g_mem[0x2000], m, sizeof m);
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[EXEC_AX] == 0xAAAA0000DEADBEEFULL);
-        CHECK(g_cpu.gpr[EXEC_DX] == 0xBBBB000012345678ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x00000000DEADBEEFULL);
+        CHECK(g_cpu.gpr[EXEC_DX] == 0x0000000012345678ULL);
         CHECK((g_cpu.flags & fl(EXEC_F_ZF)) == 0);
         CHECK(memcmp(&g_mem[0x2000], m, sizeof m) == 0);
         CHECK_I64(exec_cycle_count(&g_cpu), 9);
@@ -7632,13 +7632,13 @@ static void phase8_rdrand(void) {
         CHECK_I64(exec_cycle_count(&g_cpu), 1);
     }
     /* REX.B extends the destination (41 0F C7 F0 = rdrand r8d): 0x73ABB1E1
-     * written at width 4, upper 32 bits of r8 kept, RAX untouched. */
+     * written at width 4, upper 32 bits of r8 zero-extended (ADR-0300), RAX untouched. */
     {
         static const uint8_t code[] = {0x41, 0x0F, 0xC7, 0xF0};
         setup_bits(64, 0x100, code, sizeof code);
         g_cpu.gpr[8] = 0xFFFFFFFF00000000ULL;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[8] == 0xFFFFFFFF73ABB1E1ULL);
+        CHECK(g_cpu.gpr[8] == 0x0000000073ABB1E1ULL);
         CHECK_I64(g_cpu.gpr[EXEC_AX], 0);
     }
     /* Counters and IP feed the value: NOP then rdrand at 0x101 with
@@ -7907,7 +7907,7 @@ static void phase9_timing(void) {
         CHECK_I64(g_cpu.gpr[EXEC_DX], 0);
         CHECK_I64(exec_cycle_count(&g_cpu), 3);
     }
-    /* 64-bit RDTSC preserves upper 32 bits of RAX/RDX (ADR-0291 D2 rule 1). */
+    /* 64-bit RDTSC zero-extends upper 32 bits of RAX/RDX (ADR-0300). */
     {
         static const uint8_t code[] = {0x48, 0x0F, 0x31}; /* REX.W ignored */
         setup_bits(64, 0x100, code, sizeof code);
@@ -7915,8 +7915,8 @@ static void phase9_timing(void) {
         g_cpu.gpr[EXEC_AX] = 0xAAAA555500000000ULL;
         g_cpu.gpr[EXEC_DX] = 0xBBBB666600000000ULL;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[EXEC_AX] == 0xAAAA55559ABCDEF0ULL);
-        CHECK(g_cpu.gpr[EXEC_DX] == 0xBBBB666612345678ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x000000009ABCDEF0ULL);
+        CHECK(g_cpu.gpr[EXEC_DX] == 0x0000000012345678ULL);
         CHECK_I64(g_cpu.ip, 0x103);
     }
     /* 16-bit RDTSC (0F 31). */
@@ -7939,9 +7939,9 @@ static void phase9_timing(void) {
         g_cpu.gpr[EXEC_CX] = 0x33330000DEADBEEFULL;
         g_cpu.flags = 0x0246;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[EXEC_AX] == 0x1111000000000011ULL);
-        CHECK(g_cpu.gpr[EXEC_DX] == 0x2222000000000007ULL);
-        CHECK(g_cpu.gpr[EXEC_CX] == 0x3333000000000000ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000000000011ULL);
+        CHECK(g_cpu.gpr[EXEC_DX] == 0x0000000000000007ULL);
+        CHECK(g_cpu.gpr[EXEC_CX] == 0x0000000000000000ULL);
         CHECK_I64(g_cpu.flags, 0x0246);
         CHECK_I64(g_cpu.ip, 0x103);
     }
@@ -8048,8 +8048,8 @@ static void phase9_system(void) {
         g_cpu.gpr[EXEC_DX] = 0x66660000FFFFFFFFULL;
         g_cpu.gpr[EXEC_CX] = 0;
         CHECK(exec_step(&g_cpu) == EXEC_OK); /* no profile -> 0xE7 */
-        CHECK(g_cpu.gpr[EXEC_AX] == 0x55550000000000E7ULL);
-        CHECK(g_cpu.gpr[EXEC_DX] == 0x6666000000000000ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x00000000000000E7ULL);
+        CHECK(g_cpu.gpr[EXEC_DX] == 0x0000000000000000ULL);
         CHECK_I64(g_cpu.ip, 0x103);
 
         setup_bits(64, 0x100, xgetbv, sizeof xgetbv);
@@ -8558,7 +8558,7 @@ static void phase10_bitmanip(void) {
         g_cpu.gpr[EXEC_AX] = 0x1234567800000000ULL;
         g_cpu.gpr[EXEC_BX] = 0x00000007ULL;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[EXEC_AX] == 0x1234567800000003ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000000000003ULL);
     }
 
     /* TZCNT eax, ebx (F3 0F BC C3) and LZCNT eax, ebx (F3 0F BD C3). */
@@ -8871,13 +8871,13 @@ static void phase11_crc32(void) {
     CHECK((~g_cpu.gpr[EXEC_AX] & 0xFFFFFFFFull) == 0xE3069283ull);
     CHECK((g_cpu.gpr[EXEC_AX] >> 32) == 0);
 
-    /* 32-bit dest in 64-bit mode keeps upper 32 bits (engine convention). */
+    /* 32-bit dest in 64-bit mode zero-extends upper 32 bits (ADR-0300). */
     setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, crc_r32_m8_64, sizeof crc_r32_m8_64);
     g_cpu.gpr[EXEC_AX] = 0xABCD1234FFFFFFFFull;
     g_mem[0x600] = '1';
     g_cpu.gpr[EXEC_BX] = 0x600;
     CHECK(exec_step(&g_cpu) == EXEC_OK);
-    CHECK((g_cpu.gpr[EXEC_AX] >> 32) == 0xABCD1234u);
+    CHECK((g_cpu.gpr[EXEC_AX] >> 32) == 0u);
 
     /* Negative cases. */
     setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, crc_bad_66_f0, sizeof crc_bad_66_f0);
@@ -10150,7 +10150,7 @@ static void exec_moffs_a0_a3(void) {
         g_cpu.gpr[EXEC_AX] = 0xFFFFFFFF00000000ULL;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
         CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX],
-                  (int64_t)0xFFFFFFFF05060788ULL); /* matches exec.c reg_set() */
+                  (int64_t)0x0000000005060788ULL); /* 32-bit write zero-extends RAX (ADR-0300) */
     }
     /* Error paths: truncated, out-of-range, LOCK, and REP leave state unchanged. */
     {

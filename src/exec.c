@@ -110,6 +110,12 @@ static uint64_t reg_get(const ExecCpu *c, int r, int w) {
 }
 
 static void reg_set(ExecCpu *c, int r, int w, uint64_t v) {
+    if (c->bits == 64 && w == 4) {
+        /* Intel SDM Vol. 1 §3.4.1.1: 32-bit GPR writes in 64-bit mode
+         * zero-extend into the 64-bit register (ADR-0300). */
+        c->gpr[r & 15] = v & 0xFFFFFFFFULL;
+        return;
+    }
     uint64_t m = width_mask(w);
     c->gpr[r & 15] = (c->gpr[r & 15] & ~m) | (v & m);
 }
