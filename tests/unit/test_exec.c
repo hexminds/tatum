@@ -10190,6 +10190,55 @@ static void exec_moffs_a0_a3(void) {
     }
 }
 
+static void exec_reg8_preserve_upper(void) {
+    /* Intel SDM Vol. 1 §3.4.1.1: 8-bit high-byte writes (AH/CH/DH/BH) must
+     * preserve bits 0..7 AND bits 16..63 in 32-bit and 64-bit modes. */
+    {
+        static const uint8_t code[] = {
+            0xB4, 0x99,       /* mov ah, 0x99 */
+            0x80, 0xC5, 0x02, /* add ch, 0x02 */
+            0x0F, 0x95, 0xC6, /* setnz dh (ch became 0x13 != 0 -> ZF=0 -> dh=1) */
+            0x86, 0xE7,       /* xchg ah, bh (r8=4 ah, rm=7 bh -> 0x86 0xE7) */
+        };
+        setup_bits(32, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x11223344u;
+        g_cpu.gpr[EXEC_CX] = 0x55661177u;
+        g_cpu.gpr[EXEC_DX] = 0x8899AA55u;
+        g_cpu.gpr[EXEC_BX] = 0xCCDDEEFFu;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x11229944u);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_CX], (int64_t)0x55661377u);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_DX], (int64_t)0x88990155u);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x1122EE44u);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_BX], (int64_t)0xCCDD99FFu);
+    }
+    {
+        static const uint8_t code[] = {
+            0xB4, 0xAB,       /* mov ah, 0xAB */
+            0x80, 0xC5, 0x01, /* add ch, 0x01 */
+            0x0F, 0x95, 0xC6, /* setnz dh */
+            0x86, 0xE7,       /* xchg ah, bh */
+        };
+        setup_bits(64, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x0102030405060708ULL;
+        g_cpu.gpr[EXEC_CX] = 0x1112131415161718ULL;
+        g_cpu.gpr[EXEC_DX] = 0x2122232425262728ULL;
+        g_cpu.gpr[EXEC_BX] = 0x3132333435363738ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x010203040506AB08ULL);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_CX], (int64_t)0x1112131415161818ULL);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_DX], (int64_t)0x2122232425260128ULL);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x0102030405063708ULL);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_BX], (int64_t)0x313233343536AB38ULL);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10272,6 +10321,7 @@ static void run_tests(void) {
     phase15_bmi2_rejections();
     phase15_profile_gating();
     exec_moffs_a0_a3();
+    exec_reg8_preserve_upper();
 }
 
 TEST_MAIN()

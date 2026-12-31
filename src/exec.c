@@ -132,7 +132,7 @@ static uint64_t reg8_get(const ExecCpu *c, int r, int rex) {
 static void reg8_set(ExecCpu *c, int r, int rex, uint64_t v) {
     r &= 15;
     if (r >= 4 && !rex) {
-        c->gpr[r - 4] = (c->gpr[r - 4] & 0x00FFULL) | ((v & 0xFFULL) << 8);
+        c->gpr[r - 4] = (c->gpr[r - 4] & ~0xFF00ULL) | ((v & 0xFFULL) << 8);
     } else {
         c->gpr[r] = (c->gpr[r] & ~0xFFULL) | (v & 0xFFULL);
     }

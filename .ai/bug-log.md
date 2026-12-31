@@ -1111,3 +1111,13 @@
 - **Root Cause**: `exec_step()` in `src/exec.c` has no `case 0xA0:`/`0xA1:`/`0xA2:`/`0xA3:` arm in its primary opcode `switch`, so they fall through to `default: r = EXEC_ERR_UNSUPPORTED;`.
 - **Status**: `Fixed` (2026-12-31, `TC-504`) — added `case 0xA0: case 0xA1: case 0xA2: case 0xA3:` in `exec_step()` (`src/exec.c`), handling 16/32/64-bit `moffs` offset width, byte vs `md.width` operand size, `DS` default + segment override in 16-bit segmented mode, and flat `mem_get`/`mem_put` otherwise. Verified with `exec_moffs_a0_a3()` (TDD red 50/6314 → green 6314/6314) and full Debug/Release CTest (345/345 each, 2 Windows skips).
 - **Lesson**: Disassembly and assembly supporting an encoding does not imply `exec_step()` implements its primary opcode; keep an executor test for every emitted short form (`A0`–`A3`).
+
+## BUG-081 `exec.c` `reg8_set()` zeroes bits 16..63 on `AH`/`CH`/`DH`/`BH` writes
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; 8-bit high-byte register write mask in `src/exec.c`).
+- **Symptom**: In 32-bit and 64-bit modes, writing to `AH`, `CH`, `DH`, or `BH` (e.g. `mov ah, 0x99`, `add ch, 1`, `setnz dh`, `xchg ah, bh`) clears bits 16..63 of `RAX`/`RCX`/`RDX`/`RBX` instead of preserving them per Intel SDM Vol. 1 §3.4.1.1.
+- **Trigger**: Any instruction that calls `reg8_set()` (directly or via `op_set()`) with `r` in 4..7 and `rex == 0` while bits 16..63 of the corresponding GPR are non-zero.
+- **Root Cause**: `reg8_set()` (`src/exec.c:135`) masks the existing GPR with `& 0x00FFULL` instead of `& ~0xFF00ULL`.
+- **Status**: `Fixed` (2026-12-31, `TC-506`) — changed `reg8_set()` (`src/exec.c:135`) mask from `& 0x00FFULL` to `& ~0xFF00ULL`, matching `LAHF` and Intel SDM Vol. 1 §3.4.1.1. Verified with `exec_reg8_preserve_upper()` (TDD red 10/6332 → green 6332/6332) and full Debug/Release CTest (345/345 each, 2 Windows skips).
+- **Lesson**: High-byte register masks must clear only bits 8..15 (`~0xFF00ULL`), never upper bits above bit 15.
