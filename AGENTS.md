@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2026-12-31
 source_of_truth: false
 ---
 
@@ -42,7 +42,7 @@ docs/charter.md（范围 / 原则 / 不变量）
 6. 只改任务卡白名单内的文件；正确性相关任务先写失败测试（[`docs/process/tdd-policy.md`](docs/process/tdd-policy.md)）。
 7. 按 §2.2 的验证矩阵执行验证；失败按 [`tdd-policy.md`](docs/process/tdd-policy.md) §8 处理。
 8. 勾 DoD（[`process/definition-of-done.md`](docs/process/definition-of-done.md)）、同步文档、写交接记录、把本轮新增的可复用实操要点补进 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)（无则明确写「无」）、按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 的三档执行（阻塞即刻提问、需确认先问后动、仅告知收在阶段报告里）。
-9. 缺陷根因确认后立即记入 [`.ai/bug-log.md`](.ai/bug-log.md)；NASM 等外部工具自身的缺陷记入 [`docs/external-tools/nasm-bugs.md`](docs/external-tools/nasm-bugs.md)（现象 / 根因 / 修复 / 验证 / 教训，append-only）；交接记录只写 ID。
+9. **已入库代码**真实缺陷一律记入 [`.ai/bug-log.md`](.ai/bug-log.md)（未修标 `Open`，已修标 `Fixed`）；未入库在改问题直接修，不登记。外部工具缺陷记 [`docs/external-tools/nasm-bugs.md`](docs/external-tools/nasm-bugs.md)（append-only）；交接只写 ID。
 
 ### 2.1 编码前必须定好设计方案（硬约束）
 
