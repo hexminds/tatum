@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 506 张：Done 506。
+> 收录 507 张：Done 507。
 
 ## By Status
 
-### Done（506）
+### Done（507）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -516,3 +516,4 @@
 | TC-505 | Zero-extend 32-bit GPR writes in 64-bit mode in exec.c (ADR-0300) | L2 | 2026-12-31 | [TC-505-exec-zero-extend-32bit-in-64bit.md](TC-505-exec-zero-extend-32bit-in-64bit.md) |
 | TC-506 | Fix BUG-081: exec.c reg8_set() zeroes bits 16..63 on AH/CH/DH/BH writes | L0 | 2026-12-31 | [TC-506-exec-reg8-preserve-upper.md](TC-506-exec-reg8-preserve-upper.md) |
 | TC-507 | Fix BUG-082: exec.c POP SP/ESP/RSP (0x5C) overwrites popped value with sp + step | L0 | 2026-12-31 | [TC-507-exec-pop-sp.md](TC-507-exec-pop-sp.md) |
+| TC-508 | Fix BUG-083: exec.c CMOVcc does not zero-extend 32-bit dest when false in 64-bit mode | L0 | 2026-12-31 | [TC-508-exec-cmovcc-false-zero-extend.md](TC-508-exec-cmovcc-false-zero-extend.md) |

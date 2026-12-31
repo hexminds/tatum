@@ -1131,3 +1131,13 @@
 - **Root Cause**: `case 0x58..0x5F` in `exec_step()` (`src/exec.c:3713-3714`) writes the popped value to `dst` first and unconditionally writes `sp + step` to `EXEC_SP` afterward.
 - **Status**: `Fixed` (2026-12-31, `TC-507`) — reordered `reg_set(cpu, EXEC_SP, sp_w, sp + step)` before `reg_set(cpu, dst, dst_w, val)` in `case 0x58..0x5F` (`src/exec.c`). Verified with `exec_pop_sp()` (TDD red 6/6343 → green 6343/6343) and Debug/Release CTest (345/345 passed including standalone `unit_python` rerun after transient Windows `IO004` race).
 - **Lesson**: Per Intel SDM Vol. 2B `POP`, always read the stack slot, increment `SP`/`ESP`/`RSP`, and write the destination register last so `POP SP/ESP/RSP` does not clobber itself.
+
+## BUG-083 `exec.c` `CMOVcc` does not zero-extend 32-bit dest when false in 64-bit mode
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; `CMOVcc` false-branch 32-bit write semantics in `src/exec.c`).
+- **Symptom**: In 64-bit mode, executing a 32-bit `CMOVcc` whose condition is false (e.g. `cmovnz eax, dword [rbx]` with `ZF=1`) leaves bits 63:32 of the destination GPR non-zero instead of zero-extending to 64 bits per Intel SDM Vol. 2A `CMOVcc`.
+- **Trigger**: Any `0F 40..4F` instruction in 64-bit mode with 32-bit operand size (`md.width == 4`) and a false condition while bits 63:32 of the destination GPR are non-zero.
+- **Root Cause**: The `CMOVcc` arm in `exec_step()` (`src/exec.c:2788`) only calls `op_set()` when `jcc_taken()` is true, skipping the 32-bit-in-64-bit zero-extension when false.
+- **Status**: `Fixed` (2026-12-31, `TC-508`) — added `else if (md.bits == 64 && md.width == 4) { reg_set(cpu, rm.reg, 4, reg_get(cpu, rm.reg, 4)); }` in `exec_step()`'s `CMOVcc` handler (`src/exec.c`). Verified with `exec_cmovcc_false_zero_extend()` (TDD red 2/6351 → green 6351/6351) and full Debug/Release CTest (345/345 each, 2 Windows skips).
+- **Lesson**: In x86-64, 32-bit `CMOVcc` is a destination-writing instruction even when the condition is false (SDM Vol. 2A `CMOVcc` "Operation"); `reg_set()` alone only handles the true branch.

@@ -10295,6 +10295,44 @@ static void exec_pop_sp(void) {
     }
 }
 
+static void exec_cmovcc_false_zero_extend(void) {
+    /* Intel SDM Vol. 2A CMOVcc: in 64-bit mode with 32-bit operand size,
+     * DEST[63:32] is zeroed even when the condition is false (ADR-0300). */
+    {
+        static const uint8_t code[] = {
+            0x0F, 0x45, 0x03,       /* cmovnz eax, dword [rbx] */
+            0x45, 0x0F, 0x44, 0xC1, /* cmovz r8d, r9d */
+            0x48, 0x0F, 0x44, 0xC3, /* cmovz rax, rbx (64-bit: unchanged) */
+            0x66, 0x0F, 0x44, 0xC3, /* cmovz ax, bx (16-bit: upper bits unchanged) */
+        };
+        setup_bits(64, 0x0100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+        g_cpu.gpr[EXEC_BX] = 0x3000;
+        g_cpu.gpr[8] = 0xAABBCCDDEEFF0011ULL;
+        g_cpu.gpr[9] = 0x123456789ABCDEF0ULL;
+        g_mem[0x3000] = 0xDE;
+        g_mem[0x3001] = 0xAD;
+        g_mem[0x3002] = 0xBE;
+        g_mem[0x3003] = 0xEF;
+        g_cpu.flags = fl(EXEC_F_ZF); /* cmovnz false */
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x0000000055667788ULL);
+
+        g_cpu.flags = 0; /* cmovz false */
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[8], (int64_t)0x00000000EEFF0011ULL);
+
+        g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+        g_cpu.flags = 0; /* cmovz false, 64-bit */
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x1122334455667788ULL);
+
+        g_cpu.flags = 0; /* cmovz false, 16-bit */
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64((int64_t)g_cpu.gpr[EXEC_AX], (int64_t)0x1122334455667788ULL);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10379,6 +10417,7 @@ static void run_tests(void) {
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();
+    exec_cmovcc_false_zero_extend();
 }
 
 TEST_MAIN()

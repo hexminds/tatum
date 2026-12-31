@@ -2787,6 +2787,10 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             }
             if (jcc_taken(cpu, cc & 0x0F)) {
                 op_set(cpu, rm.reg, md.width, md.rex, src);
+            } else if (md.bits == 64 && md.width == 4) {
+                /* Intel SDM Vol. 2A CMOVcc: 32-bit dest in 64-bit mode still
+                 * zero-extends into 64 bits when the condition is false (ADR-0300). */
+                reg_set(cpu, rm.reg, 4, reg_get(cpu, rm.reg, 4));
             }
             break;
         }
