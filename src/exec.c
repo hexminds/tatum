@@ -986,7 +986,7 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
         if (index < 16) {
             ea += reg_get(c, (int)index, 8) * (uint64_t)scale;
         }
-        out->addr = ea + disp;
+        out->addr = md->bits == 32 ? (uint64_t)(uint32_t)(ea + disp) : (ea + disp);
         return 0;
     }
 }
@@ -2508,7 +2508,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x9B: /* WAIT / FWAIT: deterministic no-op (ADR-0295 D4) */
         break;
     case 0x9C: { /* PUSHF/PUSHFD/PUSHFQ (ADR-0286 D3 rule 1) */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(c, EXEC_SP, sp_w) - step;
         stack_put(c, &md, sp, md.stack_w, (uint64_t)c->flags);
@@ -2516,7 +2516,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0x9D: { /* POPF/POPFD/POPFQ: low 16 bits into FLAGS */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(c, EXEC_SP, sp_w);
         c->flags = (uint16_t)stack_get(c, &md, sp, md.stack_w);
@@ -2596,7 +2596,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x0E:
     case 0x16:
     case 0x1E: { /* PUSH ES/CS/SS/DS (ADR-0286 D3 rule 4) */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp;
         if (md.bits == 64) {
@@ -2611,7 +2611,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x07:
     case 0x17:
     case 0x1F: { /* POP ES/SS/DS (ADR-0286 D3 rule 4) */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp;
         if (md.bits == 64) {
@@ -3092,16 +3092,6 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             if (decode_modrm(c, &ip, mb, &md, &rm)) {
                 r = EXEC_ERR_TRUNCATED;
                 goto done;
-            }
-            if (md.rep == 1) { /* F3 0F C7 /7: RDPID (ADR-0294) */
-                if (md.bits == 16 || ((mb >> 6) & 3) != 3 || reg != 7) {
-                    r = EXEC_ERR_UNSUPPORTED;
-                    goto done;
-                }
-                GATE_FEAT(CPU_FEAT_RDPID);
-                FETCH8(mb);
-                reg_set(cpu, (mb & 7) | (md.rex_b ? 8 : 0), md.bits == 64 ? 8 : 4, 0);
-                break;
             }
             if (reg == 1) {
                 int seg16 = c->segmented && c->bits == 16;
@@ -3653,7 +3643,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     }
     case 0xE8: { /* CALL rel16/rel32 */
         int nb = md.bits == 16 ? 2 : (md.width == 2 ? 2 : 4);
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t d, step, sp;
         NEED(nb);
         d = fetch_le(c, &ip, nb, md.bits);
@@ -3669,7 +3659,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0xC2: { /* RET imm16 (ADR-0287 D4) */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t imm, sp, target;
         NEED(2);
         imm = fetch_le(c, &ip, 2, md.bits);
@@ -3680,7 +3670,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0xC3: { /* RET */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t sp = reg_get(c, EXEC_SP, sp_w);
         uint64_t target = stack_get(cpu, &md, sp, md.stack_w);
         reg_set(cpu, EXEC_SP, sp_w, sp + (uint64_t)md.stack_w);
@@ -3695,7 +3685,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x55:
     case 0x56:
     case 0x57: { /* PUSH r16/r32/r64 */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         int src_w = md.stack_w == 8 ? 8 : md.width;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(c, EXEC_SP, sp_w) - step;
@@ -3711,7 +3701,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x5D:
     case 0x5E:
     case 0x5F: { /* POP r16/r32/r64 */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         int dst_w = md.stack_w == 8 ? 8 : md.width;
         int dst = (op & 7) | (md.rex_b ? 8 : 0);
         uint64_t step = (uint64_t)md.stack_w;
@@ -3726,7 +3716,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x60: { /* PUSHA (ADR-0288 D3): 16/32-bit modes only */
         static const int order[8] = {EXEC_AX, EXEC_CX, EXEC_DX, EXEC_BX,
                                      -1,      EXEC_BP, EXEC_SI, EXEC_DI};
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         int w = md.width;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(cpu, EXEC_SP, sp_w);
@@ -3747,7 +3737,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0x61: { /* POPA (ADR-0288 D3): 16/32-bit modes only */
         static const int order[8] = {EXEC_DI, EXEC_SI, EXEC_BP, -1,
                                      EXEC_BX, EXEC_DX, EXEC_CX, EXEC_AX};
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         int w = md.width;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp = reg_get(cpu, EXEC_SP, sp_w);
@@ -3767,7 +3757,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0x6A: { /* PUSH imm8 (ADR-0288 D3): sign-extended to the stack slot */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t v, sp;
         GATE_FEAT(CPU_FEAT_I80186);
@@ -3780,7 +3770,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0x68: { /* PUSH imm16/imm32 (ADR-0288 D3) */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         int nb = md.width == 2 ? 2 : 4;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t v, sp;
@@ -3814,7 +3804,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0xC8: { /* ENTER imm16, imm8 (ADR-0288 D3): frame width = stack slot */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         int w = md.stack_w;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t alloc, level, sp, bp, frame_temp;
@@ -4084,7 +4074,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         goto done;
     }
     case 0xC9: { /* LEAVE (ADR-0288 D3): frame width = stack slot */
-        int sp_w = md.bits == 16 ? 2 : 8;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         int w = md.stack_w;
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp, bp;
@@ -4365,7 +4355,7 @@ uint64_t exec_reg_get(const ExecCpu *cpu, int index, int high_byte) {
 void exec_reg_set(ExecCpu *cpu, int index, int high_byte, uint64_t value) {
     if (index >= 0 && index < 8) {
         if (high_byte) {
-            cpu->gpr[index] = (cpu->gpr[index] & 0x00FFu) | ((uint16_t)(value & 0xFFu) << 8);
+            cpu->gpr[index] = (cpu->gpr[index] & ~0xFF00ULL) | ((value & 0xFFULL) << 8);
         } else {
             cpu->gpr[index] = value & 0xFFFFu;
         }

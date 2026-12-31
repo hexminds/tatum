@@ -252,6 +252,10 @@ static void register_accessors(void) {
     exec_reg_set(&g_cpu, 0, 1, 0xAB);
     CHECK_I64(exec_reg_get(&g_cpu, 0, 0), 0xAB34);
     CHECK_I64(exec_reg_get(&g_cpu, 0, 1), 0xAB);
+    /* BUG-088: high-byte writes must preserve bits 63:16 (Intel SDM Vol. 1 §3.4.1.1). */
+    g_cpu.gpr[0] = 0x1122334455667788ULL;
+    exec_reg_set(&g_cpu, 0, 1, 0xAB);
+    CHECK(g_cpu.gpr[0] == 0x112233445566AB88ULL);
     CHECK_STR(exec_reg_name(0, 16, 0), "AX");
     CHECK_STR(exec_reg_name(0, 16, 1), "AH");
 }
@@ -10409,6 +10413,69 @@ static void exec_rol_ror_mod(void) {
     }
 }
 
+static void exec32_sp_and_ea_wrap(void) {
+    /* BUG-086: 32-bit stack operations must wrap ESP modulo 2^32 (sp_w == 4). */
+    {
+        static const uint8_t code[] = {
+            0x50,             /* push eax */
+            0x58,             /* pop eax */
+            0xC2, 0x04, 0x00, /* ret 4 */
+            0x9C,             /* pushfd */
+            0x9D              /* popfd */
+        };
+        setup_bits(32, 0x100, code, sizeof code);
+        g_cpu.gpr[EXEC_AX] = 0x11223344ULL;
+        g_cpu.gpr[EXEC_SP] = 0x00000000ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_SP] == 0xFFFFFFFCULL);
+
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_SP] == 0x00000000ULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x11223344ULL);
+
+        /* RET 4 from ESP=0xFFFFFFFC wraps to 0x00000004 (not 0x100000004). */
+        g_cpu.gpr[EXEC_SP] = 0xFFFFFFFCULL;
+        g_mem[0xFFFC] = 0x05;
+        g_mem[0xFFFD] = 0x01;
+        g_mem[0xFFFE] = 0x00;
+        g_mem[0xFFFF] = 0x00;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_SP] == 0x00000004ULL);
+        CHECK(g_cpu.ip == 0x105ULL);
+
+        /* PUSHFD from ESP=0x00000000 wraps to 0xFFFFFFFC. */
+        g_cpu.gpr[EXEC_SP] = 0x00000000ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_SP] == 0xFFFFFFFCULL);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_SP] == 0x00000000ULL);
+    }
+
+    /* BUG-087: 32-bit ModRM effective addresses must wrap modulo 2^32. */
+    {
+        static const uint8_t code[] = {
+            0x8B, 0x03,            /* mov eax, [ebx] */
+            0x8B, 0x44, 0x4B, 0x04 /* mov eax, [ebx + ecx*2 + 4] */
+        };
+        setup_flat_mem(32, 0x100, g_mem, sizeof g_mem, code, sizeof code);
+        g_mem[0x2000] = 0x78;
+        g_mem[0x2001] = 0x56;
+        g_mem[0x2002] = 0x34;
+        g_mem[0x2003] = 0x12;
+
+        g_cpu.gpr[EXEC_BX] = 0x0000000100002000ULL;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x12345678ULL);
+
+        /* 0xFFFFFFFF00001FF8 + 2*2 + 4 == 0x2000 mod 2^32. */
+        g_cpu.gpr[EXEC_AX] = 0;
+        g_cpu.gpr[EXEC_BX] = 0xFFFFFFFF00001FF8ULL;
+        g_cpu.gpr[EXEC_CX] = 2;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x12345678ULL);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10496,6 +10563,7 @@ static void run_tests(void) {
     exec_cmovcc_false_zero_extend();
     exec_xadd_self_alias();
     exec_rol_ror_mod();
+    exec32_sp_and_ea_wrap();
 }
 
 TEST_MAIN()

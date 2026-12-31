@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 509 张：Done 509。
+> 收录 511 张：Done 511。
 
 ## By Status
 
-### Done（509）
+### Done（511）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -519,3 +519,5 @@
 | TC-508 | Fix BUG-083: exec.c CMOVcc does not zero-extend 32-bit dest when false in 64-bit mode | L0 | 2026-12-31 | [TC-508-exec-cmovcc-false-zero-extend.md](TC-508-exec-cmovcc-false-zero-extend.md) |
 | TC-509 | Fix BUG-084: exec.c XADD writeback order loses sum when src and dst alias | L0 | 2026-12-31 | [TC-509-exec-xadd-alias-order.md](TC-509-exec-xadd-alias-order.md) |
 | TC-510 | Fix BUG-085: exec.c ROL/ROR missing modulo operand-width reduction | L0 | 2026-12-31 | [TC-510-exec-rol-ror-mod.md](TC-510-exec-rol-ror-mod.md) |
+| TC-511 | Fix BUG-086/BUG-087: 32-bit sp_w & ModRM EA wrap, remove dead RDPID block | L0 | 2026-12-31 | [TC-511-exec-32bit-sp-ea-and-rdpid-cleanup.md](TC-511-exec-32bit-sp-ea-and-rdpid-cleanup.md) |
+| TC-512 | Fix BUG-088: exec_reg_set() zeroes bits 16..63 on high-byte writes | L0 | 2026-12-31 | [TC-512-exec-reg-set-preserve-upper.md](TC-512-exec-reg-set-preserve-upper.md) |

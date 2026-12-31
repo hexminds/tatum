@@ -1161,3 +1161,33 @@
 - **Root Cause**: `exec_step()` (`src/exec.c:2098`) reduces `count` modulo `w * 8 + 1` only for `RCL`/`RCR` (`rm.reg >= 2`), omitting modulo `w * 8` for `ROL`/`ROR` (`rm.reg <= 1`).
 - **Status**: `Fixed` (2026-12-31, `TC-510`) — replaced the `RCL`/`RCR`-only modulo in `exec_step()` (`src/exec.c`) with `count %= (rm.reg >= 2) ? (w * 8 + 1) : (w * 8);`. Verified with `exec_rol_ror_mod()` (TDD red 1/6373 → green 6373/6373) and full Debug/Release CTest (345/345 each, 2 Windows skips).
 - **Lesson**: Per Intel SDM Vol. 2B `RCL/RCR/ROL/ROR`, reduce masked counts modulo `size` for `ROL`/`ROR` and modulo `size + 1` for `RCL`/`RCR` before checking `count == 0` or `count == 1`.
+
+## BUG-086 `exec.c` 32-bit stack instructions use `sp_w = 8` instead of `4`
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; 32-bit stack pointer width in `src/exec.c`).
+- **Symptom**: In 32-bit mode, 15 stack instruction arms (`PUSHF`/`POPF`, `PUSH`/`POP Sreg`, `CALL`, `RET`, `RET imm16`, `PUSH`/`POP r`, `PUSHA`/`POPA`, `PUSH imm`, `ENTER`, `LEAVE`) use `sp_w = 8` instead of `4`, so `ESP` does not wrap modulo 2^32 (e.g., `RET` from `0xFFFFFFFC` leaves `gpr[EXEC_SP] == 0x100000000ULL` instead of `0x0`, and `PUSH` from `0x0` yields `0xFFFFFFFFFFFFFFFCULL` instead of `0xFFFFFFFCULL`).
+- **Trigger**: Any stack operation in 32-bit mode that wraps `ESP` past `0` or `0xFFFFFFFF`, or executes with non-zero bits 63:32 in `gpr[EXEC_SP]`.
+- **Root Cause**: 15 arms in `exec_step_core()` (`src/exec.c`) compute `int sp_w = md.bits == 16 ? 2 : 8;` instead of checking `md.bits == 32 ? 4 : 8`.
+- **Status**: `Fixed` (2026-12-31, `TC-511`) — changed all 15 occurrences of `int sp_w = md.bits == 16 ? 2 : 8;` in `exec_step_core()` (`src/exec.c`) to `int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);`. Verified with `exec32_sp_and_ea_wrap()` (TDD red 7/6390 → green 6390/6390) and full Debug/Release CTest (345/345 each, 2 Windows skips).
+- **Lesson**: In 32-bit mode, stack pointer arithmetic must use `sp_w = 4`, matching `exec_string()`'s `addr_w`.
+
+## BUG-087 `exec.c` `decode_modrm()` does not mask 32-bit effective addresses to 32 bits
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor; 32-bit ModRM effective address calculation in `src/exec.c`).
+- **Symptom**: In 32-bit mode, `decode_modrm()` computes `ea + disp` using 64-bit `reg_get(..., 8)` without masking the result to `uint32_t`. A negative displacement crossing 0 (e.g., `lea eax, [ebx - 4]` with `EBX = 0`) produces `0xFFFFFFFFFFFFFFFCULL` instead of `0xFFFFFFFCULL`, and non-zero bits 63:32 leak into the effective address.
+- **Trigger**: Any 32-bit ModRM memory operand or `LEA` whose effective address wraps modulo 2^32 or whose base/index register has non-zero bits 63:32.
+- **Root Cause**: `decode_modrm()` (`src/exec.c`) assigns `out->addr = ea + disp;` without masking to 32 bits when `md->bits == 32`.
+- **Status**: `Fixed` (2026-12-31, `TC-511`) — masked `out->addr` to `uint32_t` when `md->bits == 32` in `decode_modrm()` (`src/exec.c`). Verified with `exec32_sp_and_ea_wrap()` (TDD red 7/6390 → green 6390/6390) and full Debug/Release CTest (345/345 each, 2 Windows skips).
+- **Lesson**: Mask 32-bit effective addresses modulo 2^32 after adding base, scaled index, and displacement.
+
+## BUG-088 `exec.c` `exec_reg_set()` zeroes bits 16..63 on high-byte writes
+
+- **Date**: 2026-12-31
+- **Category**: Product bug (executor debug helper; 8-bit high-byte register write mask in `src/exec.c`).
+- **Symptom**: Calling `exec_reg_set(cpu, index, 1, value)` (for `AH`/`CH`/`DH`/`BH`) clears bits 16..63 of `cpu->gpr[index]` instead of preserving them per Intel SDM Vol. 1 §3.4.1.1 and `reg8_set()` (`BUG-081`).
+- **Trigger**: Any `exec_reg_set()` call with `index` in `0..7` and `high_byte != 0` when bits 16..63 of `cpu->gpr[index]` are non-zero.
+- **Root Cause**: `exec_reg_set()` (`src/exec.c:4358`) masks the existing GPR with `& 0x00FFu` instead of `& ~0xFF00ULL`.
+- **Status**: `Fixed` (2026-12-31, `TC-512`) — changed `exec_reg_set()` (`src/exec.c`) high-byte mask from `& 0x00FFu` to `& ~0xFF00ULL`, matching `reg8_set()` (`BUG-081`) and Intel SDM Vol. 1 §3.4.1.1. Verified with `register_accessors()` (TDD red 1/6391 → green 6391/6391), Debug CTest (345/345 including standalone `unit_python` rerun after transient Windows `IO004` race), and Release CTest (345/345, 2 Windows skips).
+- **Lesson**: High-byte register masks in both executor and debug helpers must preserve bits 63:16 (`~0xFF00ULL`).
