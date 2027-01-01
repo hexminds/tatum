@@ -458,6 +458,20 @@ dval:
         dll = tmp / "tdata.dll"
         # Distinct preferred base so the DLL does not collide with the exe.
         link(dll, "-shared", "--image-base", "0x180000000", "--def", def_file, dll_obj)
+        if sys.platform != "win32":
+            # resolve_dll() falls back to SystemRoot/System32, which is absent on
+            # macOS/Linux. Synthesize a minimal kernel32.dll for structural checks;
+            # the PE executable is only run on Windows further below.
+            stub_obj = asm("k32_stub", """bits 64
+global stub
+section .text
+stub:
+    ret
+""", "win64")
+            k32_def = tmp / "kernel32.def"
+            k32_def.write_text("LIBRARY kernel32\nEXPORTS\n  ExitProcess=stub\n", encoding="utf-8")
+            link(tmp / "kernel32.dll", "-shared", "--image-base", "0x190000000",
+                 "--def", k32_def, stub_obj)
 
         pe_app_obj = asm("pe_app", """bits 64
 global start

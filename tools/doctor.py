@@ -245,9 +245,10 @@ def collect_checks(repo_root: Path = ec.REPO_ROOT) -> list[dict]:
                 f"Install NASM {REQUIRED_NASM_VER} (see TC-427 / docs/operations.md §1.2)",
             )
 
-    # 8. Optional iced-x86
+    # 8. Optional iced-x86 (import must succeed, not just metadata presence)
     rc, iced_out = _run_first_line(
-        [sys.executable, "-c", "import importlib.metadata as m; print(m.version('iced-x86'))"],
+        [sys.executable, "-c",
+         "import importlib.metadata as m, iced_x86; print(m.version('iced-x86'))"],
         env=clean_env,
     )
     if rc == 0 and iced_out:
@@ -257,8 +258,9 @@ def collect_checks(repo_root: Path = ec.REPO_ROOT) -> list[dict]:
             "iced_x86",
             "WARN",
             False,
-            "not installed (iced_check_8086 will SKIP 77)",
-            "Install via `python -m pip install --user iced-x86==1.22.0`",
+            "not importable (iced_check_8086 will SKIP 77)",
+            "Install via `python -m pip install --user iced-x86==1.22.0`; "
+            "on macOS x86_64, 1.22.0's universal2 wheel is arm64-only (BUG-090)",
         )
 
     # 9. Optional Node.js (>= 22 for web_demo_smoke)

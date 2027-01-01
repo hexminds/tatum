@@ -2,9 +2,16 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 516 张：In Progress 1、Done 515。
+> 收录 518 张：Confirmed 2、In Progress 1、Done 515。
 
 ## By Status
+
+### Confirmed（2）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-518 | Fix data_import_e2e on macOS/Linux by synthesizing a minimal kernel32.dll stub | L0 | 2027-01-02 | [TC-518-macos-data-import-e2e-kernel32-stub.md](TC-518-macos-data-import-e2e-kernel32-stub.md) |
+| TC-519 | Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090 | L0 | 2027-01-02 | [TC-519-macos-iced-doctor-import-check.md](TC-519-macos-iced-doctor-import-check.md) |
 
 ### In Progress（1）
 

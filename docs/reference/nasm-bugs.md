@@ -1,10 +1,10 @@
 ---
 title: NASM External Tool Defect Log
 doc_id: NASM-BUGS
-version: 1.6
+version: 1.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-02
 source_of_truth: true
 ---
 
@@ -544,4 +544,31 @@ source_of_truth: true
   the group fixture in `tests/link/dos_omf_e2e.py` assembles with Tatum.
 - **Lessons**: an external tool's "not supported" may be a syntax-layer restriction rather than a semantic one;
   differential fixtures should be maintained separately instead of reusing this repository's sources.
+
+## BUG-090 iced-x86 1.22.0 macOS `universal2` wheel ships an arm64-only native extension
+
+- **Date**: 2027-01-02T00:26:00+08:00
+- **Category**: Environment / external tool (iced-x86 1.22.0, PyPI wheel
+  `iced_x86-1.22.0-cp311-abi3-macosx_11_0_universal2.whl`) — **not a defect in this repository's code**.
+- **Symptom**: On macOS 11.7.11 x86_64 with Python 3.13.12, `python -m pip install --user
+  iced-x86==1.22.0` succeeds and `importlib.metadata.version('iced-x86')` returns `1.22.0`,
+  but `import iced_x86` fails with `ImportError: dlopen(.../_iced_x86_py.abi3.so, 2): ...
+  mach-o, but wrong architecture`. `lipo -info` reports `Non-fat file: ... is architecture: arm64`;
+  `ctest -R iced_check_8086` therefore SKIPs 77.
+- **Trigger**:
+  ```sh
+  python -m pip install --user iced-x86==1.22.0
+  python -c "import iced_x86"
+  ```
+- **Root cause**: The single PyPI wheel for 1.22.0 is tagged `macosx_11_0_universal2` but
+  contains only an arm64 `_iced_x86_py.abi3.so`; no x86_64 wheel exists for this release.
+- **Fix**: iced-x86 is not fixed here. `tools/doctor.py` now checks `import iced_x86` (not just
+  package metadata) so the false `OK` becomes `WARN` with a pointer to this bug;
+  `iced_check_8086` remains SKIP 77 on macOS x86_64 until an x86_64-compatible iced-x86
+  release is available.
+- **Verification**: `python tools/doctor.py` reports `iced_x86 WARN`; `ctest --test-dir
+  build/debug -R "^iced_check_8086$"` SKIPs 77 with `SKIP: 未安装 iced-x86`. Source: TC-519.
+- **Lessons**: environment diagnostics must verify that a Python package is actually importable
+  on the host architecture, not merely that its metadata is installed; a `universal2` wheel
+  tag is not proof of x86_64 slices.
 
