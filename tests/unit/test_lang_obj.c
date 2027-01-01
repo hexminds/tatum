@@ -25,11 +25,15 @@ static Diag g_diag;
 /* 文本驻留池：整份单测共用一个，晚于记号/AST/IR 释放（ADR-0037）。 */
 static LangPool *g_pool;
 
-static void quiet_sink(void *user, int level, const char *code,
-                       const char *file, int line,
-                       int col, const char *message) {
+static void quiet_sink(void *user, int level, const char *code, const char *file, int line, int col,
+                       const char *message) {
     (void)code;
-    (void)user; (void)level; (void)file; (void)line; (void)col; (void)message;
+    (void)user;
+    (void)level;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)message;
 }
 
 static void run_tests(void);
@@ -140,11 +144,11 @@ static void test_bin_writer_nasm_section_align(void) {
 /* 汇编源码为 LangObj；aopt 为 NULL 时默认 bin。 */
 static bool asm_obj_lex_opt(const char *src, const LangLexOptions *lex_opt,
                             const LangAsmOptions *aopt, LangObj *obj) {
-    LangTokVec   tv;
-    LangModule   mod;
-    LangIr       ir;
+    LangTokVec tv;
+    LangModule mod;
+    LangIr ir;
     TatumOptions opt;
-    bool         ok;
+    bool ok;
 
     memset(&opt, 0, sizeof opt);
     lang_obj_init(obj);
@@ -171,8 +175,7 @@ static bool asm_obj_lex_opt(const char *src, const LangLexOptions *lex_opt,
     return ok;
 }
 
-static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt,
-                        LangObj *obj) {
+static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt, LangObj *obj) {
     LangLexOptions lex_opt;
     lang_lex_options_init(&lex_opt);
     return asm_obj_lex_opt(src, &lex_opt, aopt, obj);
@@ -357,15 +360,13 @@ static void test_section_attrs(void) {
              "section .bss(progbits)\nresb 4\n"
              "section .data(nobits, exec)\n",
              &obj2);
-    CHECK_I64(obj2.secs[0].flags,
-              ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR | ELF64_SHF_WRITE);
+    CHECK_I64(obj2.secs[0].flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR | ELF64_SHF_WRITE);
     CHECK_I64(obj2.secs[0].align, 16);
     CHECK(obj2.secs[1].type == LANG_SEC_PROGBITS);
     CHECK_I64(obj2.secs[1].bytes.len, 4); /* progbits：resb 写零 */
     CHECK_I64(obj2.secs[1].bytes.data[0], 0);
     CHECK(obj2.secs[2].type == LANG_SEC_NOBITS);
-    CHECK_I64(obj2.secs[2].flags,
-              ELF64_SHF_ALLOC | ELF64_SHF_WRITE | ELF64_SHF_EXECINSTR);
+    CHECK_I64(obj2.secs[2].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE | ELF64_SHF_EXECINSTR);
 
     /* 节内 align 计入 sh_addralign */
     LangObj obj3;
@@ -396,8 +397,7 @@ static void test_section_attrs(void) {
 
     /* 属性只在首次出现时声明；重开不带属性 = 纯切换 */
     LangObj obj5;
-    elf64_ok("section .text\ndb 1\nsection .data\ndb 2\nsection .text\ndb 3\n",
-             &obj5);
+    elf64_ok("section .text\ndb 1\nsection .data\ndb 2\nsection .text\ndb 3\n", &obj5);
     CHECK_I64(obj5.n_secs, 2);
     CHECK_I64(obj5.secs[0].bytes.len, 2);
     lang_obj_free(&obj);
@@ -457,10 +457,14 @@ static bool asm_obj_dialect(const char *src, SecDialect d, LangAsmFormat fmt, La
 
 static char g_last_diag_code[16];
 
-static void code_capture_sink(void *user, int level, const char *code,
-                              const char *file, int line, int col,
-                              const char *message) {
-    (void)user; (void)level; (void)file; (void)line; (void)col; (void)message;
+static void code_capture_sink(void *user, int level, const char *code, const char *file, int line,
+                              int col, const char *message) {
+    (void)user;
+    (void)level;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)message;
     if (code && *code) {
         snprintf(g_last_diag_code, sizeof g_last_diag_code, "%s", code);
     }
@@ -468,8 +472,8 @@ static void code_capture_sink(void *user, int level, const char *code,
 
 static void expect_section_name_error(const char *src, SecDialect d, LangAsmFormat fmt,
                                       const char *expected_code) {
-    Diag   capture;
-    Diag  *prev;
+    Diag capture;
+    Diag *prev;
     LangObj obj;
 
     memset(&capture, 0, sizeof capture);
@@ -484,15 +488,14 @@ static void expect_section_name_error(const char *src, SecDialect d, LangAsmForm
 }
 
 static void test_section_dotted_names(void) {
-    static const char *const src =
-        "section .text.boot(exec, alloc, align=16)\n"
-        "nop\n"
-        "section .data.init(write, alloc)\n"
-        "db 1\n"
-        "section .bss.boot(nobits, write, alloc)\n"
-        "resb 8\n"
-        "section .rodata.str1.1\n"
-        "db 2\n";
+    static const char *const src = "section .text.boot(exec, alloc, align=16)\n"
+                                   "nop\n"
+                                   "section .data.init(write, alloc)\n"
+                                   "db 1\n"
+                                   "section .bss.boot(nobits, write, alloc)\n"
+                                   "resb 8\n"
+                                   "section .rodata.str1.1\n"
+                                   "db 2\n";
 
     /* tatum + elf64 */
     LangObj obj;
@@ -546,21 +549,21 @@ static void test_section_dotted_names(void) {
     lang_obj_free(&obj);
 
     /* nasm + elf64（既有行为不变） */
-    CHECK(asm_obj_dialect("section .text.boot(exec, alloc, align=16)\nnop\n",
-                          SEC_DIALECT_NASM, LANG_FMT_ELF64, &obj));
+    CHECK(asm_obj_dialect("section .text.boot(exec, alloc, align=16)\nnop\n", SEC_DIALECT_NASM,
+                          LANG_FMT_ELF64, &obj));
     CHECK_I64(obj.n_secs, 1);
     CHECK_STR(obj.secs[0].name, ".text.boot");
     CHECK_I64(obj.secs[0].align, 16);
     lang_obj_free(&obj);
 
     /* 无前导点 / 更多层级 / 点后数字段 */
-    CHECK(asm_obj_dialect("section text.boot_2.entry.1(exec)\nnop\n",
-                          SEC_DIALECT_TATUM, LANG_FMT_ELF64, &obj));
+    CHECK(asm_obj_dialect("section text.boot_2.entry.1(exec)\nnop\n", SEC_DIALECT_TATUM,
+                          LANG_FMT_ELF64, &obj));
     CHECK_I64(obj.n_secs, 1);
     CHECK_STR(obj.secs[0].name, "text.boot_2.entry.1");
     lang_obj_free(&obj);
-    CHECK(asm_obj_dialect("section .text.boot_2.entry.1(exec)\nnop\n",
-                          SEC_DIALECT_MASM, LANG_FMT_WIN64, &obj));
+    CHECK(asm_obj_dialect("section .text.boot_2.entry.1(exec)\nnop\n", SEC_DIALECT_MASM,
+                          LANG_FMT_WIN64, &obj));
     CHECK_I64(obj.n_secs, 1);
     CHECK_STR(obj.secs[0].name, ".text.boot_2.entry.1");
     lang_obj_free(&obj);
@@ -597,34 +600,31 @@ static void test_section_dotted_names(void) {
             }
             uint32_t chars = (uint32_t)raw[sh + 36] | ((uint32_t)raw[sh + 37] << 8) |
                              ((uint32_t)raw[sh + 38] << 16) | ((uint32_t)raw[sh + 39] << 24);
-            CHECK_I64(chars, COFF_SCN_ALIGN_16BYTES | COFF_SCN_CNT_CODE |
-                                 COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ);
+            CHECK_I64(chars, COFF_SCN_ALIGN_16BYTES | COFF_SCN_CNT_CODE | COFF_SCN_MEM_EXECUTE |
+                                 COFF_SCN_MEM_READ);
         }
         sbuf_free(&out);
     }
     lang_obj_free(&obj);
 
     /* 既有单点前缀 / 无点节名完全兼容 */
-    CHECK(asm_obj_dialect("section .boot_text(exec)\nnop\nsection code\nnop\n",
-                          SEC_DIALECT_TATUM, LANG_FMT_ELF64, &obj));
+    CHECK(asm_obj_dialect("section .boot_text(exec)\nnop\nsection code\nnop\n", SEC_DIALECT_TATUM,
+                          LANG_FMT_ELF64, &obj));
     CHECK_I64(obj.n_secs, 2);
     CHECK_STR(obj.secs[0].name, ".boot_text");
     CHECK_STR(obj.secs[1].name, "code");
     lang_obj_free(&obj);
 
     /* 非法形态 */
-    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_TATUM,
-                              LANG_FMT_ELF64, "AS295");
-    expect_section_name_error("section .text.\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64,
+    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64,
                               "AS295");
-    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_MASM,
-                              LANG_FMT_WIN64, "AS295");
-    expect_section_name_error("section .text.\n", SEC_DIALECT_MASM, LANG_FMT_WIN64,
+    expect_section_name_error("section .text.\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64, "AS295");
+    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_MASM, LANG_FMT_WIN64,
                               "AS295");
-    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_NASM,
-                              LANG_FMT_ELF64, "AS295");
-    expect_section_name_error("section .text.\n", SEC_DIALECT_NASM, LANG_FMT_ELF64,
+    expect_section_name_error("section .text.\n", SEC_DIALECT_MASM, LANG_FMT_WIN64, "AS295");
+    expect_section_name_error("section .text..boot(exec)\n", SEC_DIALECT_NASM, LANG_FMT_ELF64,
                               "AS295");
+    expect_section_name_error("section .text.\n", SEC_DIALECT_NASM, LANG_FMT_ELF64, "AS295");
     /* 缺名沿用 AS149；合法名之后的额外记号沿用 AS153 */
     expect_section_name_error("section .\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64, "AS149");
     expect_section_name_error("section 123\n", SEC_DIALECT_TATUM, LANG_FMT_ELF64, "AS149");
@@ -638,7 +638,7 @@ static void test_section_dotted_names(void) {
  * resb/db 与旧行为一致地写出字节。 */
 static void test_section_bin_mode_unchanged(void) {
     LangObj obj;
-    bool    ok = asm_obj("section .bss\nresb 4\n", &obj);
+    bool ok = asm_obj("section .bss\nresb 4\n", &obj);
     CHECK(ok);
     CHECK_I64(obj.n_secs, 1);
     CHECK(obj.secs[0].type == LANG_SEC_PROGBITS);
@@ -656,12 +656,9 @@ static void test_section_bin_mode_unchanged(void) {
 
 /* ---------- ELF64 writer ---------- */
 
-static uint16_t rd_u16(const unsigned char *p) {
-    return (uint16_t)(p[0] | (p[1] << 8));
-}
+static uint16_t rd_u16(const unsigned char *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t rd_u32(const unsigned char *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
-           ((uint32_t)p[3] << 24);
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 static uint64_t rd_u64(const unsigned char *p) {
     uint64_t v = 0;
@@ -704,14 +701,14 @@ static void test_elf64_writer_minimal(void) {
     CHECK_I64(p[6], 1); /* EV_CURRENT */
     CHECK_I64(rd_u16(p + 16), ELF64_ET_REL);
     CHECK_I64(rd_u16(p + 18), ELF64_EM_X86_64);
-    CHECK_I64(rd_u64(p + 24), 0); /* e_entry */
-    CHECK_I64(rd_u64(p + 32), 0); /* e_phoff */
+    CHECK_I64(rd_u64(p + 24), 0);   /* e_entry */
+    CHECK_I64(rd_u64(p + 32), 0);   /* e_phoff */
     CHECK_I64(rd_u64(p + 40), 160); /* e_shoff：64+1=65 → symtab@72+48=120
                                      * → strtab 7B → shstrtab 33B → 160 */
-    CHECK_I64(rd_u16(p + 52), 64); /* e_ehsize */
-    CHECK_I64(rd_u16(p + 58), 64); /* e_shentsize */
-    CHECK_I64(rd_u16(p + 60), 5); /* e_shnum */
-    CHECK_I64(rd_u16(p + 62), 4); /* e_shstrndx */
+    CHECK_I64(rd_u16(p + 52), 64);  /* e_ehsize */
+    CHECK_I64(rd_u16(p + 58), 64);  /* e_shentsize */
+    CHECK_I64(rd_u16(p + 60), 5);   /* e_shnum */
+    CHECK_I64(rd_u16(p + 62), 4);   /* e_shstrndx */
 
     Elf64Shdr h1 = read_shdr(p, 160, 1); /* .text */
     CHECK_I64(h1.sh_type, ELF64_SHT_PROGBITS);
@@ -726,13 +723,13 @@ static void test_elf64_writer_minimal(void) {
     CHECK_I64(h2.sh_type, ELF64_SHT_SYMTAB);
     CHECK_I64(h2.sh_offset, 72);
     CHECK_I64(h2.sh_size, 48); /* 2 项 */
-    CHECK_I64(h2.sh_link, 3); /* strtab */
-    CHECK_I64(h2.sh_info, 2); /* 无 GLOBAL：= n_syms */
+    CHECK_I64(h2.sh_link, 3);  /* strtab */
+    CHECK_I64(h2.sh_info, 2);  /* 无 GLOBAL：= n_syms */
     CHECK_I64(h2.sh_entsize, 24);
     /* 符号 [1] = .text 节符号 */
     const unsigned char *sym1 = p + 72 + 24;
-    CHECK_I64(rd_u32(sym1), 1); /* st_name：strtab 中 ".text" */
-    CHECK_I64(sym1[4], 3); /* STB_LOCAL|STT_SECTION */
+    CHECK_I64(rd_u32(sym1), 1);     /* st_name：strtab 中 ".text" */
+    CHECK_I64(sym1[4], 3);          /* STB_LOCAL|STT_SECTION */
     CHECK_I64(rd_u16(sym1 + 6), 1); /* st_shndx */
     CHECK_I64(rd_u64(sym1 + 8), 0); /* st_value */
 
@@ -776,21 +773,21 @@ static void test_elf64_writer_handbuilt_golden(void) {
     CHECK_I64(out.len, 608);
     const unsigned char *p = (const unsigned char *)out.data;
     CHECK_I64(rd_u64(p + 40), 224); /* e_shoff */
-    CHECK_I64(rd_u16(p + 60), 6); /* e_shnum */
-    CHECK_I64(rd_u16(p + 62), 5); /* e_shstrndx */
+    CHECK_I64(rd_u16(p + 60), 6);   /* e_shnum */
+    CHECK_I64(rd_u16(p + 62), 5);   /* e_shstrndx */
 
     Elf64Shdr hr = read_shdr(p, 224, 2); /* .rela.text */
     CHECK_I64(hr.sh_type, ELF64_SHT_RELA);
     CHECK_I64(hr.sh_offset, 72);
     CHECK_I64(hr.sh_size, 24);
-    CHECK_I64(hr.sh_link, 3); /* symtab */
-    CHECK_I64(hr.sh_info, 1); /* 目标节 .text */
+    CHECK_I64(hr.sh_link, 3);     /* symtab */
+    CHECK_I64(hr.sh_info, 1);     /* 目标节 .text */
     CHECK_I64(rd_u64(p + 72), 0); /* r_offset */
     CHECK_I64(rd_u64(p + 80), ((uint64_t)2 << 32) | LANG_R_X86_64_64);
     CHECK_I64((int64_t)rd_u64(p + 88), 0); /* r_addend */
 
     Elf64Shdr hs = read_shdr(p, 224, 3); /* .symtab */
-    CHECK_I64(hs.sh_info, 2); /* 首个 GLOBAL 下标（NULL=0、节符号=1、foo=2） */
+    CHECK_I64(hs.sh_info, 2);            /* 首个 GLOBAL 下标（NULL=0、节符号=1、foo=2） */
     /* foo：strtab "\0.text\0foo\0" 中偏移 7，GLOBAL|NOTYPE，shndx=1 */
     const unsigned char *sym2 = p + hs.sh_offset + 2 * 24;
     CHECK_I64(rd_u32(sym2), 7);
@@ -996,8 +993,7 @@ static void test_mem_prefix_reloc(void) {
     CHECK_I64(obj.secs[0].n_relocs, 2);
     const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
     /* F0 48 FF 04 25 + disp32：disp 字段从节内偏移 5 开始 */
-    CHECK(b[0] == 0xF0 && b[1] == 0x48 && b[2] == 0xFF && b[3] == 0x04 &&
-          b[4] == 0x25);
+    CHECK(b[0] == 0xF0 && b[1] == 0x48 && b[2] == 0xFF && b[3] == 0x04 && b[4] == 0x25);
     CHECK_I64(obj.secs[0].relocs[0].offset, 5);
     CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_32S);
     /* 第二句：F0 48 FF 05 + disp32，disp 字段在 9+1+3 = 13 */
@@ -1111,8 +1107,8 @@ static void test_imm_reloc_errors(void) {
     elf64_fail("extern e\npush e\n");
     elf64_fail("extern e\ncmp rax, e\n");
     elf64_fail("extern e\nmov [qword 0], e\n");
-    elf64_fail("extern e\nint e\n");          /* imm8 */
-    elf64_fail("extern e\nadd rax, byte e\n"); /* imm8 */
+    elf64_fail("extern e\nint e\n");                   /* imm8 */
+    elf64_fail("extern e\nadd rax, byte e\n");         /* imm8 */
     elf64_fail("extern e\nmov rax, strict dword e\n"); /* strict + 符号 */
     /* 内存目的操作数不适用 mov r64 覆写，仍属 D7 报错 */
     elf64_fail("extern e\nmov qword [0], e\n");
@@ -1178,9 +1174,8 @@ static void test_win64_writer_minimal(void) {
     CHECK_I64(rd_u32(p + 40), 60); /* PointerToRawData */
     CHECK_I64(rd_u32(p + 44), 0);  /* PointerToRelocations */
     CHECK_I64(rd_u16(p + 52), 0);  /* NumberOfRelocations */
-    CHECK_I64(rd_u32(p + 56),
-              COFF_SCN_CNT_CODE | COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ |
-                  COFF_SCN_ALIGN_16BYTES);
+    CHECK_I64(rd_u32(p + 56), COFF_SCN_CNT_CODE | COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ |
+                                  COFF_SCN_ALIGN_16BYTES);
     CHECK_I64(p[60], 0x90);
 
     /* 符号表：.text STATIC + 1 个 aux 节定义（无空首符号） */
@@ -1192,7 +1187,7 @@ static void test_win64_writer_minimal(void) {
     CHECK_I64(s1[16], COFF_SYM_CLASS_STATIC);
     CHECK_I64(s1[17], 1); /* NumberOfAuxSymbols */
     const unsigned char *aux = s1 + COFF_SYM_LEN;
-    CHECK_I64(rd_u32(aux), 1);    /* Length = 节字节数 */
+    CHECK_I64(rd_u32(aux), 1);     /* Length = 节字节数 */
     CHECK_I64(rd_u16(aux + 4), 0); /* RelocCount */
 
     /* 字符串表：只有 4 字节长度前缀 */
@@ -1214,8 +1209,7 @@ static void test_win64_full_chain(void) {
              "    mov eax, [abs g]\n"
              "    ret\n",
              &obj);
-    static const unsigned char want[] = {0xE8, 0, 0, 0, 0, 0x8B, 0x04,
-                                         0x25, 0, 0, 0, 0, 0xC3};
+    static const unsigned char want[] = {0xE8, 0, 0, 0, 0, 0x8B, 0x04, 0x25, 0, 0, 0, 0, 0xC3};
     CHECK_I64(obj.secs[0].bytes.len, (int64_t)sizeof want);
     CHECK(memcmp(obj.secs[0].bytes.data, want, sizeof want) == 0);
     CHECK_I64(obj.secs[0].n_relocs, 2);
@@ -1355,9 +1349,9 @@ static void test_macho64_writer_minimal(void) {
     CHECK_I64(rd_u64(p + 72), 192); /* fileoff = align_up(32 + 152, 16) */
     CHECK_I64(rd_u64(p + 80), 1);   /* filesize = 193 - 192 */
     macho_segment_invariants(p, true);
-    CHECK_I64(rd_u32(p + 88), 7);   /* maxprot */
-    CHECK_I64(rd_u32(p + 92), 7);   /* initprot */
-    CHECK_I64(rd_u32(p + 96), 1);   /* nsects */
+    CHECK_I64(rd_u32(p + 88), 7); /* maxprot */
+    CHECK_I64(rd_u32(p + 92), 7); /* initprot */
+    CHECK_I64(rd_u32(p + 96), 1); /* nsects */
 
     /* 节头 __text/__TEXT：.text 的默认对齐 16 → offset 上抬到 192 */
     const unsigned char *sh = p + 104;
@@ -1370,8 +1364,7 @@ static void test_macho64_writer_minimal(void) {
     CHECK_I64(rd_u32(sh + 56), 0);   /* reloff（无重定位） */
     CHECK_I64(rd_u32(sh + 60), 0);   /* nreloc */
     CHECK_I64(rd_u32(sh + 64),
-              (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
-                         MACHO_S_ATTR_SOME_INSTRUCTIONS));
+              (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS | MACHO_S_ATTR_SOME_INSTRUCTIONS));
 
     /* 对齐填充为 0，节字节在 192 */
     for (size_t k = 184; k < 192; k++) {
@@ -1415,9 +1408,9 @@ static void test_macho64_full_chain(void) {
     const unsigned char *p = (const unsigned char *)out.data;
 
     /* 三节：__text/__TEXT、__data/__DATA、__bss/__DATA */
-    CHECK_I64(rd_u32(p + 16), 2);          /* ncmds */
-    CHECK_I64(rd_u32(p + 20), 336);        /* sizeofcmds = 72+80*3+24 */
-    CHECK_I64(rd_u32(p + 96), 3);          /* nsects */
+    CHECK_I64(rd_u32(p + 16), 2);   /* ncmds */
+    CHECK_I64(rd_u32(p + 20), 336); /* sizeofcmds = 72+80*3+24 */
+    CHECK_I64(rd_u32(p + 96), 3);   /* nsects */
     const unsigned char *s0 = p + 104;
     const unsigned char *s1 = s0 + MACHO_SECTION_LEN;
     const unsigned char *s2 = s1 + MACHO_SECTION_LEN;
@@ -1429,10 +1422,8 @@ static void test_macho64_full_chain(void) {
     CHECK_I64(rd_u32(s2 + 64) & 0xFF, MACHO_S_ZEROFILL);
     CHECK_I64(rd_u32(s2 + 48), 0);
     /* 有重定位的节打上 LOC/EXT_RELOC */
-    CHECK_I64(rd_u32(s0 + 64) & MACHO_S_ATTR_LOC_RELOC,
-              MACHO_S_ATTR_LOC_RELOC);
-    CHECK_I64(rd_u32(s1 + 64) & MACHO_S_ATTR_EXT_RELOC,
-              MACHO_S_ATTR_EXT_RELOC);
+    CHECK_I64(rd_u32(s0 + 64) & MACHO_S_ATTR_LOC_RELOC, MACHO_S_ATTR_LOC_RELOC);
+    CHECK_I64(rd_u32(s1 + 64) & MACHO_S_ATTR_EXT_RELOC, MACHO_S_ATTR_EXT_RELOC);
     /* 节地址按各自对齐上抬：__text 16 字节 → __data/__bss 落在 0x10/0x20 */
     CHECK_I64(rd_u64(s0 + 32), 0);
     CHECK_I64(rd_u64(s1 + 32), 0x10);
@@ -1448,14 +1439,14 @@ static void test_macho64_full_chain(void) {
     uint32_t off1 = rd_u32(p + reloff + 8);
     uint32_t inf1 = rd_u32(p + reloff + 12);
     CHECK_I64(off0, 1);
-    CHECK_I64(off1, 7); /* 按 addr 升序（ADR-0047 D4） */
+    CHECK_I64(off1, 7);             /* 按 addr 升序（ADR-0047 D4） */
     CHECK_I64((inf0 >> 24) & 1, 1); /* pcrel */
     CHECK_I64((inf0 >> 25) & 3, MACHO_RELOC_LEN_4);
     CHECK_I64((inf0 >> 27) & 1, 1); /* extern */
     CHECK_I64((inf0 >> 28) & 0xF, MACHO_X86_64_RELOC_BRANCH);
     CHECK_I64((inf1 >> 28) & 0xF, MACHO_X86_64_RELOC_SIGNED);
     const uint32_t dqrel = rd_u32(s1 + 56);
-    uint32_t       dinf = rd_u32(p + dqrel + 4);
+    uint32_t dinf = rd_u32(p + dqrel + 4);
     CHECK_I64((dinf >> 25) & 3, MACHO_RELOC_LEN_8);
     CHECK_I64((dinf >> 27) & 1, 1);
     CHECK_I64((dinf >> 28) & 0xF, MACHO_X86_64_RELOC_UNSIGNED);
@@ -1474,7 +1465,7 @@ static void test_macho64_full_chain(void) {
     const unsigned char *n1 = n0 + MACHO_NLIST_LEN;
     CHECK_I64(rd_u32(n0), 1); /* strx -> "f" */
     CHECK_I64(n0[4], MACHO_N_SECT | MACHO_N_EXT);
-    CHECK_I64(n0[5], 1); /* 节号 1 */
+    CHECK_I64(n0[5], 1);      /* 节号 1 */
     CHECK_I64(rd_u32(n1), 3); /* strx -> "g" */
     CHECK_I64(n1[4], MACHO_N_UNDF | MACHO_N_EXT);
     CHECK_I64(n1[5], 0);
@@ -1618,7 +1609,7 @@ static void test_symbol_type(void) {
     sbuf_init(&out);
     CHECK(lang_obj_write_elf64(&obj, &out));
     const unsigned char *b = (const unsigned char *)out.data;
-    Elf64Ehdr            eh;
+    Elf64Ehdr eh;
     memcpy(&eh, b, sizeof eh);
     /* 直接用单元测试已读的字段：符号表偏移从节头取 */
     size_t sym_off = 0, sym_entsize = 0, sym_count = 0;
@@ -1667,10 +1658,10 @@ static void test_symbol_type(void) {
     CoffFileHeader ch;
     memcpy(&ch, b, sizeof ch);
     uint16_t type_add = 0, type_counter = 0;
-    size_t   at = ch.PointerToSymbolTable;
+    size_t at = ch.PointerToSymbolTable;
     for (uint32_t i = 0; i < ch.NumberOfSymbols; i++) {
         const unsigned char *rec = b + at + (size_t)i * COFF_SYM_LEN;
-        unsigned             naux = rec[17];
+        unsigned naux = rec[17];
         if (memcmp(rec, "add\0\0\0\0\0", 8) == 0) {
             type_add = rd_u16(rec + 14);
         } else if (memcmp(rec, "counter\0", 8) == 0) {
@@ -1703,8 +1694,7 @@ static void test_symbol_type(void) {
 
     /* 重复声明同值幂等 */
     LangObj iobj;
-    elf64_ok("type f function\ntype f function\nsection .text\nf: ret\n",
-             &iobj);
+    elf64_ok("type f function\ntype f function\nsection .text\nf: ret\n", &iobj);
     CHECK_I64(find_sym(&iobj, "f")->sym_type, LANG_SYM_FUNC);
     lang_obj_free(&iobj);
 }
@@ -1723,7 +1713,7 @@ static void test_symbol_type_errors(void) {
     win64_fail("type f thing\nsection .text\nf: ret\n");
     /* flat binary 下不允许（与 global/extern 同口径） */
     LangObj obj;
-    bool    ok = asm_obj("type f function\nsection .text\nf: ret\n", &obj);
+    bool ok = asm_obj("type f function\nsection .text\nf: ret\n", &obj);
     CHECK(!ok);
     lang_obj_free(&obj);
 }
@@ -1815,7 +1805,7 @@ static int sh32_find(const unsigned char *p, const char *name) {
     uint32_t shstrndx = rd_u16(p + 50);
     uint32_t str_off = rd_u32(p + shoff + shstrndx * ELF32_SHDR_LEN + 16);
     for (uint32_t i = 0; i < shnum; i++) {
-        uint32_t    base = shoff + i * ELF32_SHDR_LEN;
+        uint32_t base = shoff + i * ELF32_SHDR_LEN;
         const char *nm = (const char *)p + str_off + rd_u32(p + base);
         if (strcmp(nm, name) == 0) {
             return (int)i;
@@ -1851,8 +1841,8 @@ static void test_elf32_writer_minimal(void) {
     CHECK_I64(rd_u32(p + 24), 0);  /* e_entry */
     CHECK_I64(rd_u16(p + 40), 52); /* e_ehsize */
     CHECK_I64(rd_u16(p + 46), 40); /* e_shentsize */
-    CHECK_I64(rd_u16(p + 48), 5); /* NULL/.text/.symtab/.strtab/.shstrtab */
-    CHECK_I64(rd_u16(p + 50), 4); /* e_shstrndx */
+    CHECK_I64(rd_u16(p + 48), 5);  /* NULL/.text/.symtab/.strtab/.shstrtab */
+    CHECK_I64(rd_u16(p + 50), 4);  /* e_shstrndx */
     CHECK_I64(out.len, 340);
 
     /* .text：PROGBITS|ALLOC|EXECINSTR，offset 64（52 上抬到 16），size 1 */
@@ -1972,7 +1962,7 @@ static void test_win32_relocs(void) {
 
     /* 两条重定位：REL32(0x14) 与 DIR32(0x6) */
     const unsigned char *sh = p + COFF_FILE_HEADER_LEN;
-    uint32_t             relptr = rd_u32(sh + 24);
+    uint32_t relptr = rd_u32(sh + 24);
     CHECK_I64(rd_u16(sh + 32), 2);
     CHECK_I64(rd_u32(p + relptr), 1);
     CHECK_I64(rd_u16(p + relptr + 8), COFF_REL_I386_REL32);
@@ -1980,11 +1970,11 @@ static void test_win32_relocs(void) {
     CHECK_I64(rd_u16(p + relptr + COFF_RELOC_LEN + 8), COFF_REL_I386_DIR32);
 
     /* 目标符号是 extern g */
-    size_t   symptr = rd_u32(p + 8);
+    size_t symptr = rd_u32(p + 8);
     uint32_t nsyms = rd_u32(p + 12);
     CHECK(nsyms > 0);
     size_t i = 0;
-    bool   found = false;
+    bool found = false;
     while (i < nsyms) {
         const unsigned char *rec = p + symptr + i * COFF_SYM_LEN;
         if (memcmp(rec, "g\0", 2) == 0) {
@@ -2023,10 +2013,10 @@ static void test_macho32_writer_minimal(void) {
     CHECK_I64(rd_u32(p + 60), 160); /* fileoff = align_up(28 + 124, 16) */
     CHECK_I64(rd_u32(p + 64), 1);   /* filesize = 161 - 160 */
     macho_segment_invariants(p, false);
-    CHECK_I64(rd_u32(p + 68), 7);   /* maxprot */
-    CHECK_I64(rd_u32(p + 72), 7);   /* initprot */
-    CHECK_I64(rd_u32(p + 76), 1);   /* nsects */
-    CHECK_I64(rd_u32(p + 80), 0);   /* flags */
+    CHECK_I64(rd_u32(p + 68), 7); /* maxprot */
+    CHECK_I64(rd_u32(p + 72), 7); /* initprot */
+    CHECK_I64(rd_u32(p + 76), 1); /* nsects */
+    CHECK_I64(rd_u32(p + 80), 0); /* flags */
 
     const unsigned char *s = p + 84;
     CHECK(memcmp(s, "__text", 6) == 0);
@@ -2038,8 +2028,7 @@ static void test_macho32_writer_minimal(void) {
     CHECK_I64(rd_u32(s + 48), 0);   /* reloff */
     CHECK_I64(rd_u32(s + 52), 0);   /* nreloc */
     CHECK_I64(rd_u32(s + 56),
-              (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
-                         MACHO_S_ATTR_SOME_INSTRUCTIONS));
+              (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS | MACHO_S_ATTR_SOME_INSTRUCTIONS));
     CHECK_I64(p[160], 0x90);
 
     sbuf_free(&out);
@@ -2082,10 +2071,10 @@ static void test_macho32_full_chain(void) {
     uint32_t nreloc = rd_u32(s0 + 52);
     CHECK_I64(nreloc, 1);
     uint32_t info = rd_u32(p + reloff + 4);
-    CHECK_I64(info & 0xFFFFFF, 1);        /* 目标符号 g 的下标 */
-    CHECK_I64((info >> 24) & 1, 1);       /* pcrel */
-    CHECK_I64((info >> 25) & 3, 2);       /* length = 4 字节 */
-    CHECK_I64((info >> 27) & 1, 1);       /* extern */
+    CHECK_I64(info & 0xFFFFFF, 1);  /* 目标符号 g 的下标 */
+    CHECK_I64((info >> 24) & 1, 1); /* pcrel */
+    CHECK_I64((info >> 25) & 3, 2); /* length = 4 字节 */
+    CHECK_I64((info >> 27) & 1, 1); /* extern */
     CHECK_I64((info >> 28) & 0xF, MACHO_GENERIC_RELOC_VANILLA);
 
     uint32_t dreloff = rd_u32(s1 + 48);
@@ -2099,9 +2088,8 @@ static void test_macho32_full_chain(void) {
     uint32_t symoff = rd_u32(st + 8);
     uint32_t nsyms = rd_u32(st + 12);
     CHECK_I64(nsyms, 2);
-    CHECK_I64(p[symoff + 4], MACHO_N_SECT | MACHO_N_EXT); /* f */
-    CHECK_I64(p[symoff + MACHO_NLIST_LEN_32 + 4],
-              MACHO_N_UNDF | MACHO_N_EXT); /* g */
+    CHECK_I64(p[symoff + 4], MACHO_N_SECT | MACHO_N_EXT);                      /* f */
+    CHECK_I64(p[symoff + MACHO_NLIST_LEN_32 + 4], MACHO_N_UNDF | MACHO_N_EXT); /* g */
 
     sbuf_free(&out);
     lang_obj_free(&obj);
@@ -2175,8 +2163,8 @@ static void test_coff_comdat_writer(void) {
     };
     for (size_t i = 0; i < sizeof sels / sizeof sels[0]; i++) {
         char src[160];
-        snprintf(src, sizeof src,
-                 "global f\nsection .text(exec, comdat=%s, leader=f)\nf: ret\n", sels[i].name);
+        snprintf(src, sizeof src, "global f\nsection .text(exec, comdat=%s, leader=f)\nf: ret\n",
+                 sels[i].name);
         win64_ok(src, &obj);
         CHECK_I64(obj.n_secs, 1);
         CHECK_I64(obj.secs[0].comdat_sel, sels[i].sel);
@@ -2186,13 +2174,13 @@ static void test_coff_comdat_writer(void) {
         const unsigned char *p = (const unsigned char *)out.data;
         CHECK_I64(rd_u32(p + 56) & COFF_SCN_LNK_COMDAT, COFF_SCN_LNK_COMDAT);
         const unsigned char *aux = coff_sec_aux(p, obj.n_secs, 0);
-        CHECK_I64(rd_u16(aux + 12), 0);          /* Number：仅 assoc 用 */
-        CHECK_I64(aux[14], sels[i].sel);          /* Selection */
+        CHECK_I64(rd_u16(aux + 12), 0);  /* Number：仅 assoc 用 */
+        CHECK_I64(aux[14], sels[i].sel); /* Selection */
         /* leader 是普通 EXTERNAL 符号（无合成符号、aux 数量不变）。 */
-        CHECK_I64(rd_u32(p + 12), 3);             /* .text+aux、f 共 3 条 */
+        CHECK_I64(rd_u32(p + 12), 3); /* .text+aux、f 共 3 条 */
         const unsigned char *fs = p + rd_u32(p + 8) + 2 * COFF_SYM_LEN;
         CHECK(coff_sym_name_is(fs, "f"));
-        CHECK_I64(rd_u16(fs + 12), 1);            /* SectionNumber */
+        CHECK_I64(rd_u16(fs + 12), 1); /* SectionNumber */
         CHECK_I64(fs[16], COFF_SYM_CLASS_EXTERNAL);
         CHECK_I64(fs[17], 0);
         sbuf_free(&out);
@@ -2268,15 +2256,14 @@ static void test_coff_comdat_errors(void) {
 
     /* 语义违规 → AS300。 */
     /* 未知选择值。 */
-    expect_section_name_error(
-        "global f\nsection .text(comdat=nope, leader=f)\nf: ret\n", SEC_DIALECT_TATUM,
-        LANG_FMT_WIN64, "AS300");
-    /* 缺 leader。 */
-    expect_section_name_error("section .text(comdat=any)\nret\n", SEC_DIALECT_TATUM,
-                              LANG_FMT_WIN64, "AS300");
-    /* leader 未定义。 */
-    expect_section_name_error("section .text(comdat=any, leader=nosuch)\nret\n",
+    expect_section_name_error("global f\nsection .text(comdat=nope, leader=f)\nf: ret\n",
                               SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    /* 缺 leader。 */
+    expect_section_name_error("section .text(comdat=any)\nret\n", SEC_DIALECT_TATUM, LANG_FMT_WIN64,
+                              "AS300");
+    /* leader 未定义。 */
+    expect_section_name_error("section .text(comdat=any, leader=nosuch)\nret\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_WIN64, "AS300");
     /* leader 不是 global：COFF 里只会写成 STATIC，链接器认不出 COMDAT key。 */
     expect_section_name_error("section .text(comdat=any, leader=f)\nf: ret\n", SEC_DIALECT_TATUM,
                               LANG_FMT_WIN64, "AS300");
@@ -2287,25 +2274,99 @@ static void test_coff_comdat_errors(void) {
     /* assoc 缺目标 / 与 leader 混用 / 目标不存在 / 自指 / 目标非 COMDAT。 */
     expect_section_name_error("section .text(comdat=assoc)\nnop\n", SEC_DIALECT_TATUM,
                               LANG_FMT_WIN64, "AS300");
-    expect_section_name_error(
-        "global f\nsection .text(comdat=any, leader=f, assoc=.data)\nf: ret\n"
-        "section .data\ndb 1\n",
-        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
-    expect_section_name_error("section .text(comdat=assoc, assoc=.nope)\nnop\n",
+    expect_section_name_error("global f\nsection .text(comdat=any, leader=f, assoc=.data)\nf: ret\n"
+                              "section .data\ndb 1\n",
                               SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
-    expect_section_name_error("section .text(comdat=assoc, assoc=.text)\nnop\n",
-                              SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+    expect_section_name_error("section .text(comdat=assoc, assoc=.nope)\nnop\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_WIN64, "AS300");
+    expect_section_name_error("section .text(comdat=assoc, assoc=.text)\nnop\n", SEC_DIALECT_TATUM,
+                              LANG_FMT_WIN64, "AS300");
     expect_section_name_error(
-        "section .data\ndb 1\nsection .text(comdat=assoc, assoc=.data)\nnop\n",
-        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
+        "section .data\ndb 1\nsection .text(comdat=assoc, assoc=.data)\nnop\n", SEC_DIALECT_TATUM,
+        LANG_FMT_WIN64, "AS300");
     /* 关联目标自身也是 associative：不允许链式关联。 */
     expect_section_name_error(
         "section .a(comdat=assoc, assoc=.b)\nnop\nsection .b(comdat=assoc, assoc=.a)\nnop\n",
         SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS300");
     /* 重复属性沿用 AS148。 */
     expect_section_name_error(
-        "global f\nsection .text(comdat=any, comdat=nodup, leader=f)\nf: ret\n",
-        SEC_DIALECT_TATUM, LANG_FMT_WIN64, "AS148");
+        "global f\nsection .text(comdat=any, comdat=nodup, leader=f)\nf: ret\n", SEC_DIALECT_TATUM,
+        LANG_FMT_WIN64, "AS148");
+}
+
+/* TC-516 / BUG-089: MASM data directives in win64 COFF (.const/.data) must emit
+ * ADDR64 relocations for QWORD <sym>, QWORD OFFSET <sym>, and dq <sym>. */
+static void test_masm_win64_data_relocs(void) {
+    static const char *const cases[] = {
+        ".code\n"
+        "matum_fn_a PROC\nret\nmatum_fn_a ENDP\n"
+        "matum_fn_b PROC\nret\nmatum_fn_b ENDP\n"
+        ".const\n"
+        "PUBLIC __vtbl\n__vtbl:\n"
+        "QWORD matum_fn_a\n"
+        "QWORD matum_fn_b\n"
+        "END\n",
+        ".code\n"
+        "matum_fn_a PROC\nret\nmatum_fn_a ENDP\n"
+        "matum_fn_b PROC\nret\nmatum_fn_b ENDP\n"
+        ".data\n"
+        "PUBLIC __vtbl\n__vtbl:\n"
+        "QWORD matum_fn_a\n"
+        "QWORD matum_fn_b\n"
+        "END\n",
+        ".code\n"
+        "matum_fn_a PROC\nret\nmatum_fn_a ENDP\n"
+        "matum_fn_b PROC\nret\nmatum_fn_b ENDP\n"
+        ".const\n"
+        "PUBLIC __vtbl\n__vtbl:\n"
+        "QWORD OFFSET matum_fn_a\n"
+        "QWORD OFFSET matum_fn_b\n"
+        "END\n",
+        ".code\n"
+        "matum_fn_a PROC\nret\nmatum_fn_a ENDP\n"
+        "matum_fn_b PROC\nret\nmatum_fn_b ENDP\n"
+        ".const\n"
+        "PUBLIC __vtbl\n__vtbl:\n"
+        "dq matum_fn_a\n"
+        "dq matum_fn_b\n"
+        "END\n",
+    };
+    static const char *const want_sec[] = {".rdata", ".data", ".rdata", ".rdata"};
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        LangObj obj;
+        CHECK(asm_obj_dialect(cases[i], SEC_DIALECT_MASM, LANG_FMT_WIN64, &obj));
+        if (obj.n_secs == 2) {
+            CHECK_STR(obj.secs[1].name, want_sec[i]);
+            CHECK_I64(obj.secs[1].bytes.len, 16);
+            CHECK_I64(obj.secs[1].n_relocs, 2);
+            if (obj.secs[1].n_relocs == 2) {
+                CHECK_I64(obj.secs[1].relocs[0].offset, 0);
+                CHECK_I64(obj.secs[1].relocs[0].type, LANG_R_X86_64_64);
+                CHECK_STR(obj.syms[obj.secs[1].relocs[0].sym].name, "matum_fn_a");
+                CHECK_I64(obj.secs[1].relocs[0].addend, 0);
+                CHECK_I64(obj.secs[1].relocs[1].offset, 8);
+                CHECK_I64(obj.secs[1].relocs[1].type, LANG_R_X86_64_64);
+                CHECK_STR(obj.syms[obj.secs[1].relocs[1].sym].name, "matum_fn_b");
+                CHECK_I64(obj.secs[1].relocs[1].addend, 0);
+            }
+            /* Verify serialized COFF section header has nrel=2 and type=0x0001. */
+            SBuf out;
+            sbuf_init(&out);
+            CHECK(lang_obj_write_win64(&obj, &out));
+            if (out.len >= 20 + 2 * 40) {
+                const uint8_t *raw = (const uint8_t *)out.data;
+                uint32_t rel_ptr = rd_u32(raw + 20 + 40 + 24);
+                uint16_t n_rel = rd_u16(raw + 20 + 40 + 32);
+                CHECK_I64(n_rel, 2);
+                if (n_rel == 2 && rel_ptr + 20 <= out.len) {
+                    CHECK_I64(rd_u16(raw + rel_ptr + 8), 0x0001);
+                    CHECK_I64(rd_u16(raw + rel_ptr + 18), 0x0001);
+                }
+            }
+            sbuf_free(&out);
+        }
+        lang_obj_free(&obj);
+    }
 }
 
 static void run_tests(void) {
@@ -2354,4 +2415,5 @@ static void run_tests(void) {
     test_symbol_type_errors();
     test_coff_comdat_writer();
     test_coff_comdat_errors();
+    test_masm_win64_data_relocs();
 }

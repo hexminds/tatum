@@ -1191,3 +1191,13 @@
 - **Root Cause**: `exec_reg_set()` (`src/exec.c:4358`) masks the existing GPR with `& 0x00FFu` instead of `& ~0xFF00ULL`.
 - **Status**: `Fixed` (2026-12-31, `TC-512`) — changed `exec_reg_set()` (`src/exec.c`) high-byte mask from `& 0x00FFu` to `& ~0xFF00ULL`, matching `reg8_set()` (`BUG-081`) and Intel SDM Vol. 1 §3.4.1.1. Verified with `register_accessors()` (TDD red 1/6391 → green 6391/6391), Debug CTest (345/345 including standalone `unit_python` rerun after transient Windows `IO004` race), and Release CTest (345/345, 2 Windows skips).
 - **Lesson**: High-byte register masks in both executor and debug helpers must preserve bits 63:16 (`~0xFF00ULL`).
+
+## BUG-089 MASM/ASM86 data directives drop relocations in object mode
+
+- **Date**: 2027-01-01
+- **Category**: Product bug (assembler data emission & expression evaluation in `src/lang_asm_directive.c`, `src/lang_asm_eval.c`).
+- **Symptom**: `tatum --syntax=masm -f win64` emits `nrel=0` for `QWORD <sym>`, `QWORD OFFSET <sym>`, and `dq <sym>` in `.const`/`.data`, writing raw section offsets (`0x00`, `0x01`, ...) instead of `IMAGE_REL_AMD64_ADDR64` (`0x0001`) relocations. Reported by `matum` via handoff `MATUM-TC0349-masm-qword-sym-reloc.md`.
+- **Trigger**: Any symbol reference inside MASM/ASM86 data directives (`db`/`dw`/`dd`/`dq`/`BYTE`/`WORD`/`DWORD`/`QWORD`) when assembling to an object format (e.g., `-f win64`).
+- **Root Cause**: Two stacked issues: (1) `asm86_data()` and `masm_item_emit()` (`src/lang_asm_directive.c`) call `asm_eval()` + `emit_value()` directly instead of `emit_data_value()`, bypassing `eval_write()` and `reloc_add()`; (2) `asm_eval_refs()` (`src/lang_asm_eval.c`) does not pass through unary `"offset"`, so `QWORD OFFSET <sym>` would fail with `AS015` once routed through `eval_write()`.
+- **Status**: `Fixed` (2027-01-01, `TC-516`) — exported `emit_data_value()` from `src/lang_asm_data.c` (declared in `src/lang_asm_internal.h`), routed `asm86_data()` and `masm_item_emit()` (`src/lang_asm_directive.c`) through it, and allowed unary `"offset"` pass-through in `asm_eval_refs()` (`src/lang_asm_eval.c`). Verified with `test_masm_win64_data_relocs()` (TDD red 8/960 → green 960/960), Debug/Release CTest (345/345 each, 2 Windows skips), and CLI repro matrix against `build/release/bin/tatum.exe`.
+- **Lesson**: Reuse `emit_data_value()` for all data-directive expression operands so object-mode relocation handling stays single-sourced across dialects.

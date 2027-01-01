@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 514 张：In Progress 1、Done 513。
+> 收录 515 张：In Progress 1、Done 514。
 
 ## By Status
 
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- | --- |
 | TC-514 | Ignore local cross-repo handoff directory .ai/inbox/* | L0 | 2027-01-01 | [TC-514-gitignore-ai-inbox.md](TC-514-gitignore-ai-inbox.md) |
 
-### Done（513）
+### Done（514）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -529,3 +529,4 @@
 | TC-512 | Fix BUG-088: exec_reg_set() zeroes bits 16..63 on high-byte writes | L0 | 2026-12-31 | [TC-512-exec-reg-set-preserve-upper.md](TC-512-exec-reg-set-preserve-upper.md) |
 | TC-513 | Implement ADR-0301: configurable --max-input-bytes and --max-line-bytes ceilings | L2 | 2027-01-01 | [TC-513-configurable-input-line-limits.md](TC-513-configurable-input-line-limits.md) |
 | TC-515 | Adopt Apache-2.0 LICENSE, NOTICE, and English two-line SPDX headers | L2 | 2027-01-01 | [TC-515-apache-2-spdx-headers.md](TC-515-apache-2-spdx-headers.md) |
+| TC-516 | Fix BUG-089: MASM data directives drop relocations in object mode | L0 | 2027-01-01 | [TC-516-masm-data-reloc.md](TC-516-masm-data-reloc.md) |

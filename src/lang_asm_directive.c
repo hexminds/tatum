@@ -1419,14 +1419,10 @@ static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width, con
     if (!asm_parse_expr(a, s->v + it.start, it.len, &e)) {
         return false;
     }
-    int64_t v = 0;
-    bool ok = asm_eval(a, e, &v, REF_ACC_ADDR);
-    lang_expr_free(e);
-    if (!ok) {
-        return false;
-    }
     asm86_mark_init(sc, sc->bytes.len);
-    return emit_value(a, v, width, dir, first->line, first->col, false);
+    bool ok = emit_data_value(a, e, width, dir, first->line, first->col, false);
+    lang_expr_free(e);
+    return ok;
 }
 
 /* 发射整个初始化列表，重复 repeat 次（DUP 的外层计数）。 */
@@ -1604,14 +1600,8 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width, cons
             ok = fkind > 0;
             break;
         }
-        int64_t v = 0;
-        bool eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+        ok = emit_data_value(a, e, width, dir, first->line, first->col, false);
         lang_expr_free(e);
-        if (!eok) {
-            ok = false;
-            break;
-        }
-        ok = emit_value(a, v, width, dir, first->line, first->col, false);
     }
     free(slices);
     return ok;

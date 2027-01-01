@@ -1031,7 +1031,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc
             return false;
         }
         const char *op = e->u.unary.op;
-        if (strcmp(op, "+") == 0) {
+        if (strcmp(op, "+") == 0 || strcmp(op, "offset") == 0) {
             return true;
         }
         if (strcmp(op, "-") == 0) {

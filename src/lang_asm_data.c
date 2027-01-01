@@ -158,8 +158,8 @@ static bool is_float_literal(const LangExpr *e) {
  * 对象模式（elf64/win64）：符号引用按宽度产生绝对重定位，字段写常量
  * 部分，加数 = 字段值，跳过值域检查；纯常量（含同节差消解）保持原值域
  * 检查。bin：原路径（全量解析，行为不变）。 */
-static bool emit_data_value(Asm *a, const LangExpr *e, int width, const char *dir, int line,
-                            int col, bool wrap) {
+bool emit_data_value(Asm *a, const LangExpr *e, int width, const char *dir, int line, int col,
+                     bool wrap) {
     /* NASM 方言：`dd <float>` / `dq <float>` 按浮点格式写位模式。
      * db/dw 在 NASM 里对应 8/16 位浮点格式，本实现暂不支持（见
      * ADR-0074 §4 偏离表），仍走下面的整数路径报 AS011。 */
