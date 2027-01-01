@@ -32,11 +32,23 @@ typedef struct {
 } DisasmContainerSection;
 
 typedef struct {
+    uint64_t va;
+    char *name;
+} DisasmSymbol;
+
+typedef struct {
+    DisasmSymbol *items;
+    size_t n;
+    size_t cap;
+} DisasmSymbolTable;
+
+typedef struct {
     DisasmContainerKind kind;
     int bits; /* 32 or 64; 0 for NONE */
     DisasmContainerSection *sections;
     size_t n_sections;
     size_t cap;
+    DisasmSymbolTable symbols; /* best-effort, ADR-0305 / TC-520 */
 } DisasmContainer;
 
 /* Returns 0 on success (kind == NONE when no magic matches), 1 when a

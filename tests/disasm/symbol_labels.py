@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+
+# Copyright (c) 2026 Hexminds Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
+
+"""End-to-end check for opt-in --disasm-symbols label rows (TC-520 / ADR-0305).
+
+Assembles a multi-symbol Mach-O 64 / ELF64 / win64 COFF object, verifies that
+label rows appear before the instructions at symbol addresses, that data symbols
+are excluded, that default output is byte-for-byte unchanged with labels removed,
+and that flat / CLI / malformed-symbol-table paths behave safely. When a real
+symbol-bearing Mach-O executable and `otool` are supplied, also compares the
+label rows with `otool -tV`.
+
+Uses only the Python 3 standard library (INV-05).
+"""
+
+import argparse
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SOURCE = """bits 64
+section .text
+global _start
+global helper
+_start:
+    call helper
+    ret
+helper:
+    nop
+    ret
+section .data
+global gval
+gval:
+    dd 1
+"""
+
+LABEL_RE = re.compile(r"^[A-Za-z_.$][A-Za-z0-9_.$]*:$")
+BYTES_RE = re.compile(r"^[0-9A-F]{2}( [0-9A-F]{2})*$")
+
+
+def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def parse_lines(stdout: str) -> list[tuple[str, str, str]]:
+    """Return (kind, addr, detail) triples: kind is 'label' or 'insn'."""
+    out: list[tuple[str, str, str]] = []
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("  ", 1)
+        if len(parts) != 2 or not re.fullmatch(r"[0-9a-f]+", parts[0]):
+            raise AssertionError(f"unexpected disassembly row: {line!r}")
+        addr, rest = parts
+        if LABEL_RE.fullmatch(rest):
+            out.append(("label", addr, rest[:-1]))
+            continue
+        cols = rest.split("  ", 1)
+        if len(cols) == 2 and BYTES_RE.fullmatch(cols[0]):
+            out.append(("insn", addr, cols[1].strip()))
+        else:
+            raise AssertionError(f"unexpected disassembly row: {line!r}")
+    return out
+
+
+def strip_labels(stdout: str) -> str:
+    return "".join(line + "\n" for line in stdout.splitlines()
+                   if not (len(line.split("  ", 1)) == 2 and LABEL_RE.fullmatch(line.split("  ", 1)[1])))
+
+
+def check_cli(exe: Path, tmp: Path) -> None:
+    p = run([str(exe), "--help"])
+    assert p.returncode == 0, f"--help failed: {p.stderr}"
+    assert "--disasm-symbols" in p.stdout, "--help does not document --disasm-symbols"
+
+    q = run([str(exe), "--no-config", "--disasm-symbols", str(tmp)])
+    assert q.returncode == 2, f"--disasm-symbols without --disasm should exit 2: {q.returncode}"
+    assert "CL006" in q.stderr, f"missing CL006 diagnostic: {q.stderr[:200]}"
+
+
+def check_symbols(exe: Path, path: Path, fmt: str, expect_symbols: bool) -> None:
+    base = run([str(exe), "--no-config", "--disasm", "--color=never", str(path)])
+    assert base.returncode == 0, f"default disasm {fmt} failed: {base.stderr}"
+    sym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never", str(path)])
+    assert sym.returncode == 0, f"symbol disasm {fmt} failed: {sym.stderr}"
+
+    # Default output is byte-for-byte identical once labels are removed.
+    assert strip_labels(sym.stdout) == base.stdout, f"--disasm-symbols altered {fmt} instruction rows"
+
+    rows = parse_lines(sym.stdout)
+    labels = [(addr, name) for kind, addr, name in rows if kind == "label"]
+    if not expect_symbols:
+        assert not labels, f"{fmt} has no symbol table but emitted labels: {labels}"
+        return
+
+    names = [name for _, name in labels]
+    assert "_start" in names and "helper" in names, f"missing expected labels in {fmt}: {names}"
+    assert "gval" not in names, f"data symbol leaked into {fmt} label rows: {names}"
+
+    # Each label must immediately precede the instruction at the same address.
+    for idx, (kind, addr, detail) in enumerate(rows):
+        if kind != "label":
+            continue
+        assert idx + 1 < len(rows) and rows[idx + 1][0] == "insn", (
+            f"label {detail} in {fmt} not followed by an instruction"
+        )
+        assert rows[idx + 1][1] == addr, (
+            f"label {detail} at {addr} in {fmt} mismatches next instruction {rows[idx + 1][1]}"
+        )
+
+    # Labels sorted by (va, name).
+    assert labels == sorted(labels, key=lambda x: (int(x[0], 16), x[1])), (
+        f"labels in {fmt} not sorted by address: {labels}"
+    )
+
+
+def check_corrupt_symtab(exe: Path, tmp: Path) -> None:
+    src = tmp / "p_macho64.o"
+    bad = bytearray(src.read_bytes())
+    # Find LC_SYMTAB (0x2) and point symoff outside the file.
+    ncmds, = struct.unpack_from("<I", bad, 16)
+    off = 32
+    found = False
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", bad, off)
+        if cmd == 0x2:
+            struct.pack_into("<I", bad, off + 8, 0xFFFFFFFF)
+            found = True
+            break
+        off += cmdsize
+    assert found, "fixture macho64 object has no LC_SYMTAB"
+    bad_path = tmp / "bad_symtab.o"
+    bad_path.write_bytes(bytes(bad))
+
+    base = run([str(exe), "--no-config", "--disasm", "--color=never", str(bad_path)])
+    sym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never", str(bad_path)])
+    assert base.returncode == 0 and sym.returncode == 0, (
+        f"corrupt symbol table crashed: base={base.returncode} sym={sym.returncode} {sym.stderr}"
+    )
+    assert base.stdout == sym.stdout, "corrupt symbol table changed instruction output"
+    assert not [r for r in parse_lines(sym.stdout) if r[0] == "label"], (
+        "corrupt symbol table emitted labels"
+    )
+
+
+def check_real_macho(exe: Path, real: Path) -> None:
+    otool = shutil.which("otool")
+    if otool is None:
+        return
+    ref = run([otool, "-tV", str(real)])
+    if ref.returncode != 0:
+        return
+    # Find the first `name:` label followed by an address row in otool output.
+    lines = ref.stdout.splitlines()
+    want_name = None
+    want_addr = None
+    for i, line in enumerate(lines[:-1]):
+        m = re.fullmatch(r"([A-Za-z_.$][A-Za-z0-9_.$]*):", line.strip())
+        if m and re.fullmatch(r"[0-9a-f]{16}", lines[i + 1].strip().split()[0]):
+            want_name = m.group(1)
+            want_addr = lines[i + 1].strip().split()[0]
+            break
+    if want_name is None:
+        return
+
+    sym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never", str(real)])
+    assert sym.returncode == 0, f"real Mach-O symbol disasm failed: {sym.stderr}"
+    rows = parse_lines(sym.stdout)
+    labels = [(addr, name) for kind, addr, name in rows if kind == "label"]
+    assert (want_addr, want_name) in labels, (
+        f"otool -tV label {(want_addr, want_name)} missing from --disasm-symbols "
+        f"(first labels: {labels[:5]})"
+    )
+    print(f"symbol_labels: otool -tV matched {want_name} at {want_addr}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tatum", required=True)
+    ap.add_argument("--tatum-link", default=None)
+    ap.add_argument("--real-macho", default=None)
+    args = ap.parse_args()
+    exe = Path(args.tatum).resolve()
+    if not exe.is_file():
+        print("symbol_labels: missing tatum, skipping", file=sys.stderr)
+        return 77
+    link_exe = Path(args.tatum_link).resolve() if args.tatum_link else None
+    if link_exe is not None and not link_exe.is_file():
+        link_exe = None
+
+    with tempfile.TemporaryDirectory(prefix="tatum-disasm-symbols-") as td:
+        tmp = Path(td)
+        check_cli(exe, tmp)
+        src = tmp / "p.asm"
+        src.write_text(SOURCE, encoding="utf-8")
+        for fmt in ("macho64", "elf64", "win64"):
+            obj = tmp / f"p_{fmt}.o"
+            p = run([str(exe), "--no-config", "-f", fmt, "-o", str(obj), str(src)])
+            assert p.returncode == 0, f"assemble {fmt} failed: {p.stdout}\n{p.stderr}"
+            check_symbols(exe, obj, f"{fmt} object", expect_symbols=True)
+
+            # Flat override disables container symbol parsing.
+            flat = run([str(exe), "--no-config", "--disasm", "--disasm-flat", "--disasm-symbols",
+                        "--color=never", str(obj)])
+            assert flat.returncode == 0, f"flat symbol disasm {fmt} failed: {flat.stderr}"
+            assert not [r for r in parse_lines(flat.stdout) if r[0] == "label"], (
+                f"flat mode emitted labels for {fmt}"
+            )
+
+            # tatum-link executables currently carry no symbol table; must stay clean.
+            if link_exe is not None:
+                image = tmp / f"p_{fmt}.exe"
+                q = run([str(link_exe), "-o", str(image), "-e", "_start", str(obj)])
+                assert q.returncode == 0, f"link {fmt} failed: {q.stdout}\n{q.stderr}"
+                check_symbols(exe, image, f"{fmt} executable", expect_symbols=False)
+
+        check_corrupt_symtab(exe, tmp)
+        if args.real_macho:
+            real = Path(args.real_macho).resolve()
+            if real.is_file():
+                check_real_macho(exe, real)
+
+    print("symbol_labels: all cases passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

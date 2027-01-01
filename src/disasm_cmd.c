@@ -273,13 +273,30 @@ typedef struct {
 } DisasmChunk;
 
 static void disasm_decode_chunks(DsStats *st, const DisasmChunk *chunks, size_t n_chunks, FILE *out,
-                                 const TatumTheme *theme, int color_out) {
+                                 const TatumTheme *theme, int color_out,
+                                 const DisasmSymbolTable *symbols) {
     for (size_t ci = 0; ci < n_chunks; ci++) {
         const DisasmChunk *ch = &chunks[ci];
         int digits = addr_digits(ch->bits);
         size_t off = 0;
         uint64_t addr = ch->base;
+        /* Symbols are sorted by VA; advance to this chunk's starting address. */
+        size_t si = 0;
+        if (symbols) {
+            while (si < symbols->n && symbols->items[si].va < addr) {
+                si++;
+            }
+        }
         while (off < ch->size) {
+            if (symbols && si < symbols->n && symbols->items[si].va <= addr) {
+                while (si < symbols->n && symbols->items[si].va <= addr) {
+                    if (symbols->items[si].va == addr) {
+                        fprintf(out, "%0*llx  %s:\n", digits, (unsigned long long)addr,
+                                symbols->items[si].name);
+                    }
+                    si++;
+                }
+            }
             LangDisasmInsn ins;
             int len = lang_disasm_one(ch->data + off, ch->size - off, ch->bits, addr, &ins);
             if (len <= 0) {
@@ -313,14 +330,14 @@ int disasm_run_file_limited(const char *path, int bits, uint64_t base, FILE *out
                             const char *const *suppress, int n_suppress, int show_suppressed,
                             const TatumTheme *theme, int color_out, int color_err,
                             unsigned long long max_input_bytes) {
-    return disasm_run_auto_limited(path, 1, bits, base, out, suppress, n_suppress, show_suppressed,
-                                   theme, color_out, color_err, max_input_bytes);
+    return disasm_run_auto_limited(path, 1, 0, bits, base, out, suppress, n_suppress,
+                                   show_suppressed, theme, color_out, color_err, max_input_bytes);
 }
 
-int disasm_run_auto_limited(const char *path, int flat_mode, int bits, uint64_t base, FILE *out,
-                            const char *const *suppress, int n_suppress, int show_suppressed,
-                            const TatumTheme *theme, int color_out, int color_err,
-                            unsigned long long max_input_bytes) {
+int disasm_run_auto_limited(const char *path, int flat_mode, int show_symbols, int bits,
+                            uint64_t base, FILE *out, const char *const *suppress, int n_suppress,
+                            int show_suppressed, const TatumTheme *theme, int color_out,
+                            int color_err, unsigned long long max_input_bytes) {
     unsigned char *buf = NULL;
     size_t n = 0;
     Diag diag;
@@ -391,7 +408,8 @@ int disasm_run_auto_limited(const char *path, int flat_mode, int bits, uint64_t 
     memset(&st, 0, sizeof st);
     st.path = strcmp(path, "-") == 0 ? "<stdin>" : path;
     st.total = total;
-    disasm_decode_chunks(&st, chunks, n_chunks, out, theme, color_out);
+    disasm_decode_chunks(&st, chunks, n_chunks, out, theme, color_out,
+                         show_symbols && !flat_mode ? &container.symbols : NULL);
     ds_summary(&st);
 
     if (diag_error_count() != 0) {

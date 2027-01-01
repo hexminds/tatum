@@ -2758,6 +2758,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME disasm_symbols_e2e
+    GROUP "检查脚本"
+    PURPOSE "tatum --disasm --disasm-symbols 可选符号标签端到端（TC-520 / ADR-0305）：用 tatum -f macho64/elf64/win64 现场汇编含 _start/helper/gval 的多符号夹具，核对可执行代码段符号输出 ADDR NAME: 标签行（数据符号不输出、按地址排序去重、标签紧邻同址指令前），去掉标签行后默认输出与带选项输出逐字节一致；链接产物当前无符号表故无标签行；--disasm-symbols 缺 --disasm 报 CL006 退 2、--help 列出该选项、--disasm-flat 下无标签、Mach-O LC_SYMTAB symoff 越界时安全忽略；macOS 上与 otool -tV 首个标签地址对照"
+    CONDITIONS "tests/disasm/symbol_labels.py --tatum <构建目录>/tatum --tatum-link <构建目录>/tatum-link --real-macho <构建目录>/tatum；临时目录现场汇编与链接，无外部依赖（otool 对照仅 macOS 可用时执行）"
+    RESULTS "通过：退出码 0，标签行位置/顺序/过滤、默认输出不变、CLI 契约与畸形符号表容错均符合；失败：缺少标签、数据符号泄露、改动指令行、flat 模式仍输出标签、CL006 缺失或畸形符号表崩溃"
+)
+
+tatum_case_descr(
     NAME nm_e2e
     GROUP "检查脚本"
     PURPOSE "tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）；TC-466 / ADR-0283 Slice D 段覆盖 ELF64 `.tdata`/`.tbss` 映射为 D/B、Mach-O 64/32（节字母 T/D/B/R、n_value 地址、宽度 16/8、-S 大小 0、-g/-u/-n 过滤，非 x86 或非 MH_OBJECT 报 NM004、截断报 NM003）、OMF 16/32（PUBDEF 为 T/D/B/R、EXTDEF 为 U、宽度 4/8、-S 大小 0、畸形报 NM003），以及 GNU/COFF、Darwin/BSD Mach-O 与 OMF 归档成员按内容魔数分派并输出 `member:`/`path:member:` 头"

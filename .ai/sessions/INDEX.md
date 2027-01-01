@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 519 份：当前 348 份，归档 171 份。
+> 收录 520 份：当前 349 份，归档 171 份。
 
-### 2027-01（8 份）
+### 2027-01（9 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270101-09` | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers | [SESSION-20270101-09.md](SESSION-20270101-09.md) |
 | 2027-01-02 | `SESSION-20270101-08` | Fix macOS x86_64 compatibility gaps and align local toolchain baseline | [SESSION-20270101-08.md](SESSION-20270101-08.md) |
 | 2027-01-01 | `SESSION-20270101-07` | Commit and push TC-517 per owner authorization handoff | [SESSION-20270101-07.md](SESSION-20270101-07.md) |
 | 2027-01-01 | `SESSION-20270101-06` | Complete TC-517 / ADR-0304 container auto-detection in tatum --disasm | [SESSION-20270101-06.md](SESSION-20270101-06.md) |

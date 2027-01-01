@@ -1,10 +1,10 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.13
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 category: overview
 source_of_truth: true
 ---
@@ -154,3 +154,30 @@ if (opts->disasm) opts->out_path = path;   /* WRONG: --disasm must not write fil
 ```
 
 - **Close-out backfill**: implemented in `src/disasm_container.c` (self-contained C11 probe/reader: Mach-O 32/64 LE/BE, ELF 32/64 LE/BE with `SHF_EXECINSTR` + `SHT_NOBITS` skip, PE/COFF with `VirtualSize`/`SizeOfRawData` clamp and `IMAGE_SCN_CNT_CODE`/`IMAGE_SCN_MEM_EXECUTE`), dispatched from `src/disasm_cmd.c`; x86/x64 machine check keeps non-x86 containers on the legacy flat path, malformed/truncated headers also fall back to flat decoding; `--disasm-flat` without `--disasm` reports `CL006` exit 2; regression is `container_formats_e2e` (`tests/disasm/container_formats.py`, objects + linked executables + flat escape + malformed fallback) plus the existing `golden_disasm_*` / `unit_disasm` / `test_lang_disasm` suites in Debug and Release.
+
+### 7.4 Opt-in symbol labels in `--disasm` — `ADR-0305`
+
+- **Background and problem**: `TC-517` / `ADR-0304` decodes Mach-O / ELF / PE(COFF) code sections at their virtual addresses, but without symbol names; comparing a Mach-O executable with `otool -tV` still lacks function labels. `docs/design-disassembler.md` §1 makes byte round-trip the sole core criterion and lists "No symbolication" as a non-goal, so default output must not change.
+- **Alternatives compared**: always-on symbolication (breaks round-trip and existing `disasm_*` Goldens); operand substitution such as `jmp _start` (requires instruction-level rewriting and breaks the shared row renderer); shelling out to `otool`/`readelf`/`dumpbin` (violates INV-05/INV-08); new `DS` warnings for bad symbol tables (turns optional metadata into failures and forces diagnostic-code churn).
+- **Conclusion and rationale**: add an opt-in `--disasm-symbols` flag (default off, `CL006` exit 2 without `--disasm`); parse Mach-O `LC_SYMTAB`, ELF `SHT_SYMTAB`/`SHT_DYNSYM`, and COFF 18-byte records in a self-contained C11 module; emit plain `ADDR  NAME:` label rows immediately before instructions at symbol addresses, sorted/deduplicated and restricted to executable section VA ranges; skip malformed symbol tables silently. Implemented by `TC-520` (2027-01-02).
+- **Positive example (opt-in labels and unchanged default)**:
+
+```sh
+tatum --disasm --disasm-symbols --color=never build/release/bin/tatum-link
+tatum --disasm --disasm-flat --disasm-symbols --color=never main.bin
+```
+
+- **Negative example (forbidden changes)**:
+
+```text
+"tatum --disasm now prints symbol names by default"      # WRONG: --disasm-symbols is opt-in
+"tatum --disasm --disasm-symbols prints `jmp _start`"    # WRONG: operands stay numeric
+"tatum --disasm --disasm-symbols requires otool"         # WRONG: C11 stdlib only (INV-05)
+```
+
+```c
+/* Forbidden: mutating instruction text or the shared row renderer */
+if (sym) fprintf(out, "  ; %s", sym->name);  /* WRONG: round-trip criterion broken */
+```
+
+- **Close-out backfill**: implemented in `src/disasm_symbols.c` (self-contained C11 reader for Mach-O `LC_SYMTAB` nlist/nlist_64, ELF `SHT_SYMTAB`/`SHT_DYNSYM` with `st_shndx` base relocation, and COFF 18-byte records + adjacent string table), invoked from `src/disasm_container.c` and rendered as plain `ADDR  NAME:` rows by `src/disasm_cmd.c`; `--disasm-symbols` without `--disasm` reports `CL006` exit 2; malformed symbol tables are ignored without new `DS` codes; `tatum-link` executables carry no symbol table and therefore show no labels in this slice. Regression is `disasm_symbols_e2e` (`tests/disasm/symbol_labels.py`, including `otool -tV` label comparison on macOS) plus `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, and `test_lang_disasm` in Debug and Release.

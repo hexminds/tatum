@@ -141,7 +141,7 @@ if(TATUM_FUZZ STREQUAL "ON")
 endif()
 
 add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c config.c disasm_cmd.c
-                      disasm_container.c)
+                      disasm_container.c disasm_symbols.c)
 target_link_libraries(tatum PRIVATE tatum_pipeline)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 

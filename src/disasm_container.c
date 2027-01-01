@@ -13,6 +13,8 @@
 
 #include "disasm_container.h"
 
+#include "disasm_symbols.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,6 +43,7 @@ static int fits(size_t n, uint64_t off, uint64_t len) {
 }
 
 static void reset_none(DisasmContainer *c) {
+    disasm_symbols_free(&c->symbols);
     free(c->sections);
     memset(c, 0, sizeof *c);
 }
@@ -303,6 +306,9 @@ int disasm_container_probe(const unsigned char *buf, size_t n, DisasmContainer *
     } else {
         return 0; /* NONE: flat binary */
     }
+    if (rc == 0 && disasm_symbols_collect(buf, n, out, &out->symbols) != 0) {
+        rc = 1;
+    }
     if (rc != 0) {
         reset_none(out);
     }
@@ -310,6 +316,7 @@ int disasm_container_probe(const unsigned char *buf, size_t n, DisasmContainer *
 }
 
 void disasm_container_free(DisasmContainer *c) {
+    disasm_symbols_free(&c->symbols);
     free(c->sections);
     memset(c, 0, sizeof *c);
 }

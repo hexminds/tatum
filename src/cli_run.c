@@ -95,10 +95,10 @@ int cli_run(CliArgs *a) {
             sup[i] = cfg->suppress[i];
         }
         int flat_mode = a->disasm_flat || a->disasm_bits_explicit || a->disasm_base_explicit;
-        return disasm_run_auto_limited(a->input, flat_mode, a->disasm_bits, a->disasm_base, stdout,
-                                       sup, cfg->n_suppress, a->show_suppressed ? 1 : 0, &a->theme,
-                                       a->color_out ? 1 : 0, a->color_err ? 1 : 0,
-                                       cfg->max_input_bytes);
+        return disasm_run_auto_limited(a->input, flat_mode, a->disasm_symbols ? 1 : 0,
+                                       a->disasm_bits, a->disasm_base, stdout, sup, cfg->n_suppress,
+                                       a->show_suppressed ? 1 : 0, &a->theme, a->color_out ? 1 : 0,
+                                       a->color_err ? 1 : 0, cfg->max_input_bytes);
     }
 
     /* 执行模式归一化（ADR-0260 D4）：-E 与 --no-preprocess 是两种互斥的显式

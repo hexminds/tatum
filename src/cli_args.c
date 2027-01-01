@@ -72,6 +72,7 @@ static const OptSpec OPTIONS[] = {
     {"list", 'l', true},
     {"disasm", 0, false},
     {"disasm-flat", 0, false},
+    {"disasm-symbols", 0, false},
     {"disasm-bits", 0, true},
     {"base", 0, true},
     {"format", 'f', true},
@@ -213,6 +214,9 @@ void usage(FILE *fp) {
                 "      --disasm-flat        force flat-binary decoding for "
                 "--disasm (skip\n"
                 "                           Mach-O / ELF / PE(COFF) auto-detection)\n"
+                "      --disasm-symbols     print `ADDR  NAME:` label rows from "
+                "container symbol\n"
+                "                           tables (requires --disasm; opt-in)\n"
                 "      --disasm-bits <n>    disassembly mode width: 16, 32 or 64 "
                 "(default: 16;\n"
                 "                           explicit value also selects flat mode)\n"
@@ -957,6 +961,10 @@ static int cli_long_output_option(CliArgs *a, const OptResult *r) {
         a->disasm_flat = true;
         return 1;
     }
+    if (strcmp(r->name, "disasm-symbols") == 0) {
+        a->disasm_symbols = true;
+        return 1;
+    }
     if (strcmp(r->name, "disasm-bits") == 0) {
         char *end = NULL;
         long v = strtol(r->arg, &end, 10);
@@ -1079,6 +1087,11 @@ static int cli_validate_args(CliArgs *a) {
 
     if (a->disasm_flat && !a->disasm) {
         diag_tool_error_c("CL006", "--disasm-flat requires --disasm");
+        usage(stderr);
+        return 2;
+    }
+    if (a->disasm_symbols && !a->disasm) {
+        diag_tool_error_c("CL006", "--disasm-symbols requires --disasm");
         usage(stderr);
         return 2;
     }

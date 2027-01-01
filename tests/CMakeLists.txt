@@ -482,6 +482,17 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>
                 --tatum-link $<TARGET_FILE:tatum-link>)
     set_tests_properties(container_formats_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # Opt-in symbol label rows in --disasm (TC-520 / ADR-0305):
+    # Mach-O / ELF / COFF symbol tables, default-output identity, flat escape,
+    # malformed symbol tables, and otool -tV comparison on macOS.
+    add_test(NAME disasm_symbols_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/disasm/symbol_labels.py
+                --tatum $<TARGET_FILE:tatum>
+                --tatum-link $<TARGET_FILE:tatum-link>
+                --real-macho $<TARGET_FILE:tatum>)
+    set_tests_properties(disasm_symbols_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()
