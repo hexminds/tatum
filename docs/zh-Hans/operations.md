@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -345,6 +345,11 @@ build/release/bin/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 # 反汇编容器可执行文件（Mach-O / ELF / PE 自动识别，ADR-0304）
 build/release/bin/tatum --disasm --color=never build/release/bin/tatum-link
+
+# 静态 Mach-O 镜像的可选原生符号表与标签（ADR-0305 / ADR-0306）
+build/release/bin/tatum -g -f macho64 -o app.o app.asm
+build/release/bin/tatum-link -g -e _start -o app app.o
+build/release/bin/tatum --disasm --disasm-symbols --color=never app
 
 # 16 位 DOS：OMF 对象 → MZ EXE（默认）或 .COM（ADR-0223）
 build/release/bin/tatum -f omf --syntax nasm -o app.obj app.asm

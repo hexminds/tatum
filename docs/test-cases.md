@@ -1989,6 +1989,12 @@ source_of_truth: false
 - **测试条件**：tests/link/macho64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，运行断言仅 macOS，非 macOS 以 77 退出按跳过处理
 - **可能出现的测试结果**：通过：退出码 0（macOS）或 77（非 macOS，结构检查已通过），静态/含 __bss 静态/动态结构正确且运行退出码 42；失败：结构、签名、绑定或退出码与期望不符
 
+### macho_symtab_e2e
+
+- **测试目的**：tatum-link -g 静态 Mach-O 原生符号表（TC-521 / ADR-0306）：用 tatum -g -f macho64 汇编含 _start/helper/gval 的夹具并链接，解析 LC_SYMTAB/nlist_64、字符串表、LC_DYSYMTAB 局部/外部分段、__LINKEDIT 边界与重算的 ad-hoc 签名，逐符号核对 n_type/n_sect/n_value 与目标文件节内偏移；负例覆盖动态 Mach-O 与 binary 输出 -g 的 LK009，无 -g 时 LC_SYMTAB 保持全零；macOS 追加运行退出码 42 与 otool -tV / --disasm-symbols 标签对照
+- **测试条件**：tests/link/macho_symtab_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，运行与 otool 对照仅 macOS
+- **可能出现的测试结果**：通过：退出码 0，符号表结构、地址与负例诊断均符合 ADR-0306；失败：符号缺失/地址错误、LC_DYSYMTAB 计数不符、签名或 __LINKEDIT 越界、LK009 缺失或默认符号表非零
+
 ### link_pe32_e2e
 
 - **测试目的**：tatum-link Windows PE32 端到端（TC-311）：用 tatum -f win32 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess，校验 PE32 可选头（0x10B/0xE0）、i386 机器、BaseOfData、4 字节 ILT/IAT 与 FF 25 绝对桩，运行产物断言退出码 42；负例覆盖未定义符号 LK005、入口缺失 LK010、32 位基址越界 LK009 与 32/64 位混链 LK023

@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.15
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -181,3 +181,32 @@ if (sym) fprintf(out, "  ; %s", sym->name);  /* WRONG: round-trip criterion brok
 ```
 
 - **Close-out backfill**: implemented in `src/disasm_symbols.c` (self-contained C11 reader for Mach-O `LC_SYMTAB` nlist/nlist_64, ELF `SHT_SYMTAB`/`SHT_DYNSYM` with `st_shndx` base relocation, and COFF 18-byte records + adjacent string table), invoked from `src/disasm_container.c` and rendered as plain `ADDR  NAME:` rows by `src/disasm_cmd.c`; `--disasm-symbols` without `--disasm` reports `CL006` exit 2; malformed symbol tables are ignored without new `DS` codes; `tatum-link` executables carry no symbol table and therefore show no labels in this slice. Regression is `disasm_symbols_e2e` (`tests/disasm/symbol_labels.py`, including `otool -tV` label comparison on macOS) plus `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, and `test_lang_disasm` in Debug and Release.
+
+### 7.5 Static Mach-O `-g/--emit-symtab` — `ADR-0306`
+
+- **Background and problem**: `ADR-0247` restricted `tatum-link -g` to static ELF64 and rejected Mach-O with `LK009`; `ADR-0272` emits an all-zero `LC_SYMTAB`/`LC_DYSYMTAB` for static `MH_EXECUTE`, so `tatum-link` Mach-O executables have no symbol table. `ADR-0305` / `TC-520` added `--disasm-symbols` reading native `LC_SYMTAB`, but self-linked Mach-O images show no labels; `ADR-0247` §5 explicitly lists Mach-O as a review trigger.
+- **Alternatives compared**: emit `LC_SYMTAB` unconditionally (breaks every Mach-O Golden and `ADR-0272` all-zero assertions); read `.tatum.symtab` reflection metadata in `--disasm-symbols` (not native Mach-O / `otool -tV` compatible); add Mach-O DWARF passthrough in the same slice (separate subsystem with no debug-map writer); support dynamic Mach-O `-g` now (bind opcodes and `__LINKEDIT` interaction); shell out to `otool`/`ld` (INV-05/INV-08).
+- **Conclusion and rationale**: widen `-g` / `--emit-symtab` to static Mach-O `MH_EXECUTE` only, reusing `LinkDbgSym` / `link_dbg_sym_add()` from `ADR-0247` with real input symbol names; synthesize native `nlist`/`nlist_64` + string table in `__LINKEDIT` and populate `LC_SYMTAB` / `LC_DYSYMTAB` local/external ranges, recomputing the ad-hoc code signature. Default output stays byte-identical. Implemented by `TC-521` (2027-01-02).
+- **Positive example (opt-in native Mach-O symbol table)**:
+
+```sh
+tatum -g -f macho64 -o app.o app.asm
+tatum-link -g -e _start -o app app.o
+tatum --disasm --disasm-symbols --color=never app
+otool -tV app   # macOS: same function labels at the same addresses
+```
+
+- **Negative example (forbidden changes)**:
+
+```text
+"tatum-link now emits LC_SYMTAB for every Mach-O image"   # WRONG: -g is opt-in (ADR-0272 all-zero default)
+"tatum-link -g on dynamic Mach-O / ELF32 / binary embeds symbols"  # WRONG: LK009 exit 2
+"tatum --disasm-symbols reads .tatum.symtab reflection metadata"   # WRONG: native LC_SYMTAB only
+```
+
+```c
+/* Forbidden: emitting Mach-O symbols without updating the ad-hoc code signature */
+if (img->emit_debug) write_symtab(out);  /* WRONG: sig_off/sig_size must follow __LINKEDIT layout */
+```
+
+- **Close-out backfill**: implemented in `src/link/link_main.c` (format gate + `-g` help), `src/link/link_macho.c` (32/64 readers call `link_dbg_sym_add()` with real input symbol names under `emit_debug`), and `src/link/link_macho_out.c` (`build_macho_symtab()` emits `nlist`/`nlist_64` + deduplicated string table in `__LINKEDIT`, populates `LC_SYMTAB`/`LC_DYSYMTAB` local/external ranges, recomputes the ad-hoc code signature; `-g` off keeps all-zero `LC_SYMTAB`/`LC_DYSYMTAB`). `tests/link/debug_passthrough_e2e.py` was synced to the widened format-gate message and OMF/dynamic-Mach-O `LK009` paths. Regression is `macho_symtab_e2e` (`tests/link/macho_symtab_e2e.py`, structure + page hashes + `LK009` negative paths + macOS `otool -l`/`otool -tV`/runtime exit 42/`--disasm-symbols` comparison) plus `macho64_struct`, `macho64_e2e`, `debug_passthrough_e2e`, and `disasm_symbols_e2e` in Debug and Release; `docs/diagnostics.md` has no new codes (625 codes / 1900 call sites after two reused `LK022` call sites).

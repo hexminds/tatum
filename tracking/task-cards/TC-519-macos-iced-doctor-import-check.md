@@ -2,7 +2,7 @@
 card_id: TC-519
 title: "Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090"
 level: L0
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2027-01-02
 updated: 2027-01-02
@@ -116,7 +116,7 @@ public API, `tatum` CLI contract, generated artifact, or verification matrix cha
 - [x] Generated artifacts: none affected; all check scripts pass
 - [x] Controlled documents bumped: `docs/reference/nasm-bugs.md` 1.6 → 1.7 (one `+0.1` round)
 - [x] Close-out backfilled actual diagnostics and regression paths
-- [ ] Commit message contains a type prefix and a number anchor (pending owner commit authorization)
+- [x] Commit message contains a type prefix and a number anchor (`2560d71f`, owner-authorized)
 - [x] No new compiler warnings
 
 ## Documents to Sync

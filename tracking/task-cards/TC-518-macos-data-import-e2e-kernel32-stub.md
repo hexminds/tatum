@@ -2,7 +2,7 @@
 card_id: TC-518
 title: "Fix data_import_e2e on macOS/Linux by synthesizing a minimal kernel32.dll stub"
 level: L0
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2027-01-02
 updated: 2027-01-02
@@ -129,7 +129,7 @@ verification matrix. No new diagnostic code; no C source modified. Owner confirm
 - [x] Generated artifacts: none affected; all check scripts pass
 - [x] Controlled documents: none changed in this card (TC-519 bumped `nasm-bugs.md` 1.6 → 1.7)
 - [x] ADR approval sync: N/A (L0, no ADR); close-out backfilled actual diagnostics and paths
-- [ ] Commit message contains a type prefix and a number anchor (pending owner commit authorization)
+- [x] Commit message contains a type prefix and a number anchor (`2560d71f`, owner-authorized)
 - [x] No new compiler warnings
 
 ## Documents to Sync

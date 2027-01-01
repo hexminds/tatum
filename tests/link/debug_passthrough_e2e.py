@@ -12,9 +12,10 @@ Covers the widened `-g` contract decided by ADR-0282 D6/D7/D9:
 - PE (PE32+ and PE32) `-g`: `.debug$S`/`.debug$T` kept as read-only info
   sections with `SECREL`/`SECTION` relocations applied, CodeView subsection
   headers well formed;
-- negative paths: `-g` stays rejected (`LK009`) for Mach-O input, binary
-  output, dynamic `-l` links and `--target=kex`, with the new message
-  "only valid for ELF or PE output" for the format gate;
+- negative paths: `-g` stays rejected (`LK009`) for OMF input, dynamic
+  Mach-O input, binary output, dynamic `-l` links and `--target=kex`, with
+  the message "only valid for ELF, PE or static Mach-O output" for the
+  format gate (ADR-0306 widened static Mach-O `-g`);
 - without `-g` the same inputs produce no debug sections.
 
 All assertions are structural; no host executable is required.
@@ -339,11 +340,18 @@ def check_negatives(tatum, link, tmp):
                    tmp / "neg64.asm", "elf64")
     w64 = assemble(tatum, PE64_SRC, tmp / "negw64.asm", "win64")
     macho = assemble(tatum, MACHO_SRC, tmp / "negmacho.asm", "macho64")
+    omf = assemble(tatum, "bits 16\nsection .text\n_start:\n    ret\n",
+                   tmp / "negomf.asm", "omf")
 
-    # Mach-O input: format gate rejects -g with the widened message (ADR-0282 D9).
-    p = run([link, "-g", "-o", str(tmp / "gmacho.out"), "-e", "_start", str(macho)])
+    # OMF input: format gate rejects -g with the widened message (ADR-0306 D1).
+    p = run([link, "-g", "-o", str(tmp / "gomf.out"), "-e", "_start", str(omf)])
     assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
-    assert "only valid for ELF or PE output" in p.stderr, p.stderr
+    assert "only valid for ELF, PE or static Mach-O output" in p.stderr, p.stderr
+
+    # Dynamic Mach-O input: -g stays rejected for dynamic links (ADR-0306 D1).
+    p = run([link, "-g", "-l", "system", "-o", str(tmp / "gmacho.out"),
+             "-e", "_start", str(macho)])
+    assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
 
     # Binary output.
     p = run([link, "-g", "--oformat=binary", "-o", str(tmp / "gbin"), "-e", "_start",

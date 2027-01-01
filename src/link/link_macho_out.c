@@ -47,6 +47,8 @@ enum {
     MACHO_LC_SYMTAB = 0x02,
     MACHO_LC_DYSYMTAB = 0x0B,
     MACHO_LC_CODE_SIGNATURE = 0x1D,
+    MACHO_N_SECT = 0x0E,
+    MACHO_N_EXT = 0x01,
     MACHO_HEADER_LEN = 32,
     MACHO_HEADER_LEN_32 = 28,
     MACHO_SEGMENT_CMD_LEN = 72,
@@ -82,6 +84,14 @@ typedef struct {
     uint32_t link_vmsize;
     uint32_t bind_off;
     uint32_t bind_size;
+    uint32_t symoff; /* -g: nlist/nlist_64 array in __LINKEDIT */
+    uint32_t nsyms;
+    uint32_t stroff; /* -g: string table in __LINKEDIT */
+    uint32_t strsize;
+    uint32_t ilocalsym; /* -g: LC_DYSYMTAB local/external ranges */
+    uint32_t nlocalsym;
+    uint32_t iextdefsym;
+    uint32_t nextdefsym;
     uint32_t sig_off;
     uint32_t sig_size;
     uint32_t entry_off;
@@ -289,6 +299,94 @@ static bool make_bind(LinkImage *img, const MachLayout *L) {
     return true;
 }
 
+/* ADR-0306 D2/D3: synthesize a native nlist/nlist_64 array and string table
+ * from LinkDbgSym (populated by link_macho.c under -g). Local symbols precede
+ * external/weak symbols so LC_DYSYMTAB splits them at a single boundary. */
+static bool build_macho_symtab(const LinkImage *img, MachLayout *L, SBuf *syms, SBuf *strs) {
+    int *sec_map = (int *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *sec_map);
+    for (size_t i = 0; i < img->n_secs; i++) {
+        sec_map[i] = 0;
+    }
+    int nsect = 0;
+    const int out_secs[6] = {L->text, L->rodata, L->stubs, L->data, L->bss, L->got};
+    for (int i = 0; i < 6; i++) {
+        int s = out_secs[i];
+        if (s >= 0 && (size_t)s < img->n_secs) {
+            sec_map[s] = ++nsect;
+        }
+    }
+    sbuf_putc(strs, 0);
+    uint32_t nlocalsym = 0, nextdefsym = 0;
+    bool is32 = img->bits == 32;
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t i = 0; i < img->n_dbg_syms; i++) {
+            const LinkDbgSym *s = &img->dbg_syms[i];
+            if ((s->bind == 0 ? 0 : 1) != pass) {
+                continue;
+            }
+            if (s->sec < 0 || (size_t)s->sec >= img->n_secs || !sec_map[s->sec] || !s->name ||
+                !s->name[0] || strlen(s->name) > 255) {
+                continue;
+            }
+            bool name_ok = true;
+            for (const unsigned char *p = (const unsigned char *)s->name; *p; p++) {
+                if (*p < 0x20u || *p > 0x7Eu) {
+                    name_ok = false;
+                    break;
+                }
+            }
+            if (!name_ok) {
+                continue;
+            }
+            uint32_t strx = 0;
+            bool found = false;
+            size_t k = 1;
+            while (k < strs->len) {
+                if (strcmp(strs->data + k, s->name) == 0) {
+                    strx = (uint32_t)k;
+                    found = true;
+                    break;
+                }
+                k += strlen(strs->data + k) + 1;
+            }
+            if (!found) {
+                strx = (uint32_t)strs->len;
+                sbuf_putn(strs, s->name, strlen(s->name) + 1);
+            }
+            uint64_t val = img->image_base + img->secs[s->sec].rva + s->off;
+            if (is32 && val > 0xFFFFFFFFull) {
+                free(sec_map);
+                diag_error_c("LK022", "tatum-link", 0, "Mach-O symbol value overflows 32 bits");
+                return false;
+            }
+            uint8_t ntype = (uint8_t)(MACHO_N_SECT | (s->bind != 0 ? MACHO_N_EXT : 0));
+            objfmt_put_u32(syms, strx);
+            put_byte(syms, ntype);
+            put_byte(syms, (unsigned)sec_map[s->sec]);
+            put_byte(syms, 0); /* n_desc low */
+            put_byte(syms, 0); /* n_desc high */
+            if (is32) {
+                objfmt_put_u32(syms, (uint32_t)val);
+            } else {
+                objfmt_put_u64(syms, val);
+            }
+            if (pass == 0) {
+                nlocalsym++;
+            } else {
+                nextdefsym++;
+            }
+        }
+    }
+    free(sec_map);
+    L->nsyms = nlocalsym + nextdefsym;
+    L->strsize = (uint32_t)strs->len;
+    L->ilocalsym = 0;
+    L->nlocalsym = nlocalsym;
+    L->iextdefsym = nlocalsym;
+    L->nextdefsym = nextdefsym;
+    return true;
+}
+
 static bool compute_layout(LinkImage *img, MachLayout *L) {
     memset(L, 0, sizeof *L);
     L->text = sec_by_name(img, ".text");
@@ -421,7 +519,24 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
         return false;
     }
     L->bind_size = (uint32_t)img->bind_size;
-    L->sig_off = link_align_up(L->linkedit_off + L->bind_size, 16);
+    if (img->emit_debug) {
+        SBuf syms, strs;
+        sbuf_init(&syms);
+        sbuf_init(&strs);
+        if (!build_macho_symtab(img, L, &syms, &strs)) {
+            sbuf_free(&syms);
+            sbuf_free(&strs);
+            return false;
+        }
+        L->symoff = link_align_up(L->linkedit_off + L->bind_size, 8);
+        L->stroff = L->symoff + (uint32_t)syms.len;
+        L->strsize = L->nsyms ? (uint32_t)strs.len : 0;
+        sbuf_free(&syms);
+        sbuf_free(&strs);
+        L->sig_off = link_align_up(L->stroff + L->strsize, 16);
+    } else {
+        L->sig_off = link_align_up(L->linkedit_off + L->bind_size, 16);
+    }
     L->sig_size = sig_size_for(L->sig_off);
     L->link_filesize = L->sig_off + L->sig_size - L->linkedit_off;
     L->link_vmsize = link_align_up(L->link_filesize, 0x1000);
@@ -430,7 +545,8 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
 
     if (L->text_off > 0xFFFFFFFFu || L->data_file_end > 0xFFFFFFFFu || L->sig_off > 0xFFFFFFFFu ||
         L->linkedit_off > 0xFFFFFFFFu || L->linkedit_vm_off > 0xFFFFFFFFu ||
-        L->data_vmsize > 0xFFFFFFFFu) {
+        L->data_vmsize > 0xFFFFFFFFu || L->symoff > 0xFFFFFFFFu || L->stroff > 0xFFFFFFFFu ||
+        L->stroff + L->strsize > 0xFFFFFFFFu) {
         diag_error_c("LK022", "tatum-link", 0, "Mach-O layout overflows 32 bits");
         return false;
     }
@@ -750,18 +866,30 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
     objfmt_put_u32(out, 0);                                   /* lazy_bind_size */
     objfmt_put_u32(out, 0);                                   /* export_off */
     objfmt_put_u32(out, 0);                                   /* export_size */
-    /* ADR-0272: otool rejects LC_DYSYMTAB unless LC_SYMTAB precedes it. */
+    /* ADR-0272: otool rejects LC_DYSYMTAB unless LC_SYMTAB precedes it.
+     * ADR-0306: -g fills both commands with the native symbol table. */
     objfmt_put_u32(out, (uint32_t)MACHO_LC_SYMTAB);
     objfmt_put_u32(out, 24);
-    for (int i = 0; i < 4; i++) {
-        objfmt_put_u32(out, 0);
-    }
+    objfmt_put_u32(out, img->emit_debug ? L.symoff : 0);
+    objfmt_put_u32(out, img->emit_debug ? L.nsyms : 0);
+    objfmt_put_u32(out, img->emit_debug ? L.stroff : 0);
+    objfmt_put_u32(out, img->emit_debug ? L.strsize : 0);
     /* ADR-0272: dyld next requires LC_DYSYMTAB (80 bytes); all-zero for a
      * symbol-less static image. */
     objfmt_put_u32(out, (uint32_t)MACHO_LC_DYSYMTAB);
     objfmt_put_u32(out, 80);
-    for (int i = 0; i < 18; i++) {
-        objfmt_put_u32(out, 0);
+    if (img->emit_debug) {
+        objfmt_put_u32(out, L.ilocalsym);
+        objfmt_put_u32(out, L.nlocalsym);
+        objfmt_put_u32(out, L.iextdefsym);
+        objfmt_put_u32(out, L.nextdefsym);
+        for (int i = 0; i < 14; i++) {
+            objfmt_put_u32(out, 0);
+        }
+    } else {
+        for (int i = 0; i < 18; i++) {
+            objfmt_put_u32(out, 0);
+        }
     }
     objfmt_put_u32(out, MACHO_LC_CODE_SIGNATURE);
     objfmt_put_u32(out, 16);
@@ -822,6 +950,29 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
     }
     if (L.bind_size > 0) {
         sbuf_putn(out, (const char *)img->bind_data, L.bind_size);
+    }
+    if (img->emit_debug) {
+        SBuf syms, strs;
+        sbuf_init(&syms);
+        sbuf_init(&strs);
+        if (!build_macho_symtab(img, &L, &syms, &strs)) {
+            sbuf_free(&syms);
+            sbuf_free(&strs);
+            return false;
+        }
+        if (out->len < L.symoff) {
+            put_zero(out, L.symoff - out->len);
+        }
+        if (out->len != L.symoff) {
+            sbuf_free(&syms);
+            sbuf_free(&strs);
+            diag_error_c("LK022", "tatum-link", 0, "symbol table offset mismatch");
+            return false;
+        }
+        sbuf_putn(out, syms.data, syms.len);
+        sbuf_putn(out, strs.data, strs.len);
+        sbuf_free(&syms);
+        sbuf_free(&strs);
     }
     if (out->len < L.sig_off) {
         put_zero(out, L.sig_off - out->len);

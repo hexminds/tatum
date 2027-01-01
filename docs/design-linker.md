@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-02
 category: design
 source_of_truth: true
 ---
@@ -22,7 +22,7 @@ source_of_truth: true
 - ELF64 local-exec TLS: `.tdata`/`.tbss` inputs keep `SHF_TLS` and `STT_TLS`, the linker emits `PT_TLS` and resolves `R_X86_64_TPOFF32` (`wrt ..tpoff`) relative to the thread pointer; `-shared` rejects local-exec TLS with `LK035` and imported TLS reports `LK017` (ADR-0283 D4/D5).
 - Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`, or to the SDK TAPI text stub `libSystem.B.tbd` when that dylib is not on disk (macOS 11+, ADR-0273); undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; `OBJECT` exports get an 8-byte `__got` pointer slot with an eager `POINTER` bind and no `__stubs` entry; TLS imports report `LK017` (ADR-0283 D3).
 - Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
-- Not doing: debug-info passthrough beyond the `-g` paths of §21/§26 (Mach-O `-g` deferred, ADR-0282 D8), PE CFI-to-UNWIND_INFO mapping, `.eh_frame_hdr`/personality/LSDA (ADR-0282 D5/D11), incremental linking, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads. ASLR is opt-in (§25); PE exception/unwind tables come from the MASM `PROC FRAME` path.
+- Not doing: debug-info passthrough beyond the `-g` paths of §21/§26/§28 (Mach-O `-g` emits native `LC_SYMTAB` only, ADR-0306; Mach-O DWARF passthrough deferred, ADR-0282 D8), PE CFI-to-UNWIND_INFO mapping, `.eh_frame_hdr`/personality/LSDA (ADR-0282 D5/D11), incremental linking, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads. ASLR is opt-in (§25); PE exception/unwind tables come from the MASM `PROC FRAME` path.
 
 ## 2. Modules and data flow
 
@@ -655,10 +655,11 @@ byte-identical without the flag.
   with `st_value = image_base + sec->rva + off` (defined) / `off` (abs) / `0` (undef) and
   `st_shndx` = the output section-header index (or `SHN_ABS`/`SHN_UNDEF`). The non-`emit_debug`
   code path is untouched.
-- **Gating (ADR-0247 D2, widened by ADR-0282 D6/D7/D9)**: `-g` with `-l`/`--dynamic-linker`,
-  Mach-O, OMF, `--target=kex`, `-T`/`--script` or `--oformat=binary` reports `LK009` (exit 2), so a
-  debug request never silently degrades. ELF32 and PE are accepted since ADR-0282 (§26); the format
-  gate message is `--emit-symtab is only valid for ELF or PE output`.
+- **Gating (ADR-0247 D2, widened by ADR-0282 D6/D7/D9 and ADR-0306 D1)**: `-g` with
+  `-l`/`--dynamic-linker`, OMF, `--target=kex`, `-T`/`--script` or `--oformat=binary` reports
+  `LK009` (exit 2), so a debug request never silently degrades. ELF32 and PE are accepted since
+  ADR-0282 (§26); static Mach-O is accepted since ADR-0306 (§28) for native symbol-table emission
+  only. The format gate message is `--emit-symtab is only valid for ELF, PE or static Mach-O output`.
 
 ## 22. ELF64 `.a` static archives (TC-394 / ADR-0248)
 
@@ -897,10 +898,12 @@ byte-identical (ADR-0282 D10).
   `.edata`/`.reloc`) with characteristics `0x40000240`
   (`CNT_INITIALIZED_DATA | MEM_READ | LNK_INFO`). PE32+ and PE32 are both covered; no PDB is
   produced.
-- **Gating (D9)**: `-g` still reports `LK009` for Mach-O, OMF, `--target=kex`, `-T`/`--script`,
-  dynamic `-l` links and `--oformat=binary`. The format gate message is now `--emit-symtab is only
-  valid for ELF or PE output`; the dynamic-link message is unchanged. Mach-O `-g` stays deferred
-  (D8: the Mach-O DWARF writer emits no relocations).
+- **Gating (D9, partially superseded by ADR-0306 D1)**: `-g` reports `LK009` for OMF,
+  `--target=kex`, `-T`/`--script`, dynamic `-l` links and `--oformat=binary`. The format gate
+  message is now `--emit-symtab is only valid for ELF, PE or static Mach-O output`; the
+  dynamic-link message is unchanged. Static Mach-O `-g` is accepted by ADR-0306 (§28) for native
+  `LC_SYMTAB` emission only; Mach-O DWARF passthrough stays deferred (D8: the Mach-O DWARF writer
+  emits no relocations).
 - **Verification**: unit `test_lang_asm_cfi` (CIE/FDE bytes, rules, `AS301` paths) and E2E
   `eh_frame_e2e` (CIE dedup, FDE pointers/addresses/ranges, malformed input), plus
   `debug_passthrough_e2e` (ELF32 `.symtab`/`.debug_*`, PE `.debug$S`/`.debug$T` and negative
@@ -931,5 +934,31 @@ listing. It introduces no new diagnostic codes; `LK017`, `LK035`, `AR002`, `AR00
   Mach-O, OMF) with `member:`/`path:member:` headers; malformed or unsupported inputs report
   `NM003`/`NM004`.
 - **Verification**: `data_import_e2e`, `tls_local_exec_e2e`, extended `ar_e2e` and `nm_e2e`,
-  plus unit tests `test_link_pe`, `test_link_elf_dyn`, `test_link_macho_dyn`. Existing outputs
+  plus unit tests   `test_link_pe`, `test_link_elf_dyn`, `test_link_macho_dyn`. Existing outputs
   without data imports, TLS or Mach-O/OMF inputs remain byte-identical.
+
+## 28. Static Mach-O `-g` native symbol table (ADR-0306 / TC-521)
+
+Extends `-g` / `--emit-symtab` to static Mach-O `MH_EXECUTE` images; without `-g`, every Mach-O
+byte (including the all-zero `LC_SYMTAB`/`LC_DYSYMTAB` from ADR-0272) stays unchanged.
+
+- **Input symbols (D2)**: `link_macho.c` (32-bit and 64-bit readers) calls `link_dbg_sym_add()`
+  under `img->emit_debug` for resolved `N_SECT` and common symbols, recording the **real** string
+  from the input string table rather than the synthesized `@obj.idx` local key. STAB, `N_INDR`,
+  undefined/absolute, empty, overlong and non-printable names are skipped.
+- **Output layout (D3/D4)**: `link_macho_out.c` maps emitted sections to 1-based Mach-O section
+  numbers (`__text`, `__const`, `__stubs`, `__data`, `__bss`, `__got`), writes `nlist`/`nlist_64`
+  entries (`N_SECT | N_EXT`, `n_desc = 0`, `n_value = image_base + sec->rva + off`) with locals
+  before external/weak symbols and a deduplicated string table. `__LINKEDIT` order is bind data →
+  nlist array → string table → 16-byte pad → ad-hoc signature, so `build_signature()` hashes the
+  updated bytes. `LC_SYMTAB` and `LC_DYSYMTAB` (`ilocalsym`, `nlocalsym`, `iextdefsym`,
+  `nextdefsym`) are populated; no new load commands or diagnostic codes appear.
+- **Gating (D1)**: static Mach-O is accepted; dynamic Mach-O (`-l`), OMF, `--target=kex`,
+  `-T`/`--script`, `--oformat=binary` and dynamic ELF/PE links remain `LK009` (exit 2). Mach-O
+  DWARF passthrough remains deferred (ADR-0282 D8).
+- **Verification**: `macho_symtab_e2e` (`tests/link/macho_symtab_e2e.py`) checks `LC_SYMTAB`,
+  string table, `LC_DYSYMTAB`, `__LINKEDIT` bounds, code-directory page hashes, symbol addresses
+  and `LK009` negative paths on all hosts; on macOS it also runs the image (exit 42), checks
+  `otool -l`, and compares   `otool -tV` labels with `tatum --disasm --disasm-symbols`. `docs/diagnostics.md`
+  is regenerated for two reused `LK022` call sites (625 codes / 1900 call sites, no new codes);
+  `docs/test-cases.md` is regenerated.

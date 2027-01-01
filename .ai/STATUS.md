@@ -5,36 +5,34 @@
 
 ## Overview
 
-- **Task cards**: 519 (Confirmed 3, In Progress 1, Done 515)
-- **Sessions**: 520 (latest: [SESSION-20270101-09](sessions/SESSION-20270101-09.md))
-- **ADRs**: 305
+- **Task cards**: 520 (Confirmed 1, In Progress 1, Done 518)
+- **Sessions**: 521 (latest: [SESSION-20270101-10](sessions/SESSION-20270101-10.md))
+- **ADRs**: 306
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
 | Card | Status | Level | Title |
 | --- | --- | --- | --- |
-| [TC-520](../tracking/task-cards/TC-520-disasm-symbol-labels.md) | Confirmed | L2 | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers |
-| [TC-519](../tracking/task-cards/TC-519-macos-iced-doctor-import-check.md) | Confirmed | L0 | Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090 |
-| [TC-518](../tracking/task-cards/TC-518-macos-data-import-e2e-kernel32-stub.md) | Confirmed | L0 | Fix data_import_e2e on macOS/Linux by synthesizing a minimal kernel32.dll stub |
+| [TC-521](../tracking/task-cards/TC-521-macho-emit-symtab.md) | Confirmed | L2 | Extend tatum-link -g/--emit-symtab to static Mach-O images |
 | [TC-514](../tracking/task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | Ignore local cross-repo handoff directory .ai/inbox/* |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
-| [TC-520](../tracking/task-cards/TC-520-disasm-symbol-labels.md) | Confirmed | L2 | 2027-01-02 | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers |
-| [TC-519](../tracking/task-cards/TC-519-macos-iced-doctor-import-check.md) | Confirmed | L0 | 2027-01-02 | Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090 |
-| [TC-518](../tracking/task-cards/TC-518-macos-data-import-e2e-kernel32-stub.md) | Confirmed | L0 | 2027-01-02 | Fix data_import_e2e on macOS/Linux by synthesizing a minimal kernel32.dll stub |
+| [TC-521](../tracking/task-cards/TC-521-macho-emit-symtab.md) | Confirmed | L2 | 2027-01-02 | Extend tatum-link -g/--emit-symtab to static Mach-O images |
+| [TC-520](../tracking/task-cards/TC-520-disasm-symbol-labels.md) | Done | L2 | 2027-01-02 | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers |
+| [TC-519](../tracking/task-cards/TC-519-macos-iced-doctor-import-check.md) | Done | L0 | 2027-01-02 | Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090 |
+| [TC-518](../tracking/task-cards/TC-518-macos-data-import-e2e-kernel32-stub.md) | Done | L0 | 2027-01-02 | Fix data_import_e2e on macOS/Linux by synthesizing a minimal kernel32.dll stub |
 | [TC-517](../tracking/task-cards/TC-517-disasm-container-formats.md) | Done | L2 | 2027-01-01 | Add Mach-O / ELF / PE container auto-detection to tatum --disasm (slice 1) |
-| [TC-516](../tracking/task-cards/TC-516-masm-data-reloc.md) | Done | L0 | 2027-01-01 | Fix BUG-089: MASM data directives drop relocations in object mode |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270101-10](sessions/SESSION-20270101-10.md) | Extend tatum-link -g/--emit-symtab to static Mach-O images |
 | 2027-01-02 | [SESSION-20270101-09](sessions/SESSION-20270101-09.md) | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers |
 | 2027-01-02 | [SESSION-20270101-08](sessions/SESSION-20270101-08.md) | Fix macOS x86_64 compatibility gaps and align local toolchain baseline |
 | 2027-01-01 | [SESSION-20270101-07](sessions/SESSION-20270101-07.md) | Commit and push TC-517 per owner authorization handoff |
 | 2027-01-01 | [SESSION-20270101-06](sessions/SESSION-20270101-06.md) | Complete TC-517 / ADR-0304 container auto-detection in tatum --disasm |
-| 2027-01-01 | [SESSION-20270101-05](sessions/SESSION-20270101-05.md) | Process remaining 6 cross-repo handoffs: tracking/ migration, docs alignment, arm64 scope, tech-sel… |

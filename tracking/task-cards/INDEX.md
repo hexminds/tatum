@@ -2,17 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 519 张：Confirmed 3、In Progress 1、Done 515。
+> 收录 520 张：Confirmed 1、In Progress 1、Done 518。
 
 ## By Status
 
-### Confirmed（3）
+### Confirmed（1）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
-| TC-518 | Fix data_import_e2e on macOS/Linux by synthesizing a minimal kernel32.dll stub | L0 | 2027-01-02 | [TC-518-macos-data-import-e2e-kernel32-stub.md](TC-518-macos-data-import-e2e-kernel32-stub.md) |
-| TC-519 | Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090 | L0 | 2027-01-02 | [TC-519-macos-iced-doctor-import-check.md](TC-519-macos-iced-doctor-import-check.md) |
-| TC-520 | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers | L2 | 2027-01-02 | [TC-520-disasm-symbol-labels.md](TC-520-disasm-symbol-labels.md) |
+| TC-521 | Extend tatum-link -g/--emit-symtab to static Mach-O images | L2 | 2027-01-02 | [TC-521-macho-emit-symtab.md](TC-521-macho-emit-symtab.md) |
 
 ### In Progress（1）
 
@@ -20,7 +18,7 @@
 | --- | --- | --- | --- | --- |
 | TC-514 | Ignore local cross-repo handoff directory .ai/inbox/* | L0 | 2027-01-01 | [TC-514-gitignore-ai-inbox.md](TC-514-gitignore-ai-inbox.md) |
 
-### Done（515）
+### Done（518）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -539,3 +537,6 @@
 | TC-515 | Adopt Apache-2.0 LICENSE, NOTICE, and English two-line SPDX headers | L2 | 2027-01-01 | [TC-515-apache-2-spdx-headers.md](TC-515-apache-2-spdx-headers.md) |
 | TC-516 | Fix BUG-089: MASM data directives drop relocations in object mode | L0 | 2027-01-01 | [TC-516-masm-data-reloc.md](TC-516-masm-data-reloc.md) |
 | TC-517 | Add Mach-O / ELF / PE container auto-detection to tatum --disasm (slice 1) | L2 | 2027-01-01 | [TC-517-disasm-container-formats.md](TC-517-disasm-container-formats.md) |
+| TC-518 | Fix data_import_e2e on macOS/Linux by synthesizing a minimal kernel32.dll stub | L0 | 2027-01-02 | [TC-518-macos-data-import-e2e-kernel32-stub.md](TC-518-macos-data-import-e2e-kernel32-stub.md) |
+| TC-519 | Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090 | L0 | 2027-01-02 | [TC-519-macos-iced-doctor-import-check.md](TC-519-macos-iced-doctor-import-check.md) |
+| TC-520 | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers | L2 | 2027-01-02 | [TC-520-disasm-symbol-labels.md](TC-520-disasm-symbol-labels.md) |

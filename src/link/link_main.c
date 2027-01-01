@@ -461,7 +461,7 @@ static void usage(void) {
         "  --keep-section <name>     retain named input section with __start_/__stop_\n"
         "                            boundaries (repeatable)\n"
         "  -g, --emit-symtab         emit .debug_* sections and .symtab/.strtab\n"
-        "                            (static 64-bit ELF output only)\n"
+        "                            (static ELF or PE); native LC_SYMTAB for static Mach-O\n"
         "  -shared                   PE: emit DLL with .edata exports; ELF64: ET_DYN\n"
         "                            shared object; implies --reloc for PE\n"
         "  -pie                      ELF64 only: ET_DYN position-independent executable\n"
@@ -854,8 +854,9 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
         diag_error_c("LK009", "tatum-link", 0, "--lma-base is only valid for static ELF output");
         usage_error = true;
     }
-    if (o->emit_debug && fmt != FMT_ELF && fmt != FMT_COFF) {
-        diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is only valid for ELF or PE output");
+    if (o->emit_debug && fmt != FMT_ELF && fmt != FMT_COFF && fmt != FMT_MACHO) {
+        diag_error_c("LK009", "tatum-link", 0,
+                     "--emit-symtab is only valid for ELF, PE or static Mach-O output");
         usage_error = true;
     }
     if (o->emit_debug && o->libs.n > 0) {

@@ -2,7 +2,7 @@
 card_id: TC-520
 title: "Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers"
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2027-01-02
 confirmed: 2027-01-02
@@ -113,8 +113,8 @@ behaviour changes.
       recorded (`_main` at `0x100000b60`).
 - [x] Full verification per `AGENTS.md` §2.2 (Debug + Release CTest 347, 9/9 gates, generated
       artifacts passing `--check`).
-- [x] Controlled documents bumped; no new compiler warnings. Commit message pending owner
-      authorization (no commit yet).
+- [x] Controlled documents bumped; no new compiler warnings. Commit message contains a type
+      prefix and a number anchor (`026787f4`, owner-authorized).
 
 ## Documents to Sync
 - [x] `docs/design-disassembler.md` §1/§9 (+ zh-Hans mirror)

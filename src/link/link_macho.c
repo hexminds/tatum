@@ -69,6 +69,22 @@ static const char *macho_str(const uint8_t *tab, size_t off, size_t size) {
     return (const char *)(tab + off);
 }
 
+/* -g/--emit-symtab (ADR-0306 D2): only plain ASCII names are re-emitted into
+ * the native LC_SYMTAB string table, so malformed input strings cannot leak
+ * into otool / --disasm-symbols output. */
+static bool macho_dbg_name_ok(const char *s) {
+    size_t n = strlen(s);
+    if (n == 0 || n > 255) {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if ((unsigned char)s[i] < 0x20u || (unsigned char)s[i] > 0x7Eu) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void name_copy(char out[17], const uint8_t *p) {
     memcpy(out, p, 16);
     out[16] = '\0';
@@ -318,6 +334,9 @@ static bool macho32_load_mem(const char *src, const uint8_t *data, size_t len, L
                 }
                 key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
                 idx = link_sym_add(img, key, bss, base, weak_def ? 2 : bind, !weak_def);
+                if (idx >= 0 && img->emit_debug && macho_dbg_name_ok(sname)) {
+                    link_dbg_sym_add(img, sname, bss, base, weak_def ? 2 : bind, 0, 0);
+                }
             }
         } else if (type == MACHO_N_ABS) {
             key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
@@ -333,6 +352,9 @@ static bool macho32_load_mem(const char *src, const uint8_t *data, size_t len, L
             uint64_t at = map[nsect - 1].base + (value - map[nsect - 1].addr);
             key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
             idx = link_sym_add(img, key, map[nsect - 1].out, at, weak_def ? 2 : bind, !weak_def);
+            if (idx >= 0 && img->emit_debug && macho_dbg_name_ok(sname)) {
+                link_dbg_sym_add(img, sname, map[nsect - 1].out, at, weak_def ? 2 : bind, 0, 0);
+            }
         } else {
             continue;
         }
@@ -679,6 +701,9 @@ bool link_macho_load_mem(const char *name, const uint8_t *data, size_t len, Link
                 }
                 key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
                 idx = link_sym_add(img, key, bss, base, weak_def ? 2 : bind, !weak_def);
+                if (idx >= 0 && img->emit_debug && macho_dbg_name_ok(sname)) {
+                    link_dbg_sym_add(img, sname, bss, base, weak_def ? 2 : bind, 0, 0);
+                }
             }
         } else if (type == MACHO_N_ABS) {
             key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
@@ -694,6 +719,9 @@ bool link_macho_load_mem(const char *name, const uint8_t *data, size_t len, Link
             uint64_t at = map[nsect - 1].base + (value - map[nsect - 1].addr);
             key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
             idx = link_sym_add(img, key, map[nsect - 1].out, at, weak_def ? 2 : bind, !weak_def);
+            if (idx >= 0 && img->emit_debug && macho_dbg_name_ok(sname)) {
+                link_dbg_sym_add(img, sname, map[nsect - 1].out, at, weak_def ? 2 : bind, 0, 0);
+            }
         } else {
             continue; /* N_INDR 等对象内不出现 */
         }

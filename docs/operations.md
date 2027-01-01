@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -353,6 +353,11 @@ build/release/bin/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 # disassemble a produced container executable (Mach-O / ELF / PE auto-detected, ADR-0304)
 build/release/bin/tatum --disasm --color=never build/release/bin/tatum-link
+
+# opt-in native symbol table + labels on a static Mach-O image (ADR-0305 / ADR-0306)
+build/release/bin/tatum -g -f macho64 -o app.o app.asm
+build/release/bin/tatum-link -g -e _start -o app app.o
+build/release/bin/tatum --disasm --disasm-symbols --color=never app
 
 # 16-bit DOS: OMF object → MZ EXE (default) or .COM (ADR-0223)
 build/release/bin/tatum -f omf --syntax nasm -o app.obj app.asm

@@ -139,6 +139,14 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(macho64_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # tatum-link -g native Mach-O symbol table (TC-521 / ADR-0306).
+    add_test(NAME macho_symtab_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/macho_symtab_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(macho_symtab_e2e PROPERTIES TIMEOUT 120)
+
     # tatum-link 32 位三格式端到端（TC-311 / ADR-0222）。
     # PE32：Windows 上汇编 → 链接 → 运行；非 Windows 结构检查后 77 跳过。
     add_test(NAME link_pe32_e2e
