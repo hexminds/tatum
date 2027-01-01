@@ -221,5 +221,8 @@ const CpuDef *cpu_lookup(const char *name);
 const CpuDef *cpu_isa_lookup(const char *name);
 const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap);
 const char *cpu_feat_name_at(unsigned bit);
+/* 处理器型号枚举（含别名行，表序即 cpus.dat 声明序）。TC-531 / ADR-0311 audit 用。 */
+size_t cpu_model_count(void);
+const CpuDef *cpu_model_at(size_t i);
 
 #endif /* TATUM_LANG_CPU_TABLES_H */

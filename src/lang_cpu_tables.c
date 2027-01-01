@@ -578,6 +578,19 @@ const CpuDef *cpu_isa_lookup(const char *name) {
     return NULL;
 }
 
+/* 处理器型号枚举（TC-531 / ADR-0311）：audit 的 min-profile 归约按行序
+ * 遍历 CPU_DEFS；别名行与规范行同闭包，代表行取首行。 */
+size_t cpu_model_count(void) {
+    return sizeof CPU_DEFS / sizeof CPU_DEFS[0];
+}
+
+const CpuDef *cpu_model_at(size_t i) {
+    if (i >= sizeof CPU_DEFS / sizeof CPU_DEFS[0]) {
+        return NULL;
+    }
+    return &CPU_DEFS[i];
+}
+
 /* 单个能力位（0..CPU_FEAT_BITS-1）的显示名，位序与 cpus.dat 的 [isa]
  * 声明顺序一致。组合能力（数据行把 feat 写作 `a+b`）由 cpu_feat_name
  * 按位拆分后拼接。 */

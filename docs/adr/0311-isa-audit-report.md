@@ -1,7 +1,7 @@
 ---
 title: "--report-isa: CLI minimum-ISA audit report for a source file (L2)"
 adr_id: ADR-0311
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -88,7 +88,9 @@ source_of_truth: true
     when every gated instruction has a zero gate.
   - `min-profile:` — every `[cpu]` model whose closure contains the union is a candidate;
     report the subset-minimal candidates (candidates whose closure does not strictly contain
-    another candidate's closure), ascending by (year, name); `none` when no model covers the
+    another candidate's closure), one representative per distinct closure (the first table
+    row), sorted ascending by name — the generated `CpuDef` carries no year field; `none`
+    when no model covers the
     union (possible for cross-vendor orthogonal combinations). This is a pure superset query —
     no new closure algebra is introduced; `cpus.dat`'s "no subtraction" limitation is harmless
     here.

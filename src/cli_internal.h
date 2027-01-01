@@ -103,6 +103,8 @@ typedef struct {
     uint64_t disasm_base;
     const char *explain_text;  /* --explain: inline one-instruction text (NULL = off, ADR-0310) */
     const char *explain_bytes; /* --explain-bytes: hex byte string (NULL = off, ADR-0310) */
+    bool report_isa;        /* --report-isa: minimum-ISA audit report mode (NULL = off, ADR-0311) */
+    const char *target_cpu; /* --target-cpu <name>: audit target model (requires --report-isa) */
     int format;
     const char *opt_level_arg; /* -O 的原始取值，最后生效（ADR-0091） */
     const char *config_path;

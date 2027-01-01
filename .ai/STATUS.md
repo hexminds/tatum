@@ -5,22 +5,20 @@
 
 ## Overview
 
-- **Task cards**: 530 (Confirmed 1, Done 529)
-- **Sessions**: 528 (latest: [SESSION-20270102-07](sessions/SESSION-20270102-07.md))
+- **Task cards**: 530 (Done 530)
+- **Sessions**: 529 (latest: [SESSION-20270102-08](sessions/SESSION-20270102-08.md))
 - **ADRs**: 311
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-| Card | Status | Level | Title |
-| --- | --- | --- | --- |
-| [TC-531](../tracking/task-cards/TC-531-isa-audit-report.md) | Confirmed | L2 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) |
+None.
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
-| [TC-531](../tracking/task-cards/TC-531-isa-audit-report.md) | Confirmed | L2 | 2027-01-02 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) |
+| [TC-531](../tracking/task-cards/TC-531-isa-audit-report.md) | Done | L2 | 2027-01-02 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) |
 | [TC-530](../tracking/task-cards/TC-530-macho-symtab-e2e-syslib-stub.md) | Done | L0 | 2027-01-02 | Fix macho_symtab_e2e on non-macOS hosts by synthesizing a minimal libSystem.B.tbd stub |
 | [TC-529](../tracking/task-cards/TC-529-windows-powershell-verification-shell.md) | Done | L0 | 2027-01-02 | Record the Windows PowerShell verification-shell convention in operations and handoff notes |
 | [TC-528](../tracking/task-cards/TC-528-bug093-elf64-bss-file-layout.md) | Done | L0 | 2027-01-02 | Fix BUG-093: keep NOBITS `.bss` out of the ELF64 static output file stream |
@@ -30,8 +28,8 @@
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-08](sessions/SESSION-20270102-08.md) | Add tatum --report-isa / --target-cpu CLI minimum-ISA audit report (ADR-0311) |
 | 2027-01-02 | [SESSION-20270102-07](sessions/SESSION-20270102-07.md) | Fix BUG-093 ELF64 NOBITS .bss file layout, record PowerShell verification shell, process matum hand… |
 | 2027-01-02 | [SESSION-20270102-06](sessions/SESSION-20270102-06.md) | Add tatum --explain / --explain-bytes CLI encoding anatomy and CPU gate report (ADR-0310) |
 | 2027-01-02 | [SESSION-20270102-05](sessions/SESSION-20270102-05.md) | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) |
 | 2027-01-02 | [SESSION-20270102-04](sessions/SESSION-20270102-04.md) | Fix BUG-091: merge PE CodeView .debug$S/.debug$T on multi-object -g links |
-| 2027-01-02 | [SESSION-20270102-03](sessions/SESSION-20270102-03.md) | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols |

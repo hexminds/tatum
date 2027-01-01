@@ -2690,7 +2690,16 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b, int 
                 !cpu_allows(a, CPU_FEAT_AVX512VL, d->mn, line, col)) {
                 return false;
             }
-            return emit_insn_form(a, d, f, ol, vw, gw, b, line, col);
+            {
+                /* 数据行胜出点（TC-531 / ADR-0311）：登记的正是 cpu 门控
+                 * 实际执行的并集 `f->feat | d->feat`；收集器未挂（默认）
+                 * 时零开销。 */
+                bool emitted = emit_insn_form(a, d, f, ol, vw, gw, b, line, col);
+                if (emitted && a->audit) {
+                    isa_audit_note_gate(a->audit, f->feat, d->feat);
+                }
+                return emitted;
+            }
         }
         bool better = pos > st.best_pos;
         if (!better && pos == st.best_pos && tag == MATCH_NEED_SIZE && st.best_tag == MATCH_KIND &&
@@ -3153,8 +3162,8 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol, OperandLi
     return false;
 }
 
-bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b, bool force_vex, int vex_line,
-                 int vex_col) {
+static bool encode_insn_impl(Asm *a, const LangIrStmt *s, size_t body, SBuf *b, bool force_vex,
+                             int vex_line, int vex_col) {
     const LangTok *head = &s->v[body];
     PrefixKind pfx = PFX_NONE;
 
@@ -3407,6 +3416,25 @@ bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b, bool force_v
     sbuf_free(&tmp);
     for (int i = 0; i < ol.n; i++) {
         operand_free(&ol.ops[i]);
+    }
+    return ok;
+}
+
+/* `--report-isa` 包装层（TC-531 / ADR-0311）：每条指令语句编码前清空
+ * pending 槽、成功后落记录。pending 有门控走 gated 桶（数据行/FIXED
+ * 行），否则进手写未决桶——asm86/masm 的直发路径、串指令与 in/out/
+ * 描述符家族都经此归桶，不归因 ISA 键（未决桶规则）。收集器未挂时
+ * 直接进实现函数，零开销。 */
+bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b, bool force_vex, int vex_line,
+                 int vex_col) {
+    if (!a->audit) {
+        return encode_insn_impl(a, s, body, b, force_vex, vex_line, vex_col);
+    }
+    isa_audit_begin(a->audit);
+    bool ok = encode_insn_impl(a, s, body, b, force_vex, vex_line, vex_col);
+    if (ok) {
+        const LangTok *head = &s->v[body];
+        isa_audit_commit(a->audit, head->text, head->line, head->col, s->v + body, s->n - body);
     }
     return ok;
 }

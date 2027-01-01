@@ -44,6 +44,8 @@ DIAG_CODE(CL026, error, --explain-bytes 的实参不是合法的十六进制字�
 DIAG_CODE(CL027, error, --explain-bytes 解码一条指令后仍有剩余字节（每次只解释一条指令）)
 DIAG_CODE(CL028, error, --explain 的内联文本没有恰好产出一条产生字节的语句（零条或多条）)
 DIAG_CODE(CL029, error, --explain-bytes 的字节解不出任何已知指令形式（或 --explain 产出的字节无法往返解码）)
+DIAG_CODE(CL030, error, --target-cpu 只能与 --report-isa 联用（审计报告的目标型号选项）)
+DIAG_CODE(CL031, error, --target-cpu 的值不是 cpus.dat [cpu] 小节的型号名或别名)
 
 /* ---------------- IO：文件读写与内存 ---------------- */
 DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终止）)

@@ -9,6 +9,7 @@
 #include "diag.h"
 #include "disasm_cmd.h"
 #include "explain_cmd.h"
+#include "isa_audit.h"
 #include "outfile.h"
 #include "tatum/tatum.h"
 #include "theme.h"
@@ -141,7 +142,8 @@ int cli_run(CliArgs *a) {
      * （--disasm / --show-config）：它们本来就该写 stdout 或不写文件。
      * 派生放在所有 -o/-l 冲突判定之前，下游只看见最终产物路径。 */
     if (!a->output && !a->output_stdout && !a->disasm && !a->emit_asm && !a->dump_tokens &&
-        a->emit_doc < 0 && !a->dependencies && !a->show_config && mode != TATUM_MODE_PREPROCESS) {
+        a->emit_doc < 0 && !a->dependencies && !a->show_config && !a->report_isa &&
+        mode != TATUM_MODE_PREPROCESS) {
         if (!a->input || strcmp(a->input, "-") == 0) {
             diag_tool_error_c("CL021", "cannot derive an output file name from standard "
                                        "input; use -o");
@@ -416,6 +418,14 @@ int cli_run(CliArgs *a) {
     opt.diag.show_suppressed = a->show_suppressed ? 1 : 0;
     opt.diag.sink = cli_diag_sink;
     opt.diag.user = &a->diag_ctx;
+
+    /* --report-isa 的执行点（TC-531 / ADR-0311）：选项校验（cli_args）与
+     * 配置合并之后，走与嵌入 API 相同的内存汇编通路，报告写 stdout，
+     * 不写任何输出文件。 */
+    if (a->report_isa) {
+        return isa_audit_run(a->input, a->target_cpu, &opt, &a->theme, a->color_err ? 1 : 0,
+                             stdout);
+    }
 
     if (strcmp(a->input, "-") == 0) {
         return tatum_run_stream(stdin, "<stdin>", a->output, &opt);

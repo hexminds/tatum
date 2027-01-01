@@ -2,17 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 530 张：Confirmed 1、Done 529。
+> 收录 530 张：Done 530。
 
 ## By Status
 
-### Confirmed（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-531 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) | L2 | 2027-01-02 | [TC-531-isa-audit-report.md](TC-531-isa-audit-report.md) |
-
-### Done（529）
+### Done（530）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -545,3 +539,4 @@
 | TC-528 | Fix BUG-093: keep NOBITS `.bss` out of the ELF64 static output file stream | L0 | 2027-01-02 | [TC-528-bug093-elf64-bss-file-layout.md](TC-528-bug093-elf64-bss-file-layout.md) |
 | TC-529 | Record the Windows PowerShell verification-shell convention in operations and handoff notes | L0 | 2027-01-02 | [TC-529-windows-powershell-verification-shell.md](TC-529-windows-powershell-verification-shell.md) |
 | TC-530 | Fix macho_symtab_e2e on non-macOS hosts by synthesizing a minimal libSystem.B.tbd stub | L0 | 2027-01-02 | [TC-530-macho-symtab-e2e-syslib-stub.md](TC-530-macho-symtab-e2e-syslib-stub.md) |
+| TC-531 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) | L2 | 2027-01-02 | [TC-531-isa-audit-report.md](TC-531-isa-audit-report.md) |

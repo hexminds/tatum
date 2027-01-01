@@ -2782,6 +2782,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME audit_e2e
+    GROUP "检查脚本"
+    PURPOSE "tatum --report-isa / --target-cpu 最小 ISA 审计报告端到端（TC-531 / ADR-0311）：报告式模式经内存汇编管线逐字核对审计块（source/statements/isa/min-profile 行；门控与 no-data-row 未决桶计数、SSE/AVX2/SHA 并集、子集最小覆盖型号 8086/haswell/excavator/silvermont/goldmont-plus/zen）、--target-cpu core2 违规行带源行号（AVX2 与 SHA 越界指令按源码顺序列出）、连续两次运行逐字节一致、纯指令文件为空集时 isa: none 且 min-profile: 8086；失败契约：--target-cpu 缺 --report-isa CL030、缺参数 CL011、未知型号 CL031、与 --disasm/-o/--explain 联用 CL006、汇编错误保留 AS121 且不打印报告并退 2；--help 列出两个选项；不带选项的正常汇编回归不变"
+    CONDITIONS "tests/cli/audit_e2e.py --tatum <构建目录>/tatum；期望并集与 min-profile 行来自本仓汇编器实测探针与 insns.dat feat 列、cpus.dat 型号闭包（movaps feat sse、vpbroadcastd ymm feat avx2、sha1msg1 feat sha、in/out 手写家族无数据行），临时目录运行，无外部依赖"
+    RESULTS "通过：退出码 0，审计块逐字节一致且失败路径各自命中指定期望码并退 2；失败：报告块与期望不符、期望码缺失、退出码不符、报告不确定或正常汇编输出被改动"
+)
+
+tatum_case_descr(
     NAME nm_e2e
     GROUP "检查脚本"
     PURPOSE "tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）；TC-466 / ADR-0283 Slice D 段覆盖 ELF64 `.tdata`/`.tbss` 映射为 D/B、Mach-O 64/32（节字母 T/D/B/R、n_value 地址、宽度 16/8、-S 大小 0、-g/-u/-n 过滤，非 x86 或非 MH_OBJECT 报 NM004、截断报 NM003）、OMF 16/32（PUBDEF 为 T/D/B/R、EXTDEF 为 U、宽度 4/8、-S 大小 0、畸形报 NM003），以及 GNU/COFF、Darwin/BSD Mach-O 与 OMF 归档成员按内容魔数分派并输出 `member:`/`path:member:` 头"

@@ -60,9 +60,12 @@ typedef struct {
  * 不调用 outfile_* 文件写出。成功返回 true，bytes_out 填入产物，
  * *spans_out 返回 malloc 数组（调用方 free()，可为空），*n_spans_out
  * 为条数（不含前导 preamble_lines 行及映射到 <= preamble_lines 的语句）。
+ * audit 非 NULL 时挂上 `--report-isa` 收集器（TC-531 / ADR-0311，
+ * 仅第二趟记录）；传 NULL 保持既有行为。
  */
 bool lang_run_image_opts(const char *name, const char *text, const TatumOptions *opt,
                          const TatumPragmas *pragmas, int preamble_lines, SBuf *bytes_out,
-                         LangRunMappedSpan **spans_out, size_t *n_spans_out);
+                         LangRunMappedSpan **spans_out, size_t *n_spans_out,
+                         struct IsaAuditCollector *audit);
 
 #endif /* TATUM_LANG_RUN_H */

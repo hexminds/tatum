@@ -86,6 +86,7 @@ add_library(tatum_asm STATIC
     dwarf.c
     codeview.c
     exec.c
+    isa_audit.c
 )
 target_link_libraries(tatum_asm PUBLIC tatum_util)
 
@@ -141,9 +142,11 @@ if(TATUM_FUZZ STREQUAL "ON")
 endif()
 
 add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c config.c disasm_cmd.c
-                      disasm_container.c disasm_symbols.c explain_cmd.c)
+                      disasm_container.c disasm_symbols.c explain_cmd.c isa_audit_cmd.c)
 # explain_cmd.c（TC-527 / ADR-0310）经 tatum_embed 的内存汇编入口复用嵌入 API
 # 的同一条管线，因此 tatum 额外链接 tatum_embed 适配库。
+# isa_audit_cmd.c（TC-531 / ADR-0311）走同一条内存汇编通路（lang_run_image_opts），
+# 不经嵌入 API 公共面。
 target_link_libraries(tatum PRIVATE tatum_pipeline tatum_embed)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 

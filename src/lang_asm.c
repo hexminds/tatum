@@ -1248,6 +1248,10 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
         a.cpu_feat = cpu_feat_zero();
         a.cpu_name = "all";
         a.pass = 2;
+        /* `--report-isa` 收集器只挂第二趟（TC-531 / ADR-0311）：第二趟对
+         * 每条产生字节的语句精确重编码一次，松弛轮的第一趟不会产生重复
+         * 记录。 */
+        a.audit = opt ? opt->audit : NULL;
         ok = asm_pass(&a, ir);
         /* ADR-0282 D3：帧未闭合是语法错误，收口时必须报出（两趟共享状态，
          * 第一趟遗留的开口帧由 cfi 模块在换趟时记下）。 */

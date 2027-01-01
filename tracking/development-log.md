@@ -9166,3 +9166,8 @@ committed as `adb4553f`; ADR index 1.252, status 2.349; implementation is next.
   ELF64 PIE / `-shared` in `tatum-link`, L2) promoted `Proposed` → `Accepted` (`version:
   0.2`) and `TC-464` moved `Draft` → `Confirmed`, before any implementation code. ADR
   index 1.256, status 2.353; implementation is next.
+
+## 2027-01-02 · TC-531 — `tatum --report-isa` minimum-ISA audit report (ADR-0311)
+
+- ADR-0311 Accepted and TC-531 Confirmed (`6144c789`); implemented L2: `src/isa_audit.c/.h` (collector, ISA union, subset-minimal covers from generated `cpus.dat` closures, pinned report block) + `src/isa_audit_cmd.c` (CLI driver through `lang_run_image_opts`), nullable `Asm.audit` attached before pass 2, encoder win-point gate recording, hand-written families in the no-data-row bucket. New codes `CL030`/`CL031`; `docs/diagnostics.md` regenerated (631 codes / 1925 call sites).
+- Red: `--only audit_e2e` failed on missing option (CL011); green in Debug and Release. Full Debug CTest 350 cases / 346 pass, 4 pre-existing local NASM-2.15.05 failures reproduced on a clean tree. Docs synced: operations 0.80, high-level-design 0.90, technology-selection 0.30 (§7.10 close-out), diagnostics/test-cases regenerated, session SESSION-20270102-08.

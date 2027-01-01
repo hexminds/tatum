@@ -510,6 +510,15 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_CURRENT_SOURCE_DIR}/cli/explain_e2e.py
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(explain_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # Minimum-ISA audit report (TC-531 / ADR-0311): --report-isa over the
+    # in-memory pipeline, --target-cpu violation rows, pinned report blocks,
+    # and the failure contract.
+    add_test(NAME audit_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/cli/audit_e2e.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(audit_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()

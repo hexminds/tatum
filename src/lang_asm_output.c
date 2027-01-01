@@ -41,6 +41,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
     a->cfi.code_off = 0;
     a->cfi.eh_sec = -1;
     a->cfi.has_saved = false;
+    /* `--report-isa` 收集器（TC-531 / ADR-0311）：松弛轮的栈上 Asm 默认
+     * 不挂收集器，由 lang_asm_assemble 在第二趟前显式赋值。 */
+    a->audit = NULL;
     a->cfi.line = 0;
     a->cfi.col = 0;
     a->cfi.cie_len = 0;

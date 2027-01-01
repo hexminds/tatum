@@ -9,6 +9,7 @@
 /* 汇编器内部共享模型与跨模块原型（TC-260 拆分后的单一内部头）。
  * 仅供 src/lang_asm*.c 使用；公共契约仍由 lang_asm.h 提供。 */
 
+#include "isa_audit.h"
 #include "lang_asm.h"
 
 #include "compat.h"
@@ -587,6 +588,9 @@ typedef struct {
     const char *enc_mn; /* 诊断用助记符原文（别名不退回基础名） */
     /* ADR-0282 D2/D3：.cfi_* 帧状态（只在 NASM + ELF 对象格式下使用）。 */
     LangCfiState cfi;
+    /* `--report-isa` 收集器（TC-531 / ADR-0311）：只挂在第二趟的 Asm 上；
+     * NULL 时编码路径零开销。 */
+    struct IsaAuditCollector *audit;
 } Asm;
 
 /* `wrt` 修饰的语义判据（ADR-0090 D1/D2、ADR-0092 D1）：只在 nasm 方言 +

@@ -244,7 +244,7 @@ int tatum_embed_assemble(const char *src, const TatumEmbedAsmOptions *opt,
 
     if (o.syntax == TATUM_SYNTAX_TATUM) {
         ok = lang_run_image_opts(input_name, full_src.data ? full_src.data : "", &topt, NULL,
-                                 preamble_lines, &bytes, &mapped, &n_mapped);
+                                 preamble_lines, &bytes, &mapped, &n_mapped, NULL);
     } else {
         TatumOptions pp_opt = topt;
         pp_opt.mode = TATUM_MODE_PREPROCESS;
@@ -262,7 +262,7 @@ int tatum_embed_assemble(const char *src, const TatumEmbedAsmOptions *opt,
                                        &pp_opt, 2, &pragmas);
         if (prc == 0) {
             ok = lang_run_image_opts(input_name, mid.data ? mid.data : "", &topt, &pragmas,
-                                     preamble_lines, &bytes, &mapped, &n_mapped);
+                                     preamble_lines, &bytes, &mapped, &n_mapped, NULL);
         }
         for (size_t i = 0; i < pragmas.n_deps; i++) {
             free(pragmas.deps[i]);

@@ -8,6 +8,7 @@
 #include "config.h"
 #include "diag.h"
 #include "diag_suppress.h"
+#include "lang_cpu_tables.h"
 #include "opts.h"
 #include "theme.h"
 
@@ -77,6 +78,8 @@ static const OptSpec OPTIONS[] = {
     {"base", 0, true},
     {"explain", 0, true},
     {"explain-bytes", 0, true},
+    {"report-isa", 0, false},
+    {"target-cpu", 0, true},
     {"format", 'f', true},
     {NULL, 'O', true},
     {"help", 'h', false},
@@ -231,6 +234,14 @@ void usage(FILE *fp) {
                 "                           decode one instruction from hex bytes and print "
                 "the same\n"
                 "                           report (--disasm-bits selects the width)\n"
+                "      --report-isa         assemble the input in memory and print a "
+                "minimum-ISA\n"
+                "                           audit report instead of writing an output file"
+                " (ADR-0311)\n"
+                "      --target-cpu <name>  audit companion: report instructions outside"
+                " the\n"
+                "                           named cpus.dat model's ISA closure (requires"
+                " --report-isa)\n"
                 "  -l, --list <file>        write a source listing to <file>\n"
                 "                           (assembling modes: addresses and"
                 " bytes;\n"
@@ -1009,6 +1020,14 @@ static int cli_long_output_option(CliArgs *a, const OptResult *r) {
         a->explain_bytes = r->arg;
         return 1;
     }
+    if (strcmp(r->name, "report-isa") == 0) {
+        a->report_isa = true;
+        return 1;
+    }
+    if (strcmp(r->name, "target-cpu") == 0) {
+        a->target_cpu = r->arg;
+        return 1;
+    }
     if (strcmp(r->name, "MD") == 0) {
         a->emit_dep_file = true;
         return 1;
@@ -1139,6 +1158,48 @@ static int cli_validate_args(CliArgs *a) {
                               "--explain/--explain-bytes do not combine with "
                               "-o/--list/--emit-asm/--dump-tokens/--emit-doc/--show-config/"
                               "--no-preprocess/-E/-M/-MD/-g");
+            usage(stderr);
+            return 2;
+        }
+    }
+
+    /* --report-isa / --target-cpu（TC-531 / ADR-0311）：报告式审计模式，
+     * 写产物类选项一概拒绝（用法错误复用 CL006，与 --explain 的互斥口径
+     * 一致）；--target-cpu 的从属关系与取值校验用新码 CL030/CL031。 */
+    if (a->target_cpu && !a->report_isa) {
+        diag_tool_error_c("CL030", "--target-cpu requires --report-isa");
+        usage(stderr);
+        return 2;
+    }
+    if (a->report_isa) {
+        if (a->output || a->list_file || a->emit_asm || a->dump_tokens || a->emit_doc >= 0 ||
+            a->show_config || a->no_preprocess || a->preprocess_only || a->dependencies ||
+            a->emit_dep_file || a->debug_info) {
+            diag_tool_error_c("CL006",
+                              "--report-isa does not combine with "
+                              "-o/--list/--emit-asm/--dump-tokens/--emit-doc/--show-config/"
+                              "--no-preprocess/-E/-M/-MD/-g");
+            usage(stderr);
+            return 2;
+        }
+        if (a->disasm || a->disasm_flat || a->disasm_symbols || a->explain_text ||
+            a->explain_bytes) {
+            diag_tool_error_c("CL006", "--report-isa does not combine with "
+                                       "--disasm/--disasm-flat/--disasm-symbols/--explain/"
+                                       "--explain-bytes");
+            usage(stderr);
+            return 2;
+        }
+        if (a->warn_cli.all >= 0 || a->warn_cli.n_specs > 0) {
+            diag_tool_error_c("CL006", "--report-isa does not combine with -W/-w");
+            usage(stderr);
+            return 2;
+        }
+        if (a->target_cpu && !cpu_lookup(a->target_cpu)) {
+            diag_tool_error_c("CL031",
+                              "unknown --target-cpu '%s' (not a cpus.dat [cpu] "
+                              "model name or alias)",
+                              a->target_cpu);
             usage(stderr);
             return 2;
         }

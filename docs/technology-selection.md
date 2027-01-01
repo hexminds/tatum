@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -382,3 +382,5 @@ violation:   line 905: sha1msg1 xmm0, xmm1 — requires SHA
 "min-profile lists every covering model"                 # WRONG: subset-minimal only
 "string instructions appear in the isa: union"           # WRONG: no-data-row bucket
 ```
+
+- **Close-out backfill**: implemented in `src/isa_audit.c` (collector, aggregation: ISA union over `f->feat | d->feat`, superset query over generated `cpus.dat` model closures via new `cpu_model_count()`/`cpu_model_at()` from `tools/gen_cpu_tables.py`, subset-minimal filter keeping one representative per distinct closure sorted by name, pinned report block) plus `src/isa_audit_cmd.c` (CLI driver mirroring the embed in-memory pipeline: read input, optional preproc pass, `lang_run_image_opts` with trailing nullable `IsaAuditCollector *audit`, report-only stdout). Encoder hook: `Asm.audit` is NULL in every existing path; pass 2 attaches the collector right before the definitive encode round (`src/lang_asm.c`), `encode_insn()` wraps begin/commit per statement and `enc_insn_db()`'s `emit_insn_form` win point records the gate union, hand-written families land in the no-data-row bucket. CLI wiring in `src/cli_args.c`/`src/cli_run.c`/`src/cli_internal.h` (CL006 conflicts, CL011 missing arg). New diagnostics `CL030` (`--target-cpu` without `--report-isa`) and `CL031` (unknown `--target-cpu` name); `docs/diagnostics.md` regenerated (631 codes / 1925 call sites, 100% coverage). Regression is `audit_e2e` (`tests/cli/audit_e2e.py`, CTest #49: Golden success blocks, violation rows for `--target-cpu core2`, determinism, assemble-mode byte identity, all negative `CL` paths, `--help` listing); measured truths: gated vs no-data-row counts for the probe file (3/1), `isa:` union `SSE, AVX2` reducing to `min-profile: haswell`, SHA carried only by zen4 in `cpus.dat`. Full Debug/Release ctest on the local macOS host: 350 cases, 346 pass, 4 pre-existing NASM version failures (confirmed identical on a clean tree).

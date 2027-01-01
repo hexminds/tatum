@@ -111,6 +111,9 @@ typedef struct {
     /* Optional IR dependency sink (ADR-0266): when non-NULL, asm_incbin records
      * each resolved incbin asset path into deps_ir->deps. */
     LangIr *deps_ir;
+    /* `--report-isa` 收集器（TC-531 / ADR-0311）：非 NULL 时第二趟把每条
+     * 产生字节的语句记入门控或手写未决桶；其余路径零开销不激活。 */
+    struct IsaAuditCollector *audit;
 } LangAsmOptions;
 
 /* Resolve an incbin path against src_file's directory (when relative), literal path,

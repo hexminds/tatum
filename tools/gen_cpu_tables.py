@@ -480,6 +480,9 @@ def generate() -> tuple[str, str]:
     hdr.append("const char *cpu_feat_name(CpuFeat feat, char *buf,"
                " size_t cap);\n")
     hdr.append("const char *cpu_feat_name_at(unsigned bit);\n")
+    hdr.append("/* 处理器型号枚举（含别名行，表序即 cpus.dat 声明序）。TC-531 / ADR-0311 audit 用。 */\n")
+    hdr.append("size_t cpu_model_count(void);\n")
+    hdr.append("const CpuDef *cpu_model_at(size_t i);\n")
     hdr.append("\n#endif /* TATUM_LANG_CPU_TABLES_H */\n")
 
     src.append("/* 处理器型号（含别名行）。查找时忽略大小写、'-'、'_' 与 '.'。 */\n")
@@ -585,6 +588,19 @@ const CpuDef *cpu_isa_lookup(const char *name) {
         }
     }
     return NULL;
+}
+
+/* 处理器型号枚举（TC-531 / ADR-0311）：audit 的 min-profile 归约按行序
+ * 遍历 CPU_DEFS；别名行与规范行同闭包，代表行取首行。 */
+size_t cpu_model_count(void) {
+    return sizeof CPU_DEFS / sizeof CPU_DEFS[0];
+}
+
+const CpuDef *cpu_model_at(size_t i) {
+    if (i >= sizeof CPU_DEFS / sizeof CPU_DEFS[0]) {
+        return NULL;
+    }
+    return &CPU_DEFS[i];
 }
 
 /* 单个能力位（0..CPU_FEAT_BITS-1）的显示名，位序与 cpus.dat 的 [isa]

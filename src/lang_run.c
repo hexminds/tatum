@@ -713,10 +713,12 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     return ok;
 }
 
-/* 带选项的纯内存装配核心（ADR-0281）：不写文件、不写 stdout。 */
+/* 带选项的纯内存装配核心（ADR-0281）：不写文件、不写 stdout。
+ * audit 非 NULL 时挂 `--report-isa` 收集器（TC-531 / ADR-0311）。 */
 bool lang_run_image_opts(const char *name, const char *text, const TatumOptions *opt,
                          const TatumPragmas *pragmas, int preamble_lines, SBuf *bytes_out,
-                         LangRunMappedSpan **spans_out, size_t *n_spans_out) {
+                         LangRunMappedSpan **spans_out, size_t *n_spans_out,
+                         struct IsaAuditCollector *audit) {
     if (spans_out) {
         *spans_out = NULL;
     }
@@ -809,6 +811,7 @@ bool lang_run_image_opts(const char *name, const char *text, const TatumOptions 
         aopt.output_name = src_name;
         aopt.spans = &spans;
         aopt.deps_ir = NULL;
+        aopt.audit = audit;
         ok = lang_asm_assemble(src_name, &ir, &aopt, pool, &obj);
     }
     if (ok) {
