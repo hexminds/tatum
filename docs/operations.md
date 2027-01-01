@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.78
+version: 0.79
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -50,6 +50,8 @@ Tool versions and dependency requirements for each platform are listed in the co
 5. **Node.js (optional)**: install LTS and confirm `node --version`; when missing, `lexer_dfa_diff` SKIPs 77.
 
 > PowerShell and Git Bash PATHs are not necessarily identical. If differential cases SKIP in ctest, first run `nasm -v` and `py -3 -c "import iced_x86"` in the **same terminal** to confirm the tools are visible to ctest.
+
+> **Verification shell (Windows)**: launch `tools/build.py`, `tools/verify.py`, `ctest` and every suite runner from **PowerShell**, never from a Git Bash (MSYS2) parent session. In a Git Bash parent, git-for-windows' `sh.exe` fails during msys shared-memory setup — `sh.exe: *** fatal error - NtCreateDirectoryObject(\BaseNamedObjects\msys-...): 0xC0000022`, then `fatal: Could not read from remote repository` — so every case that shells out to `git` fails (`git` suite drops to 1/8), while the same command from PowerShell passes. This is a session-environment hazard (nested MSYS2 named-object namespace collision), not a code defect: on the `0xC0000022` / `NtCreateDirectoryObject` signature, re-run from PowerShell before diagnosing code, and state the launching shell in verification records. Cross-repo source: matum `docs/process/build-environment-requirements.md` §3.
 
 ### 1.2 Linux
 

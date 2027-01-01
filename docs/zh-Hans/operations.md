@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.78
+version: 0.79
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -50,6 +50,8 @@ source_of_truth: true
 5. **Node.js（可选）**：装 LTS 并确认 `node --version`；缺失时 `lexer_dfa_diff` SKIP 77。
 
 > PowerShell 与 Git Bash 的 PATH 不一定一致。若 ctest 里对拍用例 SKIP，先在**同一个终端**执行 `nasm -v` 与 `py -3 -c "import iced_x86"`，确认工具对 ctest 可见。
+
+> **Windows 上的验证 shell**：`tools/build.py`、`tools/verify.py`、`ctest` 与各套件运行器一律从 **PowerShell** 启动，不要放在 Git Bash（MSYS2）父会话里跑。Git Bash 父会话下 git-for-windows 的 `sh.exe` 在 msys 共享内存初始化阶段失败——`sh.exe: *** fatal error - NtCreateDirectoryObject(\BaseNamedObjects\msys-...): 0xC0000022`，随后 `fatal: Could not read from remote repository`——凡是内部调用 `git` 的用例全部失败（`git` 套件掉到 1/8）；同一条命令从 PowerShell 启动则通过。这是会话环境坑（嵌套 MSYS2 命名对象命名空间冲突），不是代码缺陷：见到 `0xC0000022` / `NtCreateDirectoryObject` 签名先换 PowerShell 重跑，再谈代码诊断；验证记录要写明启动 shell。跨仓出处：matum `docs/process/build-environment-requirements.md` §3。
 
 ### 1.2 Linux
 

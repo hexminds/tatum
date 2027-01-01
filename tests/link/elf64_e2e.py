@@ -105,6 +105,9 @@ def parse_elf(data):
         "entry": e_entry,
         "phdrs": phdrs,
         "sections": sections,
+        "shoff": shoff,
+        "shentsize": shentsize,
+        "shnum": shnum,
     }
 
 
@@ -113,6 +116,25 @@ def section_by_name(elf, name):
         if sh["name"] == name:
             return sh
     return None
+
+
+def assert_section_table_sane(data, elf):
+    """节头表与各节内容都落在文件内：非 NOBITS 节不越界、互不重叠（BUG-093）。"""
+    assert elf["shoff"] % 8 == 0, hex(elf["shoff"])
+    end = elf["shoff"] + elf["shnum"] * elf["shentsize"]
+    assert end <= len(data), (end, len(data))
+    spans = []
+    for idx, sh in enumerate(elf["sections"]):
+        if idx > 0:
+            assert sh["name"], idx
+        if sh["type"] == 8:  # SHT_NOBITS：不占文件字节
+            continue
+        assert sh["offset"] + sh["size"] <= elf["shoff"], (sh["name"], sh["offset"],
+                                                           sh["size"])
+        spans.append((sh["offset"], sh["offset"] + sh["size"], sh["name"]))
+    spans.sort()
+    for (a0, a1, an), (b0, b1, bn) in zip(spans, spans[1:]):
+        assert a1 <= b0, ("overlap", an, bn)
 
 
 def fake_dso_bytes():
@@ -286,6 +308,47 @@ def main():
             sh = section_by_name(dbg_elf, name)
             blob = dbg_data[sh["offset"]:sh["offset"] + sh["size"]]
             assert blob.find(entry_le) >= 0, "%s 未回填入口 VMA" % name
+
+        # TC-528 / BUG-093：NOBITS .bss 不占文件字节。未对齐的 .data 末尾接
+        # 8 字节对齐的 .bss 时，对齐填充不得写进文件流：默认与 -g 产物都必须
+        # 链接成功且节头表/节内容自洽（修复前默认产物节头整体错位、-g 报 LK011）。
+        bss_asm = tmp / "bss_layout.asm"
+        bss_asm.write_text(
+            "bits 64\nglobal main\nsection .text\nmain:\n    mov eax, 42\n"
+            "    ret\nsection .data\n    db 1,2,3\nsection .bss\n    resb 16\n",
+            encoding="utf-8")
+        bss_obj = tmp / "bss_layout.o"
+        assert run([args.tatum, "-f", "elf64", "-o", str(bss_obj),
+                    str(bss_asm)]).returncode == 0
+        bss_exe = tmp / "bss_layout.elf"
+        p = run([args.link, "-o", str(bss_exe), "-e", "main", str(bss_obj)])
+        assert p.returncode == 0, p.stderr
+        bss_data = bss_exe.read_bytes()
+        bss_elf = parse_elf(bss_data)
+        assert_section_table_sane(bss_data, bss_elf)
+        bss_data_sh = section_by_name(bss_elf, ".data")
+        bss_sec = section_by_name(bss_elf, ".bss")
+        assert bss_data_sh is not None and bss_data_sh["size"] == 3
+        assert bss_sec is not None and bss_sec["type"] == 8 and bss_sec["size"] == 16
+        shstrt = section_by_name(bss_elf, ".shstrtab")
+        assert bss_elf["sections"][-1]["name"] == ".shstrtab", bss_elf["sections"][-1]
+        assert shstrt["offset"] + shstrt["size"] <= bss_elf["shoff"]
+
+        bss_gobj = tmp / "bss_layout_g.o"
+        assert run([args.tatum, "-g", "-f", "elf64", "-o", str(bss_gobj),
+                    str(bss_asm)]).returncode == 0
+        bss_gexe = tmp / "bss_layout_g.elf"
+        p = run([args.link, "-g", "-o", str(bss_gexe), "-e", "main", str(bss_gobj)])
+        assert p.returncode == 0, p.stderr
+        bss_gdata = bss_gexe.read_bytes()
+        bss_gelf = parse_elf(bss_gdata)
+        assert_section_table_sane(bss_gdata, bss_gelf)
+        for name in (".debug_abbrev", ".debug_info", ".debug_line",
+                     ".debug_aranges"):
+            sh = section_by_name(bss_gelf, name)
+            assert sh is not None and sh["size"] > 0, name
+        assert section_by_name(bss_gelf, ".symtab") is not None
+        assert section_by_name(bss_gelf, ".strtab") is not None
 
         # 负例：-g 与动态 ELF（-l）→ LK009。
         # （-g 对 ELF32 与 PE 的正例见 TC-465 / ADR-0282 D6/D7 的

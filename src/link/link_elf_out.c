@@ -1481,13 +1481,19 @@ static bool link_elf_build_debug(const LinkImage *img, SBuf *out) {
 
     for (size_t i = 0; i < n; i++) {
         const LinkOutSection *s = &img->secs[ord[i]];
+        /* NOBITS 节不占文件字节：其 file_off 只是内存布局里的对齐位置，
+         * 不能拿它向文件流填充（否则会越过 rw_file_end 把后续节挤偏，
+         * BUG-093）。 */
+        if (s->bss) {
+            continue;
+        }
         if (out->len > s->file_off) {
             goto fail;
         }
         if (out->len < s->file_off) {
             put_zero(out, s->file_off - out->len);
         }
-        if (!s->bss && s->size > 0) {
+        if (s->size > 0) {
             sbuf_putn(out, (const char *)s->data, s->size);
         }
     }
@@ -1735,6 +1741,10 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
 
     for (size_t i = 0; i < n; i++) {
         const LinkOutSection *s = &img->secs[ord[i]];
+        /* NOBITS 节不占文件字节（与 debug 路径同规则，BUG-093）。 */
+        if (s->bss) {
+            continue;
+        }
         if (out->len > s->file_off) {
             free(name_off);
             sbuf_free(&shstr);
@@ -1743,7 +1753,7 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
         if (out->len < s->file_off) {
             put_zero(out, s->file_off - out->len);
         }
-        if (!s->bss && s->size > 0) {
+        if (s->size > 0) {
             sbuf_putn(out, (const char *)s->data, s->size);
         }
     }

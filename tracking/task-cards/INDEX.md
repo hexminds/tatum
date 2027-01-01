@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 526 张：Done 526。
+> 收录 529 张：Done 529。
 
 ## By Status
 
-### Done（526）
+### Done（529）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -536,3 +536,6 @@
 | TC-525 | Fix BUG-091: merge PE CodeView .debug$S/.debug$T subsections on multi-object -g links | L0 | 2027-01-02 | [TC-525-bug091-pe-codeview-merge.md](TC-525-bug091-pe-codeview-merge.md) |
 | TC-526 | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) | L0 | 2027-01-02 | [TC-526-bug092-label32-layout.md](TC-526-bug092-label32-layout.md) |
 | TC-527 | Add `tatum --explain` / `--explain-bytes` CLI encoding-anatomy and CPU-gate report (ADR-0310) | L2 | 2027-01-02 | [TC-527-tatum-explain-encoding-anatomy.md](TC-527-tatum-explain-encoding-anatomy.md) |
+| TC-528 | Fix BUG-093: keep NOBITS `.bss` out of the ELF64 static output file stream | L0 | 2027-01-02 | [TC-528-bug093-elf64-bss-file-layout.md](TC-528-bug093-elf64-bss-file-layout.md) |
+| TC-529 | Record the Windows PowerShell verification-shell convention in operations and handoff notes | L0 | 2027-01-02 | [TC-529-windows-powershell-verification-shell.md](TC-529-windows-powershell-verification-shell.md) |
+| TC-530 | Fix macho_symtab_e2e on non-macOS hosts by synthesizing a minimal libSystem.B.tbd stub | L0 | 2027-01-02 | [TC-530-macho-symtab-e2e-syslib-stub.md](TC-530-macho-symtab-e2e-syslib-stub.md) |

@@ -88,6 +88,19 @@ gval:
     dd 1
 """
 
+# Non-macOS hosts have no /usr/lib/libSystem or SDK TAPI stub; synthesize a
+# minimal libSystem.B.tbd (TC-530) and pass its directory via -L. On macOS the
+# real dylib / SDK stub is searched before -L, so this changes nothing there.
+SYSTEM_TBD = """\
+--- !tapi-tbd
+tbd-version: 4
+targets: [ x86_64-macos ]
+install-name: '/usr/lib/libSystem.B.dylib'
+exports:
+  - targets: [ x86_64-macos ]
+    symbols: [ _exit ]
+"""
+
 
 class Fail(Exception):
     pass
@@ -469,14 +482,17 @@ def main() -> int:
 
             # ADR-0307: dynamic Mach-O (-l system) carries defined N_SECT
             # entries plus the N_UNDF|N_EXT import entry.
+            syslibs = work / "syslibs"
+            syslibs.mkdir()
+            (syslibs / "libSystem.B.tbd").write_text(SYSTEM_TBD, encoding="utf-8")
             dyn_src = work / "dyn.asm"
             dyn_src.write_text(DYN_SRC, encoding="utf-8")
             dyn_obj = work / "dyn.o"
             p = run([args.tatum, "-f", "macho64", "-o", str(dyn_obj), str(dyn_src)])
             need(p.returncode == 0, f"dynamic assemble failed: {p.stderr}")
             dyn_exe = work / "dyn_g"
-            p = run([args.link, "-g", "-l", "system", "-o", str(dyn_exe),
-                     "-e", "_start", str(dyn_obj)])
+            p = run([args.link, "-g", "-l", "system", "-L", str(syslibs), "-o",
+                     str(dyn_exe), "-e", "_start", str(dyn_obj)])
             need(p.returncode == 0, f"dynamic link -g failed: {p.stderr}")
             dyn_macho = MachO(dyn_exe.read_bytes())
             dyn_seen = check_dynamic_symbols(MachO(dyn_obj.read_bytes()), dyn_macho,
@@ -484,8 +500,8 @@ def main() -> int:
             print("Mach-O -g dynamic symbol table: ok")
 
             dyn_default = work / "dyn_default"
-            p = run([args.link, "-l", "system", "-o", str(dyn_default),
-                     "-e", "_start", str(dyn_obj)])
+            p = run([args.link, "-l", "system", "-L", str(syslibs), "-o",
+                     str(dyn_default), "-e", "_start", str(dyn_obj)])
             need(p.returncode == 0, f"dynamic default link failed: {p.stderr}")
             check_default_all_zero(MachO(dyn_default.read_bytes()))
             print("dynamic default all-zero LC_SYMTAB: ok")

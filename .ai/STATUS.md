@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 526 (Done 526)
-- **Sessions**: 527 (latest: [SESSION-20270102-06](sessions/SESSION-20270102-06.md))
+- **Task cards**: 529 (Done 529)
+- **Sessions**: 528 (latest: [SESSION-20270102-07](sessions/SESSION-20270102-07.md))
 - **ADRs**: 310
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-530](../tracking/task-cards/TC-530-macho-symtab-e2e-syslib-stub.md) | Done | L0 | 2027-01-02 | Fix macho_symtab_e2e on non-macOS hosts by synthesizing a minimal libSystem.B.tbd stub |
+| [TC-529](../tracking/task-cards/TC-529-windows-powershell-verification-shell.md) | Done | L0 | 2027-01-02 | Record the Windows PowerShell verification-shell convention in operations and handoff notes |
+| [TC-528](../tracking/task-cards/TC-528-bug093-elf64-bss-file-layout.md) | Done | L0 | 2027-01-02 | Fix BUG-093: keep NOBITS `.bss` out of the ELF64 static output file stream |
 | [TC-527](../tracking/task-cards/TC-527-tatum-explain-encoding-anatomy.md) | Done | L2 | 2027-01-02 | Add `tatum --explain` / `--explain-bytes` CLI encoding-anatomy and CPU-gate report (ADR-0310) |
 | [TC-526](../tracking/task-cards/TC-526-bug092-label32-layout.md) | Done | L0 | 2027-01-02 | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) |
-| [TC-525](../tracking/task-cards/TC-525-bug091-pe-codeview-merge.md) | Done | L0 | 2027-01-02 | Fix BUG-091: merge PE CodeView .debug$S/.debug$T subsections on multi-object -g links |
-| [TC-524](../tracking/task-cards/TC-524-pe-codeview-symbol-labels.md) | Done | L2 | 2027-01-02 | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols |
-| [TC-523](../tracking/task-cards/TC-523-pe-export-symbol-labels.md) | Done | L2 | 2027-01-02 | Add PE export-directory labels to tatum --disasm --disasm-symbols |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-07](sessions/SESSION-20270102-07.md) | Fix BUG-093 ELF64 NOBITS .bss file layout, record PowerShell verification shell, process matum hand… |
 | 2027-01-02 | [SESSION-20270102-06](sessions/SESSION-20270102-06.md) | Add tatum --explain / --explain-bytes CLI encoding anatomy and CPU gate report (ADR-0310) |
 | 2027-01-02 | [SESSION-20270102-05](sessions/SESSION-20270102-05.md) | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) |
 | 2027-01-02 | [SESSION-20270102-04](sessions/SESSION-20270102-04.md) | Fix BUG-091: merge PE CodeView .debug$S/.debug$T on multi-object -g links |
 | 2027-01-02 | [SESSION-20270102-03](sessions/SESSION-20270102-03.md) | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols |
-| 2027-01-02 | [SESSION-20270102-02](sessions/SESSION-20270102-02.md) | Add PE export-directory labels to tatum --disasm --disasm-symbols |

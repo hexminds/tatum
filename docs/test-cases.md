@@ -1979,9 +1979,9 @@ source_of_truth: false
 
 ### elf64_e2e
 
-- **测试目的**：tatum-link ELF64 端到端（TC-309 / TC-382 / TC-393）：用 tatum -f elf64 汇编夹具并静态链接，所有宿主检查 ET_EXEC、无 PT_INTERP、两次链接逐字节一致；Linux 宿主追加运行并断言退出码 42、以 -l c 动态链接 glibc 检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc 以及 LK014。所有宿主还覆盖高半核 --image-base 与 --lma-base（默认 p_paddr == p_vaddr；显式 LMA 时 PT_LOAD p_paddr = lma_base + 段偏移而 p_vaddr 保持高半核；非 PT_LOAD 头不变）；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012、基址/LMA 越过位宽 LK008 与 --lma-base 非法数值/动态 ELF/非 ELF 输出的 LK009。另以 -g/--emit-symtab 验证静态 ELF64 产物含 .symtab/.strtab 与非 alloc .debug_* 节、_start 符号携带最终 VMA 且 DW_AT_low_pc/DW_LNE_set_address/aranges 已回填；负例 -g 配 -l/ELF32/PE/--oformat=binary 报 LK009
+- **测试目的**：tatum-link ELF64 端到端（TC-309 / TC-382 / TC-393）：用 tatum -f elf64 汇编夹具并静态链接，所有宿主检查 ET_EXEC、无 PT_INTERP、两次链接逐字节一致；Linux 宿主追加运行并断言退出码 42、以 -l c 动态链接 glibc 检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc 以及 LK014。所有宿主还覆盖高半核 --image-base 与 --lma-base（默认 p_paddr == p_vaddr；显式 LMA 时 PT_LOAD p_paddr = lma_base + 段偏移而 p_vaddr 保持高半核；非 PT_LOAD 头不变）；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012、基址/LMA 越过位宽 LK008 与 --lma-base 非法数值/动态 ELF/非 ELF 输出的 LK009。另以 -g/--emit-symtab 验证静态 ELF64 产物含 .symtab/.strtab 与非 alloc .debug_* 节、_start 符号携带最终 VMA 且 DW_AT_low_pc/DW_LNE_set_address/aranges 已回填；负例 -g 配 -l/ELF32/PE/--oformat=binary 报 LK009。TC-528 / BUG-093：未对齐 3 字节 .data 后接 8 字节对齐 NOBITS .bss 的最小布局，默认与 -g 链接都成功且节头表、非 NOBITS 节内容不越界不重叠（NOBITS 不向文件流填充），-g 产物 .debug_*/.symtab/.strtab 齐备
 - **测试条件**：tests/link/elf64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；全部宿主的 ELF/PE 夹具由 tatum 现场汇编，结构断言与 -g 结构断言/负例门禁所有宿主运行，运行产物与 glibc 动态链接仅 Linux
-- **可能出现的测试结果**：通过：退出码 0，静态与动态产物结构与动态表正确、裸机基址/LMA 与各负例的诊断码符合、-g 产物符号表与 .debug_* 重定位回填正确（Linux 追加运行退出码 42）；失败：产物结构、p_paddr、符号表/.debug_*、诊断码或运行退出码与期望不符
+- **可能出现的测试结果**：通过：退出码 0，静态与动态产物结构与动态表正确、裸机基址/LMA 与各负例的诊断码符合、-g 产物符号表与 .debug_* 重定位回填正确、含 .bss 布局的默认与 -g 产物节头自洽（Linux 追加运行退出码 42）；失败：产物结构、p_paddr、符号表/.debug_*、节头偏移或诊断码与期望不符
 
 ### macho64_e2e
 

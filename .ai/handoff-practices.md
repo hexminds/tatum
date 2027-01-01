@@ -30,6 +30,7 @@
   `LNK1235`；删 lib 后加 `-j 1` 串行重建即可通过（`-- /m:1` 会被 CMake 当成项目名报错）。
   出处：TC-385、`SESSION-20261217-08.md`。
 - 判断构建是否卡死：看 `build` 下近三分钟有没有新 `.exe`；生成/配置阶段超过 30 秒或 MSBuild 长时间无输出，先怀疑跑在沙箱里而不是机器慢。
+- **Windows 上验证命令一律从 PowerShell 启动，别从 Git Bash 父会话跑**：Git Bash 父会话里 git-for-windows 的 `sh.exe` 会报 `sh.exe: *** fatal error - NtCreateDirectoryObject(\BaseNamedObjects\msys-...): 0xC0000022`，随后 `fatal: Could not read from remote repository`，凡是内部调 `git` 的用例全部失败（`git` 套件掉到 1/8）；换 PowerShell 重跑即绿。这是嵌套 MSYS2 命名对象冲突的会话环境坑，不是代码缺陷；见到该签名先换 shell，验证记录要写明启动 shell。出处：`docs/operations.md` §1.1、matum `docs/process/build-environment-requirements.md` §3。
 - 外部工具走环境变量（`NASM_EXE`/`ML64_EXE`/`DUMPBIN_EXE`/`READELF`/`NASMDOC_PDF`/`BOCHS`），缺失时脚本按 SKIP 处理。文档与脚本禁止写含用户名的绝对路径；文档写 `~/...`，脚本用 `Path.home()` 或环境变量。出处：`docs/reference/sources.md` §1 第 5 条。
 - MASM 探针三坑：Git Bash 需 `MSYS2_ARG_CONV_EXCL='*'`（否则 `/c` 被转成
   `C:/`）、诊断串是 UTF-16LE、取字节读 COFF 的 `.text$mn` 而不是 `/Fl` 清单。
