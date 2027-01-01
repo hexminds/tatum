@@ -77,7 +77,7 @@ script needed one line in `tests/CMakeLists.txt`.
 - [x] Generated artifacts regenerated and passing their check scripts (`docs/test-cases.md` via `tools/gen_test_docs.py` → 347 cases; `docs/diagnostics.md` via `tests/gen_diag_codes.py` → 625 codes / 1897/1897 call sites; `diag_codes_check` passes).
 - [x] Controlled documents bumped once (`docs/operations.md` 0.72, `docs/design-disassembler.md` 0.32, `docs/technology-selection.md` 0.13, `ADR-0304` 0.2; zh-Hans mirrors synced).
 - [x] ADR approval synced to `docs/technology-selection.md` §7.3 in the same batch; close-out backfilled actual diagnostics and regression paths.
-- [ ] Commit message contains a type prefix and a number anchor (changes left uncommitted pending owner authorization per `AGENTS.md` §9; proposed: `feat(cli): TC-517 ADR-0304 auto-detect Mach-O/ELF/PE containers in --disasm`)
+- [x] Commit message contains a type prefix and a number anchor — committed as `2273ba30` (`feat(cli): TC-517 ADR-0304 auto-detect Mach-O/ELF/PE containers in --disasm`) and pushed to `origin/master`
 - [x] No new compiler warnings (Debug and Release builds clean under `/W4`).
 
 ## Documents to Sync

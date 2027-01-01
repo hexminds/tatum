@@ -6,7 +6,7 @@
 ## Overview
 
 - **Task cards**: 516 (In Progress 1, Done 515)
-- **Sessions**: 517 (latest: [SESSION-20270101-06](sessions/SESSION-20270101-06.md))
+- **Sessions**: 518 (latest: [SESSION-20270101-07](sessions/SESSION-20270101-07.md))
 - **ADRs**: 304
 - **Open bugs**: 0 (none)
 
@@ -30,8 +30,8 @@
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-01 | [SESSION-20270101-07](sessions/SESSION-20270101-07.md) | Commit and push TC-517 per owner authorization handoff |
 | 2027-01-01 | [SESSION-20270101-06](sessions/SESSION-20270101-06.md) | Complete TC-517 / ADR-0304 container auto-detection in tatum --disasm |
 | 2027-01-01 | [SESSION-20270101-05](sessions/SESSION-20270101-05.md) | Process remaining 6 cross-repo handoffs: tracking/ migration, docs alignment, arm64 scope, tech-sel… |
 | 2027-01-01 | [SESSION-20270101-04](sessions/SESSION-20270101-04.md) | Process cross-repo handoffs: Actions v7 upgrade and SPDX header blank lines |
 | 2027-01-01 | [SESSION-20270101-03](sessions/SESSION-20270101-03.md) | Fix BUG-089: MASM data directives drop relocations in object mode |
-| 2027-01-01 | [SESSION-20270101-02](sessions/SESSION-20270101-02.md) | Adopt Apache-2.0 LICENSE, NOTICE, check_copyright.py, and SPDX headers |
