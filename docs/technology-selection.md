@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -180,7 +180,7 @@ tatum --disasm --disasm-flat --disasm-symbols --color=never main.bin
 if (sym) fprintf(out, "  ; %s", sym->name);  /* WRONG: round-trip criterion broken */
 ```
 
-- **Close-out backfill**: implemented in `src/disasm_symbols.c` (self-contained C11 reader for Mach-O `LC_SYMTAB` nlist/nlist_64, ELF `SHT_SYMTAB`/`SHT_DYNSYM` with `st_shndx` base relocation, and COFF 18-byte records + adjacent string table), invoked from `src/disasm_container.c` and rendered as plain `ADDR  NAME:` rows by `src/disasm_cmd.c`; `--disasm-symbols` without `--disasm` reports `CL006` exit 2; malformed symbol tables are ignored without new `DS` codes; `tatum-link` executables carry no symbol table and therefore show no labels in this slice. Regression is `disasm_symbols_e2e` (`tests/disasm/symbol_labels.py`, including `otool -tV` label comparison on macOS) plus `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, and `test_lang_disasm` in Debug and Release.
+- **Close-out backfill**: implemented in `src/disasm_symbols.c` (self-contained C11 reader for Mach-O `LC_SYMTAB` nlist/nlist_64, ELF `SHT_SYMTAB`/`SHT_DYNSYM` with `st_shndx` base relocation, and COFF 18-byte records + adjacent string table), invoked from `src/disasm_container.c` and rendered as plain `ADDR  NAME:` rows by `src/disasm_cmd.c`; `--disasm-symbols` without `--disasm` reports `CL006` exit 2; malformed symbol tables are ignored without new `DS` codes; `tatum-link` executables carry no symbol table and therefore show no labels in this slice (PE export-directory labels follow in §7.7, `ADR-0308`). Regression is `disasm_symbols_e2e` (`tests/disasm/symbol_labels.py`, including `otool -tV` label comparison on macOS) plus `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, and `test_lang_disasm` in Debug and Release.
 
 ### 7.5 Static Mach-O `-g/--emit-symtab` — `ADR-0306`
 
@@ -240,3 +240,37 @@ for (import) put_undef();  /* WRONG: locals -> extdefs -> undefs must stay conti
 ```
 
 - **Close-out backfill**: implemented in `src/link/link_main.c` (gate `fmt != FMT_MACHO`, updated format/lib messages, `-g` help) and `src/link/link_macho_out.c` (`MachLayout.iundefsym`/`nundefsym`, shared `symtab_name_ok()`/`strtab_add()`, `N_UNDF|N_EXT` import entries, `LC_DYSYMTAB` fields 5–6); `tests/link/macho_symtab_e2e.py` gains the `-l system` dynamic case (structure on all hosts, macOS runtime exit 42 + `otool -l`/`otool -tV`/`--disasm-symbols`/`nm -u`), `tests/link/debug_passthrough_e2e.py` drops the dynamic Mach-O negative, and `tests/test-cases.cmake` plus `docs/test-cases.md` are synced. No new diagnostic codes or call sites (`docs/diagnostics.md` unchanged). Regression is `macho_symtab_e2e`, `debug_passthrough_e2e`, `macho64_e2e`, `macho32_e2e` in Debug and Release.
+
+### 7.7 PE export-directory symbol labels — `ADR-0308`
+
+- **Background and problem**: `ADR-0305` D2 explicitly excluded PE export-directory symbolication and §6 made it the first review trigger; `tatum-link -shared --export/--def` (`ADR-0280`) emits PE32+/PE32 DLLs whose only name source is the `.edata` export directory (`PointerToSymbolTable`/`NumberOfSymbols` are zero), so `tatum --disasm --disasm-symbols lib.dll` printed no label rows (verified 2027-01-02: `.edata` at RVA `0x3000`, export `helper` at RVA `0x1006`, zero labels). Stripped external DLLs share the gap.
+- **Alternatives compared**: read CodeView `.debug$S` `S_LABEL32` from `tatum-link -g` PE images (different symbol model, debug-only, deferred); reuse the linker export parser in `src/link/link_import.c`/`link_export.c` (layering dependency; `ADR-0305` D2 keeps the symbol reader self-contained); synthesize names for ordinal-only exports (names not present in the image, diverges from `dumpbin /exports`); shell out to `objdump`/`dumpbin` (INV-05/INV-08); read the PE import table (undefined references, not definitions); add `DS` diagnostics for malformed export directories (optional metadata, fail-soft rule of `ADR-0305` D4).
+- **Conclusion and rationale**: in `src/disasm_symbols.c`, after the COFF symbol-table reader, add `collect_pe_exports()` for PE32/PE32+ only: read data directory 0 (`0x10b`: optional header + 96, `0x20b`: + 112), translate RVAs through the section table (`VirtualSize`/`VirtualAddress`/`SizeOfRawData`/`PointerToRawData`, raw-data and file bounds checked), iterate `NumberOfNames` entries (`AddressOfNames` → `AddressOfNameOrdinals` index → `AddressOfFunctions`), keep named exports whose `image_base + function_rva` passes `va_in_code`, skip forwarders (`function_rva` inside the export directory range) and ordinal-only exports, reuse `name_ok`/`push_symbol`/`DISASM_SYM_MAX_COUNT`, and merge with COFF symbol-table labels through the existing global sort + `(va, name)` dedup. No new CLI option, diagnostic code, or default-output change. Implemented by `TC-523` (2027-01-02).
+- **Positive example (DLL named exports as label rows)**:
+
+```sh
+tatum -f win64 -o lib.obj lib.asm
+tatum-link -shared --export addone -o lib.dll lib.obj
+tatum --disasm --disasm-symbols --color=never lib.dll
+```
+
+```text
+0000000140001000  addone:
+0000000140001000  8D 41 01                lea eax, dword [rcx+0x1]
+0000000140001003  C3                      ret
+```
+
+- **Negative example (forbidden behaviour)**:
+
+```text
+"tatum --disasm-symbols reads the export directory only when no COFF symbols"  # WRONG: union + dedup
+"ordinal-only exports are labelled ord_2"                                        # WRONG: no synthetic names
+"a forwarder RVA inside .edata becomes a code label"                             # WRONG: filtered
+```
+
+```c
+/* Forbidden: using an RVA as a file offset (must translate through section table) */
+uint32_t fn = rd32(buf + function_rva);  /* WRONG: RVA is not a file offset */
+```
+
+- **Close-out backfill**: implemented in `src/disasm_symbols.c` (`pe_rva_to_off()` + `collect_pe_exports()`, invoked from the `DISASM_CONTAINER_PE` branch after `collect_coff()`, plus the header comment); `tests/disasm/symbol_labels.py` gains the PE32+/PE32 DLL export cases, aliased exports and corrupt export-directory fail-soft case; `tests/test-cases.cmake` and `docs/test-cases.md` are synced. No new diagnostic codes or call sites (`docs/diagnostics.md` unchanged). Regression is `disasm_symbols_e2e`, `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, `test_lang_disasm` in Debug and Release.

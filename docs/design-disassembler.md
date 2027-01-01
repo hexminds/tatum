@@ -1,7 +1,7 @@
 ---
 title: Disassembler Design (P12)
 doc_id: DESIGN-DISASM
-version: 0.33
+version: 0.34
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -25,7 +25,7 @@ bytes --disasm--> text --assemble--> bytes'    requires bytes' == bytes
 
 **Non-goals**:
 
-- No symbolication of instruction text. The decoder looks only at bytes, never reads symbol tables to restore relocations or replace operands — `jmp 0x107` rather than `jmp label` (round-trip criterion). Opt-in `ADDR  NAME:` label rows are emitted by `--disasm-symbols` in container mode ([ADR-0305](./adr/0305-disasm-symbol-labels.md), `TC-520`), without demangling or operand substitution.
+- No symbolication of instruction text. The decoder looks only at bytes, never reads symbol tables to restore relocations or replace operands — `jmp 0x107` rather than `jmp label` (round-trip criterion). Opt-in `ADDR  NAME:` label rows are emitted by `--disasm-symbols` in container mode ([ADR-0305](./adr/0305-disasm-symbol-labels.md), `TC-520`), without demangling or operand substitution; on PE32/PE32+ images the named exports of the export directory (`.edata`) are an additional label source ([ADR-0308](./adr/0308-pe-export-symbol-labels.md), `TC-523`).
 - No control-flow analysis (does not distinguish code from data); `U` splits by length from the given address.
 - No support for 16-bit object files (unsupported by the project itself). Flat binaries and interactive session images remain the default input; automatic Mach-O / ELF / PE(COFF) container code-section detection is added as a separate opt-out path by [ADR-0304](./adr/0304-disasm-container-format-detection.md) (`TC-517`), with opt-in symbol label rows added by [ADR-0305](./adr/0305-disasm-symbol-labels.md) (`TC-520`).
 - No Intel/MASM dual syntax; emits only Tatum syntax.
@@ -554,7 +554,7 @@ Five additional unit tests were added (`test_lang_disasm` 1602 → **1612**): 1 
 | Exit | Form | Purpose |
 | --- | --- | --- |
 | `tatum-dbg`'s `U` | `U [addr [n]]`, defaults to 8 entries from the last `U`/`A` position; each line `address  bytes  text` | Interactive viewing |
-| `tatum --disasm` | `tatum --disasm <file> [--base 0x100] [--disasm-bits 16] [--disasm-flat] [--disasm-symbols]`; prints text line by line in the same format, `--base` affects `org` semantics; without `--disasm-bits`/`--base`/`--disasm-flat` a Mach-O / ELF / PE(COFF) container is auto-detected and its executable code sections are decoded at their virtual addresses (ADR-0304); `--disasm-symbols` optionally prepends plain `ADDR  NAME:` label rows from the container symbol table (ADR-0305) | Batch comparison, scripting |
+| `tatum --disasm` | `tatum --disasm <file> [--base 0x100] [--disasm-bits 16] [--disasm-flat] [--disasm-symbols]`; prints text line by line in the same format, `--base` affects `org` semantics; without `--disasm-bits`/`--base`/`--disasm-flat` a Mach-O / ELF / PE(COFF) container is auto-detected and its executable code sections are decoded at their virtual addresses (ADR-0304); `--disasm-symbols` optionally prepends plain `ADDR  NAME:` label rows from the container symbol table (ADR-0305; Mach-O `LC_SYMTAB`, ELF `SHT_SYMTAB`/`SHT_DYNSYM`, PE/COFF symbol table) plus named PE export-directory entries on PE32/PE32+ images (ADR-0308) | Batch comparison, scripting |
 
 Both share the same rendering function, differing only in "whether to print the byte column" (`--disasm` prints it by default too). **Diagnostics are emitted only by `--disasm`**: it reports §8.2's `DS` codes on stderr, with coordinates "input file + byte offset" (`s.bin:+0x1A:`, ADR-0058 D3); `U` emits none.
 

@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 522 份：当前 351 份，归档 171 份。
+> 收录 523 份：当前 352 份，归档 171 份。
 
-### 2027-01（11 份）
+### 2027-01（12 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-02` | Add PE export-directory labels to tatum --disasm --disasm-symbols | [SESSION-20270102-02.md](SESSION-20270102-02.md) |
 | 2027-01-02 | `SESSION-20270102-01` | Extend tatum-link -g/--emit-symtab to dynamic Mach-O images | [SESSION-20270102-01.md](SESSION-20270102-01.md) |
 | 2027-01-02 | `SESSION-20270101-10` | Extend tatum-link -g/--emit-symtab to static Mach-O images | [SESSION-20270101-10.md](SESSION-20270101-10.md) |
 | 2027-01-02 | `SESSION-20270101-09` | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers | [SESSION-20270101-09.md](SESSION-20270101-09.md) |

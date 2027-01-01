@@ -8,9 +8,12 @@
 Assembles a multi-symbol Mach-O 64 / ELF64 / win64 COFF object, verifies that
 label rows appear before the instructions at symbol addresses, that data symbols
 are excluded, that default output is byte-for-byte unchanged with labels removed,
-and that flat / CLI / malformed-symbol-table paths behave safely. When a real
-symbol-bearing Mach-O executable and `otool` are supplied, also compares the
-label rows with `otool -tV`.
+and that flat / CLI / malformed-symbol-table paths behave safely. PE images are
+additionally exercised through `tatum-link -shared --export/--def`: named exports
+of the export directory become label rows (ADR-0308), aliased exports share one
+address, data exports are filtered, and a corrupt export directory is ignored
+without labels. When a real symbol-bearing Mach-O executable and `otool` are
+supplied, also compares the label rows with `otool -tV`.
 
 Uses only the Python 3 standard library (INV-05).
 """
@@ -149,6 +152,106 @@ def check_corrupt_symtab(exe: Path, tmp: Path) -> None:
     )
 
 
+def export_dir_offset(data: bytes) -> int:
+    """PE data directory 0 (export) offset: optional header + 96 (PE32) / 112 (PE32+)."""
+    pe, = struct.unpack_from("<I", data, 0x3C)
+    opt = pe + 24
+    magic, = struct.unpack_from("<H", data, opt)
+    return opt + (112 if magic == 0x20B else 96)
+
+
+def check_pe_dll_exports(exe: Path, link_exe: Path, tmp: Path) -> None:
+    """ADR-0308: named PE export-directory entries are label sources."""
+    src = tmp / "dll.asm"
+    src.write_text(SOURCE, encoding="utf-8")
+    obj = tmp / "dll.obj"
+    p = run([str(exe), "--no-config", "-f", "win64", "-o", str(obj), str(src)])
+    assert p.returncode == 0, f"assemble DLL obj failed: {p.stdout}\n{p.stderr}"
+
+    dll = tmp / "dll.dll"
+    q = run([str(link_exe), "-shared", "--export", "_start", "--export", "helper",
+             "--export", "gval", "-o", str(dll), str(obj)])
+    assert q.returncode == 0, f"link DLL failed: {q.stdout}\n{q.stderr}"
+    # `gval` is a data export (RVA in .data); check_symbols also asserts it is
+    # absent from the label rows while `_start` and `helper` are present.
+    check_symbols(exe, dll, "win64 DLL exports", expect_symbols=True)
+
+    # Aliased exports: two names map to one function RVA; both become labels
+    # at the shared address, ordered by name.
+    asrc = tmp / "alias.asm"
+    asrc.write_text("bits 64\nsection .text\nglobal helper\nhelper:\n    nop\n    ret\n",
+                    encoding="utf-8")
+    aobj = tmp / "alias.obj"
+    p = run([str(exe), "--no-config", "-f", "win64", "-o", str(aobj), str(asrc)])
+    assert p.returncode == 0, f"assemble alias obj failed: {p.stdout}\n{p.stderr}"
+    dfile = tmp / "alias.def"
+    dfile.write_text("LIBRARY alias\nEXPORTS\n  helper\n  helper_alias=helper\n",
+                     encoding="utf-8")
+    adll = tmp / "alias.dll"
+    q = run([str(link_exe), "-shared", "--def", str(dfile), "-o", str(adll), str(aobj)])
+    assert q.returncode == 0, f"link alias DLL failed: {q.stdout}\n{q.stderr}"
+    base = run([str(exe), "--no-config", "--disasm", "--color=never", str(adll)])
+    sym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never", str(adll)])
+    assert base.returncode == 0 and sym.returncode == 0, f"alias DLL disasm failed: {sym.stderr}"
+    assert strip_labels(sym.stdout) == base.stdout, "alias DLL labels altered instruction rows"
+    rows = parse_lines(sym.stdout)
+    labels = [(addr, name) for kind, addr, name in rows if kind == "label"]
+    assert labels and [name for _, name in labels] == ["helper", "helper_alias"], (
+        f"alias DLL labels: {labels}"
+    )
+    assert labels[0][0] == labels[1][0], f"alias DLL labels not at one address: {labels}"
+    for idx, (kind, addr, detail) in enumerate(rows):
+        if kind != "label":
+            continue
+        # Aliased names form a contiguous label run at one address, then the
+        # instruction at that address.
+        j = idx + 1
+        while j < len(rows) and rows[j][0] == "label":
+            assert rows[j][1] == addr, f"alias label {detail} run splits addresses"
+            j += 1
+        assert j < len(rows) and rows[j][0] == "insn" and rows[j][1] == addr, (
+            f"alias label {detail} not followed by an instruction at {addr}"
+        )
+
+    # PE32 (win32) DLL exercises the magic 0x10b optional-header layout
+    # (data directory at 96, image base 4 bytes).
+    wsrc = tmp / "dll32.asm"
+    wsrc.write_text("bits 32\nsection .text\nglobal addone\naddone:\n    mov eax, 1\n    ret\n",
+                    encoding="utf-8")
+    wobj = tmp / "dll32.obj"
+    p = run([str(exe), "--no-config", "-f", "win32", "-o", str(wobj), str(wsrc)])
+    assert p.returncode == 0, f"assemble win32 DLL obj failed: {p.stdout}\n{p.stderr}"
+    wdll = tmp / "dll32.dll"
+    q = run([str(link_exe), "-shared", "--export", "addone", "-o", str(wdll), str(wobj)])
+    assert q.returncode == 0, f"link win32 DLL failed: {q.stdout}\n{q.stderr}"
+    wbase = run([str(exe), "--no-config", "--disasm", "--color=never", str(wdll)])
+    wsym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never", str(wdll)])
+    assert wbase.returncode == 0 and wsym.returncode == 0, f"win32 DLL disasm failed: {wsym.stderr}"
+    assert strip_labels(wsym.stdout) == wbase.stdout, "win32 DLL labels altered instruction rows"
+    wrows = parse_lines(wsym.stdout)
+    wlabels = [(addr, name) for kind, addr, name in wrows if kind == "label"]
+    assert [name for _, name in wlabels] == ["addone"], f"win32 DLL labels: {wlabels}"
+    widx = next(i for i, r in enumerate(wrows) if r[0] == "label")
+    assert wrows[widx + 1][0] == "insn" and wrows[widx + 1][1] == wlabels[0][0], (
+        "win32 DLL label not followed by its instruction"
+    )
+
+    # Corrupt export directory (RVA beyond EOF): fail soft, no labels, exit 0.
+    raw = bytearray(dll.read_bytes())
+    struct.pack_into("<II", raw, export_dir_offset(raw), 0xFFFFFFFF, 0x1000)
+    bad = tmp / "bad_edata.dll"
+    bad.write_bytes(bytes(raw))
+    bbase = run([str(exe), "--no-config", "--disasm", "--color=never", str(bad)])
+    bsym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never", str(bad)])
+    assert bbase.returncode == 0 and bsym.returncode == 0, (
+        f"corrupt export dir crashed: base={bbase.returncode} sym={bsym.returncode} {bsym.stderr}"
+    )
+    assert bbase.stdout == bsym.stdout, "corrupt export directory changed instruction output"
+    assert not [r for r in parse_lines(bsym.stdout) if r[0] == "label"], (
+        "corrupt export directory emitted labels"
+    )
+
+
 def check_real_macho(exe: Path, real: Path) -> None:
     otool = shutil.which("otool")
     if otool is None:
@@ -221,6 +324,8 @@ def main() -> int:
                 check_symbols(exe, image, f"{fmt} executable", expect_symbols=False)
 
         check_corrupt_symtab(exe, tmp)
+        if link_exe is not None:
+            check_pe_dll_exports(exe, link_exe, tmp)
         if args.real_macho:
             real = Path(args.real_macho).resolve()
             if real.is_file():

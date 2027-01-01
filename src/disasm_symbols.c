@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Symbol-table reader for `tatum --disasm --disasm-symbols` (ADR-0305 / TC-520).
+/* Symbol-table reader for `tatum --disasm --disasm-symbols` (ADR-0305 / TC-520,
+ * ADR-0308 / TC-523).
  *
- * Reads Mach-O LC_SYMTAB (nlist / nlist_64), ELF SHT_SYMTAB / SHT_DYNSYM, and
- * PE/COFF 18-byte symbol records. Only C11 standard library (INV-05); all reads
- * are bounds-checked and malformed tables are ignored silently.
+ * Reads Mach-O LC_SYMTAB (nlist / nlist_64), ELF SHT_SYMTAB / SHT_DYNSYM,
+ * PE/COFF 18-byte symbol records, and the PE export directory (named exports of
+ * PE32/PE32+ images). Only C11 standard library (INV-05); all reads are
+ * bounds-checked and malformed tables are ignored silently.
  */
 
 #include "disasm_symbols.h"
@@ -340,6 +342,127 @@ static int collect_coff(const unsigned char *buf, size_t n, uint64_t coff_off, i
     return 0;
 }
 
+/* Translate a PE RVA plus byte length to a file offset through the section
+ * table. `len` bytes must exist in the containing section's raw data and in
+ * the file. Returns 1 on success. */
+static int pe_rva_to_off(const unsigned char *buf, size_t n, uint64_t secoff, uint16_t nsec,
+                         uint32_t rva, uint64_t len, uint64_t *out_off) {
+    if (!fits(n, secoff, (uint64_t)nsec * 40u)) {
+        return 0;
+    }
+    for (uint16_t i = 0; i < nsec; i++) {
+        const unsigned char *s = buf + secoff + (size_t)i * 40u;
+        uint32_t vsize = rd32(s + 8, 0);
+        uint32_t vaddr = rd32(s + 12, 0);
+        uint32_t rawsize = rd32(s + 16, 0);
+        uint32_t rawptr = rd32(s + 20, 0);
+        uint32_t span = vsize > rawsize ? vsize : rawsize;
+        if ((uint64_t)rva < (uint64_t)vaddr || (uint64_t)rva - vaddr >= (uint64_t)span) {
+            continue;
+        }
+        uint64_t delta = (uint64_t)rva - vaddr;
+        if (delta > (uint64_t)rawsize || len > (uint64_t)rawsize - delta) {
+            return 0;
+        }
+        uint64_t off = (uint64_t)rawptr + delta;
+        if (off > (uint64_t)n || len > (uint64_t)n - off) {
+            return 0;
+        }
+        *out_off = off;
+        return 1;
+    }
+    return 0;
+}
+
+/* ADR-0308: named exports from the PE export directory (data directory 0).
+ * Ordinal-only exports carry no name and are skipped; forwarders (RVA inside
+ * the export directory itself) and data exports (RVA outside code sections)
+ * are dropped by `va_in_code`. Appended after COFF symbol-table entries; the
+ * global sort/dedup in disasm_symbols_collect() merges both sources. */
+static int collect_pe_exports(const unsigned char *buf, size_t n, uint64_t coff_off,
+                              const DisasmContainer *c, DisasmSymbolTable *out) {
+    const unsigned char *hdr = buf + coff_off;
+    uint16_t nsec = rd16(hdr + 2, 0);
+    uint16_t optsz = rd16(hdr + 16, 0);
+    if (optsz < 32 || !fits(n, coff_off + 20u, optsz)) {
+        return 0;
+    }
+    const unsigned char *opt = hdr + 20;
+    uint16_t magic = rd16(opt, 0);
+    uint64_t image_base = 0;
+    uint32_t nent_off = 0, dd_off = 0;
+    if (magic == 0x20bu) { /* PE32+ */
+        image_base = rd64(opt + 24, 0);
+        nent_off = 108;
+        dd_off = 112;
+    } else if (magic == 0x10bu) { /* PE32 */
+        image_base = (uint64_t)rd32(opt + 28, 0);
+        nent_off = 92;
+        dd_off = 96;
+    } else {
+        return 0;
+    }
+    if ((uint32_t)optsz < dd_off + 8u || rd32(opt + nent_off, 0) < 1) {
+        return 0;
+    }
+    uint32_t exp_rva = rd32(opt + dd_off, 0);
+    uint32_t exp_size = rd32(opt + dd_off + 4, 0);
+    if (exp_rva == 0) {
+        return 0;
+    }
+    uint64_t secoff = coff_off + 20u + (uint64_t)optsz;
+    uint64_t ed_off = 0;
+    if (!pe_rva_to_off(buf, n, secoff, nsec, exp_rva, 40u, &ed_off)) {
+        return 0;
+    }
+    const unsigned char *ed = buf + ed_off;
+    uint32_t nfunc = rd32(ed + 20, 0);
+    uint32_t nnames = rd32(ed + 24, 0);
+    uint32_t af_rva = rd32(ed + 28, 0);
+    uint32_t an_rva = rd32(ed + 32, 0);
+    uint32_t ao_rva = rd32(ed + 36, 0);
+    if (nfunc == 0 || nnames == 0) {
+        return 0;
+    }
+    uint64_t af_off = 0, an_off = 0, ao_off = 0;
+    if (!pe_rva_to_off(buf, n, secoff, nsec, af_rva, (uint64_t)nfunc * 4u, &af_off) ||
+        !pe_rva_to_off(buf, n, secoff, nsec, an_rva, (uint64_t)nnames * 4u, &an_off) ||
+        !pe_rva_to_off(buf, n, secoff, nsec, ao_rva, (uint64_t)nnames * 2u, &ao_off)) {
+        return 0;
+    }
+    uint64_t exp_end = (uint64_t)exp_rva + (uint64_t)exp_size;
+    for (uint32_t k = 0; k < nnames; k++) {
+        uint16_t idx = rd16(buf + ao_off + (size_t)k * 2u, 0);
+        if ((uint32_t)idx >= nfunc) {
+            continue;
+        }
+        uint32_t func_rva = rd32(buf + af_off + (size_t)idx * 4u, 0);
+        if (func_rva == 0) {
+            continue;
+        }
+        if ((uint64_t)func_rva >= (uint64_t)exp_rva && (uint64_t)func_rva < exp_end) {
+            continue; /* forwarded export string, not code */
+        }
+        uint64_t va = image_base + (uint64_t)func_rva;
+        if (!va_in_code(c, va)) {
+            continue; /* data export or out-of-image RVA */
+        }
+        uint32_t name_rva = rd32(buf + an_off + (size_t)k * 4u, 0);
+        uint64_t name_off = 0;
+        if (!pe_rva_to_off(buf, n, secoff, nsec, name_rva, 1u, &name_off)) {
+            continue;
+        }
+        size_t len = 0;
+        if (!name_ok(buf + name_off, n - (size_t)name_off, &len)) {
+            continue;
+        }
+        if (push_symbol(out, va, buf + name_off, len) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------ entry */
 
 int disasm_symbols_collect(const unsigned char *buf, size_t n, const DisasmContainer *c,
@@ -365,6 +488,9 @@ int disasm_symbols_collect(const unsigned char *buf, size_t n, const DisasmConta
     case DISASM_CONTAINER_PE: {
         uint32_t pe = rd32(buf + 0x3c, 0);
         rc = collect_coff(buf, n, (uint64_t)pe + 4u, 1, c, out);
+        if (rc == 0) {
+            rc = collect_pe_exports(buf, n, (uint64_t)pe + 4u, c, out);
+        }
         break;
     }
     case DISASM_CONTAINER_COFF:

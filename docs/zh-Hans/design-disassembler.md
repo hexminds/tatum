@@ -1,7 +1,7 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.33
+version: 0.34
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -25,7 +25,7 @@ bytes --disasm--> text --assemble--> bytes'   要求 bytes' == bytes
 
 **非目标**：
 
-- 不做指令文本的符号化。解码器只看字节，不读符号表来还原重定位或替换操作数——`jmp 0x107` 而不是 `jmp label`（往返判据）。容器模式下 `--disasm-symbols` 可选输出 `ADDR  NAME:` 标签行（[ADR-0305](./adr/0305-disasm-symbol-labels.md)、`TC-520`），不做名称修饰还原或操作数替换。
+- 不做指令文本的符号化。解码器只看字节，不读符号表来还原重定位或替换操作数——`jmp 0x107` 而不是 `jmp label`（往返判据）。容器模式下 `--disasm-symbols` 可选输出 `ADDR  NAME:` 标签行（[ADR-0305](./adr/0305-disasm-symbol-labels.md)、`TC-520`），不做名称修饰还原或操作数替换；PE32/PE32+ 镜像还会读取导出目录（`.edata`）的具名导出作为标签来源（[ADR-0308](./adr/0308-pe-export-symbol-labels.md)、`TC-523`）。
 - 不做控制流分析（不区分代码与数据），`U` 从给定地址起按长度切分。
 - 不支持 16 位目标文件（项目本身不支持）。flat binary 与交互会话镜像仍是默认输入；自动识别 Mach-O / ELF / PE(COFF) 容器代码节是 [ADR-0304](./adr/0304-disasm-container-format-detection.md)（`TC-517`）加入的独立可选出口（可用 `--disasm-flat` 退回 flat 解码），可选的符号标签行由 [ADR-0305](./adr/0305-disasm-symbol-labels.md)（`TC-520`）加入。
 - 不做 Intel/MASM 双语法，只出 Tatum 语法。
@@ -554,7 +554,7 @@ static const InsnDef *def_of_form(int form) {
 | 出口 | 形态 | 用途 |
 | --- | --- | --- |
 | `tatum-dbg` 的 `U` | `U [addr [n]]`，缺省从上次 `U`/`A` 的位置起 8 条；每行 `地址  字节  文本` | 交互查看 |
-| `tatum --disasm` | `tatum --disasm <file> [--base 0x100] [--disasm-bits 16] [--disasm-flat] [--disasm-symbols]`；逐行打印同格式文本，`--base` 影响 `org` 语义；未给 `--disasm-bits`/`--base`/`--disasm-flat` 时自动识别 Mach-O / ELF / PE(COFF) 容器并在各可执行代码节的虚拟地址上解码（ADR-0304）；`--disasm-symbols` 可选从容器符号表前置 `ADDR  NAME:` 标签行（ADR-0305） | 批量对拍、脚本化 |
+| `tatum --disasm` | `tatum --disasm <file> [--base 0x100] [--disasm-bits 16] [--disasm-flat] [--disasm-symbols]`；逐行打印同格式文本，`--base` 影响 `org` 语义；未给 `--disasm-bits`/`--base`/`--disasm-flat` 时自动识别 Mach-O / ELF / PE(COFF) 容器并在各可执行代码节的虚拟地址上解码（ADR-0304）；`--disasm-symbols` 可选从容器符号表（Mach-O `LC_SYMTAB`、ELF `SHT_SYMTAB`/`SHT_DYNSYM`、PE/COFF 符号表）前置 `ADDR  NAME:` 标签行（ADR-0305），PE32/PE32+ 镜像另加导出目录具名导出（ADR-0308） | 批量对拍、脚本化 |
 
 两者共用同一个渲染函数，格式只在「是否打印字节列」上有差别（`--disasm` 默认也打印）。**诊断只由 `--disasm` 发**：它在 stderr 报 §8.2 的 `DS` 码，坐标是「输入文件 + 字节偏移」（`s.bin:+0x1A:`，ADR-0058 D3）；`U` 不发。
 
