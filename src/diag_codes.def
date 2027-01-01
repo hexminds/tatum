@@ -40,6 +40,10 @@ DIAG_CODE(CL022, error, -O 优化级别取值非法：只接受十进制整数�
 DIAG_CODE(CL023, error, -W/-w 警告选项规格非法：纯 enable、未知规格或规格不指向 warning)
 DIAG_CODE(CL024, warning, 请求彩色输出但终端不支持 ANSI（控制台 VT 启用失败），已退回单色)
 DIAG_CODE(CL025, warning, .ttm 源文件使用了 --syntax=nasm|masm 方言（tatum 原生源通常不需要 NASM/MASM 方言），告警但不阻止编译)
+DIAG_CODE(CL026, error, --explain-bytes 的实参不是合法的十六进制字节串（token 只接受 1–2 位十六进制、可选 0x 前缀，空格或逗号分隔，至少一个字节）)
+DIAG_CODE(CL027, error, --explain-bytes 解码一条指令后仍有剩余字节（每次只解释一条指令）)
+DIAG_CODE(CL028, error, --explain 的内联文本没有恰好产出一条产生字节的语句（零条或多条）)
+DIAG_CODE(CL029, error, --explain-bytes 的字节解不出任何已知指令形式（或 --explain 产出的字节无法往返解码）)
 
 /* ---------------- IO：文件读写与内存 ---------------- */
 DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终止）)

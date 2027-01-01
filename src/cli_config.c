@@ -98,7 +98,9 @@ int cli_resolve_config(CliArgs *a) {
         return 0;
     }
 
-    if (!a->input && !a->show_config) {
+    /* --explain / --explain-bytes（TC-527 / ADR-0310）与 --show-config 一样
+     * 不读输入文件；互斥校验已在 cli_validate_args 做过。 */
+    if (!a->input && !a->show_config && !a->explain_text && !a->explain_bytes) {
         diag_tool_error_c("CL008", "no input file");
         usage(stderr);
         return 2;

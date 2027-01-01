@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "lang_cpu_tables.h"
 #include "theme.h"
 
 /* 未识别的原因（ADR-0058 D1/D2）。`known == 1` 时恒为 OK。
@@ -84,6 +85,19 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t b
  * 完全等价。 */
 int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, uint64_t base,
                             LangDisasmInsn *out, LangDisasmAnat *anat);
+
+/* 门控信息（TC-527 / ADR-0310）：命中形式的 ISA 要求与 disp8×N 比例。 */
+typedef struct {
+    CpuFeat gate; /* 命中形式的 feat 并集（InsnDef.feat | InsnForm.feat）；
+                   * 全零 = 不限制（基础指令或手写族无数据行）。 */
+    int disp8n;   /* disp8×N 缩放（EVEX 元组导出；未缩放为 1）。 */
+} LangDisasmGate;
+
+/* 与 lang_disasm_one_anatomy 同契约；gate 非 NULL 时额外输出命中形式的
+ * 门控信息。known == 0 或无形式命中时 gate 为全零 / disp8n == 1。
+ * gate 为 NULL 时与 lang_disasm_one_anatomy 完全等价。 */
+int lang_disasm_one_gate(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                         LangDisasmInsn *out, LangDisasmAnat *anat, LangDisasmGate *gate);
 
 /* 地址列宽（十六进制位数）：16 位 4、32 位 8、64 位 16。 */
 int lang_disasm_addr_digits(int bits);

@@ -141,8 +141,10 @@ if(TATUM_FUZZ STREQUAL "ON")
 endif()
 
 add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c config.c disasm_cmd.c
-                      disasm_container.c disasm_symbols.c)
-target_link_libraries(tatum PRIVATE tatum_pipeline)
+                      disasm_container.c disasm_symbols.c explain_cmd.c)
+# explain_cmd.c（TC-527 / ADR-0310）经 tatum_embed 的内存汇编入口复用嵌入 API
+# 的同一条管线，因此 tatum 额外链接 tatum_embed 适配库。
+target_link_libraries(tatum PRIVATE tatum_pipeline tatum_embed)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
 # 独立二进制：非 MSVC 平台静态链接（macOS 不支持 -static）；TATUM_STATIC_LINK=OFF

@@ -1,7 +1,7 @@
 ---
 title: Disassembler Design (P12)
 doc_id: DESIGN-DISASM
-version: 0.35
+version: 0.36
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -548,6 +548,11 @@ Five additional unit tests were added (`test_lang_disasm` 1602 → **1612**): 1 
 - When an anatomy is requested, the decoder's `Ctx` records `AnatSpan {kind, start, end}` entries only on the winning candidate: legacy prefixes aggregate as `LEGACY_PREFIX` up to the REX/vector prefix; exactly one of `REX`/`REX2`/`VEX`/`EVEX`/`XOP` covers the prefix encoding; `OPCODE` covers map escape bytes (`0F`, `0F 38`, `0F 3A` included; REX2 M0=1 has no `0F`); `decode_modrm` records `MODRM`, `SIB`, and `DISP`; the winning trial's trailing bytes `[end of last recorded field, len)` become one `IMM` span (ENTER `imm16+imm8`, 3DNow! suffix, `/is4` imm8, branches, moffs, fixed tails).
 - For `known == 1 && reason == OK`, `fields[0..n_fields)` are ascending, non-overlapping, each kind appears at most once, and they partition `[0, len)` exactly; `n_fields == 0` for unknown/truncated/prefix-only/unencodable (`known == 0`) and for invalid arguments. `MAX_FIELDS = 8` (largest real encoding: legacy + REX/vector + opcode + ModRM + SIB + disp + imm = 7).
 - Public wrapper `tatum_embed_disasm_anatomy` copies the same `text/len/known/reason/rip_rel` as `tatum_embed_disasm_one` and adds `n_fields/fields[]`; invalid arguments zero `*out` and return 0. Static asserts lock `TATUM_EMBED_ANAT_*` to `LANG_DISASM_ANAT_*`.
+
+### 8.10 The `lang_disasm_one_gate()` entry and the `tatum --explain` report (TC-527 / ADR-0310)
+
+- `lang_disasm_one_gate(buf, avail, bits, base, out, anat, gate)` shares the decode core with `lang_disasm_one_anatomy`; `gate` (may be `NULL`) receives, at the winner-capture point, the union of the winning form's `InsnForm.feat` and its def's `InsnDef.feat` (the same two fields the assembler gates with) and the form's disp8×N scale derived from `InsnForm.tuple` (1 when unscaled, `16 << vl` for the tuple-255 family). Hand-written families (string/descriptor/`in`/`out`) and every miss path leave the gate zero / `disp8n == 1`; the union is computed by `insn_feat_union()` in `lang_disasm.c`.
+- `tatum --explain "<text>"` / `--explain-bytes "<hex>"` (new `src/explain_cmd.c`) converge on one decode-then-render path: text mode assembles inline through `tatum_embed_assemble` (active `--syntax`; effective width from a leading `bits 16|32|64` line, else the dialect default — tatum 64, nasm/masm/asm86 16) and requires exactly one emitting statement; bytes mode parses hex tokens and decodes at `--disasm-bits`. Both render the pinned report block (`text:/bits:/length:/fields:/cpu:`) with per-kind detail from the spans plus the gate; `cpu:` lists the gate's `CPU_FEAT_NAMES` display names ascending by bit. Bytes-mode decode failure is a strict error (`CL029`), unlike fail-soft `--disasm`; usage/input failures are `CL026`–`CL029` and `CL006`. The layout is a public CLI contract locked by `explain_e2e`.
 
 ## 9. Exits
 

@@ -151,6 +151,10 @@
 - 吞吐成本按「行」付，`lang_disasm_print_row()` 占 74–91%；别用 `/dev/null` 量吞吐（写设备慢约 1.4 倍）；`db` 行长度没有上界，字节列尾巴必须按块刷出，定长缓冲会栈溢出而 golden 不覆盖行长。出处：`docs/design-disassembler.md` §8.8。
 - CLI 入口是 `--disasm --disasm-bits 64`，没有 `-b`（报 `CL011`）；`tatum-dbg` 没有 `--disasm`（报 `DB007` 属预期选项错误）。批处理着色/诊断用 `tatum`，交互式行编辑用 `tatum-dbg`。
 - `push imm` 的尺寸文本分两层：`0x66` → 操作数尺寸词（`word`/`dword`，按 `c->opsz` 判，不能用立即数长度——`66 6A` 的 n=1）；值放得进 `int8` 且 `imm_short` 时还要 `strict` 钉住 68 字段。两者同时成立只写一次。出处：ADR-0215 D3、`render_imm()`。
+- `src/lang_cpu_tables.h` **和** `src/lang_cpu_tables.c` 都是生成物（`tools/gen_cpu_tables.py`）——给 CPU 表加公共函数必须同时改生成器模板（hdr.append / src.append 两处）再重新生成，手改会被 `insn_tables_gen` 门禁判死。出处：TC-527。
+- 解码器的门控真相是**并集**：`InsnDef.feat`（def 级，如 fma 组）∪ 命中形式 `InsnForm.feat`（形式级，如 avx512f）——EVEX FMA 的最小门控因此是 `AVX-512F, FMA` 而非单 `avx512f`；显示名来自 `CPU_FEAT_NAMES`（`AVX-512F`/`AVX`/`XOP`），不是 `cpus.dat` 键名。出处：TC-527、`lang_cpu_tables.c`。
+- AVX-512 位移走 **disp8×N 压缩**：`[rax+rcx*4+64]{1to16}` 实际编码 disp8=0x10×4，解码渲染 `+0x40`；N 由 `InsnForm.tuple` 导出（`255` 特例为 `16<<vl`），解剖报告要标 `0x10 x4 = +0x40`。出处：TC-527、`lang_disasm_render.c`。
+- tatum 原生方言**默认 bits 64**（`lang_asm_internal.h`），NASM 系方言默认 16（`preproc.c`）——「内联汇编一条指令」类工具（如 `--explain`）的缺省宽度按方言取，不能照抄 `--disasm-bits` 的 16。出处：TC-527、ADR-0310 D1。
 
 ## 5. 对象格式与调试信息
 

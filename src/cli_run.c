@@ -8,6 +8,7 @@
 #include "compat.h"
 #include "diag.h"
 #include "disasm_cmd.h"
+#include "explain_cmd.h"
 #include "outfile.h"
 #include "tatum/tatum.h"
 #include "theme.h"
@@ -86,6 +87,15 @@ static bool has_ttm_extension(const char *input) {
 
 int cli_run(CliArgs *a) {
     TatumConfig *cfg = &a->cfg;
+
+    /* --explain / --explain-bytes 的执行点（TC-527 / ADR-0310）：与 --disasm
+     * 一样在配置合并之后（主题/抑制已就绪），互斥校验已在 cli_validate_args
+     * 做过。 */
+    if (a->explain_text || a->explain_bytes) {
+        return explain_run(a->explain_text, a->explain_bytes, a->syntax, a->disasm_bits,
+                           a->disasm_base, stdout, &a->theme, a->color_out ? 1 : 0,
+                           a->color_err ? 1 : 0);
+    }
 
     /* --disasm 的执行点（ADR-0058 D5）：配置已经合并、校验过，抑制表
      * 三来源齐了。它压过 --show-config actual（选项冲突已在前面挡住）。 */

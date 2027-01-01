@@ -479,6 +479,7 @@ def generate() -> tuple[str, str]:
     hdr.append("const CpuDef *cpu_isa_lookup(const char *name);\n")
     hdr.append("const char *cpu_feat_name(CpuFeat feat, char *buf,"
                " size_t cap);\n")
+    hdr.append("const char *cpu_feat_name_at(unsigned bit);\n")
     hdr.append("\n#endif /* TATUM_LANG_CPU_TABLES_H */\n")
 
     src.append("/* 处理器型号（含别名行）。查找时忽略大小写、'-'、'_' 与 '.'。 */\n")
@@ -602,6 +603,15 @@ static const char *cpu_feat_single_name(unsigned bit) {
         return CPU_FEAT_NAMES[bit];
     }
     return "an unsupported instruction set";
+}
+
+/* 单键名（位序，TC-527 / ADR-0310）：bit 越界或未命名返回 NULL，调用方
+ * 自行决定回落。与 cpu_feat_single_name 的区别是不给兜底文案。 */
+const char *cpu_feat_name_at(unsigned bit) {
+    if (bit < sizeof CPU_FEAT_NAMES / sizeof CPU_FEAT_NAMES[0]) {
+        return CPU_FEAT_NAMES[bit];
+    }
+    return NULL;
 }
 
 /* 能力显示名。单键原样返回静态名；组合位用 " and " 连接写入 buf

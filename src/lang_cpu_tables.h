@@ -220,5 +220,6 @@ bool cpu_name_eq(const char *a, const char *b);
 const CpuDef *cpu_lookup(const char *name);
 const CpuDef *cpu_isa_lookup(const char *name);
 const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap);
+const char *cpu_feat_name_at(unsigned bit);
 
 #endif /* TATUM_LANG_CPU_TABLES_H */

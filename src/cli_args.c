@@ -75,6 +75,8 @@ static const OptSpec OPTIONS[] = {
     {"disasm-symbols", 0, false},
     {"disasm-bits", 0, true},
     {"base", 0, true},
+    {"explain", 0, true},
+    {"explain-bytes", 0, true},
     {"format", 'f', true},
     {NULL, 'O', true},
     {"help", 'h', false},
@@ -222,6 +224,13 @@ void usage(FILE *fp) {
                 "                           explicit value also selects flat mode)\n"
                 "      --base <addr>        image base address for disassembly "
                 "(default: 0)\n"
+                "      --explain <text>     assemble one inline instruction and print its "
+                "encoding\n"
+                "                           anatomy and CPU gate (ADR-0310)\n"
+                "      --explain-bytes <hex>\n"
+                "                           decode one instruction from hex bytes and print "
+                "the same\n"
+                "                           report (--disasm-bits selects the width)\n"
                 "  -l, --list <file>        write a source listing to <file>\n"
                 "                           (assembling modes: addresses and"
                 " bytes;\n"
@@ -992,6 +1001,14 @@ static int cli_long_output_option(CliArgs *a, const OptResult *r) {
         a->disasm_base_explicit = true;
         return 1;
     }
+    if (strcmp(r->name, "explain") == 0) {
+        a->explain_text = r->arg;
+        return 1;
+    }
+    if (strcmp(r->name, "explain-bytes") == 0) {
+        a->explain_bytes = r->arg;
+        return 1;
+    }
     if (strcmp(r->name, "MD") == 0) {
         a->emit_dep_file = true;
         return 1;
@@ -1094,6 +1111,37 @@ static int cli_validate_args(CliArgs *a) {
         diag_tool_error_c("CL006", "--disasm-symbols requires --disasm");
         usage(stderr);
         return 2;
+    }
+
+    /* --explain / --explain-bytes（TC-527 / ADR-0310）：单指令解剖模式，
+     * 不读输入文件、不写产物；与其他输出模式互斥（用法错误复用 CL006，
+     * 与 --disasm 的互斥口径一致）。 */
+    if (a->explain_text || a->explain_bytes) {
+        if (a->explain_text && a->explain_bytes) {
+            diag_tool_error_c("CL006", "--explain and --explain-bytes are mutually exclusive");
+            usage(stderr);
+            return 2;
+        }
+        if (a->input) {
+            diag_tool_error_c("CL006", "--explain/--explain-bytes do not take an input file");
+            usage(stderr);
+            return 2;
+        }
+        if (a->warn_cli.all >= 0 || a->warn_cli.n_specs > 0) {
+            diag_tool_error_c("CL006", "--explain/--explain-bytes do not combine with -W/-w");
+            usage(stderr);
+            return 2;
+        }
+        if (a->output || a->list_file || a->emit_asm || a->dump_tokens || a->emit_doc >= 0 ||
+            a->show_config || a->no_preprocess || a->preprocess_only || a->dependencies ||
+            a->emit_dep_file || a->debug_info) {
+            diag_tool_error_c("CL006",
+                              "--explain/--explain-bytes do not combine with "
+                              "-o/--list/--emit-asm/--dump-tokens/--emit-doc/--show-config/"
+                              "--no-preprocess/-E/-M/-MD/-g");
+            usage(stderr);
+            return 2;
+        }
     }
 
     if (a->no_config && a->config_path) {

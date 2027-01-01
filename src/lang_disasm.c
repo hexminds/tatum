@@ -138,10 +138,27 @@ bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl, int rm_idx, b
     return false;
 }
 
-int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, uint64_t base,
-                            LangDisasmInsn *out, LangDisasmAnat *anat) {
+/* feat 并集（TC-527）：def 级与形式级要求的位合并。 */
+static CpuFeat insn_feat_union(CpuFeat a, CpuFeat b) {
+    CpuFeat r;
+
+    for (unsigned i = 0; i < CPU_FEAT_WORDS; i++) {
+        r.w[i] = a.w[i] | b.w[i];
+    }
+    return r;
+}
+
+/* 解码核心（TC-527 / ADR-0310）：anat 非 NULL 时输出字节段解剖，gate 非
+ * NULL 时输出命中形式的 ISA 门控与 disp8×N 比例。手写族（字符串/描述符/
+ * in-out）与未命中路径 gate 恒为全零 / disp8n == 1。 */
+static int lang_disasm_one_core(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                                LangDisasmInsn *out, LangDisasmAnat *anat, LangDisasmGate *gate) {
     if (anat) {
         anat->n_fields = 0;
+    }
+    if (gate) {
+        gate->gate = cpu_feat_zero();
+        gate->disp8n = 1;
     }
     if (!buf || !out || avail == 0) {
         return 0;
@@ -273,6 +290,8 @@ int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, ui
         int best_rip = 0;
         int best_rank = 99;
         int best_kind = -1;
+        CpuFeat best_gate = cpu_feat_zero();
+        int best_disp8n = 1;
         AnatSpan best_anat[LANG_DISASM_ANAT_MAX_FIELDS];
         int best_n_anat = 0;
         unrep_len = 0;
@@ -394,6 +413,10 @@ int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, ui
                     best_rip = trial.rip_rel ? 1 : 0;
                     best_rank = rank;
                     best_kind = (int)f->kind;
+                    best_gate = insn_feat_union(d->feat, f->feat);
+                    best_disp8n = (f->tuple == 0)     ? 1
+                                  : (f->tuple == 255) ? (16 << t.vl)
+                                                      : (int)f->tuple;
                     if (c.anat_on) {
                         best_n_anat = trial.n_anat;
                         memcpy(best_anat, trial.anat, sizeof(AnatSpan) * (size_t)trial.n_anat);
@@ -419,6 +442,10 @@ int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, ui
             out->known = 1;
             out->rip_rel = best_rip;
             anatomy_emit(anat, best_anat, best_n_anat, out->len);
+            if (gate) {
+                gate->gate = best_gate;
+                gate->disp8n = best_disp8n;
+            }
             return out->len;
         }
         c.i = opc_end;
@@ -454,9 +481,19 @@ trunc:
     }
 }
 
+int lang_disasm_one_anatomy(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                            LangDisasmInsn *out, LangDisasmAnat *anat) {
+    return lang_disasm_one_core(buf, avail, bits, base, out, anat, NULL);
+}
+
+int lang_disasm_one_gate(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                         LangDisasmInsn *out, LangDisasmAnat *anat, LangDisasmGate *gate) {
+    return lang_disasm_one_core(buf, avail, bits, base, out, anat, gate);
+}
+
 int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t base,
                     LangDisasmInsn *out) {
-    return lang_disasm_one_anatomy(buf, avail, bits, base, out, NULL);
+    return lang_disasm_one_core(buf, avail, bits, base, out, NULL, NULL);
 }
 
 /* ================================================================

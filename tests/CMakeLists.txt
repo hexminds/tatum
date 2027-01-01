@@ -501,6 +501,15 @@ if(Python3_Interpreter_FOUND)
                 --tatum-link $<TARGET_FILE:tatum-link>
                 --real-macho $<TARGET_FILE:tatum>)
     set_tests_properties(disasm_symbols_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # Single-instruction encoding anatomy + CPU gate report (TC-527 / ADR-0310):
+    # --explain text mode through the in-memory pipeline, --explain-bytes hex
+    # decoding with --disasm-bits, pinned report blocks, and the failure contract.
+    add_test(NAME explain_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/cli/explain_e2e.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(explain_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()

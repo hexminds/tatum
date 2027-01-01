@@ -706,6 +706,15 @@ static const char *cpu_feat_single_name(unsigned bit) {
     return "an unsupported instruction set";
 }
 
+/* 单键名（位序，TC-527 / ADR-0310）：bit 越界或未命名返回 NULL，调用方
+ * 自行决定回落。与 cpu_feat_single_name 的区别是不给兜底文案。 */
+const char *cpu_feat_name_at(unsigned bit) {
+    if (bit < sizeof CPU_FEAT_NAMES / sizeof CPU_FEAT_NAMES[0]) {
+        return CPU_FEAT_NAMES[bit];
+    }
+    return NULL;
+}
+
 /* 能力显示名。单键原样返回静态名；组合位用 " and " 连接写入 buf
  * （数据行的 feat 列允许 `a+b`，如 vaes+avx512f）。buf 为 NULL 或容量
  * 不足时退回笼统描述，不截断出半个名字。 */

@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 525 张：Done 525。
+> 收录 526 张：Done 526。
 
 ## By Status
 
-### Done（525）
+### Done（526）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -535,3 +535,4 @@
 | TC-524 | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols | L2 | 2027-01-02 | [TC-524-pe-codeview-symbol-labels.md](TC-524-pe-codeview-symbol-labels.md) |
 | TC-525 | Fix BUG-091: merge PE CodeView .debug$S/.debug$T subsections on multi-object -g links | L0 | 2027-01-02 | [TC-525-bug091-pe-codeview-merge.md](TC-525-bug091-pe-codeview-merge.md) |
 | TC-526 | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) | L0 | 2027-01-02 | [TC-526-bug092-label32-layout.md](TC-526-bug092-label32-layout.md) |
+| TC-527 | Add `tatum --explain` / `--explain-bytes` CLI encoding-anatomy and CPU-gate report (ADR-0310) | L2 | 2027-01-02 | [TC-527-tatum-explain-encoding-anatomy.md](TC-527-tatum-explain-encoding-anatomy.md) |
