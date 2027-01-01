@@ -47,6 +47,7 @@ enum {
     MACHO_LC_SYMTAB = 0x02,
     MACHO_LC_DYSYMTAB = 0x0B,
     MACHO_LC_CODE_SIGNATURE = 0x1D,
+    MACHO_N_UNDF = 0x00,
     MACHO_N_SECT = 0x0E,
     MACHO_N_EXT = 0x01,
     MACHO_HEADER_LEN = 32,
@@ -92,6 +93,8 @@ typedef struct {
     uint32_t nlocalsym;
     uint32_t iextdefsym;
     uint32_t nextdefsym;
+    uint32_t iundefsym; /* -g: undefined external range (ADR-0307) */
+    uint32_t nundefsym;
     uint32_t sig_off;
     uint32_t sig_size;
     uint32_t entry_off;
@@ -299,9 +302,35 @@ static bool make_bind(LinkImage *img, const MachLayout *L) {
     return true;
 }
 
-/* ADR-0306 D2/D3: synthesize a native nlist/nlist_64 array and string table
- * from LinkDbgSym (populated by link_macho.c under -g). Local symbols precede
- * external/weak symbols so LC_DYSYMTAB splits them at a single boundary. */
+/* ADR-0306 D2/D3 + ADR-0307 D2: synthesize a native nlist/nlist_64 array and
+ * string table from LinkDbgSym (populated by link_macho.c under -g) plus the
+ * undefined imports. Order is locals, external/weak defined, then undefined
+ * external entries so LC_DYSYMTAB splits them at contiguous boundaries. */
+static bool symtab_name_ok(const char *name) {
+    if (!name || !name[0] || strlen(name) > 255) {
+        return false;
+    }
+    for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
+        if (*p < 0x20u || *p > 0x7Eu) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static uint32_t strtab_add(SBuf *strs, const char *name) {
+    size_t k = 1;
+    while (k < strs->len) {
+        if (strcmp(strs->data + k, name) == 0) {
+            return (uint32_t)k;
+        }
+        k += strlen(strs->data + k) + 1;
+    }
+    uint32_t strx = (uint32_t)strs->len;
+    sbuf_putn(strs, name, strlen(name) + 1);
+    return strx;
+}
+
 static bool build_macho_symtab(const LinkImage *img, MachLayout *L, SBuf *syms, SBuf *strs) {
     int *sec_map = (int *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *sec_map);
     for (size_t i = 0; i < img->n_secs; i++) {
@@ -316,7 +345,7 @@ static bool build_macho_symtab(const LinkImage *img, MachLayout *L, SBuf *syms, 
         }
     }
     sbuf_putc(strs, 0);
-    uint32_t nlocalsym = 0, nextdefsym = 0;
+    uint32_t nlocalsym = 0, nextdefsym = 0, nundefsym = 0;
     bool is32 = img->bits == 32;
     for (int pass = 0; pass < 2; pass++) {
         for (size_t i = 0; i < img->n_dbg_syms; i++) {
@@ -324,35 +353,11 @@ static bool build_macho_symtab(const LinkImage *img, MachLayout *L, SBuf *syms, 
             if ((s->bind == 0 ? 0 : 1) != pass) {
                 continue;
             }
-            if (s->sec < 0 || (size_t)s->sec >= img->n_secs || !sec_map[s->sec] || !s->name ||
-                !s->name[0] || strlen(s->name) > 255) {
+            if (s->sec < 0 || (size_t)s->sec >= img->n_secs || !sec_map[s->sec] ||
+                !symtab_name_ok(s->name)) {
                 continue;
             }
-            bool name_ok = true;
-            for (const unsigned char *p = (const unsigned char *)s->name; *p; p++) {
-                if (*p < 0x20u || *p > 0x7Eu) {
-                    name_ok = false;
-                    break;
-                }
-            }
-            if (!name_ok) {
-                continue;
-            }
-            uint32_t strx = 0;
-            bool found = false;
-            size_t k = 1;
-            while (k < strs->len) {
-                if (strcmp(strs->data + k, s->name) == 0) {
-                    strx = (uint32_t)k;
-                    found = true;
-                    break;
-                }
-                k += strlen(strs->data + k) + 1;
-            }
-            if (!found) {
-                strx = (uint32_t)strs->len;
-                sbuf_putn(strs, s->name, strlen(s->name) + 1);
-            }
+            uint32_t strx = strtab_add(strs, s->name);
             uint64_t val = img->image_base + img->secs[s->sec].rva + s->off;
             if (is32 && val > 0xFFFFFFFFull) {
                 free(sec_map);
@@ -377,13 +382,52 @@ static bool build_macho_symtab(const LinkImage *img, MachLayout *L, SBuf *syms, 
             }
         }
     }
+    /* ADR-0307 D2: undefined external entries follow the defined groups. The
+     * n_desc library ordinal is the 1-based LC_LOAD_DYLIB order used by
+     * make_bind(); make_bind() already reports LK022 when an import has none. */
+    for (size_t i = 0; i < img->n_imports; i++) {
+        const LinkImport *imp = &img->imports[i];
+        if (!symtab_name_ok(imp->name)) {
+            continue;
+        }
+        bool dup = false;
+        for (size_t j = 0; j < i; j++) {
+            if (img->imports[j].name && strcmp(img->imports[j].name, imp->name) == 0) {
+                dup = true;
+                break;
+            }
+        }
+        if (dup) {
+            continue;
+        }
+        int ord = needed_ordinal(img, imp->dll);
+        if (ord <= 0) {
+            continue;
+        }
+        uint32_t strx = strtab_add(strs, imp->name);
+        objfmt_put_u32(syms, strx);
+        put_byte(syms, (unsigned)(MACHO_N_UNDF | MACHO_N_EXT));
+        put_byte(syms, 0);                      /* n_sect = NO_SECT */
+        put_byte(syms, 0);                      /* n_desc low */
+        put_byte(syms, (unsigned)(ord & 0xFF)); /* n_desc high: library ordinal */
+        if (is32) {
+            objfmt_put_u32(syms, 0);
+        } else {
+            objfmt_put_u64(syms, 0);
+        }
+        nundefsym++;
+    }
     free(sec_map);
-    L->nsyms = nlocalsym + nextdefsym;
+    L->nsyms = nlocalsym + nextdefsym + nundefsym;
     L->strsize = (uint32_t)strs->len;
     L->ilocalsym = 0;
     L->nlocalsym = nlocalsym;
     L->iextdefsym = nlocalsym;
     L->nextdefsym = nextdefsym;
+    /* Keep iundefsym zero when there are no undefined entries so static -g
+     * output stays byte-identical to ADR-0306. */
+    L->iundefsym = nundefsym ? nlocalsym + nextdefsym : 0;
+    L->nundefsym = nundefsym;
     return true;
 }
 
@@ -883,7 +927,9 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
         objfmt_put_u32(out, L.nlocalsym);
         objfmt_put_u32(out, L.iextdefsym);
         objfmt_put_u32(out, L.nextdefsym);
-        for (int i = 0; i < 14; i++) {
+        objfmt_put_u32(out, L.iundefsym);
+        objfmt_put_u32(out, L.nundefsym);
+        for (int i = 0; i < 12; i++) {
             objfmt_put_u32(out, 0);
         }
     } else {

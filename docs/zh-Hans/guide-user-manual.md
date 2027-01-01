@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.62
+version: 0.63
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-02
 category: guide
 source_of_truth: false
 ---
@@ -2450,7 +2450,7 @@ tatum-link -o app -e _start -l system app.o
 | `--export <name>` | 导出符号；可重复；PE DLL 或 ELF64 `-shared`（ELF 省略时导出全部全局/弱定义） |
 | `--def <file>` | 配合 `-shared` 从 MSVC `.def` 子集（`LIBRARY`、`EXPORTS`、`name[=internal][ @ordinal][ DATA]`）读取 PE DLL 导出 |
 | `--soname <name>` | 仅 ELF64 `-shared`/`-pie`：`DT_SONAME`（`-shared` 默认取输出文件名基本名） |
-| `-g`、`--emit-symtab` | 调试透传：静态 ELF64/ELF32 输出 `.symtab`/`.strtab` + `.debug_*`，静态 PE32+/PE32 输出 `.debug$S`/`.debug$T`；动态、Mach-O、OMF、KEX 与 binary 输出报 `LK009` |
+| `-g`、`--emit-symtab` | 调试透传：静态 ELF64/ELF32 输出 `.symtab`/`.strtab` + `.debug_*`，静态 PE32+/PE32 输出 `.debug$S`/`.debug$T`；静态与动态（`-l`）Mach-O 输出原生 `LC_SYMTAB`/`LC_DYSYMTAB` 符号表（已定义符号 + `N_UNDF` 导入项）；动态 ELF/PE 链接、OMF、KEX 与 binary 输出报 `LK009` |
 
 ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64`
 → `/lib/x86_64-linux-gnu` → `/usr/lib/x86_64-linux-gnu`

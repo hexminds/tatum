@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -655,11 +655,13 @@ byte-identical without the flag.
   with `st_value = image_base + sec->rva + off` (defined) / `off` (abs) / `0` (undef) and
   `st_shndx` = the output section-header index (or `SHN_ABS`/`SHN_UNDEF`). The non-`emit_debug`
   code path is untouched.
-- **Gating (ADR-0247 D2, widened by ADR-0282 D6/D7/D9 and ADR-0306 D1)**: `-g` with
-  `-l`/`--dynamic-linker`, OMF, `--target=kex`, `-T`/`--script` or `--oformat=binary` reports
-  `LK009` (exit 2), so a debug request never silently degrades. ELF32 and PE are accepted since
-  ADR-0282 (§26); static Mach-O is accepted since ADR-0306 (§28) for native symbol-table emission
-  only. The format gate message is `--emit-symtab is only valid for ELF, PE or static Mach-O output`.
+- **Gating (ADR-0247 D2, widened by ADR-0282 D6/D7/D9, ADR-0306 D1 and ADR-0307 D1)**: `-g` with
+  `--dynamic-linker`, OMF, `--target=kex`, `-T`/`--script` or `--oformat=binary` reports
+  `LK009` (exit 2), so a debug request never silently degrades; `-l` is rejected with
+  `LK009` for ELF/PE output and accepted for Mach-O output. ELF32 and PE are accepted since
+  ADR-0282 (§26); static Mach-O is accepted since ADR-0306 (§28) and dynamic Mach-O since
+  ADR-0307 (§29) for native symbol-table emission only. The format gate message is
+  `--emit-symtab is only valid for ELF, PE or Mach-O output`.
 
 ## 22. ELF64 `.a` static archives (TC-394 / ADR-0248)
 
@@ -953,12 +955,43 @@ byte (including the all-zero `LC_SYMTAB`/`LC_DYSYMTAB` from ADR-0272) stays unch
   nlist array → string table → 16-byte pad → ad-hoc signature, so `build_signature()` hashes the
   updated bytes. `LC_SYMTAB` and `LC_DYSYMTAB` (`ilocalsym`, `nlocalsym`, `iextdefsym`,
   `nextdefsym`) are populated; no new load commands or diagnostic codes appear.
-- **Gating (D1)**: static Mach-O is accepted; dynamic Mach-O (`-l`), OMF, `--target=kex`,
-  `-T`/`--script`, `--oformat=binary` and dynamic ELF/PE links remain `LK009` (exit 2). Mach-O
-  DWARF passthrough remains deferred (ADR-0282 D8).
+- **Gating (D1)**: static Mach-O is accepted (dynamic Mach-O is accepted since ADR-0307, §29);
+  OMF, `--target=kex`, `-T`/`--script`, `--oformat=binary` and dynamic ELF/PE links remain
+  `LK009` (exit 2). Mach-O DWARF passthrough remains deferred (ADR-0282 D8).
 - **Verification**: `macho_symtab_e2e` (`tests/link/macho_symtab_e2e.py`) checks `LC_SYMTAB`,
   string table, `LC_DYSYMTAB`, `__LINKEDIT` bounds, code-directory page hashes, symbol addresses
   and `LK009` negative paths on all hosts; on macOS it also runs the image (exit 42), checks
   `otool -l`, and compares   `otool -tV` labels with `tatum --disasm --disasm-symbols`. `docs/diagnostics.md`
   is regenerated for two reused `LK022` call sites (625 codes / 1900 call sites, no new codes);
   `docs/test-cases.md` is regenerated.
+
+## 29. Dynamic Mach-O `-g` native symbol table (ADR-0307 / TC-522)
+
+Extends the §28 native symbol table to dynamic Mach-O `MH_EXECUTE` (`-l <dylib>`, e.g.
+`-l system`); without `-g`, every dynamic Mach-O byte (including the all-zero
+`LC_SYMTAB`/`LC_DYSYMTAB` from ADR-0272) stays unchanged.
+
+- **Gating (D1)**: `-g` + `-l` is accepted for Mach-O output; `-l` with ELF/PE output still
+  reports `LK009` (`--emit-symtab is only valid for static ELF or PE output`); the format gate
+  message is `--emit-symtab is only valid for ELF, PE or Mach-O output`; OMF, `--target=kex`,
+  `-T`/`--script` and `--oformat=binary` remain `LK009`.
+- **nlist content (D2)**: defined symbols are unchanged from §28. After the external defined
+  group, one `N_UNDF|N_EXT` (`0x01`) entry is appended per `img->imports[i]` with `n_sect = 0`
+  (`NO_SECT`), `n_desc = (ordinal & 0xFF) << 8` from `needed_ordinal()` (1-based
+  `LC_LOAD_DYLIB` order, the library ordinal `make_bind()` binds), `n_value = 0`, and `n_strx`
+  into the same deduplicated string table. Names use the same printable-ASCII/≤255 filter;
+  duplicate import names keep the first; an import with no dylib ordinal is skipped without a
+  new diagnostic (`make_bind()` already reports `LK022`).
+- **LC_DYSYMTAB (D3)**: `iundefsym = nlocalsym + nextdefsym` and `nundefsym` are filled when
+  undefined entries exist; `iundefsym` stays 0 when `nundefsym == 0` so static `-g` output is
+  byte-identical to §28. The indirect symbol table (`indirectsymoff`/`nindirectsyms`) stays
+  zero because dynamic images bind eagerly through `LC_DYLD_INFO_ONLY`; the remaining 12
+  `LC_DYSYMTAB` fields stay zero.
+- **Layout/signature (D4)**: `__LINKEDIT` order is unchanged (bind data → nlist array →
+  string table → 16-byte pad → ad-hoc signature) and `build_signature()` hashes the updated
+  bytes, so CodeDirectory page hashes cover bind opcodes, symbols and strings.
+- **Verification**: `macho_symtab_e2e` dynamic fixture (`_start`/`helper`/`gval` + `extern
+  _exit`) checks the bind opcodes, nlist entries, `LC_DYSYMTAB` ranges, `__LINKEDIT` bounds,
+  page hashes and the all-zero default; on macOS it runs the image (exit 42), `otool -l`,
+  `otool -tV` vs `--disasm-symbols` labels and `nm -u` (`_exit`). `debug_passthrough_e2e`
+  drops the dynamic Mach-O negative and keeps ELF dynamic / OMF / binary / kex negatives.

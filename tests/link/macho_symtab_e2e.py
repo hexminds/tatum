@@ -3,16 +3,20 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
 
-"""tatum-link -g native Mach-O symbol table end-to-end test (TC-521 / ADR-0306).
+"""tatum-link -g native Mach-O symbol table end-to-end test (TC-521 / ADR-0306, TC-522 / ADR-0307).
 
-All hosts check structure: assemble a Mach-O 64 object with `tatum -g -f macho64`,
+All hosts check structure: assemble Mach-O 64 objects with `tatum -f macho64`,
 link with `tatum-link -g`, and verify LC_SYMTAB (nlist_64), the string table,
-LC_DYSYMTAB local/external ranges, __LINKEDIT bounds, and the recomputed ad-hoc
-LC_CODE_SIGNATURE. Negative cases assert LK009 for dynamic Mach-O / binary -g,
-and the default (no -g) image keeps the all-zero LC_SYMTAB from ADR-0272.
+LC_DYSYMTAB local/external/undefined ranges, __LINKEDIT bounds, and the
+recomputed ad-hoc LC_CODE_SIGNATURE. The static case asserts N_SECT entries;
+the dynamic case (`-l system`) also asserts the trailing N_UNDF|N_EXT import
+entry for `_exit` with n_desc = library ordinal << 8. Negative cases assert
+LK009 for binary -g, and the default (no -g) static and dynamic images keep the
+all-zero LC_SYMTAB/LC_DYSYMTAB from ADR-0272.
 
-On macOS the -g executable is also run (exit 42), and its otool -tV labels are
-compared with `tatum --disasm --disasm-symbols --color=never` output.
+On macOS the -g executables are also run (exit 42), their otool -tV labels are
+compared with `tatum --disasm --disasm-symbols --color=never` output, and the
+dynamic image is checked with otool -l and nm -u.
 """
 
 from __future__ import annotations
@@ -30,10 +34,12 @@ MAGIC_64 = 0xFEEDFACF
 MH_EXECUTE = 2
 LC_SEGMENT_64 = 0x19
 LC_SYMTAB = 0x02
+LC_DYLD_INFO_ONLY = 0x80000022
 LC_DYSYMTAB = 0x0B
 LC_CODE_SIGNATURE = 0x1D
 N_STAB = 0xE0
 N_TYPE = 0x0E
+N_UNDF = 0x00
 N_SECT = 0x0E
 N_EXT = 0x01
 NLIST64_LEN = 16
@@ -52,6 +58,27 @@ _start:
     mov eax, 0x2000001
     mov edi, 42
     syscall
+helper:
+    nop
+    ret
+
+section .data
+gval:
+    dd 1
+"""
+
+DYN_SRC = """\
+bits 64
+global _start
+global helper
+global gval
+extern _exit
+
+section .text
+_start:
+    call helper
+    mov edi, 42
+    call _exit
 helper:
     nop
     ret
@@ -96,6 +123,7 @@ class MachO:
         self.sections: list[dict] = []
         self.symtab: tuple[int, int, int, int] | None = None
         self.dysymtab: tuple[int, ...] | None = None
+        self.dyld_info: tuple[int, int] | None = None
         self.code_signature: tuple[int, int] | None = None
         off = 32
         for _ in range(ncmds):
@@ -131,6 +159,11 @@ class MachO:
             elif cmd == LC_DYSYMTAB:
                 need(cmdsize == 80, "bad LC_DYSYMTAB size")
                 self.dysymtab = struct.unpack_from("<18I", data, off + 8)
+            elif cmd == LC_DYLD_INFO_ONLY:
+                need(cmdsize == 48, "bad LC_DYLD_INFO_ONLY size")
+                (_ro, _rs, bind_off, bind_size, _wo, _ws, _lo, _ls,
+                 _eo, _es) = struct.unpack_from("<10I", data, off + 8)
+                self.dyld_info = (bind_off, bind_size)
             elif cmd == LC_CODE_SIGNATURE:
                 need(cmdsize == 16, "bad LC_CODE_SIGNATURE size")
                 self.code_signature = struct.unpack_from("<II", data, off + 8)
@@ -277,17 +310,103 @@ def check_symbols(obj: MachO, exe: MachO, expected: list[str]) -> None:
     return seen
 
 
+def check_dynamic_symbols(obj: MachO, exe: MachO,
+                          expected: list[str]) -> dict[str, int]:
+    """ADR-0307: defined N_SECT symbols plus trailing N_UNDF|N_EXT imports."""
+    check_linkedit(exe)
+    need(exe.dyld_info is not None, "missing LC_DYLD_INFO_ONLY")
+    bind_off, bind_size = exe.dyld_info
+    need(bind_size > 0, "empty bind opcodes")
+    need(bind_off + bind_size <= len(exe.data), "bind opcodes past EOF")
+    binds = exe.data[bind_off:bind_off + bind_size]
+    need(b"_exit\0" in binds and binds[-1] == 0,
+         "bind opcodes lack _exit/DONE")
+
+    obj_syms = {}
+    for name, ntype, nsect, _ndesc, nval in obj.nlist():
+        if name in expected and (ntype & N_TYPE) == N_SECT and not (ntype & N_STAB):
+            obj_syms[name] = (nsect, nval)
+    for name in expected:
+        need(name in obj_syms, f"object missing expected symbol {name}")
+
+    out_sections = []
+    for seg, sect in (("__TEXT", "__text"), ("__TEXT", "__const"),
+                      ("__TEXT", "__stubs"), ("__DATA", "__data"),
+                      ("__DATA", "__bss"), ("__DATA", "__got")):
+        try:
+            out_sections.append(exe.sect(seg, sect))
+        except Fail:
+            continue
+    obj_sections = [s for s in obj.sections if s["seg"] and s["sect"]]
+
+    entries = exe.nlist()
+    dysym = exe.dysymtab
+    need(dysym is not None, "missing LC_DYSYMTAB")
+    (ilocalsym, nlocalsym, iextdefsym, nextdefsym,
+     iundefsym, nundefsym) = dysym[:6]
+    need(ilocalsym == 0 and iextdefsym == nlocalsym, "bad local/external split")
+    need(iundefsym == nlocalsym + nextdefsym, "bad undefined range start")
+    need(nlocalsym + nextdefsym + nundefsym == len(entries),
+         "LC_DYSYMTAB counts do not match LC_SYMTAB")
+    need(all(v == 0 for v in dysym[6:]), "unexpected non-zero LC_DYSYMTAB field")
+    need(nundefsym >= 1, "dynamic image has no undefined symbol entry")
+
+    seen = {}
+    undef = {}
+    for idx, (name, ntype, nsect, ndesc, nval) in enumerate(entries):
+        need((ntype & N_STAB) == 0, f"STAB entry leaked: {name}")
+        if idx < iundefsym:
+            need((ntype & N_TYPE) == N_SECT, f"non-N_SECT entry: {name}")
+            need(ndesc == 0, f"non-zero n_desc for {name}")
+            need(1 <= nsect <= len(out_sections), f"bad n_sect {nsect} for {name}")
+            is_ext = (ntype & N_EXT) != 0
+            need(is_ext == (idx >= nlocalsym),
+                 f"symbol {name} in wrong local/external group")
+            if name not in expected:
+                continue
+            obj_nsect, obj_nval = obj_syms[name]
+            obj_sect = obj_sections[obj_nsect - 1]
+            obj_off = obj_nval - obj_sect["addr"]
+            want_sect = (out_sections[nsect - 1]["seg"] + "," +
+                         out_sections[nsect - 1]["sect"])
+            want_sect_name = obj_sect["seg"] + "," + obj_sect["sect"]
+            need(want_sect == want_sect_name,
+                 f"{name}: n_sect {want_sect}, want {want_sect_name}")
+            want_val = out_sections[nsect - 1]["addr"] + obj_off
+            need(nval == want_val, f"{name}: n_value 0x{nval:x}, want 0x{want_val:x}")
+            seen[name] = nval
+        else:
+            need((ntype & N_TYPE) == N_UNDF and (ntype & N_EXT) != 0,
+                 f"undefined entry {name} is not N_UNDF|N_EXT")
+            need(nsect == 0, f"undefined {name} has n_sect {nsect}")
+            need(ndesc == 0x0100,
+                 f"undefined {name} n_desc 0x{ndesc:04x}, want 0x0100 (ordinal 1)")
+            need(nval == 0, f"undefined {name} has n_value 0x{nval:x}")
+            undef[name] = ndesc
+    for name in expected:
+        need(name in seen, f"linked image missing symbol {name}")
+    need("_exit" in undef, "missing undefined _exit symbol")
+    return seen
+
+
+def check_macos_dynamic_runtime(tatum: str, exe: str,
+                                seen: dict[str, int], m: MachO) -> None:
+    check_macos_runtime(tatum, exe, seen, m)
+    otool_l = run(["otool", "-l", exe])
+    need(otool_l.returncode == 0, f"otool -l failed: {otool_l.stderr}")
+    need("LC_SYMTAB" in otool_l.stdout and "LC_DYSYMTAB" in otool_l.stdout,
+         "otool -l lacks LC_SYMTAB/LC_DYSYMTAB")
+    nm = run(["nm", "-u", exe])
+    need(nm.returncode == 0 and "_exit" in nm.stdout,
+         f"nm -u lacks _exit: {nm.stdout}{nm.stderr}")
+
+
 def check_negatives(tatum: str, link: str, work: str) -> None:
     src = work / "neg.asm"
     src.write_text(SRC, encoding="utf-8")
     obj = work / "neg.o"
     p = run([tatum, "-g", "-f", "macho64", "-o", str(obj), str(src)])
     need(p.returncode == 0, f"assemble failed: {p.stderr}")
-
-    # Dynamic Mach-O -g remains rejected (LK009).
-    p = run([link, "-g", "-l", "system", "-o", str(work / "dyn_g"), "-e", "_start",
-             str(obj)])
-    need(p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr))
 
     # Binary output -g remains rejected (LK009).
     p = run([link, "-g", "--oformat=binary", "-o", str(work / "bin_g"), "-e", "_start",
@@ -348,9 +467,35 @@ def main() -> int:
             check_negatives(args.tatum, args.link, work)
             print("LK009 negative paths: ok")
 
+            # ADR-0307: dynamic Mach-O (-l system) carries defined N_SECT
+            # entries plus the N_UNDF|N_EXT import entry.
+            dyn_src = work / "dyn.asm"
+            dyn_src.write_text(DYN_SRC, encoding="utf-8")
+            dyn_obj = work / "dyn.o"
+            p = run([args.tatum, "-f", "macho64", "-o", str(dyn_obj), str(dyn_src)])
+            need(p.returncode == 0, f"dynamic assemble failed: {p.stderr}")
+            dyn_exe = work / "dyn_g"
+            p = run([args.link, "-g", "-l", "system", "-o", str(dyn_exe),
+                     "-e", "_start", str(dyn_obj)])
+            need(p.returncode == 0, f"dynamic link -g failed: {p.stderr}")
+            dyn_macho = MachO(dyn_exe.read_bytes())
+            dyn_seen = check_dynamic_symbols(MachO(dyn_obj.read_bytes()), dyn_macho,
+                                             ["_start", "helper", "gval"])
+            print("Mach-O -g dynamic symbol table: ok")
+
+            dyn_default = work / "dyn_default"
+            p = run([args.link, "-l", "system", "-o", str(dyn_default),
+                     "-e", "_start", str(dyn_obj)])
+            need(p.returncode == 0, f"dynamic default link failed: {p.stderr}")
+            check_default_all_zero(MachO(dyn_default.read_bytes()))
+            print("dynamic default all-zero LC_SYMTAB: ok")
+
             if sys.platform == "darwin":
                 check_macos_runtime(args.tatum, str(exe), seen, exe_macho)
                 print("macOS runtime + otool -tV: ok")
+                check_macos_dynamic_runtime(args.tatum, str(dyn_exe), dyn_seen,
+                                            dyn_macho)
+                print("macOS dynamic runtime + otool -l/-tV + nm -u: ok")
             else:
                 print("macOS runtime checks skipped (non-macOS)")
     except Fail as exc:

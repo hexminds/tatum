@@ -2,7 +2,7 @@
 card_id: TC-521
 title: "Extend tatum-link -g/--emit-symtab to static Mach-O images"
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2027-01-02
 confirmed: 2027-01-02

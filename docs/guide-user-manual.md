@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.62
+version: 0.63
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-02
 category: guide
 source_of_truth: false
 ---
@@ -2477,7 +2477,7 @@ tatum-link -o app -e _start -l system app.o
 | `--export <name>` | Export a symbol; repeatable; PE DLL or ELF64 `-shared` (ELF exports all global/weak definitions when omitted) |
 | `--def <file>` | PE DLL exports from an MSVC `.def` subset (`LIBRARY`, `EXPORTS`, `name[=internal][ @ordinal][ DATA]`) with `-shared` |
 | `--soname <name>` | ELF64 `-shared`/`-pie` only: `DT_SONAME` (defaults to the output basename for `-shared`) |
-| `-g`, `--emit-symtab` | Debug passthrough: `.symtab`/`.strtab` + `.debug_*` for static ELF64/ELF32, `.debug$S`/`.debug$T` for static PE32+/PE32; rejected for dynamic, Mach-O, OMF, KEX and binary output (`LK009`) |
+| `-g`, `--emit-symtab` | Debug passthrough: `.symtab`/`.strtab` + `.debug_*` for static ELF64/ELF32, `.debug$S`/`.debug$T` for static PE32+/PE32; native `LC_SYMTAB`/`LC_DYSYMTAB` symbol table (defined + `N_UNDF` import entries) for static and dynamic (`-l`) Mach-O; rejected for dynamic ELF/PE links, OMF, KEX and binary output (`LK009`) |
 
 ELF shared-library search order: `-L` directories → `/lib64` → `/usr/lib64` →
 `/lib` → `/usr/lib` for 64-bit, or `/lib/i386-linux-gnu` →

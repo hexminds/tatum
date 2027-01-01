@@ -1841,7 +1841,7 @@ source_of_truth: false
 
 ### debug_passthrough_e2e
 
-- **测试目的**：tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B）：静态 ELF32 的 .symtab/.strtab（16 字节 Elf32_Sym、入口 VMA 与节号）与 .debug_* 节（非可分配、携带入口 VMA），PE32+/PE32 的 .debug$S/.debug$T（特征码 0x40000240、CodeView 子节与类型记录合法、S_LABEL32 的 SECREL/SECTION 已按最终节地址回填），重复链接逐字节一致，无 -g 时不出现调试节，以及 -g 对 Mach-O/二进制/动态 -l/--target=kex 仍报 LK009 且格式门控消息为「only valid for ELF or PE output」
+- **测试目的**：tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B）：静态 ELF32 的 .symtab/.strtab（16 字节 Elf32_Sym、入口 VMA 与节号）与 .debug_* 节（非可分配、携带入口 VMA），PE32+/PE32 的 .debug$S/.debug$T（特征码 0x40000240、CodeView 子节与类型记录合法、S_LABEL32 的 SECREL/SECTION 已按最终节地址回填），重复链接逐字节一致，无 -g 时不出现调试节，以及 -g 对 OMF/二进制/动态 ELF -l/--target=kex 仍报 LK009，格式门控消息为「only valid for ELF, PE or Mach-O output」、动态 ELF -l 消息为「only valid for static ELF or PE output」
 - **测试条件**：tests/link/debug_passthrough_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构断言，不依赖宿主可执行
 - **可能出现的测试结果**：通过：退出码 0，ELF32 与 PE 调试节结构、符号编码、重定位回填与负例诊断全部成立；失败：任一断言不成立或链接失败
 
@@ -1991,9 +1991,9 @@ source_of_truth: false
 
 ### macho_symtab_e2e
 
-- **测试目的**：tatum-link -g 静态 Mach-O 原生符号表（TC-521 / ADR-0306）：用 tatum -g -f macho64 汇编含 _start/helper/gval 的夹具并链接，解析 LC_SYMTAB/nlist_64、字符串表、LC_DYSYMTAB 局部/外部分段、__LINKEDIT 边界与重算的 ad-hoc 签名，逐符号核对 n_type/n_sect/n_value 与目标文件节内偏移；负例覆盖动态 Mach-O 与 binary 输出 -g 的 LK009，无 -g 时 LC_SYMTAB 保持全零；macOS 追加运行退出码 42 与 otool -tV / --disasm-symbols 标签对照
-- **测试条件**：tests/link/macho_symtab_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，运行与 otool 对照仅 macOS
-- **可能出现的测试结果**：通过：退出码 0，符号表结构、地址与负例诊断均符合 ADR-0306；失败：符号缺失/地址错误、LC_DYSYMTAB 计数不符、签名或 __LINKEDIT 越界、LK009 缺失或默认符号表非零
+- **测试目的**：tatum-link -g Mach-O 原生符号表（TC-521 / ADR-0306，TC-522 / ADR-0307）：用 tatum -f macho64 汇编夹具并链接；静态镜像（-g 汇编）解析 LC_SYMTAB/nlist_64、字符串表、LC_DYSYMTAB、__LINKEDIT 边界与重算的 ad-hoc 签名，核对 N_SECT 符号 n_type/n_sect/n_value 与节内偏移；动态镜像（-g -l system，extern _exit）追加核对 LC_DYLD_INFO_ONLY 绑定 opcode 含 _exit、尾部 N_UNDF|N_EXT 条目（n_sect 0、n_desc 0x0100 库号 1、n_value 0）与 LC_DYSYMTAB iundefsym/nundefsym 分段；负例仅 binary 输出 -g 报 LK009，无 -g 的静态与动态镜像 LC_SYMTAB/LC_DYSYMTAB 均保持全零；macOS 追加运行退出码 42、otool -l/-tV 与 --disasm-symbols 标签对照及动态镜像 nm -u
+- **测试条件**：tests/link/macho_symtab_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，运行、otool 与 nm 对照仅 macOS
+- **可能出现的测试结果**：通过：退出码 0，符号表结构、地址与负例诊断均符合 ADR-0306/ADR-0307；失败：符号缺失/地址或库号错误、LC_DYSYMTAB 计数不符、签名或 __LINKEDIT 越界、LK009 缺失或默认符号表非零
 
 ### link_pe32_e2e
 

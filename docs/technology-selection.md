@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -200,7 +200,7 @@ otool -tV app   # macOS: same function labels at the same addresses
 
 ```text
 "tatum-link now emits LC_SYMTAB for every Mach-O image"   # WRONG: -g is opt-in (ADR-0272 all-zero default)
-"tatum-link -g on dynamic Mach-O / ELF32 / binary embeds symbols"  # WRONG: LK009 exit 2
+"tatum-link -g on dynamic ELF/PE links or binary output embeds symbols"  # WRONG: LK009 exit 2
 "tatum --disasm-symbols reads .tatum.symtab reflection metadata"   # WRONG: native LC_SYMTAB only
 ```
 
@@ -210,3 +210,33 @@ if (img->emit_debug) write_symtab(out);  /* WRONG: sig_off/sig_size must follow 
 ```
 
 - **Close-out backfill**: implemented in `src/link/link_main.c` (format gate + `-g` help), `src/link/link_macho.c` (32/64 readers call `link_dbg_sym_add()` with real input symbol names under `emit_debug`), and `src/link/link_macho_out.c` (`build_macho_symtab()` emits `nlist`/`nlist_64` + deduplicated string table in `__LINKEDIT`, populates `LC_SYMTAB`/`LC_DYSYMTAB` local/external ranges, recomputes the ad-hoc code signature; `-g` off keeps all-zero `LC_SYMTAB`/`LC_DYSYMTAB`). `tests/link/debug_passthrough_e2e.py` was synced to the widened format-gate message and OMF/dynamic-Mach-O `LK009` paths. Regression is `macho_symtab_e2e` (`tests/link/macho_symtab_e2e.py`, structure + page hashes + `LK009` negative paths + macOS `otool -l`/`otool -tV`/runtime exit 42/`--disasm-symbols` comparison) plus `macho64_struct`, `macho64_e2e`, `debug_passthrough_e2e`, and `disasm_symbols_e2e` in Debug and Release; `docs/diagnostics.md` has no new codes (625 codes / 1900 call sites after two reused `LK022` call sites).
+
+### 7.6 Dynamic Mach-O `-g/--emit-symtab` — `ADR-0307`
+
+- **Background and problem**: `ADR-0306` widened `-g` / `--emit-symtab` to static Mach-O `MH_EXECUTE` but deferred dynamic Mach-O (`-l <dylib>`, `img->n_imports > 0`) as a review trigger; `src/link/link_main.c` rejected any `-l` with `-g` via `LK009`, so `tatum-link -g -l system` could not emit the native symbol table that `--disasm-symbols`, `otool -tV`, `otool -l` and `nm` read. `compute_layout()` already ordered `__LINKEDIT` as bind data → symbols → strings → signature and `build_signature()` hashed every byte up to `sig_off`; only the option gate and the trailing undefined-symbol range were missing.
+- **Alternatives compared**: defined-only nlist without `N_UNDF` entries (incomplete dynamic symbol table, `nm -u` empty, disagrees with `ld64`); widening to dynamic ELF/PE `-g` in the same slice (different symbol models, separate review triggers); synthesizing an indirect symbol table for `__stubs`/`__got` (no consumer under eager `LC_DYLD_INFO_ONLY` binds); gating on `img->n_imports > 0` after input load instead of `-l` (breaks pre-I/O option validation).
+- **Conclusion and rationale**: accept `-g` + `-l` for Mach-O output only; reuse `build_macho_symtab()` and `needed_ordinal()` from `ADR-0306`/`ADR-0221`, append one `N_UNDF|N_EXT` entry per import after the external defined group with `n_sect = 0`, `n_desc = (ordinal & 0xFF) << 8`, `n_value = 0`, and fill `iundefsym`/`nundefsym` in `LC_DYSYMTAB` (keeping `iundefsym = 0` when `nundefsym == 0` so static `-g` bytes do not change). Messages become `--emit-symtab is only valid for ELF, PE or Mach-O output` (format gate) and `--emit-symtab is only valid for static ELF or PE output` (`-l` with ELF/PE). Implemented by `TC-522` (2027-01-02).
+- **Positive example (opt-in dynamic Mach-O symbol table)**:
+
+```sh
+tatum -f macho64 -o app_dyn.o app_dyn.asm
+tatum-link -g -l system -e _start -o dyn_app app_dyn.o
+tatum --disasm --disasm-symbols --color=never dyn_app
+otool -l dyn_app   # macOS: LC_SYMTAB + LC_DYSYMTAB (iundefsym 3, nundefsym 1)
+nm -u dyn_app      # macOS: U _exit
+```
+
+- **Negative example (forbidden changes)**:
+
+```text
+"tatum-link -g -l c -o app.elf app.o succeeds"     # WRONG: dynamic ELF keeps LK009 exit 2
+"tatum-link -o dyn_app app_dyn.o emits LC_SYMTAB"  # WRONG: -g is opt-in (ADR-0272 all-zero default)
+"N_UNDF entries precede external defined symbols"  # WRONG: breaks LC_DYSYMTAB contiguity
+```
+
+```c
+/* Forbidden: writing undefined entries before the external defined group */
+for (import) put_undef();  /* WRONG: locals -> extdefs -> undefs must stay contiguous */
+```
+
+- **Close-out backfill**: implemented in `src/link/link_main.c` (gate `fmt != FMT_MACHO`, updated format/lib messages, `-g` help) and `src/link/link_macho_out.c` (`MachLayout.iundefsym`/`nundefsym`, shared `symtab_name_ok()`/`strtab_add()`, `N_UNDF|N_EXT` import entries, `LC_DYSYMTAB` fields 5–6); `tests/link/macho_symtab_e2e.py` gains the `-l system` dynamic case (structure on all hosts, macOS runtime exit 42 + `otool -l`/`otool -tV`/`--disasm-symbols`/`nm -u`), `tests/link/debug_passthrough_e2e.py` drops the dynamic Mach-O negative, and `tests/test-cases.cmake` plus `docs/test-cases.md` are synced. No new diagnostic codes or call sites (`docs/diagnostics.md` unchanged). Regression is `macho_symtab_e2e`, `debug_passthrough_e2e`, `macho64_e2e`, `macho32_e2e` in Debug and Release.

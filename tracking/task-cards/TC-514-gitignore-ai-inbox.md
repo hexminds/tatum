@@ -2,7 +2,7 @@
 card_id: TC-514
 title: Ignore local cross-repo handoff directory .ai/inbox/*
 level: L0
-status: In Progress
+status: Done
 owner: funnyddq
 created: 2027-01-01
 related_fr: []
