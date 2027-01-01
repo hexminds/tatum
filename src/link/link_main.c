@@ -8,14 +8,11 @@
 #include "alloc.h"
 #include "diag.h"
 #include "opts.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#ifndef TATUM_VERSION
-#define TATUM_VERSION "0.1.0"
-#endif
 
 typedef struct {
     char **items;
@@ -437,6 +434,7 @@ static char *resolve_omf_lib(const StrList *paths, const char *name) {
 }
 
 static void usage(void) {
+    tatum_print_version(stdout, "tatum-link");
     printf(
         "Usage: tatum-link [options] object...\n"
         "  -o <file>                 output executable\n"
@@ -565,7 +563,7 @@ static int link_cli_parse_argv(LinkCli *o, int argc, char **argv) {
             return 3;
         }
         if (strcmp(name, "version") == 0) {
-            printf("tatum-link %s\n", TATUM_VERSION);
+            tatum_print_version(stdout, "tatum-link");
             return 3;
         }
         if (strcmp(name, "output") == 0) {

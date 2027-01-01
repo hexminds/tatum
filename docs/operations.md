@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.80
+version: 0.81
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -160,7 +160,7 @@ python tools/build.py -c both --test     # build both configs + full ctest for e
 
 `python tools/build.py -j <n>` sets the parallelism of `cmake --build` (default 6); `--test-jobs <n>` sets CTest parallelism (default 16, overridable via `CTEST_PARALLEL_LEVEL=<n>`).
 
-The `--docs-only` tier runs **8** gates, in this order: `check_docs`, `mirror_parity`, `gen_test_docs --check`, `doc_version --check`, `gen_ai_index --check`, `check_arch_docs`, `check_context_budget`, `check_context_budget --boot`. `check_arch_docs` keeps `src/CMakeLists.txt` and `docs/high-level-design.md` in sync with the `src/**/*.c` translation units and the executable targets (TC-456).
+The `--docs-only` tier runs **10** gates, in this order: `check_docs`, `mirror_parity`, `gen_test_docs --check`, `doc_version --check`, `version --check`, `gen_ai_index --check`, `check_arch_docs`, `check_context_budget`, `check_context_budget --boot`, `check_copyright`. `check_arch_docs` keeps `src/CMakeLists.txt` and `docs/high-level-design.md` in sync with the `src/**/*.c` translation units and the executable targets (TC-456).
 
 The slowest CTest case, `unit_python` (505 black-box cases), runs in parallel shards: the `TATUM_UNIT_PYTHON_JOBS` cache variable (default 4, set it to 1 for the serial behaviour) is passed to the runner as `--jobs N`. The same switch works by hand: `python tests/unit_tests.py --jobs 4 --tatum build/debug/bin/tatum.exe`. Shards split the case list by index and run in separate processes, so the case set and the verdict are identical to the serial run.
 
@@ -421,6 +421,19 @@ cd build/release && cpack                                # tatum-<version>-<plat
 `cmake --install` puts the four tools into `<prefix>/bin/`; `cpack` builds a self-contained `TGZ`/`ZIP` archive from the same install rules.
 
 Version-number changes follow `technology-selection.md` §6 and are L2 changes.
+
+**Version identity** (ADR-0312): every user-facing binary prints
+`<tool> <X.Y.Z>[+g<rev12>][.dirty]` on stdout for `-V`/`--version` (exit 0, empty stderr),
+and `--help` starts with the same identity line. `<X.Y.Z>` comes from `CMakeLists.txt`
+`project(tatum VERSION ...)` and the newest released `CHANGELOG.md` section; `+g<rev12>` is
+the first 12 lowercase hex chars of `HEAD`; `.dirty` marks a worktree with uncommitted or
+untracked changes (only when a revision exists). `tools/version.py --check` (a docs gate,
+also run by `tools/verify.py --gates-only`) requires both declared versions to agree, the
+version to stay pure `X.Y.Z`, and any `vX.Y.Z` tag on HEAD to match. Release version flow:
+bump the two declared versions in the release commit, tag that commit `vX.Y.Z`, build, and
+on a clean tree confirm `build/release/bin/tatum --version` prints `tatum X.Y.Z+g<rev12>`
+without `.dirty`. "Release versus development" is decided by the tag, never by the version
+string alone.
 
 ### 5.1 Docs-site release (hexminds.com)
 

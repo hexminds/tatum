@@ -10,6 +10,7 @@
 #include "diag.h"
 #include "opts.h"
 #include "strutil.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,10 +19,6 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
-#endif
-
-#ifndef TATUM_VERSION
-#define TATUM_VERSION "0.1.0"
 #endif
 
 /* nm_main.c: tatum-nm 的命令行与退出码（ADR-0262 D3）。
@@ -57,6 +54,7 @@ static void strlist_free(StrList *l) {
 }
 
 static void usage(void) {
+    tatum_print_version(stdout, "tatum-nm");
     printf("Usage: tatum-nm [options] <file>...\n"
            "  -S, --print-size        add a size column\n"
            "  -g, --extern-only       global/external symbols only\n"
@@ -105,7 +103,7 @@ static int nm_main_run(int argc, char **argv) {
             return 0;
         }
         if (strcmp(name, "version") == 0) {
-            printf("tatum-nm %s\n", TATUM_VERSION);
+            tatum_print_version(stdout, "tatum-nm");
             strlist_free(&files);
             diag_unbind(prev);
             return 0;

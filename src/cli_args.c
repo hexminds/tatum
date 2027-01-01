@@ -11,6 +11,7 @@
 #include "lang_cpu_tables.h"
 #include "opts.h"
 #include "theme.h"
+#include "version.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -19,10 +20,6 @@
 #include <string.h>
 
 /* cli_args.c：选项表、用法文本、参数解析与第一次用法校验（TC-265）。 */
-
-#ifndef TATUM_VERSION
-#define TATUM_VERSION "0.1.0"
-#endif
 
 static const OptSpec OPTIONS[] = {
     {"output", 'o', true},
@@ -87,7 +84,8 @@ static const OptSpec OPTIONS[] = {
 };
 
 void usage(FILE *fp) {
-    fprintf(fp, "tatum " TATUM_VERSION " - x86 macro assembler\n"
+    tatum_print_version(fp, "tatum");
+    fprintf(fp, "x86 macro assembler\n"
                 "\n"
                 "usage: tatum [options] <input>\n"
                 "\n"
@@ -621,7 +619,7 @@ static int cli_apply_short(CliArgs *a, const OptResult *r) {
         return 0;
     case 'V':
         /* 版本立即生效，不再校验其后的参数 */
-        printf("tatum " TATUM_VERSION "\n");
+        tatum_print_version(stdout, "tatum");
         return 0;
     default:
         return cli_apply_long(a, r);

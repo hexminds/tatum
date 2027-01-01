@@ -2127,6 +2127,12 @@ source_of_truth: false
 - **测试条件**：tests/cli/audit_e2e.py --tatum <构建目录>/tatum；期望并集与 min-profile 行来自本仓汇编器实测探针与 insns.dat feat 列、cpus.dat 型号闭包（movaps feat sse、vpbroadcastd ymm feat avx2、sha1msg1 feat sha、in/out 手写家族无数据行），临时目录运行，无外部依赖
 - **可能出现的测试结果**：通过：退出码 0，审计块逐字节一致且失败路径各自命中指定期望码并退 2；失败：报告块与期望不符、期望码缺失、退出码不符、报告不确定或正常汇编输出被改动
 
+### version_e2e
+
+- **测试目的**：工具链版本标识端到端（TC-532 / ADR-0312）：五个面向用户的二进制（tatum / tatum-dbg / tatum-link / tatum-ar / tatum-nm）的 --version 输出单行 `<tool> <X.Y.Z>[+g<rev12>][.dirty]`、退出码 0、stderr 为空，tatum 与 tatum-dbg 的 -V 与 --version 相同，五者 --help 首行与各自身份行一致且含 usage 行；tatum 的 -V/--version 立即生效不解析其后非法选项；声明版本运行时取自 CMakeLists.txt 与 CHANGELOG.md 且两者一致；tools/version.py --check 输出 OK version、--print 与二进制身份逐字一致、--header 写入（内容不变时不改 mtime、过期重写）且宏 TATUM_VERSION/TATUM_REVISION/TATUM_DIRTY 与身份行一致
+- **测试条件**：tests/cli/version_e2e.py --tatum <构建目录>/tatum；同名二进制取自同一 bin 目录；期望版本运行时从 CMakeLists.txt 与 CHANGELOG.md 解析（不硬编码），临时目录验证 --header，无外部依赖
+- **可能出现的测试结果**：通过：退出码 0，五工具身份行与 --help 首行、version.py 三模式全部符合；失败：任一身份行格式/版本不符、stderr 非空、--help 首行不一致、声明版本不一致、--header 重写语义或宏不符
+
 ### nm_e2e
 
 - **测试目的**：tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）；TC-466 / ADR-0283 Slice D 段覆盖 ELF64 `.tdata`/`.tbss` 映射为 D/B、Mach-O 64/32（节字母 T/D/B/R、n_value 地址、宽度 16/8、-S 大小 0、-g/-u/-n 过滤，非 x86 或非 MH_OBJECT 报 NM004、截断报 NM003）、OMF 16/32（PUBDEF 为 T/D/B/R、EXTDEF 为 U、宽度 4/8、-S 大小 0、畸形报 NM003），以及 GNU/COFF、Darwin/BSD Mach-O 与 OMF 归档成员按内容魔数分派并输出 `member:`/`path:member:` 头

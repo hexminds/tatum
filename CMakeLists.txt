@@ -4,6 +4,27 @@
 cmake_minimum_required(VERSION 3.21)
 project(tatum VERSION 0.1.0 LANGUAGES C)
 
+# Product version identity (ADR-0312 / TC-532): the build stamp is generated at
+# configure time (write-only-if-changed) and refreshed by tools/build.py before
+# every build, so incremental builds never keep a stale identity. Included by
+# src/version.c through the tatum_util public include path.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    set(TATUM_PYTHON "${Python3_EXECUTABLE}")
+else()
+    find_program(TATUM_PYTHON NAMES python3 python REQUIRED)
+endif()
+set(TATUM_VERSION_HEADER "${CMAKE_BINARY_DIR}/generated/tatum_version.h")
+execute_process(
+    COMMAND "${TATUM_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/version.py" --header
+            "${TATUM_VERSION_HEADER}"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    RESULT_VARIABLE TATUM_VERSION_RC
+)
+if(NOT TATUM_VERSION_RC EQUAL 0)
+    message(FATAL_ERROR "tools/version.py --header failed (rc=${TATUM_VERSION_RC})")
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)

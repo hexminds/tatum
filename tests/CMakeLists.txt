@@ -519,6 +519,15 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_CURRENT_SOURCE_DIR}/cli/audit_e2e.py
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(audit_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # Toolchain version identity (TC-532 / ADR-0312): `<tool> <X.Y.Z>[+g<rev12>]
+    # [.dirty]` for all five binaries, --help identity first line, and
+    # tools/version.py --check / --print / --header write-only-if-changed.
+    add_test(NAME version_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/cli/version_e2e.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(version_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()

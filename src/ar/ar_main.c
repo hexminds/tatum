@@ -10,14 +10,11 @@
 #include "opts.h"
 #include "outfile.h"
 #include "strutil.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#ifndef TATUM_VERSION
-#define TATUM_VERSION "0.1.0"
-#endif
 
 /* ar_main.c: tatum-ar 的子命令与退出码（ADR-0226 D2 / ADR-0227 D2 / ADR-0254 D2）。
  *
@@ -417,6 +414,7 @@ static bool cmd_extract(const char *archive, const StrList *wanted) {
 }
 
 static void usage(void) {
+    tatum_print_version(stdout, "tatum-ar");
     printf("Usage: tatum-ar r <archive> <object>...\n"
            "       tatum-ar q <archive> <object>...\n"
            "       tatum-ar s <archive>\n"
@@ -464,7 +462,7 @@ static int ar_main_run(int argc, char **argv) {
             return 0;
         }
         if (strcmp(name, "version") == 0) {
-            printf("tatum-ar %s\n", TATUM_VERSION);
+            tatum_print_version(stdout, "tatum-ar");
             strlist_free(&operands);
             diag_unbind(prev);
             return 0;

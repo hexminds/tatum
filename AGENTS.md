@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 source_of_truth: false
 ---
 
@@ -36,12 +36,12 @@ docs/charter.md（范围 / 原则 / 不变量）
 
 1. 读本文件 + `.ai/STATUS.md` + `.ai/sessions/` 最新交接（`development-status.md` 仅里程碑更新、按需查）。
 2. 按 [`docs/process/ai-workflow.md`](docs/process/ai-workflow.md) §3 的上下文加载矩阵读文档（≤ 6 份）。
-3. 复述目标与关联 FR / INV / ADR；含糊处先提问，**不猜**。
+3. 复述目标与关联 FR / INV / ADR；含糊处先提问，**不猜**。**技术选型**：先给背景+示例+≥2 方案优劣表（含被否决项），待用户决定；讨论、选择与理由记入 [技术选型](docs/technology-selection.md) + ADR。
 4. 判定变更级别 L0–L3（§5）；L2/L3 标记「需 ADR」。
 5. **先定设计方案，再建任务卡**（§2.1、[`docs/process/task-card.md`](docs/process/task-card.md)）；黄区及以上要等卡 `status: Confirmed` 之后才写实现代码。
 6. 只改任务卡白名单内的文件；正确性相关任务先写失败测试（[`docs/process/tdd-policy.md`](docs/process/tdd-policy.md)）。
 7. 按 §2.2 的验证矩阵执行验证；失败按 [`tdd-policy.md`](docs/process/tdd-policy.md) §8 处理。
-8. 勾 DoD、同步文档与[技术选型](docs/technology-selection.md)（ADR 批准同批写入四要素+完整正/反代码示例，实现收口回填诊断与用例）、写交接并补 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)（无则写「无」）、按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 三档执行（阻塞即问、需确认先问后动、仅告知收阶段报告）。
+8. 勾 DoD、同步文档与[技术选型](docs/technology-selection.md)（四要素+正反例；收口回填诊断与用例）、写交接并补 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)（无则写「无」）、按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 三档执行（阻塞即问、需确认先问后动、仅告知收阶段报告）。
 9. **已入库代码**真实缺陷一律记入 [`tracking/bug-log.md`](tracking/bug-log.md)（未修标 `Open`，已修标 `Fixed`）；未入库在改问题直接修，不登记。外部工具缺陷记 [`docs/reference/nasm-bugs.md`](docs/reference/nasm-bugs.md)（append-only）；交接只写 ID。
 
 ### 2.1 编码前必须定好设计方案（硬约束）
@@ -143,7 +143,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 >
 > **跨 AI 接手要点**统一写进 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)：它是「症状 → 判据 → 权威出处」的排障索引，不是事实源；每轮交接同步，新学到的坑先补它再写交接记录，不写进工具本机私有记忆便算完成。
 >
-> **不改它库，跨仓需求走交接单**：本仓之外的一切仓对本会话**只读**（可读文件、可跑只读命令，不得编辑/新建/删除/改名，不得 `git add`/`commit`）。**唯一例外：允许在对方 `.ai/inbox/` 下新建交接单**（替代原 `.workbuddy/inbox/`），约束是只增不删、不改对方已有文件、不动该目录外任何路径。交接单按「事实 → 依据（路径/行号/提交号）→ 请求事项 → 验收建议 → 回执方式」五段写；对方处理完删除来单。同仓并发工作线同样适用：先发 `.ai/inbox/`，不直接改。
+> **不改它库，跨仓需求走交接单**：本仓之外的一切仓对本会话**只读**（可读文件、可跑只读命令，不得编辑/新建/删除/改名，不得 `git add`/`commit`）。**唯一例外：允许在对方 `.ai/inbox/` 下新建交接单**，约束是只增不删、不改对方已有文件、不动该目录外任何路径。交接单按「事实 → 依据（路径/行号/提交号）→ 请求事项 → 验收建议 → 回执方式」五段写；对方处理完删除来单。同仓并发工作线同样适用：先发 `.ai/inbox/`，不直接改。
 
 ## 7. 术语红线
 

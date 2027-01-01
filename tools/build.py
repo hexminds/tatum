@@ -16,7 +16,7 @@ Examples:
     python tools/build.py -t test_lang_asm       # Targeted build
     python tools/build.py --fast                 # Build + fast tests (skip 5 heaviest suites)
     python tools/build.py --no-build --test -R test_lang_asm  # Run one suite without building
-    python tools/build.py --docs-only            # Run all 8 doc/index/budget gates (no CMake)
+    python tools/build.py --docs-only            # Run all 10 doc/index/budget/version gates (no CMake)
     python tools/build.py --doctor               # Run environment diagnostics (read-only)
     python tools/build.py -c both --test         # Build both + full ctest
     python tools/build.py --asan --test          # ASan build + fuzz_smoke
@@ -38,6 +38,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import env_config as ec  # noqa: E402
+import version as version_mod  # noqa: E402
 
 REPO_ROOT = ec.REPO_ROOT
 FAST_EXCLUDE_REGEX = (
@@ -49,6 +50,7 @@ DOC_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("mirror_parity", ("tools/check_docs.py", "--mirror-parity")),
     ("gen_test_docs --check", ("tools/gen_test_docs.py", "--check")),
     ("doc_version --check", ("tools/doc_version.py", "--check")),
+    ("version --check", ("tools/version.py", "--check")),
     ("gen_ai_index --check", ("tools/gen_ai_index.py", "--check")),
     ("check_arch_docs", ("tools/check_arch_docs.py",)),
     ("check_context_budget", ("tools/check_context_budget.py",)),
@@ -264,6 +266,14 @@ def _build_and_test(
 
         if args.target:
             build_args.extend(["--target", args.target])
+
+        # ADR-0312 / TC-532: refresh the identity header before every build
+        # (configure-time generation alone goes stale on incremental builds).
+        # The writer leaves the file untouched when the stamp is unchanged.
+        build_path = Path(build_dir)
+        if not build_path.is_absolute():
+            build_path = REPO_ROOT / build_path
+        version_mod.write_header_if_changed(build_path / "generated" / "tatum_version.h")
 
         print(f"==> {' '.join(build_args[1:])}  [parallel={args.jobs}]")
         t0 = time.monotonic()

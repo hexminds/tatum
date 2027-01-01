@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -18,6 +18,8 @@ source_of_truth: true
 Every key technology selection must carry four elements — **background and problem**, **alternatives compared**, **conclusion and rationale**, and **complete positive and negative code examples** — so that the reasoning can be replayed without reopening the original discussion. A one-line table row or a pseudo-code fragment does **not** count as an example: include full fenced code blocks for both the chosen form and the rejected form.
 
 Two fixed write moments prevent drift: (1) in the **same batch** in which an ADR moves `Proposed → Accepted`, write the discussion context into this document (or record `N/A` with a reason for pure license/governance decisions); (2) at **implementation close-out**, backfill final diagnostic wording, boundary differences, and actual regression case paths. `tools/check_docs.py` enforces this for new Accepted technical ADRs (`ADR-0302` onward).
+
+**Decision protocol** (`AGENTS.md` §2): before a technology choice is decided, present the background and repository constraints, illustrate with concrete examples, compare at least two options (including rejected ones) in a pros/cons table, and wait for the user's decision; then record the discussion, the chosen option and the rationale in this document, plus an accepted ADR for normative contracts.
 
 ## 1. Build and language
 
@@ -384,3 +386,32 @@ violation:   line 905: sha1msg1 xmm0, xmm1 — requires SHA
 ```
 
 - **Close-out backfill**: implemented in `src/isa_audit.c` (collector, aggregation: ISA union over `f->feat | d->feat`, superset query over generated `cpus.dat` model closures via new `cpu_model_count()`/`cpu_model_at()` from `tools/gen_cpu_tables.py`, subset-minimal filter keeping one representative per distinct closure sorted by name, pinned report block) plus `src/isa_audit_cmd.c` (CLI driver mirroring the embed in-memory pipeline: read input, optional preproc pass, `lang_run_image_opts` with trailing nullable `IsaAuditCollector *audit`, report-only stdout). Encoder hook: `Asm.audit` is NULL in every existing path; pass 2 attaches the collector right before the definitive encode round (`src/lang_asm.c`), `encode_insn()` wraps begin/commit per statement and `enc_insn_db()`'s `emit_insn_form` win point records the gate union, hand-written families land in the no-data-row bucket. CLI wiring in `src/cli_args.c`/`src/cli_run.c`/`src/cli_internal.h` (CL006 conflicts, CL011 missing arg). New diagnostics `CL030` (`--target-cpu` without `--report-isa`) and `CL031` (unknown `--target-cpu` name); `docs/diagnostics.md` regenerated (631 codes / 1925 call sites, 100% coverage). Regression is `audit_e2e` (`tests/cli/audit_e2e.py`, CTest #49: Golden success blocks, violation rows for `--target-cpu core2`, determinism, assemble-mode byte identity, all negative `CL` paths, `--help` listing); measured truths: gated vs no-data-row counts for the probe file (3/1), `isa:` union `SSE, AVX2` reducing to `min-profile: haswell`, SHA carried only by zen4 in `cpus.dat`. Full Debug/Release ctest on the local macOS host: 350 cases, 346 pass, 4 pre-existing NASM version failures (confirmed identical on a clean tree).
+
+### 7.11 Toolchain version identity — `ADR-0312`
+
+- **Background and problem**: every user-facing binary (`tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar`, `tatum-nm`) printed the hardcoded `0.1.0` from a CMake compile definition (plus five fallback `#define TATUM_VERSION "0.1.0"` literals), so a copied binary or CI log could not be traced to a source revision. `matum` landed the tri-repo contract first (`matum` `ADR-0082` / `TC-0366`) and asked this repo to adopt it; the owner directed copying the implemented mechanism directly.
+- **Alternatives compared**: keeping hardcoded literals with manual per-commit bumps (no provenance, merge conflicts); embedding a build timestamp or hostname (non-deterministic, breaks `INV-08`); calling `git` at runtime from the binaries (runtime dependency and environment dependence, violates `INV-05`); the chosen build-time stamp via `tools/version.py` → generated header (deterministic per commit + tree state, no runtime dependency).
+- **Conclusion and rationale**: `<tool> <X.Y.Z>[+g<rev12>][.dirty]` on one stdout line for `-V`/`--version` (exit 0, empty stderr), and `--help` starts with the same identity line. `tools/version.py` reads the version from `CMakeLists.txt`, takes `rev12` from `git rev-parse HEAD` (12 lowercase hex, truncated by our code), `.dirty` from non-empty `git status --porcelain` (only when a revision exists). CMake generates `${CMAKE_BINARY_DIR}/generated/tatum_version.h` at configure time and `tools/build.py` refreshes it before every build (write-only-if-changed); `src/version.c` is the single formatter in `tatum_util`. `--check` aligns `CMakeLists.txt` and `CHANGELOG.md` and HEAD tag `vX.Y.Z`, and is wired into `tools/build.py` `DOC_GATES` (10 gates).
+- **Positive example (clean vs dirty worktree, and a second tool)**:
+
+```sh
+$ build/release/bin/tatum --version
+tatum 0.1.0+g615371ce6e91
+
+$ build/release/bin/tatum --version   # after touching a tracked file and rebuilding
+tatum 0.1.0+g615371ce6e91.dirty
+
+$ build/release/bin/tatum-dbg --version
+tatum-dbg 0.1.0+g615371ce6e91
+```
+
+- **Negative example (forbidden forms)**:
+
+```text
+tatum 0.1.0                       # WRONG: git builds must carry +g<rev12>
+tatum 0.1.0-dirty                 # WRONG: suffix is +g<rev12>.dirty
+tatum 0.1.0+gABCDEF012345         # WRONG: rev12 is lowercase hex
+tatum-link 0.1.0                  # WRONG: identity carries the tool's own name
+```
+
+- **Close-out backfill**: implemented in `tools/version.py` (`--header`/`--check`/`--print`), `CMakeLists.txt` (configure-time header generation), `src/CMakeLists.txt` (`version.c` in `tatum_util`, generated include dir, object dependency, removed five per-target `TATUM_VERSION` definitions), `src/version.c`/`src/version.h` (formatter), and the five entry files (`src/cli_args.c`, `src/dbg.c`, `src/link/link_main.c`, `src/ar/ar_main.c`, `src/nm/nm_main.c`); `tools/build.py` refreshes the header before each build and runs the `version --check` gate. Regression is `version_e2e` (`tests/cli/version_e2e.py`), plus `golden_cli_version` and `unit_tests_dbg` (identity has no whitespace, so existing regexes stay valid). No new diagnostics. Measured: `--version` prints `tatum 0.1.0+g615371ce6e91.dirty` on a dirty release tree; `version.py --check` prints `OK version CMakeLists.txt=0.1.0 CHANGELOG.md=0.1.0 tag=none`.

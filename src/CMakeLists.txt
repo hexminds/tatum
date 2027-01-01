@@ -24,10 +24,14 @@ add_library(tatum_util STATIC
     lang_vocab.c
     lang_insn_tables.c
     outfile.c
+    version.c
 )
+# version.c includes the generated tatum_version.h (ADR-0312 / TC-532).
+set_source_files_properties(version.c PROPERTIES OBJECT_DEPENDS "${TATUM_VERSION_HEADER}")
 target_include_directories(tatum_util PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/include
+    ${CMAKE_BINARY_DIR}/generated
 )
 # lang_wide_float.c 用 floor()（TC-281）；MSVC 把 math 并入 CRT，GCC/Clang
 # 下静态链接必须显式链 libm，否则 tatum / tatum-dbg 与单测都报符号未定义
@@ -148,7 +152,6 @@ add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c confi
 # isa_audit_cmd.c（TC-531 / ADR-0311）走同一条内存汇编通路（lang_run_image_opts），
 # 不经嵌入 API 公共面。
 target_link_libraries(tatum PRIVATE tatum_pipeline tatum_embed)
-target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
 # 独立二进制：非 MSVC 平台静态链接（macOS 不支持 -static）；TATUM_STATIC_LINK=OFF
 # （sanitizer 树：ASan/UBSan 需要动态加载器）保持系统默认。
@@ -171,7 +174,6 @@ set_target_properties(tatum PROPERTIES
 # 但选项表完全独立——`tatum` 的 CLI 契约不因它而变化（INV-07）。
 add_executable(tatum-dbg dbg.c opts.c)
 target_link_libraries(tatum-dbg PRIVATE tatum_asm)
-target_compile_definitions(tatum-dbg PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
 if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
     target_link_options(tatum-dbg PRIVATE -static)
@@ -211,7 +213,6 @@ add_executable(tatum-link
     link/link_export.c
     opts.c)
 target_link_libraries(tatum-link PRIVATE tatum_util)
-target_compile_definitions(tatum-link PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-link PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/link)
 
 if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
@@ -236,7 +237,6 @@ add_executable(tatum-ar
     ar/ar_macho.c
     opts.c)
 target_link_libraries(tatum-ar PRIVATE tatum_util)
-target_compile_definitions(tatum-ar PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-ar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ar)
 
 if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
@@ -268,7 +268,6 @@ add_executable(tatum-nm
     link/link_script.c
     opts.c)
 target_link_libraries(tatum-nm PRIVATE tatum_util)
-target_compile_definitions(tatum-nm PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 target_include_directories(tatum-nm PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/nm
     ${CMAKE_CURRENT_SOURCE_DIR}/link)

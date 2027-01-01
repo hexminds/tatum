@@ -25,6 +25,7 @@
 #include "opts.h"
 #include "strutil.h"
 #include "theme.h"
+#include "version.h"
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -46,10 +47,6 @@
 #define DBG_DEFAULT_FILE "tatum-dbg.bin"
 #define DBG_MAX_GO_STEPS 1000000u /* G 连续执行步数上限（ADR-0112 / TC-160） */
 #define DBG_MAX_BREAKPOINTS 8
-
-#ifndef TATUM_VERSION
-#define TATUM_VERSION "0.1.0"
-#endif
 
 typedef struct {
     int bits;      /* 16 / 32 / 64 */
@@ -1477,6 +1474,7 @@ static void print_help(const Dbg *d) {
 }
 
 static void print_usage(FILE *out) {
+    tatum_print_version(out, "tatum-dbg");
     fputs("usage: tatum-dbg [options]\n"
           "\n"
           "Interactive assembler front end (DOS DEBUG style). Reads commands "
@@ -1721,7 +1719,7 @@ static int dbg_main_run(int argc, char **argv) {
         return 0;
     }
     if (want_version) {
-        printf("tatum-dbg %s\n", TATUM_VERSION);
+        tatum_print_version(stdout, "tatum-dbg");
         return 0;
     }
 
@@ -1813,7 +1811,8 @@ static int dbg_main_run(int argc, char **argv) {
     /* banner 的版本串按 prompt 角色着色（ADR-0103 D5 的 8 个输出点之一：
      * 它是会话的第一行，与提示符同一视觉层级）。 */
     theme_put(stdout, &d.theme, TATUM_ROLE_PROMPT, d.color_out, "tatum-dbg");
-    printf(" %s (bits %d, org 0x%llX)\n", TATUM_VERSION, d.bits, (unsigned long long)d.org);
+    printf(" %s (bits %d, org 0x%llX)\n", tatum_version_identity(), d.bits,
+           (unsigned long long)d.org);
     fflush(stdout);
 
     cmd_loop(&d);

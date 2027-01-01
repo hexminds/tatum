@@ -66,6 +66,13 @@
   `docs/operations.md` §1.3/§1.5, `docs/reference/nasm-bugs.md` BUG-090.
 - **PowerShell 传给 `git commit -F -` 的提交信息会带 UTF-8 BOM，commit-msg 钩子会拒**：症状是钩子报 `commit subject must match <type>(<scope>): <ANCHOR> <subject>` 并把首字符打印成 `\ufeff`；用 here-string 管道时 PowerShell 用 UTF-8 带 BOM 编码输出。判据：报错里出现 `\ufeff`。修法：把提交信息写进文件再用 `[System.IO.File]::WriteAllText($p, $t, [System.Text.UTF8Encoding]::new($false))` 转成无 BOM，再用 `git commit -F <file>`；不要用 `--no-verify` 绕过。出处：SESSION-20261229-04（TC-464 提交轮）。
 
+- **版本标识是构建时戳，不是运行时查 git**：`tatum --version` 输出
+  `<tool> <X.Y.Z>[+g<rev12>][.dirty]`（ADR-0312），`src/version.c` 只读 CMake 生成的
+  `build/<cfg>/generated/tatum_version.h`；`tools/build.py` 每次构建前按写时不变语义刷新，
+  所以「改了代码没重新构建」看到的 `.dirty`/旧 rev 是正常的。`tools/version.py --check`
+  只校 `CMakeLists.txt` 与 `CHANGELOG.md` 的声明版本及 HEAD tag，**不检查**工作树干净。
+  出处：`docs/operations.md` §5、`docs/adr/0312-toolchain-version-identity.md`。
+
 ## 2. 测试与门禁
 
 - 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。
