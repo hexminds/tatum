@@ -5,24 +5,26 @@
 
 ## Overview
 
-- **Task cards**: 529 (Done 529)
+- **Task cards**: 530 (Confirmed 1, Done 529)
 - **Sessions**: 528 (latest: [SESSION-20270102-07](sessions/SESSION-20270102-07.md))
-- **ADRs**: 310
+- **ADRs**: 311
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-None.
+| Card | Status | Level | Title |
+| --- | --- | --- | --- |
+| [TC-531](../tracking/task-cards/TC-531-isa-audit-report.md) | Confirmed | L2 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-531](../tracking/task-cards/TC-531-isa-audit-report.md) | Confirmed | L2 | 2027-01-02 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) |
 | [TC-530](../tracking/task-cards/TC-530-macho-symtab-e2e-syslib-stub.md) | Done | L0 | 2027-01-02 | Fix macho_symtab_e2e on non-macOS hosts by synthesizing a minimal libSystem.B.tbd stub |
 | [TC-529](../tracking/task-cards/TC-529-windows-powershell-verification-shell.md) | Done | L0 | 2027-01-02 | Record the Windows PowerShell verification-shell convention in operations and handoff notes |
 | [TC-528](../tracking/task-cards/TC-528-bug093-elf64-bss-file-layout.md) | Done | L0 | 2027-01-02 | Fix BUG-093: keep NOBITS `.bss` out of the ELF64 static output file stream |
 | [TC-527](../tracking/task-cards/TC-527-tatum-explain-encoding-anatomy.md) | Done | L2 | 2027-01-02 | Add `tatum --explain` / `--explain-bytes` CLI encoding-anatomy and CPU-gate report (ADR-0310) |
-| [TC-526](../tracking/task-cards/TC-526-bug092-label32-layout.md) | Done | L0 | 2027-01-02 | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) |
 
 ## Recent 5 Sessions
 

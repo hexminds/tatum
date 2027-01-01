@@ -2,9 +2,15 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 529 张：Done 529。
+> 收录 530 张：Confirmed 1、Done 529。
 
 ## By Status
+
+### Confirmed（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-531 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) | L2 | 2027-01-02 | [TC-531-isa-audit-report.md](TC-531-isa-audit-report.md) |
 
 ### Done（529）
 

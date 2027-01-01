@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -352,3 +352,33 @@ cpu:      AVX-512F, FMA
 ```
 
 - **Close-out backfill**: implemented in `src/explain_cmd.c` (driver: hex parse, in-memory assembly via `tatum_embed_assemble` with `input_name=<explain>`, decode via the new `lang_disasm_one_gate()` in `src/lang_disasm.c`, pinned render block) with `tatum` linking `tatum_embed` (src/CMakeLists.txt); `src/cli_args.c` option specs/usage/validation (CL006 conflicts, `no input file` exempted for explain in `src/cli_config.c`), `src/cli_run.c` dispatch after config merge; `src/lang_cpu_tables.c` gains `cpu_feat_name_at()`. New diagnostics `CL026`-`CL029` (`docs/diagnostics.md` regenerated: 629 codes / 1916 call sites). Text-mode assembly diagnostics reuse `AS`/`EX` codes with the `<explain>` location. Regression is `explain_e2e` (`tests/cli/explain_e2e.py`, 350th CTest case), `golden_disasm_*`, `container_formats_e2e`, `disasm_symbols_e2e`, `debug_passthrough_e2e`, `unit_disasm`, `test_lang_disasm` in Debug and Release. Measured truths pinned in the example: the EVEX probe assembles to 8 bytes with disp8xN compression (`0x10 x4 = +0x40`) and the gate union is `AVX-512F, FMA` (def-level `fma` | form-level `avx512f`); feat display names come from `CPU_FEAT_NAMES` (`AVX`, `XOP`), not `cpus.dat` keys.
+
+### 7.10 `--report-isa` CLI minimum-ISA audit report — `ADR-0311`
+
+- **Background and problem**: the assembler gates every instruction against the enabled CPU profile with the mask `f->feat | d->feat` at the encoder's data-row win point (`lang_asm_encode.c`), and the capability data is in place (128-bit `CpuFeat` mask `ADR-0125`, 115 `cpus.dat` `[isa]` keys with parent closure, `[cpu]` model closures in `lang_cpu_tables.h`). But the gate answers "is this allowed by the declared `cpu` directive", not "what does the whole file actually require": a developer shipping to older machines has no CLI way to learn that a file is 99% SSE2 with one AVX2 outlier at line 412 that will `#UD` on the target. The per-instruction slice `ADR-0310` §7 explicitly names the aggregate report as its follow-up.
+- **Alternatives compared**: subcommand style `tatum audit` (same rejection as `ADR-0310` — the `INV-07` CLI contract is option-based); audit by decoding the assembler's own bytes via `lang_disasm_one_gate()` (loses source-line attribution, alignment padding decodes as pseudo-instructions, decoder gate is zero for hand-written families — the encoder's win point carries exactly the gate the assembler enforces, `INV-01`); collecting through the embedding API (`tatum_embed`, an `ADR-0281`-licensed public surface, for a single-file CLI use case); binary (`.obj`/linked) audit in the same slice (needs object symbolization and a padding policy — own slice/ADR); non-zero exit code on violations (CI-gating semantics without a machine-readable report are premature); attributing ISA keys to hand-written families (no data rows — hardcoding in C violates `ADR-0001`).
+- **Conclusion and rationale**: one additive report-only mode `--report-isa` (no output file; `-o` rejected) plus a companion `--target-cpu <name>` valid only with it. A nullable audit collector hangs off the `Asm` context; at the data-row win point a successfully encoded emitting statement records `{CpuFeat gate, mnemonic, line, col}`; hand-written families are counted into a separate no-data-row bucket with mnemonic + position and no ISA keys (the undecided-bucket rule). Aggregation renders a Golden-pinned text block: gated/no-data-row counts, ISA union as `CPU_FEAT_NAMES` display names, subset-minimal covering `[cpu]` profiles (pure superset query over the generated closures), and — with a target — violations in source order. Exit code 0 on any report; assembly failures keep existing `AS`/`EX`/`PA` diagnostics and rc 2. New `CL` diagnostics cover usage failures. To be implemented by `TC-531`.
+- **Positive example (mixed SSE2/AVX2 file against a core2 target)**:
+
+```sh
+tatum --report-isa --target-cpu core2 app.asm
+```
+
+```text
+source:      app.asm
+statements:  412 gated, 3 no-data-row
+isa:         SSE2, AVX2
+min-profile: haswell, zen+
+target:      core2 (2 violations)
+violation:   line 412: vpbroadcastd ymm0, xmm0 — requires AVX2
+violation:   line 905: sha1msg1 xmm0, xmm1 — requires SHA
+```
+
+- **Negative example (forbidden behaviour)**:
+
+```text
+"audit writes the output file and prints the report"     # WRONG: report-only mode
+"violation lines change the exit code"                   # WRONG: rc 0 on any report
+"min-profile lists every covering model"                 # WRONG: subset-minimal only
+"string instructions appear in the isa: union"           # WRONG: no-data-row bucket
+```
