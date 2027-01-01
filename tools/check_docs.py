@@ -21,10 +21,10 @@
   5. `docs/index.md` 必须登记 `docs/` 根目录下的每份文档。
   6. ID 引用完整性：文中引用的 `ADR-NNNN`（对应 `docs/adr/` 文件）、
      `INV-NN`（对应 `docs/charter.md` 的不变量表）、`BUG-NNN`（对应
-     `.ai/bug-log.md` 条目）、`SESSION-YYYYMMDD-NN`（对应
+     `tracking/bug-log.md` 条目）、`SESSION-YYYYMMDD-NN`（对应
      `.ai/sessions/` 文件）、`FR-NN` / `NFR-NN`（对应
      `docs/requirements.md` 表格首列）必须存在。`TC-NNN` 暂不校验——
-     任务卡尚未积累，等 `.ai/task-cards/` 有实体后开启。
+     任务卡尚未积累，等 `tracking/task-cards/` 有实体后开启。
   7. 追踪覆盖：`docs/requirements.md` 定义的每个 FR / NFR 必须在
      `docs/traceability.md` 里出现（即矩阵有对应行）。
   8. 子目录清单覆盖：受控子目录的实际 `.md` 文件集必须被其清单登记
@@ -44,6 +44,12 @@
       版本落后或日期不一致属于翻译滞后，记入 `tests/zh_hans_mirror_baseline.txt`
       的已知条目不算错误，不在基线中的条目判错；缺少镜像只警告不判错
       （框架阶段镜像逐批翻译，AGENTS.md §1）。
+
+  12. 技术选型同步（ADR-0302+，或任何带 `**Technical selection sync**` 字段的
+      Accepted ADR）：正文须含四要素（Background / Decision / Alternatives /
+      Examples）、至少 2 个完整 fenced 代码块，并在 `docs/technology-selection.md`
+      登记对应 ADR 编号。纯许可/治理类可写 `**Technical selection sync**: N/A`
+      显式豁免；历史 ADR 不追改。
 
 退出码：0 = 全部通过；1 = 存在问题（逐条打印）。
 """
@@ -95,7 +101,9 @@ RISK_ROW_RE = re.compile(r"^\|\s*(RISK-\d{2})\s*\|", re.MULTILINE)
 # zh-Hans 是 docs/ 受控文档的中文译文镜像，属派生品：不参与 doc_id/ADR
 # 编号唯一性、索引登记等事实源校验（否则与根英文版全部重复）。译文的
 # 完整性由 prepare-docs + check_doc_links 在镜像层单独保证。
-EXEMPT_DIR_NAMES = {"superpowers", "zh-Hans"}
+# `archive` holds historical standalone plans without frontmatter; `zh-Hans` is the
+# Chinese translation mirror (exempt from doc_id/ADR/index gates).
+EXEMPT_DIR_NAMES = {"archive", "zh-Hans"}
 
 
 def controlled_files(root: Path) -> list[Path]:
@@ -286,8 +294,8 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
         defined["INV"] = {f"INV-{n}" for n in nums}
 
     for bug_file in (
-        root / ".ai" / "bug-log.md",
-        root / "docs" / "external-tools" / "nasm-bugs.md",
+        root / "tracking" / "bug-log.md",
+        root / "docs" / "reference" / "nasm-bugs.md",
     ):
         if bug_file.is_file():
             defined["BUG"] |= set(
@@ -481,6 +489,56 @@ def check_deferred_tracking(root: Path) -> tuple[int, list[str]]:
     return checked, errors
 
 
+TECH_SELECTION_MIN_ADR = 302
+TECH_SELECTION_FIELD_RE = re.compile(r"(?im)^\*\*Technical selection sync\*\*:\s*(.+)$")
+TECH_SELECTION_EXEMPT_RE = re.compile(r"^N/A\b", re.I)
+TECH_ELEMENTS = (
+    ("Background", re.compile(r"(?im)^##\s+\d+\.\s*Background\b")),
+    ("Decision", re.compile(r"(?im)^##\s+\d+\.\s*Decision\b")),
+    ("Alternatives", re.compile(r"(?im)^##\s+\d+\.\s*Alternatives\b")),
+    ("Examples", re.compile(r"(?im)^##\s+\d+\.\s*.*Examples\b")),
+)
+
+
+def check_tech_selection_sync(root: Path) -> tuple[int, list[str]]:
+    """New Accepted technical ADRs must carry four elements, two complete fenced
+    code blocks, and an entry in docs/technology-selection.md (T4 gate)."""
+    errors: list[str] = []
+    adr_dir = root / "docs" / "adr"
+    if not adr_dir.is_dir():
+        return 0, []
+    tech = root / "docs" / "technology-selection.md"
+    tech_text = tech.read_text(encoding="utf-8") if tech.is_file() else ""
+    checked = 0
+    for path in sorted(adr_dir.glob("[0-9]*.md")):
+        match = ADR_FILE_RE.match(path.name)
+        if not match:
+            continue
+        num = int(match.group(1))
+        if num == 0:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if "status: Accepted" not in text:
+            continue
+        field = TECH_SELECTION_FIELD_RE.search(text)
+        if field is None and num < TECH_SELECTION_MIN_ADR:
+            continue
+        if field and TECH_SELECTION_EXEMPT_RE.match(field.group(1).strip()):
+            continue
+        checked += 1
+        rel = path.relative_to(root).as_posix()
+        adr_id = f"ADR-{num:04d}"
+        if adr_id not in tech_text:
+            errors.append(f"docs/technology-selection.md: 缺少 {adr_id} 的技术选型登记")
+        for label, rx in TECH_ELEMENTS:
+            if not rx.search(text):
+                errors.append(f"{rel}: 技术选型四要素缺少 {label}")
+        # Two complete fenced blocks open and close with 4 fence lines.
+        if len(re.findall(r"(?m)^\s*```", text)) < 4:
+            errors.append(f"{rel}: 至少需要 2 个完整 fenced 代码块")
+    return checked, errors
+
+
 MIRROR_BASELINE_REL = Path("tests") / "zh_hans_mirror_baseline.txt"
 
 
@@ -651,6 +709,8 @@ def run(root: Path) -> tuple[bool, list[str], list[str], dict[str, int]]:
     errors.extend(claim_errors)
     deferred, deferred_errors = check_deferred_tracking(root)
     errors.extend(deferred_errors)
+    tech_sync, tech_errors = check_tech_selection_sync(root)
+    errors.extend(tech_errors)
     mirror = check_mirror_parity(root)
     errors.extend(mirror["errors"])  # type: ignore[arg-type]
     warnings: list[str] = list(mirror["warnings"])  # type: ignore[arg-type]
@@ -666,6 +726,7 @@ def run(root: Path) -> tuple[bool, list[str], list[str], dict[str, int]]:
         "subdir": subdir_count,
         "claims": claims,
         "deferred": deferred,
+        "tech_sync": tech_sync,
         "mirror_checked": mirror["checked"],
         "mirror_aligned": mirror["aligned"],
         "mirror_misaligned": len(mirror["misaligned"]),  # type: ignore[arg-type]
@@ -696,6 +757,7 @@ def _fm(title: str, doc_id: str | None, adr_id: str | None = None) -> str:
 def _build_fixture(root: Path) -> None:
     (root / "docs" / "adr").mkdir(parents=True)
     (root / ".ai" / "sessions").mkdir(parents=True)
+    (root / "tracking").mkdir(parents=True)
     (root / "AGENTS.md").write_text(_fm("agents", "AGENTS"), encoding="utf-8")
     (root / "docs" / "a.md").write_text(
         _fm("a", "DOC-A") + "见 ADR-0001、BUG-001、INV-01。\n", encoding="utf-8"
@@ -707,7 +769,7 @@ def _build_fixture(root: Path) -> None:
     )
     (root / "docs" / "index.md").write_text(
         _fm("index", "INDEX")
-        + "见 a.md、charter.md、requirements.md、traceability.md、"
+        + "见 a.md、charter.md、requirements.md、technology-selection.md、traceability.md、"
         "plan/risks.md、plan/roadmap.md。\n低层设计（1 份）\n| 低层设计（1 份） | [a.md](a.md) |\n",
         encoding="utf-8",
     )
@@ -735,7 +797,7 @@ def _build_fixture(root: Path) -> None:
         _fm("trace", "TRACE") + "| FR-01 | 设计 | — | 实现 | 测试 | 已实现 |\n",
         encoding="utf-8",
     )
-    (root / ".ai" / "bug-log.md").write_text(
+    (root / "tracking" / "bug-log.md").write_text(
         "# Bug 台账\n\n## BUG-001 样例\n", encoding="utf-8"
     )
     (root / ".ai" / "sessions" / "SESSION-20260101-01.md").write_text(
@@ -743,7 +805,7 @@ def _build_fixture(root: Path) -> None:
     )
     (root / "docs" / "adr" / "README.md").write_text(
         _fm("adr index", "ADR-INDEX")
-        + "| ADR-0001 | x |\n| ADR-0002 | y |\n",
+        + "| ADR-0001 | x |\n| ADR-0002 | y |\n| ADR-0003 | z |\n",
         encoding="utf-8",
     )
     (root / "docs" / "adr" / "0000-template.md").write_text(
@@ -754,6 +816,19 @@ def _build_fixture(root: Path) -> None:
     )
     (root / "docs" / "adr" / "0002-two.md").write_text(
         _fm("two", None, "ADR-0002") + "Not in this batch\n", encoding="utf-8"
+    )
+    (root / "docs" / "technology-selection.md").write_text(
+        _fm("tech", "TECH") + "ADR-0003 选型登记。\n", encoding="utf-8"
+    )
+    (root / "docs" / "adr" / "0003-sample.md").write_text(
+        _fm("sample", None, "ADR-0003")
+        + "**Technical selection sync**: docs/technology-selection.md §1\n\n"
+        + "## 1. Background and problem\n\n"
+        + "## 2. Decision\n\n"
+        + "## 3. Alternatives and reasons for rejection\n\n"
+        + "## 4. Complete examples\n\n"
+        + "```text\npositive\n```\n\n```text\nnegative\n```\n",
+        encoding="utf-8",
     )
 
 
@@ -854,6 +929,18 @@ def _selftest() -> list[str]:
             "docs/zh-Hans/a.md",
             "缺少 last_reviewed",
             lambda t: t.replace("last_reviewed: 2026-11-15\n", ""),
+        ),
+        (
+            "技术选型缺完整代码块",
+            "docs/adr/0003-sample.md",
+            "至少需要 2 个完整 fenced 代码块",
+            lambda t: t.replace("```text\nnegative\n```\n", ""),
+        ),
+        (
+            "技术选型缺登记引用",
+            "docs/technology-selection.md",
+            "缺少 ADR-0003 的技术选型登记",
+            lambda t: t.replace("ADR-0003", "ADR-XXXX"),
         ),
     ]
 
@@ -991,7 +1078,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {item}")
             rc = 1
         else:
-            print("check_docs selftest: OK (19 类错误均被检出)")
+            print("check_docs selftest: OK (all negative cases detected)")
     return rc
 
 

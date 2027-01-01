@@ -1,10 +1,10 @@
 ---
 title: "Adding Instructions: Development Guide"
 doc_id: GUIDE-INSN
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 category: guide
 source_of_truth: false
 ---
@@ -194,7 +194,7 @@ the total check count:
 - [`docs/design-insn-tables.md`](design-insn-tables.md) §5: append this batch's
   implementation record;
 - [`docs/development-status.md`](development-status.md): rewrite as a whole on a milestone transition (daily tasks only regenerate `.ai/STATUS.md`);
-- [`docs/development-log.md`](development-log.md): append this batch's entry;
+- [`tracking/development-log.md`](../tracking/development-log.md): append this batch's entry;
 - When adding a CTest case: update `tests/test-cases.cmake`, regenerate
   [`docs/test-cases.md`](test-cases.md) and run
   `python tests/gen_test_docs.py --check`;

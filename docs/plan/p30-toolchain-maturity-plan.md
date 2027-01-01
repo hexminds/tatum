@@ -1,7 +1,7 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.8
+version: 0.9
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-01
@@ -55,7 +55,7 @@ flowchart LR
 
 **Multi-AI collaboration rule**: Phase 2 (`2A`–`2C`) and Phase 3 (`3A`–`3D`) touch disjoint subsystems (`src/lang_*` vs `src/link/*` + `src/ar/*` + `src/nm/*`) and may be executed in parallel by separate AI sessions after Phase 1 lands, provided each worker claims its `TC-NNN` card and coordinates shared files (`docs/development-status.md`, `docs/adr/README.md`, `src/diag_codes.def`) through `.ai/inbox/` per [`AGENTS.md`](../../AGENTS.md) §6.
 
-> **Card numbering (2026-12-28)**: the card numbers in the batch headings below were provisional when this plan was drafted. `TC-459` and `TC-460` were in fact issued during Batch 1C — the 3-OS CI / sanitizer repair (`TC-459`) and the three memory-safety fixes it surfaced (`TC-460`) — and `TC-461` by this plan sync, so the numbers after Batch 2B are shifted accordingly. Task authorization lives in `.ai/task-cards/` (`AGENTS.md` §6); this plan is `source_of_truth: false`, so the registry wins and the collision is recorded here rather than silently unified.
+> **Card numbering (2026-12-28)**: the card numbers in the batch headings below were provisional when this plan was drafted. `TC-459` and `TC-460` were in fact issued during Batch 1C — the 3-OS CI / sanitizer repair (`TC-459`) and the three memory-safety fixes it surfaced (`TC-460`) — and `TC-461` by this plan sync, so the numbers after Batch 2B are shifted accordingly. Task authorization lives in `tracking/task-cards/` (`AGENTS.md` §6); this plan is `source_of_truth: false`, so the registry wins and the collision is recorded here rather than silently unified.
 
 ---
 
@@ -186,6 +186,6 @@ Not scheduled until the owner explicitly authorizes scope/charter changes:
 
 1. Read [`AGENTS.md`](../../AGENTS.md), [`docs/development-status.md`](../development-status.md), the latest `.ai/sessions/` handoff, and this plan.
 2. For L2 batches, draft the `Proposed` ADR under `docs/adr/`, register it in `docs/adr/README.md`, and wait for owner `Accepted` sign-off before writing implementation code.
-3. Create the batch's task card `.ai/task-cards/TC-NNN-*.md` with all 5 required design-plan sections (`AGENTS.md` §2.1) and wait for `Confirmed` before editing code.
+3. Create the batch's task card `tracking/task-cards/TC-NNN-*.md` with all 5 required design-plan sections (`AGENTS.md` §2.1) and wait for `Confirmed` before editing code.
 4. Run the required verification matrix (`python tools/verify.py --docs-only`, `python tools/verify.py`, `python tools/format.py --check`, `python tools/gen_ai_index.py`) and record a handoff under `.ai/sessions/`.
-5. Update `docs/development-status.md` and `docs/development-log.md`; commit only when authorized per `AGENTS.md` §9.
+5. Update `docs/development-status.md` and `tracking/development-log.md`; commit only when authorized per `AGENTS.md` §9.

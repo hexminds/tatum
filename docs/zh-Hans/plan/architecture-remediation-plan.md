@@ -1,14 +1,13 @@
 ---
 title: 架构评审与整改计划
 doc_id: PLAN-ARCH-REMEDIATION
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2027-01-01
 category: plan
 source_of_truth: false
 ---
-
 # 架构评审与整改计划
 
 > **状态：完成。** 全部七个批次——A（`TC-417`）到 G（`TC-423`）——均已结束（`status: Done`）。
@@ -205,13 +204,13 @@ ADR 的「薄层」意图被稀释。
 
 | 批次 | 卡 | 发现 | 级别 | 范围 |
 | --- | --- | --- | --- | --- |
-| A | [TC-417](../../.ai/task-cards/TC-417-align-docs-and-gates.md) | F-06、F-09、F-10 | L1 | 文档措辞、一个新增检查脚本、派生索引修复——**Done** |
-| B | [TC-418](../../.ai/task-cards/TC-418-unify-exec-interpreter.md) | F-01 | L1 | `src/exec.c` 解释器统一——**Done** |
-| C | [TC-419](../../.ai/task-cards/TC-419-extract-lang-vocab-module.md) | F-02 | L1 | 新增 `src/lang_vocab` 叶子模块——**Done** |
-| D | [TC-420](../../.ai/task-cards/TC-420-decouple-tatum-nm-from-link.md) | F-04 | L1 | `link_elf.c` 拆分；`tatum-nm` 链接集——**Done** |
-| E | [TC-421](../../.ai/task-cards/TC-421-share-object-format-codec.md) | F-03 | L1 | 共享格式读/写层——**Done** |
-| F | [TC-422](../../.ai/task-cards/TC-422-split-hotspot-functions.md) | F-05 | L1 | 六个函数拆分——**Done** |
-| G | [TC-423](../../.ai/task-cards/TC-423-split-build-and-test-layout.md) | F-07、F-08 | L1 | 构建库拆分、测试文件拆分——**Done** |
+| A | [TC-417](../../tracking/task-cards/TC-417-align-docs-and-gates.md) | F-06、F-09、F-10 | L1 | 文档措辞、一个新增检查脚本、派生索引修复——**Done** |
+| B | [TC-418](../../tracking/task-cards/TC-418-unify-exec-interpreter.md) | F-01 | L1 | `src/exec.c` 解释器统一——**Done** |
+| C | [TC-419](../../tracking/task-cards/TC-419-extract-lang-vocab-module.md) | F-02 | L1 | 新增 `src/lang_vocab` 叶子模块——**Done** |
+| D | [TC-420](../../tracking/task-cards/TC-420-decouple-tatum-nm-from-link.md) | F-04 | L1 | `link_elf.c` 拆分；`tatum-nm` 链接集——**Done** |
+| E | [TC-421](../../tracking/task-cards/TC-421-share-object-format-codec.md) | F-03 | L1 | 共享格式读/写层——**Done** |
+| F | [TC-422](../../tracking/task-cards/TC-422-split-hotspot-functions.md) | F-05 | L1 | 六个函数拆分——**Done** |
+| G | [TC-423](../../tracking/task-cards/TC-423-split-build-and-test-layout.md) | F-07、F-08 | L1 | 构建库拆分、测试文件拆分——**Done** |
 
 全部七张卡都是内部重构：不得改变任何 CLI 契约、任何诊断文本、任何生成产物或任何发出的字节
 （INV-07、INV-02、INV-08）。

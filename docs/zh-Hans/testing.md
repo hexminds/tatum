@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.55
+version: 0.60
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2027-01-01
 category: quality
 source_of_truth: true
 ---
@@ -125,7 +125,7 @@ tests/
 解码长度之和等于代码长度、解出且仅解出一条指令、助记符与源码一致（别名归一）、
 源码写出的通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」
 这类静默降级的探针（BUG-012 即此法发现）；
-NASM 自己也在这类宽度上有缺陷（`docs/external-tools/nasm-bugs.md`
+NASM 自己也在这类宽度上有缺陷（`docs/reference/nasm-bugs.md`
 BUG-015），所以字节差先解码判责，再决定改谁。
 
 **真实程序验证（`tools/bios-port/`，不进 CTest）**

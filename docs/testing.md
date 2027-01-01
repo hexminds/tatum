@@ -1,10 +1,10 @@
 ---
 title: Test Strategy and Test Specification
 doc_id: TESTING
-version: 0.59
+version: 0.60
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2027-01-01
 category: quality
 source_of_truth: true
 ---
@@ -131,7 +131,7 @@ instruction is decoded; the mnemonic matches the source (aliases normalized);
 and GPRs written in the source appear in the decoded result. The last criterion
 detects silent downgrades such as "write 16 bits, encode 32 bits" (BUG-012 was
 found this way); NASM itself also has defects in this area
-(`docs/external-tools/nasm-bugs.md` BUG-015), so byte differences are decoded
+(`docs/reference/nasm-bugs.md` BUG-015), so byte differences are decoded
 and adjudicated before deciding which side to change.
 
 **Real-program verification (`tools/bios-port/`, not in CTest)** uses the IBM

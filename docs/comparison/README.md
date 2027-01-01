@@ -1,10 +1,10 @@
 ---
 title: Comparison and Measurement Report Archive Index
 doc_id: COMPARE-INDEX
-version: 0.17
+version: 0.18
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -41,7 +41,7 @@ Archiving means **paths and conclusions are frozen**: once a report is written i
 2. **No half-authoritative copies**: analysis drafts in temporary directories must, once the conclusion is formed, **either be promoted into this directory or deleted**. Two out-of-sync copies are worse than none.
 3. **Keep number scopes separate**: the numbers in reports are single measurements and are a different scope from the regression numbers in `development-status.md`; neither may overwrite the other.
 4. **Promote evidence scripts**: reproducible probes go in [`../../tools/probes/`](../../tools/probes/) and are written only to `temp/probes/`, never into CTest; any judgment that must hold long term must land in `tests/`.
-5. **Errata do not change conclusions**: when a report turns out wrong, fix that report and bump its `version`, and record it in `development-log.md`; do not rewrite the report to look like "it still holds today".
+5. **Errata do not change conclusions**: when a report turns out wrong, fix that report and bump its `version`, and record it in `../../tracking/development-log.md`; do not rewrite the report to look like "it still holds today".
 
 ## 3. Evidence Environment for the 2026-11 Batch
 
@@ -52,7 +52,7 @@ Archiving means **paths and conclusions are frozen**: once a report is written i
 | MASM | `ml64.exe 14.52.37029.0` (VS 2026 Enterprise 18.12.12412.261, toolchain directory `14.52.37025`; no public source) — **registered as S-11** ([`reference/sources.md`](../reference/sources.md) §2), used as structural corroboration and not part of the three criteria |
 | Disassembly adjudication | `iced-x86` (Python 3.15) |
 | Intel XED | `v2026.11.29` / `65b44ab`, local checkout `~/github/intelxed/xed` (read-only corroboration, Apache-2.0) |
-| Tatum | The `master` HEAD at the time each report landed, 2026-11-18…20, see `development-log.md` |
+| Tatum | The `master` HEAD at the time each report landed, 2026-11-18…20, see `../../tracking/development-log.md` |
 
 ## 4. Where the Conclusions Went
 
@@ -62,5 +62,5 @@ Archiving means **paths and conclusions are frozen**: once a report is written i
 | "NASM's strength is size intersection + uniqueness checking" | ADR-0054 §2 D4 (with the explicit reason for not adopting it: this repository has no declaration of "which sizes this form permits") |
 | "Equivalent = same iced code" | The 0.3 revision of ADR-0054 §9 |
 | libjpeg-turbo 71/71 | The corpus acceptance entry in `development-status.md` |
-| BIOS 8KB semantic equivalence + three defects | `.ai/bug-log.md` (BUG-016 / BUG-017 / BUG-018) |
+| BIOS 8KB semantic equivalence + three defects | `tracking/bug-log.md` (BUG-016 / BUG-017 / BUG-018) |
 | MASM's diagnostic grading | ADR-0054 landing step S2 |

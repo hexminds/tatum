@@ -1,7 +1,7 @@
 ---
 title: Tatum Security and Privacy Design
 doc_id: SEC
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-01
@@ -135,7 +135,7 @@ Fix direction (not scheduled): when rendering diagnostics, escape `0x00`–`0x1F
 | --- | --- | --- |
 | Runtime dependencies | No third-party libs; C99 + platform APIs (isolated in `src/compat.h`) | Attack surface is only our own code and system calls |
 | Build time | CMake, MSVC / GCC / Clang | Use distro/official installers, checksums not pinned |
-| Test time | NASM 3.02, iced-x86 1.22.0, Node.js, Graphviz | **Must not become runtime dependencies** (AGENTS §7.1); versions recorded in test comments and `development-log.md` |
+| Test time | NASM 3.02, iced-x86 1.22.0, Node.js, Graphviz | **Must not become runtime dependencies** (AGENTS §7.1); versions recorded in test comments and `../tracking/development-log.md` |
 | Generated artifacts | Instruction/CPU table headers, DFA, test docs | Byte-for-byte comparison against generators, preventing hand-edit drift (T-08) |
 
 ## 8. Security test checklist

@@ -1,10 +1,10 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.11
+version: 0.13
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -192,5 +192,5 @@ TC-291 落地后复跑：same 10784、reject **86**、diff 20；
 diff 20 条仍是 §4.3 的择优/NASM 缺陷：`movsx/movsxd` 的等价短编码、
 `popcnt` 前缀顺序、`xchg eax,eax`、`vcvtqq2ps/vcvtuqq2ps` 的 LL 选形；
 `crc32 rax,*` 缺 REX.W 与 `vmaxsh` 两操作数省略源用错操作码（`57`，
-iced 解码为 `(bad)`）见 `../external-tools/nasm-bugs.md`
+iced 解码为 `(bad)`）见 `../reference/nasm-bugs.md`
 BUG-015/BUG-053，本仓字节按 SDM 正确。

@@ -1,10 +1,10 @@
 ---
 title: "APX batch fifteen: 8/16-bit EGPR names (`r16w`–`r31w`, `r16b`–`r31b`)"
 adr_id: ADR-0188
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -22,7 +22,7 @@ ADR-0187 registered the 32-bit EGPR names `r16d`–`r31d` while leaving `r16w`/`
 Current behaviour (measured before the change):
 
 - `mov r16w, ax` reports `AS105` (operand type mismatch) — `r16w` is not recognised as a register, falls through as an expression and then does not match the form table of `mov`;
-- the disassembler decodes `66 D5 10 89 C0` as `{rex2} mov r16d, eax`: the first pass fails because `render_reg_apx()` admits only `width == 8` / `4`, and the second pass drops `66` and renders 32-bit successfully — the text re-encodes to `D5 10 89 C0`, **silently losing the `66` byte**, which breaks the round-trip criterion (subtler than falling back to `db`; registered as [BUG-051](../../.ai/bug-log.md));
+- the disassembler decodes `66 D5 10 89 C0` as `{rex2} mov r16d, eax`: the first pass fails because `render_reg_apx()` admits only `width == 8` / `4`, and the second pass drops `66` and renders 32-bit successfully — the text re-encodes to `D5 10 89 C0`, **silently losing the `66` byte**, which breaks the round-trip criterion (subtler than falling back to `db`; registered as [BUG-051](../../tracking/bug-log.md));
 - `D5 10 88 C0` (8-bit) likewise only reaches the second pass or `db`.
 
 ## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)

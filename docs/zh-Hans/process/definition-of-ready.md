@@ -1,13 +1,12 @@
 ---
 title: 任务就绪定义（DoR）
 doc_id: PROC-DOR
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
-
 # 任务就绪定义（DoR）
 
 > 本文件回答一个问题：**一个任务什么时候可以开始改代码。**与 [`definition-of-done.md`](definition-of-done.md)（完成定义）配对：DoR 防止在信息不足时开工，DoD 防止在验证不足时收工。
@@ -52,7 +51,7 @@ P8 的 B2.5 与 B3 就是这一类：两者都卡在「形式模型无法表达�
 
 ## 5. 与任务卡的关系
 
-六项条件正是 [`task-card.md`](task-card.md) 模板中「依据」与「验证」两栏的填写要求：填不出这两栏，就等于 DoR 未通过。任务卡在 `.ai/task-cards/` 下建，实现前写好，完成后归档，不删。
+六项条件正是 [`task-card.md`](task-card.md) 模板中「依据」与「验证」两栏的填写要求：填不出这两栏，就等于 DoR 未通过。任务卡在 `tracking/task-cards/` 下建，实现前写好，完成后归档，不删。
 
 ## 6. 例外
 

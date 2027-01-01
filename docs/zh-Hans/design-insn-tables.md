@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.135
+version: 0.136
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -1714,7 +1714,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 - 数据层只追加 1 行：`movsxd gpr32,rm32 GPR.B64.NONE:63/r`，即 SDM 的 `MOVSXD r32, r/m32`（无 `REX.W`、仅长模式）；与 `arpl` 的 `N64` 互补，`bits 32` 的 `63 /r` 仍解为 `arpl`。
 - 别名层在 `lang_asm.c` 新增 6 项静态表：4 个宽度固定别名（`movsxb`/`movsxw`/`movzxb`/`movzxw`）在匹配前把源操作数的 `width` 补成 1/2（内存源等价写 `byte`/`word`），寄存器源校验同宽；2 个纯改名别名（`salx`→`shlx`、`vbcstnebf16ps`→`vbcstnebf162ps`）只换助记符后走既有数据表。两者都只在源码层接受，反汇编仍输出基础助记符，`lang_is_mnemonic()` 同步识别。
 - 不登记 SDM 未定义的 `MOVSX/MOVZX r16, r/m16`：`movsx ax, bx`（`66 0F BF`）虽被 NASM 与 iced 接受，但 Intel SDM 没有该形式；`movsxw ax, *`/`movzxw ax, *` 因此报 `AS105`，审计里这两条 16 位目标留作候选。
-- 判责：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）、`jmpe ax` 编成 `66 0F 00 F0`（`0F 00 /6` 未分配，iced 解 `(bad)`），记入 `docs/external-tools/nasm-bugs.md` BUG-048，本仓维持拒绝。
+- 判责：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）、`jmpe ax` 编成 `66 0F 00 F0`（`0F 00 /6` 未分配，iced 解 `(bad)`），记入 `docs/reference/nasm-bugs.md` BUG-048，本仓维持拒绝。
 - 验证：红阶段 6 个别名 `AS121`、`movsxd eax` `AS105`；绿阶段 `test_lang_asm` 12710→**12771**、`test_lang_disasm` 7751→**7763**，矩阵新增 `tc227-*` 15 条全 `same`；助记符 1704 不变、形式 3519→**3520**、`insns.dat` 4284→**4287** 行、类型词 91 不变、键 101 不变；审计候选 39→**34**、两侧成功 1239→**1244**、未定 599，`--check` 一致。
 ## 2026-12-01：未来 ISA 三条 MSR 与位反转（TC-229 / ADR-0169）
 

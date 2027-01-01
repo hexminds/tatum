@@ -1,16 +1,16 @@
 ---
 title: Task Card Template and Rules
 doc_id: PROCESS-TASK-CARD
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
 # Task Card
 
-A task card is the **authorization boundary** of one implementation task: what may be changed, on what basis, what the plan is, and what counts as done. It is not a to-do list. Name it `TC-<three-digit index>-<slug>.md`, keep it in `.ai/task-cards/`, and retain it permanently.
+A task card is the **authorization boundary** of one implementation task: what may be changed, on what basis, what the plan is, and what counts as done. It is not a to-do list. Name it `TC-<three-digit index>-<slug>.md`, keep it in `tracking/task-cards/`, and retain it permanently.
 
 ## 1. Rules
 
@@ -22,6 +22,7 @@ A task card is the **authorization boundary** of one implementation task: what m
 - "Files allowed to change" is a whitelist; going beyond it must be stated explicitly in the handoff record.
 - "Acceptance" must cite the matching row of the verification matrix in [`AGENTS.md`](../../AGENTS.md) §2.2 and must not be silently downgraded.
 - L2/L3 tasks must carry an `Accepted` ADR number or work must not start; the card's "design proposal" states the implementation approach only and does not restate the ADR's rationale.
+- **Technical selection sync is mandatory**: `Technical selection sync: <docs/technology-selection.md §x.y | N/A + reason>` must be filled in the card. Write discussion context (background / alternatives / rationale / complete positive and negative examples) in the same batch in which an ADR becomes `Accepted`; backfill final diagnostics, boundary differences, and actual regression case paths at implementation close-out.
 - When generated artifacts are involved, the card lists "generator + check script"; only the source may be changed, never the artifact (ADR-0003).
 - **TDD evidence is an acceptance item**: the card records "red-phase command + failure count" and "green-phase command + pass count"; without evidence the tests are treated as not written first.
 - **Coverage/audit cards**: acceptance must state "criterion + undecided bucket". Mnemonics the template does not match and that cannot be judged may only be recorded as "undecided" and never counted as "supported"; the conclusion must report the undecided count alongside, and "few candidate gaps" must not be equated with "complete coverage".
@@ -55,6 +56,7 @@ related_inv: [INV-01]
 - Design section: `docs/high-level-design.md` §x / `docs/design-insn-tables.md` §x
 - ADR: <L2/L3 must be Accepted>
 - Upstream plan item: `docs/plan/roadmap.md` <task group>
+- Technical selection sync: <docs/technology-selection.md §x.y | N/A + reason>
 
 ## Change Level and Rationale
 <Leveled per change-control.md §1, with the judgement basis written out.>
@@ -87,12 +89,13 @@ related_inv: [INV-01]
 - [ ] Full verification run per the matching row of `AGENTS.md` §2.2 (state which row)
 - [ ] Generated artifacts regenerated and passing their check scripts
 - [ ] Controlled documents bumped and this card did only one `+0.1` round
+- [ ] ADR approval synced to `docs/technology-selection.md` in the same batch; close-out backfilled actual diagnostics and regression paths
 - [ ] Commit message contains a type prefix and a number anchor
 - [ ] No new compiler warnings
 
 ## Documents to Sync
 - [ ] `docs/development-status.md` (snapshot)
-- [ ] `docs/development-log.md` (chronicle entry)
+- [ ] `tracking/development-log.md` (chronicle entry)
 - [ ] <design/specification sections, the matching row in `traceability.md`, ADR index>
 
 ## Actual Changes / Deviations (fill in when done)

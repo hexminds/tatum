@@ -1,10 +1,10 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.86
+version: 0.87
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -140,7 +140,7 @@ source_of_truth: true
 | NFR-02 | `technology-selection.md` §4 | 无常量依赖；`compat.h` 隔离平台差异 | 依赖清单审查 | 已实现 |
 | NFR-03 | `c-coding-style.md` §2.2 | `/W4`、`-Wall -Wextra -Wpedantic` | 构建日志零 warning | 已实现 |
 | NFR-04 | `index.md` §1.4 | 各生成器 `--check` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync`、`lexer_dfa_gen` | 已实现 |
-| NFR-05 | `testing.md` §7 | 用例注释记录 NASM / iced-x86 版本 | 抽查用例注释与 `development-log.md` | 已实现 |
+| NFR-05 | `testing.md` §7 | 用例注释记录 NASM / iced-x86 版本 | 抽查用例注释与 `../../tracking/development-log.md` | 已实现 |
 | NFR-06 | `frontends` §2 | `src/diag.c` | `golden_fail_location`、`test_diag` | 已实现 |
 | NFR-07 | `adr/0029` §4 | `tools/bench/bench_assemble.py`、`src/lang_asm.c`（`reg_lookup`） | 基线脚本人工核对（不入 CTest） | 已实现 |
 | NFR-08 | `adr/0066` §2、`design-disassembler.md` §8.7/§8.8 | `tools/bench/bench_disasm.py`、`src/lang_disasm.c`（`lang_disasm_print_row`） | 基线脚本人工核对（不入 CTest）+ `golden_disasm_*` 逐字节比对 | 已实现 |

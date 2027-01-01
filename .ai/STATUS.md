@@ -5,33 +5,33 @@
 
 ## Overview
 
-- **Task cards**: 515 (In Progress 1, Done 514)
-- **Sessions**: 515 (latest: [SESSION-20270101-04](sessions/SESSION-20270101-04.md))
-- **ADRs**: 301
+- **Task cards**: 516 (In Progress 1, Done 514, Draft 1)
+- **Sessions**: 516 (latest: [SESSION-20270101-05](sessions/SESSION-20270101-05.md))
+- **ADRs**: 304
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
 | Card | Status | Level | Title |
 | --- | --- | --- | --- |
-| [TC-514](task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | Ignore local cross-repo handoff directory .ai/inbox/* |
+| [TC-514](../tracking/task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | Ignore local cross-repo handoff directory .ai/inbox/* |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
-| [TC-516](task-cards/TC-516-masm-data-reloc.md) | Done | L0 | 2027-01-01 | Fix BUG-089: MASM data directives drop relocations in object mode |
-| [TC-515](task-cards/TC-515-apache-2-spdx-headers.md) | Done | L2 | 2027-01-01 | Adopt Apache-2.0 LICENSE, NOTICE, and English two-line SPDX headers |
-| [TC-514](task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | 2027-01-01 | Ignore local cross-repo handoff directory .ai/inbox/* |
-| [TC-513](task-cards/TC-513-configurable-input-line-limits.md) | Done | L2 | 2027-01-01 | Implement ADR-0301: configurable --max-input-bytes and --max-line-bytes ceilings |
-| [TC-512](task-cards/TC-512-exec-reg-set-preserve-upper.md) | Done | L0 | 2026-12-31 | Fix BUG-088: exec_reg_set() zeroes bits 16..63 on high-byte writes |
+| [TC-517](../tracking/task-cards/TC-517-disasm-container-formats.md) | Draft | L2 | 2027-01-01 | Add Mach-O / ELF / PE container auto-detection to tatum --disasm (slice 1) |
+| [TC-516](../tracking/task-cards/TC-516-masm-data-reloc.md) | Done | L0 | 2027-01-01 | Fix BUG-089: MASM data directives drop relocations in object mode |
+| [TC-515](../tracking/task-cards/TC-515-apache-2-spdx-headers.md) | Done | L2 | 2027-01-01 | Adopt Apache-2.0 LICENSE, NOTICE, and English two-line SPDX headers |
+| [TC-514](../tracking/task-cards/TC-514-gitignore-ai-inbox.md) | In Progress | L0 | 2027-01-01 | Ignore local cross-repo handoff directory .ai/inbox/* |
+| [TC-513](../tracking/task-cards/TC-513-configurable-input-line-limits.md) | Done | L2 | 2027-01-01 | Implement ADR-0301: configurable --max-input-bytes and --max-line-bytes ceilings |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-01 | [SESSION-20270101-05](sessions/SESSION-20270101-05.md) | Process remaining 6 cross-repo handoffs: tracking/ migration, docs alignment, arm64 scope, tech-sel… |
 | 2027-01-01 | [SESSION-20270101-04](sessions/SESSION-20270101-04.md) | Process cross-repo handoffs: Actions v7 upgrade and SPDX header blank lines |
 | 2027-01-01 | [SESSION-20270101-03](sessions/SESSION-20270101-03.md) | Fix BUG-089: MASM data directives drop relocations in object mode |
 | 2027-01-01 | [SESSION-20270101-02](sessions/SESSION-20270101-02.md) | Adopt Apache-2.0 LICENSE, NOTICE, check_copyright.py, and SPDX headers |
 | 2027-01-01 | [SESSION-20270101-01](sessions/SESSION-20270101-01.md) | P30 Phase 4 decisions + ADR-0301 TC-513 configurable input/line byte limits |
-| 2026-12-31 | [SESSION-20261231-11](sessions/SESSION-20261231-11.md) | TC-512 fix BUG-088 exec_reg_set() high-byte upper-bit preservation |

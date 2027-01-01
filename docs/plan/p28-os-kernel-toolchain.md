@@ -1,10 +1,10 @@
 ---
 title: "Phase P28 Development Plan: OS Kernel & User-Mode Shell Toolchain Enablement"
 doc_id: PLAN-P28
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 category: plan
 source_of_truth: true
 ---
@@ -194,7 +194,7 @@ Any AI session picking up the next uncompleted P28 batch must follow these exact
    - Run `python tools/check_context_budget.py --boot`.
    - Read `docs/development-status.md` + latest `.ai/sessions/SESSION-*.md` + this plan.
 2. **Pre-code authorization**:
-   - **P28-M1 (L1)**: create English task card `.ai/task-cards/TC-390-p28-m1-*.md` (`status: Draft` → confirm → `Confirmed`).
+   - **P28-M1 (L1)**: create English task card `tracking/task-cards/TC-390-p28-m1-*.md` (`status: Draft` → confirm → `Confirmed`).
    - **P28-M2..M5 (L2)**: create English ADR `docs/adr/0245-*.md` (`status: Proposed` → confirm → `Accepted`) and matching task card (`Confirmed`) before writing C code.
 3. **TDD & verification matrix** (`AGENTS.md` §2.2):
    - Write failing tests first (record red phase).
@@ -203,7 +203,7 @@ Any AI session picking up the next uncompleted P28 batch must follow these exact
      `python tests/gen_test_docs.py --check`, and full **Debug & Release**
      `ctest --test-dir build -C <Config> -E "^web_demo_smoke$" --output-on-failure`.
 4. **Doc sync & commit**:
-   - Update `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`,
+   - Update `docs/plan/roadmap.md`, `docs/development-status.md`, `tracking/development-log.md`,
      `docs/design-linker.md` (for M2–M5), and `docs/adr/README.md` (for L2).
    - Bump modified controlled doc versions once (`python tests/doc_version.py --bump ...`), run
      `python tools/gen_ai_index.py`, write `.ai/sessions/SESSION-*.md`, and verify all pre-commit

@@ -1,10 +1,10 @@
 ---
 title: TDD 政策
 doc_id: PROC-TDD
-version: 1.0
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -39,7 +39,7 @@ source_of_truth: true
 
 - `check_docs.py` 带 `--selftest`：在临时目录构造最小仓库，逐类注入错误（缺 `doc_id`、`adr_id` 与文件名不符、坏链、ADR 缺号、引用未定义 ID），确认每类都被检出。
 - 新增门禁规则时必须同时新增自检用例，否则规则等于没上线。
-- 自检失败即视为门禁失效，按缺陷登记 [`.ai/bug-log.md`](../../.ai/bug-log.md)；NASM 等外部工具自身的缺陷登记 [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md)。
+- 自检失败即视为门禁失效，按缺陷登记 [`tracking/bug-log.md`](../../tracking/bug-log.md)；NASM 等外部工具自身的缺陷登记 [`reference/nasm-bugs.md`](../reference/nasm-bugs.md)。
 
 ## 5. 绿阶段与重构
 
@@ -56,7 +56,7 @@ source_of_truth: true
 3. 已提交的 Golden（只对**未改动**的行为有效）。
 4. 被测实现自身的输出——**不可作为期望值**（[`../testing.md`](../testing.md) §7）。
 
-外部核对所用工具与版本必须记录在测试注释或[`development-log.md`](../development-log.md) 中，否则半年后无法判断 Golden 是否还成立。
+外部核对所用工具与版本必须记录在测试注释或[`../../../tracking/development-log.md`](../development-log.md) 中，否则半年后无法判断 Golden 是否还成立。
 
 ## 7. 常见偏离
 

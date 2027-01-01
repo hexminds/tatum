@@ -1,10 +1,10 @@
 ---
 title: Tatum Development Plan (split up)
 doc_id: PLAN
-version: 0.8
+version: 0.9
 status: Deprecated
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 category: history
 source_of_truth: false
 ---
@@ -15,9 +15,9 @@ source_of_truth: false
 >
 > - **Phases, task groups, scope boundaries, execution order, outlook** →   [`plan/roadmap.md`](./plan/roadmap.md) (sole location) - **Risk register and review rules** → [`plan/risks.md`](./plan/risks.md)
 >
-> This file is kept only so existing references keep working (`AGENTS.md` §9.1, `docs/charter.md`, `.ai/task-cards/README.md`, and others still reference the plan at this path). **Content is no longer maintained here** — do not add sections; put new content in the two files under `plan/`.
+> This file is kept only so existing references keep working (`AGENTS.md` §9.1, `docs/charter.md`, `tracking/task-cards/README.md`, and others still reference the plan at this path). **Content is no longer maintained here** — do not add sections; put new content in the two files under `plan/`.
 >
-> For the current state snapshot see [`development-status.md`](./development-status.md); for the full chronicle see [`development-log.md`](./development-log.md).
+> For the current state snapshot see [`development-status.md`](./development-status.md); for the full chronicle see [`../tracking/development-log.md`](../tracking/development-log.md).
 
 ## Split Mapping
 
@@ -34,4 +34,4 @@ source_of_truth: false
 | §9 Common execution rules per batch | `plan/roadmap.md` §9 |
 | §10 Outlook for later phases | `plan/roadmap.md` §10 |
 | §11 Risks and caveats | `plan/risks.md` (registered with RISK-NN numbers) |
-| §12 Implementation record | No longer separate: chronicle in `development-log.md`, technical details in `design-insn-tables.md` §5 |
+| §12 Implementation record | No longer separate: chronicle in `../tracking/development-log.md`, technical details in `design-insn-tables.md` §5 |

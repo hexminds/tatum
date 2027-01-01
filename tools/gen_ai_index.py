@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
 
-"""生成 .ai/sessions/INDEX.md 与 .ai/task-cards/INDEX.md。
+"""生成 .ai/sessions/INDEX.md 与 tracking/task-cards/INDEX.md。
 
 两份索引都是生成物：由本脚本按目录现状重写，**不要手工编辑**。
 TC-238（3352606）新增了两个 INDEX 但内容为空，导致「会话启动只读最新一份」
@@ -17,7 +17,7 @@ task-cards 按状态分组（**只读卡片的 status 字段，不改任何卡**
 
 索引只从以下位置取数：
     .ai/sessions/SESSION-*.md、.ai/sessions/archive/**/SESSION-*.md
-    .ai/task-cards/TC-*.md
+    tracking/task-cards/TC-*.md
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ import env_config  # noqa: F401
 
 ROOT = Path(__file__).resolve().parent.parent
 SESSIONS = ROOT / ".ai" / "sessions"
-CARDS = ROOT / ".ai" / "task-cards"
+CARDS = ROOT / "tracking" / "task-cards"
 
 SESSION_RE = re.compile(r"^SESSION-(\d{4})(\d{2})(\d{2})-\d{2}$")
 CARD_RE = re.compile(r"^(TC-\d+)(?:-.*)?$")
@@ -287,7 +287,7 @@ def count_adrs() -> int:
 
 
 def collect_open_bugs() -> list[str]:
-    bug_log = ROOT / ".ai" / "bug-log.md"
+    bug_log = ROOT / "tracking" / "bug-log.md"
     if not bug_log.is_file():
         return []
     text = bug_log.read_text(encoding="utf-8", errors="replace")
@@ -351,7 +351,7 @@ def render_status(
         out.append("| --- | --- | --- | --- |")
         for row in active_cards:
             out.append(
-                f"| [{row['card']}](task-cards/{row['location']}) | {row['status']} | {row['level']} | {cell(row['title'])} |"
+                f"| [{row['card']}](../tracking/task-cards/{row['location']}) | {row['status']} | {row['level']} | {cell(row['title'])} |"
             )
     else:
         out.append("None.")
@@ -366,7 +366,7 @@ def render_status(
     )
     for row in recent_cards:
         out.append(
-            f"| [{row['card']}](task-cards/{row['location']}) | {row['status']} | {row['level']} | {row['created']} | {cell(row['title'])} |"
+            f"| [{row['card']}](../tracking/task-cards/{row['location']}) | {row['status']} | {row['level']} | {row['created']} | {cell(row['title'])} |"
         )
     out.extend(
         [
@@ -386,7 +386,7 @@ def render_status(
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description="生成 .ai 下的索引与状态看板")
+    ap = argparse.ArgumentParser(description="生成 .ai 与 tracking 下的索引与状态看板")
     ap.add_argument("--check", action="store_true", help="只校验，不写文件")
     args = ap.parse_args(argv)
 

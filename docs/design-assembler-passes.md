@@ -1,10 +1,10 @@
 ---
 title: Assembler Pass Structure and Relaxation Reuse
 doc_id: DESIGN-ASM-PASSES
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -89,4 +89,4 @@ Failure path: if any round's `asm_pass` or decision fails → dispose that round
 ## 6. Basis and related documents
 
 - ADR-0036 (final-round reuse), ADR-0028 (listing and cross-references), ADR-0023 (branch forms and `0x67`), ADR-0009 (far pointers and `org`).
-- Measurement and verification records are in the TC-037 entry of [`development-log.md`](./development-log.md); the analysis basis is [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) §3.2.
+- Measurement and verification records are in the TC-037 entry of [`../tracking/development-log.md`](../tracking/development-log.md); the analysis basis is [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) §3.2.

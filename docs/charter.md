@@ -1,10 +1,10 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.10
+version: 1.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -27,7 +27,7 @@ Reading path: §2 (what we do), §3 (what we do not), §5 (what must never break
 
 ## 1. Vision
 
-To build an x86 assembler toolchain — a language that is **clear in syntax, explainable in behavior and easy to extend**, together with an assembler, disassembler, linker, archiver and symbol inspector that reliably produce byte-identical objects and executables on Windows / Linux / macOS. The toolchain selects a dialect with `--syntax` (`tatum` by default, `nasm`, `masm`, `asm86`), each bound to its macro/expansion stage (ADR-0260); beside the native `tatum` dialect it offers a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with existing assemblers; we seek that the same source produces the same bytes on every platform, judged byte-for-byte where a dialect is offered.
+To build an x86 assembler toolchain — a language that is **clear in syntax, explainable in behavior and easy to extend**, together with an assembler, disassembler, linker, archiver and symbol inspector that reliably produce byte-identical objects and executables on Windows / Linux / macOS. The toolchain selects a dialect with `--syntax` (`tatum` by default, `nasm`, `masm`, `asm86`), each bound to its macro/expansion stage (ADR-0260); beside the native `tatum` dialect it offers a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with existing assemblers; we seek that the same source produces the same bytes on every platform, judged byte-for-byte where a dialect is offered. Hosted target scope: Windows / Linux / macOS **x86_64** is delivered; macOS **arm64** (Apple Silicon) is included as an in-scope target pending sliced implementation, with CI running x86_64 Mach-O under Rosetta 2 during the transition ([ADR-0303](adr/0303-macos-arm64-hosted-target-scope.md)).
 
 ## 2. What we do
 

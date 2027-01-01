@@ -10,9 +10,9 @@ source_of_truth: true
 
 # NASM External Tool Defect Log (NASM Bug Log)
 
-> This file records defects in external tools such as NASM only (not defects in this repository's code). Numbering follows the project-level BUG-NNN sequence in `.ai/bug-log.md`, so historical references stay valid; once assigned, a number is never changed and never reused.
+> This file records defects in external tools such as NASM only (not defects in this repository's code). Numbering follows the project-level BUG-NNN sequence in `tracking/bug-log.md`, so historical references stay valid; once assigned, a number is never changed and never reused.
 >
-> The entry format matches `.ai/bug-log.md`: symptom / trigger / root cause / fix / verification / lessons. This file is append-only.
+> The entry format matches `tracking/bug-log.md`: symptom / trigger / root cause / fix / verification / lessons. This file is append-only.
 
 ## BUG-015 Two encoding defects in NASM 3.02: `smsw` omits `0x66`, and the 64-bit descriptor forms lose `REX.W`
 

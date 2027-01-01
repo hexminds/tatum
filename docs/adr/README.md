@@ -1,10 +1,10 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.285
+version: 1.288
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-31
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -348,6 +348,9 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0299](0299-pe-uefi-subsystem.md) | PE UEFI subsystem values for tatum-link --subsystem (L2) | Accepted | — |
 | [ADR-0300](0300-exec-zero-extend-32bit-in-64bit.md) | Zero-extend 32-bit GPR writes in 64-bit mode in exec.c (L2) | Accepted | — |
 | [ADR-0301](0301-configurable-input-and-line-byte-limits.md) | Configurable input-size and line-length ceilings (default unlimited) (L2) | Accepted | — |
+| [ADR-0302](0302-tracking-boundary-and-doc-subdir-consolidation.md) | Align `tracking/` boundary and consolidate sparse docs subdirectories (L3) | Accepted | — |
+| [ADR-0303](0303-macos-arm64-hosted-target-scope.md) | Include macOS arm64 (Apple Silicon) as a hosted target scope (L3) | Accepted | — |
+| [ADR-0304](0304-disasm-container-format-detection.md) | Add container-format detection to `tatum --disasm` (L2) | Accepted | — |
 
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 

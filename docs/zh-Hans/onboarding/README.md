@@ -1,10 +1,10 @@
 ---
 title: 入门索引
 doc_id: ONBOARDING-INDEX
-version: 0.6
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -66,7 +66,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：**四个独立工具**—
 | 测试策略与验证矩阵 | [`../testing.md`](../testing.md) §1.1 |
 | 构建、发布、环境坑 | [`../operations.md`](../operations.md) |
 
-**不要**整读 `development-log.md`、`test-cases.md`、`tests/test-cases.cmake` 或任何生成物；用 `grep` 定位后按行读取。
+**不要**整读 `../../../tracking/development-log.md`、`test-cases.md`、`tests/test-cases.cmake` 或任何生成物；用 `grep` 定位后按行读取。
 
 ## 5. 最短闭环（约 60 分钟）
 
@@ -90,7 +90,7 @@ python tests/doc_version.py --check
 1. **先定级**：L0 文档/补测试，L1 内部实现或纯数据行，L2 语言可见行为/ 公共契约/生成物契约，L3 红线与架构不变量；判断不清按高一级。
 2. **黄区及以上先有卡**：没有 `status: Confirmed` 的任务卡，不写实现代码。
 3. **正确性改动先写失败测试**；纯文档按文档门禁验证。
-4. **收尾不是说完就完**：勾 DoD、升版受控文档、更新 `development-status.md`、追加 `development-log.md`、写交接记录。
+4. **收尾不是说完就完**：勾 DoD、升版受控文档、更新 `development-status.md`、追加 `../../../tracking/development-log.md`、写交接记录。
 
 详细步骤与例子见 [`workflow.md`](./workflow.md)。
 

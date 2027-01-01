@@ -1,10 +1,10 @@
 ---
 title: Form-Level Gap Audit (2026-12-03)
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.12
+version: 0.13
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -192,5 +192,5 @@ ADR first to revise §4.2; the other 86 are not fixed per ADR-0123/0204.
 The 20 diff rows are still §4.3's optimization / NASM defects: the equivalent short
 encodings of `movsx/movsxd`, `popcnt` prefix order, `xchg eax,eax`, and the LL form selection of
 `vcvtqq2ps/vcvtuqq2ps`; the missing REX.W in `crc32 rax,*` and the wrong opcode (`57`, which iced decodes as `(bad)`)
-used by the two-operand omitted source of `vmaxsh` are in `../external-tools/nasm-bugs.md`
+used by the two-operand omitted source of `vmaxsh` are in `../reference/nasm-bugs.md`
 BUG-015/BUG-053, and this repository's bytes are correct per the SDM.

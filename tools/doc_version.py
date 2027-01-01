@@ -37,7 +37,7 @@ import env_config  # noqa: F401
 ROOT = Path(__file__).resolve().parent.parent
 
 EXEMPT_NAMES = {"test-cases.md", "diagnostics.md", "0000-template.md"}
-EXEMPT_DIRS = {"superpowers", "zh-Hans"}
+EXEMPT_DIRS = {"archive", "zh-Hans"}
 VERSION_RE = re.compile(r"^version:\s*(\d+)\.(\d+)\s*$", re.MULTILINE)
 DATE_LINE_RE = re.compile(r"^last_reviewed:\s*.*$", re.MULTILINE)
 

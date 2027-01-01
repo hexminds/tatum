@@ -1,10 +1,10 @@
 ---
 title: 30 Days from Onboarding to Independent Contribution
 doc_id: ONBOARDING-30D
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -227,7 +227,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 - **Read**: [`task-card.md`](../process/task-card.md); [`workflow.md`](workflow.md) §4.
 - **Do**: pick a low-risk L1 (add a verified data row, add a Golden description, change an internal path in a tool script) and write a complete card: goal, basis, level, the five design elements, whitelist, verification method.
-- **Deliver**: a draft at `.ai/task-cards/TC-<three digits>-<slug>.md`; do not implement yet.
+- **Deliver**: a draft at `tracking/task-cards/TC-<three digits>-<slug>.md`; do not implement yet.
 - **Check**: ask `OWNER`/your mentor to confirm `status: Confirmed` before writing code.
 
 ### Day 24 Implementation: Red → Green
@@ -252,7 +252,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 26 Documentation and Close-out
 
-- **Do**: bump controlled documents; update [`development-status.md`](../development-status.md), [`development-log.md`](../development-log.md), `.ai/sessions/`; tick the DoD.
+- **Do**: bump controlled documents; update [`development-status.md`](../development-status.md), [`../../tracking/development-log.md`](../../tracking/development-log.md), `.ai/sessions/`; tick the DoD.
 - **Deliver**: the documentation diff and the handoff record.
 - **Check**: `git diff` contains only the whitelist; `doc_version.py --check` passes.
 
@@ -274,7 +274,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 29 Capstone Verification and Retrospective
 
-- **Do**: run the full verification matrix; write failures and corrections into the card's "deviations"; update [`development-status.md`](../development-status.md)/[`development-log.md`](../development-log.md)/the handoff.
+- **Do**: run the full verification matrix; write failures and corrections into the card's "deviations"; update [`development-status.md`](../development-status.md)/[`../../tracking/development-log.md`](../../tracking/development-log.md)/the handoff.
 - **Deliver**: a one-page verification report.
 - **Check**: anything "not run" states its reason; "should be fine" is not an answer.
 

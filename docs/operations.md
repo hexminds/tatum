@@ -1,10 +1,10 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.70
+version: 0.71
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-31
+last_reviewed: 2027-01-01
 category: quality
 source_of_truth: true
 ---
@@ -93,6 +93,8 @@ Tool versions and dependency requirements for each platform are listed in the co
 | iced-x86 | Needed only by `iced_check_8086`, 1.22.0; Homebrew Python is PEP-668 protected (§1.5) |
 | NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
 | Node.js | Optional, needed by `lexer_dfa_diff` and `web_demo_smoke`; relevant cases SKIP 77 when missing |
+
+**Architecture status**: CI uses `macos-latest` (Apple Silicon / arm64 runners). Delivered `tatum` / `tatum-link` artifacts are **x86_64**; during the transition the runner executes those x86_64 Mach-O artifacts under Rosetta 2. macOS **arm64** (AArch64 encoding, Mach-O arm64 object/relocations, native arm64 linking and CI) is in scope but pending sliced implementation — see [ADR-0303](adr/0303-macos-arm64-hosted-target-scope.md).
 
 **Setup steps**
 
@@ -332,7 +334,7 @@ The following are not project defects but can distort verification results. Exce
 
 PATH and Python-interpreter differences between AI tools/non-interactive shells and login terminals, and installation/SKIP handling of differential dependencies (NASM / iced-x86 / Node), are unified in §1.4/§1.5; this section records only **toolchain and environment noise** outside the project itself.
 
-Registered as BUG-001–BUG-003 in `.ai/bug-log.md`.
+Registered as BUG-001–BUG-003 in `tracking/bug-log.md`.
 
 ## 4. Running
 
@@ -385,7 +387,7 @@ There is currently **no CI release pipeline**. Release means "build on the targe
 
 1. Confirm `master` all-green (Debug + Release, full ctest).
 2. Confirm `git status` clean and generated artifacts consistent with `--check`.
-3. Record the release commit hash, build platform and compiler version in `development-log.md`.
+3. Record the release commit hash, build platform and compiler version in `../tracking/development-log.md`.
 4. Distribute `build/release/bin/tatum`, `build/release/bin/tatum-dbg`, `build/release/bin/tatum-link` and `build/release/bin/tatum-ar` — or the CPack archive produced by `cpack`.
 
 Installer commands (CMake `install()` + CPack, no third-party tooling):

@@ -1,10 +1,10 @@
 ---
 title: Notification and Interaction Protocol
 doc_id: PROC-NOTIFY
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -53,13 +53,13 @@ The following are tier C: no per-action confirmation, but they must be listed in
 - Reading files, running read-only checks, creating temporary build directories.
 - Running tests and gate scripts.
 - Writing temporary scripts and logs under `temp/`.
-- Updating [`development-status.md`](../development-status.md) / [`development-log.md`](../development-log.md) / `.ai/sessions/*` — these are the wrap-up actions required by [`AGENTS.md`](../../AGENTS.md) and are not out-of-scope changes.
+- Updating [`development-status.md`](../development-status.md) / [`../../tracking/development-log.md`](../../tracking/development-log.md) / `.ai/sessions/*` — these are the wrap-up actions required by [`AGENTS.md`](../../AGENTS.md) and are not out-of-scope changes.
 
 ## 6. Exception Handling
 
 | Situation | Action |
 | --- | --- |
-| A gate script itself errors (not a content problem) | First decide whether it is an environment problem or a script defect; log environment problems to [`.ai/bug-log.md`](../../.ai/bug-log.md) and work around them with `unset`; fix script defects as defects |
+| A gate script itself errors (not a content problem) | First decide whether it is an environment problem or a script defect; log environment problems to [`tracking/bug-log.md`](../../tracking/bug-log.md) and work around them with `unset`; fix script defects as defects |
 | Build environment unusable | Report the actual error text plus the workarounds already tried; never present "environment problem" as "tests passed" |
 | A larger design problem discovered | Raise it as tier A; do not fix it on the side in this batch (red line 9) |
 | A user instruction conflicts with a specification | Point out the two conflicting sources and ask the user to decide; never "unify them" on your own |

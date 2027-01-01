@@ -1,10 +1,10 @@
 ---
 title: Tatum 安全与隐私设计
 doc_id: SEC
-version: 0.16
+version: 0.19
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -133,7 +133,7 @@ Tatum 是**本地命令行工具**：读源文件与配置文件，产出二进�
 | --- | --- | --- |
 | 运行时依赖 | 无第三方库；C99 + 平台 API（`src/compat.h` 隔离） | 攻击面仅为自身代码与系统调用 |
 | 构建期 | CMake、MSVC / GCC / Clang | 使用发行版/官方安装包，不锁校验和 |
-| 测试期 | NASM 3.02、iced-x86 1.22.0、Node.js、Graphviz | **不得成为运行时依赖**（AGENTS §7.1）；版本记录在测试注释与 `development-log.md` |
+| 测试期 | NASM 3.02、iced-x86 1.22.0、Node.js、Graphviz | **不得成为运行时依赖**（AGENTS §7.1）；版本记录在测试注释与 `../../tracking/development-log.md` |
 | 生成物 | 指令/CPU 表头、DFA、测试文档 | 逐字节比对，防手改漂移（T-08） |
 
 ## 8. 安全测试清单

@@ -1,10 +1,10 @@
 ---
 title: Onboarding Guide
 doc_id: GUIDE-ONBOARDING
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2027-01-01
 category: guide
 source_of_truth: false
 ---
@@ -97,7 +97,7 @@ Detailed steps and examples are in
 8. Do not "tidily unify" conflicting documents on your own; stop and record it
    per `AGENTS.md` §10.
 9. Do not leave open issues in the conversation; write them into
-   `development-status.md`, `development-log.md` or `.ai/bug-log.md`.
+   `development-status.md`, `../tracking/development-log.md` or `tracking/bug-log.md`.
 10. Do not commit, push or perform destructive Git operations without
     authorization.
 

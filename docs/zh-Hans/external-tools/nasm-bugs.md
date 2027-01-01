@@ -10,9 +10,9 @@ source_of_truth: true
 
 # NASM 外部工具缺陷台账（NASM Bug Log）
 
-> 本文件只记录 NASM 等外部工具自身的缺陷（非本仓代码缺陷）。编号沿用 `.ai/bug-log.md` 的项目级 BUG-NNN 序列，保证历史引用不变；编号一经分配永不改号、永不复用。
+> 本文件只记录 NASM 等外部工具自身的缺陷（非本仓代码缺陷）。编号沿用 `tracking/bug-log.md` 的项目级 BUG-NNN 序列，保证历史引用不变；编号一经分配永不改号、永不复用。
 >
-> 条目格式与 `.ai/bug-log.md` 相同：现象 / 触发条件 / 根因 / 修复 / 验证 / 教训。本文件 append-only。
+> 条目格式与 `tracking/bug-log.md` 相同：现象 / 触发条件 / 根因 / 修复 / 验证 / 教训。本文件 append-only。
 
 ## BUG-015 NASM 3.02 的两个编码缺陷：`smsw` 漏发 `0x66`、描述符族 64 位形式丢 `REX.W`
 

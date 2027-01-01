@@ -8,7 +8,7 @@
 
 对拍基线是**核对手段，不是设计标准**（``docs/reference/sources.md``
 §1.2）：出现字节差时先用 iced-x86 按 16 位解码判责，再决定是修 tatum
-还是登记差异（见 ``.ai/bug-log.md`` BUG-015）。
+还是登记差异（见 ``tracking/bug-log.md`` BUG-015）。
 
 用法::
 

@@ -39,7 +39,7 @@ RULES: tuple[tuple[str, int, str, str | None], ...] = (
     ("docs/context-map.md", 32 * KB, "章节定位图（按需查，不整读）", None),
     ("AGENTS.md", 16 * KB, "AI 协作契约（每次会话注入）", None),
     (".ai/sessions/SESSION-*.md", 8 * KB, "单份会话交接", "2026-12-02"),
-    (".ai/task-cards/TC-*.md", 24 * KB, "单张任务卡", "2026-12-02"),
+    ("tracking/task-cards/TC-*.md", 24 * KB, "单张任务卡", "2026-12-02"),
 )
 
 SESSION_DATE_RE = re.compile(r"SESSION-(\d{4})(\d{2})(\d{2})-")

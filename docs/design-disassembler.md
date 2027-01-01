@@ -1,10 +1,10 @@
 ---
 title: Disassembler Design (P12)
 doc_id: DESIGN-DISASM
-version: 0.30
+version: 0.31
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: false
 ---
@@ -27,7 +27,7 @@ bytes --disasm--> text --assemble--> bytes'    requires bytes' == bytes
 
 - No symbolication. The disassembler looks only at bytes, does not read symbol tables or restore relocations — `jmp 0x107` rather than `jmp label`.
 - No control-flow analysis (does not distinguish code from data); `U` splits by length from the given address.
-- No support for 16-bit object files (unsupported by the project itself); operates only on flat binaries and interactive session images.
+- No support for 16-bit object files (unsupported by the project itself). Flat binaries and interactive session images remain the default input; automatic Mach-O / ELF / PE(COFF) container code-section detection is added as a separate opt-out path by [ADR-0304](./adr/0304-disasm-container-format-detection.md) (`TC-517`), with symbolication deferred.
 - No Intel/MASM dual syntax; emits only Tatum syntax.
 
 ## 2. Single data source and indexing

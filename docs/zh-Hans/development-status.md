@@ -1,19 +1,19 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.304
+version: 2.355
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
 
 # 当前开发状态
 
-> **快照日期：2026-12-17**。本文件是**当前状态快照**，只保留仍然有效的事实；每完成一个批次后整体重写。完整历史见 [`development-log.md`](./development-log.md)（append-only，**禁止整读**，用 `grep -n '^## '` 定位）；文档定位见 [`context-map.md`](./context-map.md)；文档地图仅由 [`index.md`](./index.md) 维护。
+> **快照日期：2026-12-17**。本文件是**当前状态快照**，只保留仍然有效的事实；每完成一个批次后整体重写。完整历史见 [`../../tracking/development-log.md`](./development-log.md)（append-only，**禁止整读**，用 `grep -n '^## '` 定位）；文档定位见 [`context-map.md`](./context-map.md)；文档地图仅由 [`index.md`](./index.md) 维护。
 >
-> **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看[`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`adr/README.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
+> **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看[`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `../../tracking/development-log.md`、`adr/README.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
 ## 当前阶段：P26-M1 已完成（`TC-382`）——裸机 ELF 内核链接（P25 已完成；P24 Windows 已完成，M7 暂缓）
 
@@ -139,7 +139,7 @@ AI 工具/非交互 shell 与登录终端的环境差异（PATH、Python 解释�
 - **文档地图**只在 [`index.md`](./index.md) §1 维护；
   **按需定位**用 [`context-map.md`](./context-map.md)（章节 → 行号区间 → 体量）。
 - 本文件每批完成后**整体重写**，只放当前有效事实；
-  完整编年追加到 `development-log.md`；单轮细节写 `.ai/sessions/`；
+  完整编年追加到 `../../tracking/development-log.md`；单轮细节写 `.ai/sessions/`；
   运行数字必须由命令实测后填写（`AGENTS.md` §6）。
 - 体积上限由 `tools/check_context_budget.py` 门禁：
   本文件 ≤ 20 KB、单份交接 ≤ 8 KB、单张任务卡 ≤ 24 KB。

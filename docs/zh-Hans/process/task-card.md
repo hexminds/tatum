@@ -1,16 +1,16 @@
 ---
 title: 任务卡模板与规则
 doc_id: PROCESS-TASK-CARD
-version: 1.0
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
 # 任务卡（Task Card）
 
-任务卡是一次实现任务的**授权边界**：允许改什么、依据什么、方案是什么、怎么算做完。它不是待办清单。命名 `TC-<三位序号>-<slug>.md`，存放于 `.ai/task-cards/`，永久保留。
+任务卡是一次实现任务的**授权边界**：允许改什么、依据什么、方案是什么、怎么算做完。它不是待办清单。命名 `TC-<三位序号>-<slug>.md`，存放于 `tracking/task-cards/`，永久保留。
 
 ## 1. 规则
 
@@ -92,7 +92,7 @@ related_inv: [INV-01]
 
 ## 需要同步的文档
 - [ ] `docs/development-status.md`（快照）
-- [ ] `docs/development-log.md`（编年条目）
+- [ ] `tracking/development-log.md`（编年条目）
 - [ ] <设计/规范章节、`traceability.md` 对应行、ADR 索引>
 
 ## 实际改动 / 偏离项（完成后填写）

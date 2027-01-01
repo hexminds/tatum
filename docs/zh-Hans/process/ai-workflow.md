@@ -1,10 +1,10 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.15
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -61,7 +61,7 @@ source_of_truth: true
   相关批次；语言行为见 [`docs/syntax-v0.1.md`](../syntax-v0.1.md)
   相关章；测试策略见
   [`docs/testing.md`](../testing.md) 相关小节。
-- **禁止整读**：[`docs/development-log.md`](../development-log.md)、
+- **禁止整读**：[`tracking/development-log.md`](../development-log.md)、
   [`docs/test-cases.md`](../test-cases.md)、`tests/test-cases.cmake`、
   `tools/insns.dat`、`src/lang_*_tables.h`、`docs/web/index.html`、
   Golden 文件、已归档计划，以及 `temp/`、`build/` 下的输出。用 `grep` 或检查脚本定位后按行号读取。
@@ -70,11 +70,11 @@ source_of_truth: true
 - **体积门禁**：`python tools/check_context_budget.py`（已在
   pre-commit 注册）限制 status ≤ 20 KB、单份交接 ≤ 8 KB、
   单张任务卡 ≤ 24 KB、`AGENTS.md` ≤ 16 KB。
-  超限说明该写进历史（`development-log.md`）而不是堆在快照里。
+  超限说明该写进历史（`../../../tracking/development-log.md`）而不是堆在快照里。
 
 ```sh
 grep -nE '^## |^### ' docs/plan/roadmap.md
-grep -nE '^## ' docs/development-log.md | tail -10
+grep -nE '^## ' tracking/development-log.md | tail -10
 python tools/check_context_budget.py
 ```
 
@@ -86,14 +86,14 @@ python tools/check_context_budget.py
    **超限时先把数字报告给用户，再决定是否继续**——不要默默开工，也不要自行删文档瘦身。
 1. **读当前状态**：[`development-status.md`](../development-status.md)——确认阶段、最近
    5 条、下一步建议与未完成事项；
-   更早的历史用 `grep` 定位 `development-log.md`，不整读。
+   更早的历史用 `grep` 定位 `../../../tracking/development-log.md`，不整读。
 2. **读计划范围**：[`plan/roadmap.md`](../plan/roadmap.md)
    的对应任务组 —— 确认纳入范围、依赖与验收标准；
    风险见 [`plan/risks.md`](../plan/risks.md)。
 3. **读技术依据（只读相关章节）**：编码/类型词/元组 →
    [`design-insn-tables.md`](../design-insn-tables.md)；
    语言行为 → [`syntax-v0.1.md`](../syntax-v0.1.md)；
-   独立计划 → `superpowers/plans/<plan>.md`；测试策略 → [`testing.md`](../testing.md)。
+   独立计划 → `plan/archive/<plan>.md`；测试策略 → [`testing.md`](../testing.md)。
 4. **检查工作区**：`git status` 应干净；
    有未提交改动先确认归属，不得覆盖；
    `git log --oneline -10` 确认上一批提交。
@@ -105,7 +105,7 @@ python tools/check_context_budget.py
 7. **开发**：按 [`AGENTS.md`](../../AGENTS.md) §2.2
    与 [`tdd-policy.md`](tdd-policy.md) 执行；
    指令数据必须经 NASM + iced-x86 双核对；新增配置必须同时更新默认值、合并逻辑、文档与测试。
-8. **收尾**：[`development-log.md`](../development-log.md) 追加本批记录，
+8. **收尾**：[`../../../tracking/development-log.md`](../development-log.md) 追加本批记录，
    整体重写 [`development-status.md`](../development-status.md)，
    同步设计/规范文档；跑 Debug 与 Release 全套测试（纯文档除外，
    见 [`../testing.md`](../testing.md) §1.1），
@@ -115,7 +115,7 @@ python tools/check_context_budget.py
 10. **报告**：按 [`definition-of-done.md`](definition-of-done.md) §7 输出；
     确认每个遗留问题已写入 status 的「未完成事项」表与 log 对应条目。
 
-已完成批次以 [`development-log.md`](../development-log.md)、
+已完成批次以 [`../../../tracking/development-log.md`](../development-log.md)、
 [`development-status.md`](../development-status.md)
 与 git 历史为准，不得重复实施或凭记忆判断其未完成。
 
@@ -168,10 +168,10 @@ grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 3. 生成物已重新生成（涉及时）。
 4. [`docs/development-status.md`](../development-status.md)
    的状态、下一步、未完成事项已更新。
-5. [`docs/development-log.md`](../development-log.md) 追加本批条目。
+5. [`tracking/development-log.md`](../development-log.md) 追加本批条目。
 6. 写 `.ai/sessions/` 交接记录（[`session-handoff.md`](session-handoff.md)）。
-7. 发现并修复的缺陷登记到 [`.ai/bug-log.md`](../../.ai/bug-log.md)；
-   NASM 等外部工具自身的缺陷登记到 [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md)。
+7. 发现并修复的缺陷登记到 [`tracking/bug-log.md`](../../tracking/bug-log.md)；
+   NASM 等外部工具自身的缺陷登记到 [`reference/nasm-bugs.md`](../reference/nasm-bugs.md)。
 8. 触及风险项的，更新 [`plan/risks.md`](../plan/risks.md)
    的状态（[`risks.md`](../plan/risks.md) §3）。
 9. 把本轮新增的可复用实操陷阱同步到

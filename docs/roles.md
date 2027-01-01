@@ -1,10 +1,10 @@
 ---
 title: Roles and Responsibilities
 doc_id: ROLES
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -43,7 +43,7 @@ source_of_truth: true
 | `ARCH` | `charter.md` → `high-level-design.md` → the low-level design documents → `adr/README.md` → `traceability.md` | Review one ADR or cross-module design and write down impact and objections |
 | `D` | `index.md` → this file → `guide-onboarding.md` → `charter.md`/`glossary.md`/`requirements.md` → `high-level-design.md` → the relevant low-level design docs → `process/ai-workflow.md` | Complete one L0 documentation fix, then one L1 data row or small batch per a card |
 | `T` | This file → `testing.md` → `test-cases.md` → `requirements.md` → `traceability.md` → `guide-add-instruction.md` (when relevant) | Run a dual-config baseline CTest, and add an assertion for one negative case |
-| `REV` | `AGENTS.md` §8 → `index.md` §1 → this file → `traceability.md` → `adr/README.md` → the matching batch in `development-log.md` | Review one documentation/code change and check red lines and the verification matrix item by item |
+| `REV` | `AGENTS.md` §8 → `index.md` §1 → this file → `traceability.md` → `adr/README.md` → the matching batch in `../tracking/development-log.md` | Review one documentation/code change and check red lines and the verification matrix item by item |
 | `SEC` | This file → `security-privacy.md` §2/§8 → `operations.md` → `testing.md` | Do one boundary review against threat model T-01–T-10 |
 | `DOC` | This file → `index.md` → `glossary.md` → `process/document-versioning.md` → `tests/check_docs.py` | Run one documentation gate round and fix one index or glossary gap |
 | `REL` | This file → `process/branching-strategy.md` → `process/document-versioning.md` → `operations.md` | Do one build/rollback drill per the release checklist |

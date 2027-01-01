@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 515 份：当前 344 份，归档 171 份。
+> 收录 516 份：当前 345 份，归档 171 份。
 
-### 2027-01（4 份）
+### 2027-01（5 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-01 | `SESSION-20270101-05` | Process remaining 6 cross-repo handoffs: tracking/ migration, docs alignment, arm64 scope, tech-sel… | [SESSION-20270101-05.md](SESSION-20270101-05.md) |
 | 2027-01-01 | `SESSION-20270101-04` | Process cross-repo handoffs: Actions v7 upgrade and SPDX header blank lines | [SESSION-20270101-04.md](SESSION-20270101-04.md) |
 | 2027-01-01 | `SESSION-20270101-03` | Fix BUG-089: MASM data directives drop relocations in object mode | [SESSION-20270101-03.md](SESSION-20270101-03.md) |
 | 2027-01-01 | `SESSION-20270101-02` | Adopt Apache-2.0 LICENSE, NOTICE, check_copyright.py, and SPDX headers | [SESSION-20270101-02.md](SESSION-20270101-02.md) |

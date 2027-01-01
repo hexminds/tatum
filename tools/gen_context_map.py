@@ -74,7 +74,7 @@ not a source of truth; content and line numbers follow each document.
   the largest document and is most often consulted batch by batch). For finer anchors use
   `grep -n '^### ' <doc>`.
 - **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
-  batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
+  batch; locate by date or card number with `grep -nE '^## ' tracking/development-log.md`.
 - **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line
   numbers may shift after documents change; when a heading is unchanged, relocate it with
   `grep -n '^## ' <doc>`.
@@ -113,7 +113,7 @@ TRAILER = """## 3. Frequently Used Locator Commands
 
 ```sh
 grep -nE '^## |^### ' docs/design-insn-tables.md
-grep -nE '^## ' docs/development-log.md | tail -20
+grep -nE '^## ' tracking/development-log.md | tail -20
 grep -n '^### ' .ai/sessions/INDEX.md
 grep -n 'avx512' tools/insns.dat | head
 ```

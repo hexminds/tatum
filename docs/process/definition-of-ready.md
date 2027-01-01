@@ -1,10 +1,10 @@
 ---
 title: Definition of Ready (DoR)
 doc_id: PROC-DOR
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -52,7 +52,7 @@ Condition 1 is the one most often skipped and the most expensive. "Make `vcvttpd
 
 ## 5. Relation to the Task Card
 
-The six conditions are exactly what the "Basis" and "Verification" fields of the [`task-card.md`](task-card.md) template require: if you cannot fill those two fields, DoR has not passed. Task cards are created under `.ai/task-cards/`, written before implementation, archived when complete, and never deleted.
+The six conditions are exactly what the "Basis" and "Verification" fields of the [`task-card.md`](task-card.md) template require: if you cannot fill those two fields, DoR has not passed. Task cards are created under `tracking/task-cards/`, written before implementation, archived when complete, and never deleted.
 
 ## 6. Exceptions
 

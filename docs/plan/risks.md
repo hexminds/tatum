@@ -1,10 +1,10 @@
 ---
 title: Risk Register
 doc_id: PLAN-RISKS
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 > This file is the sole source for risk registration and review rules. The roadmap and task-group arrangements are in [`roadmap.md`](./roadmap.md).
 >
-> Registration rules: a `RISK-NN` number is never reused once assigned; **a closed risk is never deleted** — its status changes to "closed" with the closing basis written down. Risks do not restate defects — defects that have occurred go into [`.ai/bug-log.md`](../../.ai/bug-log.md); only things that have not happened yet but might are recorded here.
+> Registration rules: a `RISK-NN` number is never reused once assigned; **a closed risk is never deleted** — its status changes to "closed" with the closing basis written down. Risks do not restate defects — defects that have occurred go into [`tracking/bug-log.md`](../../tracking/bug-log.md); only things that have not happened yet but might are recorded here.
 
 ## 1. Risk List
 
@@ -43,7 +43,7 @@ source_of_truth: true
 - **At the start of each batch**: read this table, confirm which risks the batch touches, and write them into the task card or handoff record.
 - **At the end of each phase**: judge each status (active / mitigated / closed), and a closure must state its basis.
 - **New risks**: take the current maximum + 1; the entry is effective once added, and requirement-style risks are never deleted.
-- **Division of labour with defects**: once a risk "has occurred" it moves to [`.ai/bug-log.md`](../../.ai/bug-log.md), this table's status changes to "closed", and it points at the `BUG-NNN`.
+- **Division of labour with defects**: once a risk "has occurred" it moves to [`tracking/bug-log.md`](../../tracking/bug-log.md), this table's status changes to "closed", and it points at the `BUG-NNN`.
 
 ## 4. Closed
 

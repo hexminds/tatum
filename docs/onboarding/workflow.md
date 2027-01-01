@@ -1,10 +1,10 @@
 ---
 title: Collaboration Workflow and External Contributions
 doc_id: ONBOARDING-WORKFLOW
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -113,7 +113,7 @@ Changing diagnostic text without an ADR is a level violation.
 
 ## 4. Task Cards: The Authorization Boundary
 
-A change in the yellow zone or above requires a `.ai/task-cards/TC-<three digits>-<slug>.md` with `status: Confirmed`. Minimal example:
+A change in the yellow zone or above requires a `tracking/task-cards/TC-<three digits>-<slug>.md` with `status: Confirmed`. Minimal example:
 
 ```markdown
 ---
@@ -216,8 +216,8 @@ The authoritative table is [`../testing.md`](../testing.md) §1.1.
 - [ ] the red→green record exists, with both the failing and the passing output;
 - [ ] generated artifacts have been regenerated and pass their `--check`;
 - [ ] controlled documents are bumped and `doc_version.py --check` passes;
-- [ ] `development-status.md`, `development-log.md` and the handoff record are updated;
-- [ ] defects are logged in `.ai/bug-log.md` (if any).
+- [ ] `development-status.md`, `../../tracking/development-log.md` and the handoff record are updated;
+- [ ] defects are logged in `tracking/bug-log.md` (if any).
 
 ### 8.2 Commit format
 

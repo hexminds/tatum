@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.70
+version: 0.71
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-31
+last_reviewed: 2027-01-01
 category: quality
 source_of_truth: true
 ---
@@ -326,7 +326,7 @@ cmake --build build-ubsan-report --target ubsan_probe
 
 AI 工具/非交互 shell 与登录终端的 PATH、Python 解释器差异，以及对拍依赖（NASM / iced-x86 / Node）的安装与 SKIP 处置，统一见 §1.4/§1.5；本节只记本项目自身之外的**工具链与环境噪声**。
 
-登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。
+登记见 `tracking/bug-log.md` 的 BUG-001～BUG-003。
 
 ## 4. 运行
 
@@ -379,7 +379,7 @@ build/release/bin/tatum-link -e start -o app.exe -l app.lib app.obj
 
 1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
 2. 确认 `git status` 干净，生成物与 `--check` 一致。
-3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
+3. 记录发布提交哈希与构建平台、编译器版本到 `../../tracking/development-log.md`。
 4. 分发 `build/release/bin/tatum`、`build/release/bin/tatum-dbg`、`build/release/bin/tatum-link` 与 `build/release/bin/tatum-ar`——或用 `cpack` 产出的归档。
 
 安装器命令（CMake `install()` + CPack，无第三方工具）：

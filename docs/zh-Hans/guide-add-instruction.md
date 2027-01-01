@@ -1,10 +1,10 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.30
+version: 0.33
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 category: guide
 source_of_truth: false
 ---
@@ -194,7 +194,7 @@ Debug 和 Release 都要跑；
 - [`docs/design-insn-tables.md`](design-insn-tables.md)
   §5 追加本批实施记录；
 - [`docs/development-status.md`](development-status.md) 整体重写；
-- [`docs/development-log.md`](development-log.md) 追加本批条目；
+- [`tracking/development-log.md`](development-log.md) 追加本批条目；
 - 新增 CTest 用例时：更新 `tests/test-cases.cmake`，
   重新生成 [`docs/test-cases.md`](test-cases.md)
   并运行 `python tests/gen_test_docs.py --check`；

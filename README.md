@@ -217,7 +217,7 @@ This repository is organized around "decisions before implementation":
 1. First read [`AGENTS.md`](AGENTS.md) (collaboration contract, priority, change
    classification) and `docs/development-status.md`, then the latest handoff in `.ai/sessions/`.
 2. Yellow-zone and above changes require an `Accepted` ADR and a
-   `status: Confirmed` task card (`.ai/task-cards/TC-<three-digits>-<slug>.md`);
+   `status: Confirmed` task card (`tracking/task-cards/TC-<three-digits>-<slug>.md`);
    the card must state the change points, stance, impact, rejected alternatives
    and verification approach.
 3. Correctness-related changes write failing tests first; run build, tests and all

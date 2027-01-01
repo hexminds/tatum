@@ -1,10 +1,10 @@
 ---
 title: Onboarding Index
 doc_id: ONBOARDING-INDEX
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-24
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -66,7 +66,7 @@ Read [`roles.md`](../roles.md) first to confirm your responsibilities and decisi
 | Test strategy and verification matrix | [`../testing.md`](../testing.md) §1.1 |
 | Build, release, environment pitfalls | [`../operations.md`](../operations.md) |
 
-**Do not** read `development-log.md`, `test-cases.md`, `tests/test-cases.cmake` or any generated artifact end to end; locate with `grep` and read by line.
+**Do not** read `../../tracking/development-log.md`, `test-cases.md`, `tests/test-cases.cmake` or any generated artifact end to end; locate with `grep` and read by line.
 
 ## 5. Shortest Loop (about 60 minutes)
 
@@ -90,7 +90,7 @@ Expected: the build exits 0; CTest is all green (cases needing NASM/iced-x86 rep
 1. **Classify first**: L0 documentation/test additions, L1 internal implementation or pure data rows, L2 language-visible behaviour / public contract / generated-artifact contract, L3 red lines and architectural invariants; when unsure, take the higher level.
 2. **Yellow zone and above needs a card first**: without a task card with `status: Confirmed`, do not write implementation code.
 3. **For a correctness change, write the failing test first**; pure documentation is verified by the documentation gates.
-4. **Finishing is not just saying so**: tick the DoD, bump controlled documents, update `development-status.md`, append to `development-log.md`, write the handoff record.
+4. **Finishing is not just saying so**: tick the DoD, bump controlled documents, update `development-status.md`, append to `../../tracking/development-log.md`, write the handoff record.
 
 Detailed steps and examples are in [`workflow.md`](./workflow.md).
 

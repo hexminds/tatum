@@ -1,10 +1,10 @@
 ---
 title: 汇编器三趟结构与松弛复用
 doc_id: DESIGN-ASM-PASSES
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -89,4 +89,4 @@ IR ──▶ relax ────┤  每轮 = 一次完整的第一趟 + 分支�
 ## 6. 依据与关联
 
 - ADR-0036（末轮复用）、ADR-0028（清单与交叉引用）、ADR-0023（分支形式与 `0x67`）、ADR-0009（远指针与 `org`）。
-- 实测与验证记录见 [`development-log.md`](./development-log.md) 的 TC-037 条目；分析依据见 [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) §3.2。
+- 实测与验证记录见 [`../../tracking/development-log.md`](./development-log.md) 的 TC-037 条目；分析依据见 [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) §3.2。

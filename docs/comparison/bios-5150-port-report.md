@@ -1,10 +1,10 @@
 ---
 title: "IBM 5150 BIOS Port Report: Semantic Equivalence Verification of the 8KB ROM"
 doc_id: REPORT-BIOS-5150
-version: 0.10
+version: 0.11
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: false
 
 > This file is a **verification report**, not an authoritative source of any behavioral fact. Encoding rules are governed by [`../syntax-v0.1.md`](../syntax-v0.1.md) and [`../design-insn-tables.md`](../design-insn-tables.md); runtime numbers take [`../development-status.md`](../development-status.md) as the single source. The numbers here are **a one-off measurement of this material** (the scripts and input material are not checked in); reproduction steps are in §9, and they are not the same convention as status's regression numbers — do not let one overwrite the other.
 >
-> The three defects involved are recorded in [`../../.ai/bug-log.md`](../../.ai/bug-log.md) (BUG-016 fixed, BUG-017 fixed, BUG-018 fixed). The operating manual is in [`../../tools/bios-port/README.md`](../../tools/bios-port/README.md).
+> The three defects involved are recorded in [`../../tracking/bug-log.md`](../../tracking/bug-log.md) (BUG-016 fixed, BUG-017 fixed, BUG-018 fixed). The operating manual is in [`../../tools/bios-port/README.md`](../../tools/bios-port/README.md).
 
 ## 1. Conclusion
 

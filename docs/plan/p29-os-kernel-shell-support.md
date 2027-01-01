@@ -1,10 +1,10 @@
 ---
 title: "Phase P29 Development Plan: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination"
 doc_id: PLAN-P29
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 category: plan
 source_of_truth: true
 ---
@@ -162,7 +162,7 @@ Any AI session picking up the next uncompleted P29 batch must follow these exact
 1. **Boot sequence** (`AGENTS.md` §2): run `python tools/check_context_budget.py --boot`; read
    `docs/development-status.md` + the latest `.ai/sessions/SESSION-*.md` + this plan.
 2. **Pre-code authorization**:
-   - **P29-M1–M3 (L0/L1)**: an English task card (`.ai/task-cards/TC-xxxx-p29-*.md`, `status: Draft` →
+   - **P29-M1–M3 (L0/L1)**: an English task card (`tracking/task-cards/TC-xxxx-p29-*.md`, `status: Draft` →
      confirm → `Confirmed`) is sufficient.
    - A new toolchain feature opened by a `matum` request is **L2**: an English ADR
      (`status: Proposed` → confirm → `Accepted`) and a matching `Confirmed` task card are required
@@ -171,7 +171,7 @@ Any AI session picking up the next uncompleted P29 batch must follow these exact
    implement within the task card whitelist; format with `python tools/format.py`; run the gates for
    the change type (for M2, the full Debug & Release `ctest`).
 4. **Doc sync & commit**: update `docs/plan/roadmap.md`, `docs/development-status.md`, and
-   `docs/development-log.md`; bump modified controlled doc versions once
+   `tracking/development-log.md`; bump modified controlled doc versions once
    (`python tests/doc_version.py --bump ...`); run `python tools/gen_ai_index.py`; write
    `.ai/sessions/SESSION-*.md`; verify all pre-commit gates. **No commit without explicit
    authorization** (`AGENTS.md` §9).

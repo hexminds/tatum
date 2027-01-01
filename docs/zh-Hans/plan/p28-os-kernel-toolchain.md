@@ -1,10 +1,10 @@
 ---
 title: "阶段 P28 开发计划：OS 内核与用户态 Shell 工具链启用"
 doc_id: PLAN-P28
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 category: plan
 source_of_truth: true
 ---
@@ -183,7 +183,7 @@ flowchart LR
    - 运行 `python tools/check_context_budget.py --boot`。
    - 读 `docs/development-status.md` + 最新 `.ai/sessions/SESSION-*.md` + 本计划。
 2. **代码前授权**：
-   - **P28-M1（L1）**：创建英文任务卡 `.ai/task-cards/TC-390-p28-m1-*.md`（`status: Draft` → 确认 → `Confirmed`）。
+   - **P28-M1（L1）**：创建英文任务卡 `tracking/task-cards/TC-390-p28-m1-*.md`（`status: Draft` → 确认 → `Confirmed`）。
    - **P28-M2..M5（L2）**：写 C 代码前创建英文 ADR `docs/adr/0245-*.md`（`status: Proposed` → 确认 → `Accepted`）与匹配的任务卡（`Confirmed`）。
 3. **TDD 与验证矩阵**（`AGENTS.md` §2.2）：
    - 先写失败测试（记录红相）。
@@ -192,7 +192,7 @@ flowchart LR
      `python tests/gen_test_docs.py --check`，以及完整 **Debug & Release**
      `ctest --test-dir build -C <Config> -E "^web_demo_smoke$" --output-on-failure`。
 4. **文档同步与提交**：
-   - 更新 `docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、
+   - 更新 `docs/plan/roadmap.md`、`docs/development-status.md`、`tracking/development-log.md`、
      `docs/design-linker.md`（对 M2–M5）与 `docs/adr/README.md`（对 L2）。
    - 受控文档版本只增一次（`python tests/doc_version.py --bump ...`），运行
      `python tools/gen_ai_index.py`，写 `.ai/sessions/SESSION-*.md`，提交前验证所有门禁。

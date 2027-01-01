@@ -1,10 +1,10 @@
 ---
 title: IBM 5150 BIOS 移植报告：8KB ROM 的语义等价验证
 doc_id: REPORT-BIOS-5150
-version: 0.10
+version: 0.11
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: false
 
 > 本文件是一份**验证报告**，不是任何行为事实的权威来源。编码规则以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md) 为准；运行数字以 [`../development-status.md`](../development-status.md) 为唯一出处。本文的数字是**本份材料的一次性实测**（脚本与输入材料不入库），复现步骤见 §9，与 status 的回归数字不是同一套口径，不要互相覆盖。
 >
-> 涉及的三条缺陷记录在 [`../../.ai/bug-log.md`](../../.ai/bug-log.md)（BUG-016 已修、BUG-017 已修、BUG-018 已修）。操作手册见 [`../../tools/bios-port/README.md`](../../tools/bios-port/README.md)。
+> 涉及的三条缺陷记录在 [`../../tracking/bug-log.md`](../../tracking/bug-log.md)（BUG-016 已修、BUG-017 已修、BUG-018 已修）。操作手册见 [`../../tools/bios-port/README.md`](../../tools/bios-port/README.md)。
 
 ## 1. 结论
 

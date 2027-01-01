@@ -1,10 +1,10 @@
 ---
 title: 会话交接协议
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.10
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -14,7 +14,7 @@ source_of_truth: true
 
 AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没有交接记录，下一轮只剩代码可读，于是被否决的方案会被重新提出、临时决定被当成架构约束、已完成与未完成被混淆。
 
-本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与[`docs/development-status.md`](../development-status.md)（快照）承担了部分职责，但两者都不记录**单轮会话内的临时决定与偏离项**。交接记录补这一层。
+本项目此前用 [`tracking/development-log.md`](../development-log.md)（批级编年）与[`docs/development-status.md`](../development-status.md)（快照）承担了部分职责，但两者都不记录**单轮会话内的临时决定与偏离项**。交接记录补这一层。
 
 ## 2. 与既有文档的分工
 
@@ -22,10 +22,10 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 | --- | --- | --- | --- |
 | `.ai/sessions/SESSION-*.md` | 这一轮做了什么、为什么、哪里偏离了 | 每轮会话 | 新增，append-only |
 | [`docs/development-status.md`](../development-status.md) | 现在在哪儿、下一步做什么 | 每批 | 整体重写 |
-| [`docs/development-log.md`](../development-log.md) | 整个项目怎么走到今天的 | 每批 | 追加 |
-| [`.ai/bug-log.md`](../../.ai/bug-log.md) | 缺陷的现象/根因/修复/教训（本仓代码） | 每个 Bug | 追加 |
+| [`tracking/development-log.md`](../development-log.md) | 整个项目怎么走到今天的 | 每批 | 追加 |
+| [`tracking/bug-log.md`](../../tracking/bug-log.md) | 缺陷的现象/根因/修复/教训（本仓代码） | 每个 Bug | 追加 |
 | [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) | 其它 AI 接手要用的实操陷阱索引（症状 → 判据 → 权威出处，**非事实源**） | 每轮增量 | 交接时同步 |
-| [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) | NASM 等外部工具缺陷 | 每个外部工具 Bug | 追加 |
+| [`reference/nasm-bugs.md`](../reference/nasm-bugs.md) | NASM 等外部工具缺陷 | 每个外部工具 Bug | 追加 |
 
 同一事实只写一处：交接记录写「本轮」的细节，log 只引用交接记录编号，不重复叙述。
 
@@ -87,7 +87,7 @@ status: Complete | Partial | Blocked
 - <问题、需要谁决策、下一步建议>
 
 ## Bug 记录
-- <只写 BUG-NNN + 一句话；细节在 .ai/bug-log.md。无则写「无」>
+- <只写 BUG-NNN + 一句话；细节在 tracking/bug-log.md。无则写「无」>
 
 ## 测试证据
 - 命令：<实际执行的命令>
@@ -135,4 +135,4 @@ status: Complete | Partial | Blocked
   归档也不改变其可被引用性（`tools/check_docs.py` 递归校验 SESSION 引用）。
 - **单份体积**：≤ 8 KB（`tools/check_context_budget.py` 门禁，
   2026-12-02 起生效）。
-  超出说明该把细节写进 `development-log.md`，交接只留结论与指针。
+  超出说明该把细节写进 `../../../tracking/development-log.md`，交接只留结论与指针。

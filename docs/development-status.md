@@ -1,19 +1,19 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.354
+version: 2.355
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-29 (P30 milestone)**. This file is a **milestone-level snapshot** and keeps only facts that are still valid; it is rewritten in full at milestone transitions. Daily closeout lives in the auto-generated `.ai/STATUS.md`; full history is in [`development-log.md`](./development-log.md) (append-only, **never read whole**; locate with `grep -n '^## '`) and per-card records in `.ai/task-cards/` / `.ai/sessions/`. For on-demand navigation see [`context-map.md`](./context-map.md); the document map is maintained only by [`index.md`](./index.md).
+> **Snapshot date: 2026-12-29 (P30 milestone)**. This file is a **milestone-level snapshot** and keeps only facts that are still valid; it is rewritten in full at milestone transitions. Daily closeout lives in the auto-generated `.ai/STATUS.md`; full history is in [`../tracking/development-log.md`](../tracking/development-log.md) (append-only, **never read whole**; locate with `grep -n '^## '`) and per-card records in `tracking/task-cards/` / `.ai/sessions/`. For on-demand navigation see [`context-map.md`](./context-map.md); the document map is maintained only by [`index.md`](./index.md).
 >
-> **Session-start reading (P0)**: run `python tools/check_context_budget.py --boot` (ceiling 20,000 tokens) → read `.ai/STATUS.md` (auto board) → latest record under `.ai/sessions/` ([`INDEX.md`](../.ai/sessions/INDEX.md)) → read this file only on demand for the milestone snapshot. Never read whole: `development-log.md`, `adr/README.md`, `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, or any generated artifact.
+> **Session-start reading (P0)**: run `python tools/check_context_budget.py --boot` (ceiling 20,000 tokens) → read `.ai/STATUS.md` (auto board) → latest record under `.ai/sessions/` ([`INDEX.md`](../.ai/sessions/INDEX.md)) → read this file only on demand for the milestone snapshot. Never read whole: `../tracking/development-log.md`, `adr/README.md`, `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, or any generated artifact.
 
 ## Current Phase: P30 complete (Batches 1A–3D) — toolchain maturity & NASM/MASM gap closure
 
@@ -42,7 +42,7 @@ source_of_truth: true
 | 2026-12-28 | TC-459 / TC-460 | P30 Batch 1C: 3-OS CI matrix and sanitizer job repaired (Windows UTF-8 stdout, NASM 3.02 in CI, `TATUM_STATIC_LINK`); the three memory-safety defects surfaced (`BUG-070`/`BUG-071`/`BUG-072`) fixed; remote Ubuntu ASan tree 329/329. |
 | 2026-12-28 | TC-470 / TC-471 | Python ≥ 3.10 startup gate enforced in all tool entry points and minimum-version docs synced (align with matum). |
 
-*(Earlier batches `TC-415`–`TC-454` are archived in [`development-log.md`](./development-log.md) and `.ai/task-cards/INDEX.md`.)*
+*(Earlier batches `TC-415`–`TC-454` are archived in [`../tracking/development-log.md`](../tracking/development-log.md) and `tracking/task-cards/INDEX.md`.)*
 
 ## Status Highlights (basis for planning)
 
@@ -70,7 +70,7 @@ source_of_truth: true
 | Optional listing (`-l`) enhancements | Expansion chains, `%rep` rounds, `nobits` length display landed (ADR-0063/0064/0106) | `syntax-v0.1.md` §9.6 |
 | E2/E3 migration (if restarted) | Requires dropping "diagnostics unchanged" premise and updating 6 assertions | `design-insn-tables.md` §5 |
 | Merging GPR/mem on EVEX `vmovq` | No length difference (fixed 4-byte EVEX), only W bit differs | ADR-0042 D4 declines |
-| Memory safety | Local ASan / UBSan / libFuzzer + custom mutator (`TC-148`/`TC-149`) green. **Gaps**: fuzz+ASan cannot share one tree on local Windows LLVM; no Windows LSan; no input-size ceiling (T-02). CI sanitizer job (`ADR-0268`) builds/runs weekly and on demand; the three defects it surfaced (`BUG-070`/`BUG-071`/`BUG-072`) are fixed in `TC-460` | `security-privacy.md` §2; ADR-0055/0105; `.ai/bug-log.md` |
+| Memory safety | Local ASan / UBSan / libFuzzer + custom mutator (`TC-148`/`TC-149`) green. **Gaps**: fuzz+ASan cannot share one tree on local Windows LLVM; no Windows LSan; no input-size ceiling (T-02). CI sanitizer job (`ADR-0268`) builds/runs weekly and on demand; the three defects it surfaced (`BUG-070`/`BUG-071`/`BUG-072`) are fixed in `TC-460` | `security-privacy.md` §2; ADR-0055/0105; `tracking/bug-log.md` |
 | No hard ceiling on file size / line length | Stress baselines measured, no hard ceiling (adding one is red-zone CLI contract change) | `security-privacy.md` §2.1 |
 | `tatum-dbg` terminal coverage | Windows Terminal, legacy conhost, and Linux real-terminal checklists 1–13 verified; `auto` fallback / `DB010` / `CL024` real-terminal branches have no test env | `operations.md` §3; ADR-0108/0109 |
 | Unsupported NASM-dialect items | Recorded per ADR-0074 §4.2: narrow-field `wrt` (`AS256`), 64-bit `[es:…]` (`AS056`), 10 audit candidates | ADR-0074 §4.2 |
@@ -114,5 +114,5 @@ See [`operations.md`](./operations.md) and [`process/dev-test-playbook.md`](./pr
 ## Document Map and Maintenance Rules
 
 - **Document map**: [`index.md`](./index.md) §1; **on-demand section map**: [`context-map.md`](./context-map.md).
-- Daily tasks do not hand-edit this file or `development-log.md`; they regenerate `.ai/STATUS.md` and the `.ai` indexes via `python tools/gen_ai_index.py`. This file is rewritten in full at milestone transitions with command-measured numbers (`AGENTS.md` §6); per-round details go to `.ai/sessions/`.
+- Daily tasks do not hand-edit this file or `../tracking/development-log.md`; they regenerate `.ai/STATUS.md` and the `.ai` indexes via `python tools/gen_ai_index.py`. This file is rewritten in full at milestone transitions with command-measured numbers (`AGENTS.md` §6); per-round details go to `.ai/sessions/`.
 - Budgets gated by `tools/check_context_budget.py`: `AGENTS.md` ≤ 16 KB, this file ≤ 24 KB, `.ai/STATUS.md` ≤ 6 KB, handoff ≤ 8 KB, task card ≤ 24 KB, boot ≤ 20,000 tokens.

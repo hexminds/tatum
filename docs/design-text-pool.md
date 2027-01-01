@@ -1,10 +1,10 @@
 ---
 title: Text Interning Pool and Token Text Ownership
 doc_id: DESIGN-TEXT-POOL
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -112,4 +112,4 @@ This contract changes only the ownership of **text**, not "who parses operands, 
 ## 5. Basis
 
 - Analysis basis: [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) §4.1.
-- Decision record: ADR-0037; measurements in the TC-038 entry of [`development-log.md`](./development-log.md).
+- Decision record: ADR-0037; measurements in the TC-038 entry of [`../tracking/development-log.md`](../tracking/development-log.md).

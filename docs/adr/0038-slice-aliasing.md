@@ -1,10 +1,10 @@
 ---
 title: "Token arrays become slice aliases (AST aliases the lexer vector, IR aliases the AST)"
 adr_id: ADR-0038
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -76,7 +76,7 @@ Module-level RAW statements (D1) and non-rewritten IR statements (D3) are false 
 ## 4. Consequences
 
 - **Zero output change**: slices and copies have identical token content, order, and `line`/`col`; not a single golden or existing assertion changes.
-- Memory (measured, 200,000-line Release): parse 102 → **60 MB**, execute 123 → **67 MB**, peak 130 → **74.3 MB** (`--emit-asm` 128 → 71.0 MB). The staged curve is in the TC-039 entry of [`development-log.md`](../development-log.md).
+- Memory (measured, 200,000-line Release): parse 102 → **60 MB**, execute 123 → **67 MB**, peak 130 → **74.3 MB** (`--emit-asm` 128 → 71.0 MB). The staged curve is in the TC-039 entry of [`development-log.md`](../../tracking/development-log.md).
 - Code: `parse_raw` changes from "copy per token" to "record two indexes"; `exec_raw` gains a `changed` fast path; the free paths gain two `owned` checks.
 - The risk is concentrated in **lifetime**: an alias pointer that outlives `LangModule` is dangling. D5 is a hard constraint; unit tests and `lang_run_stream`'s free order are the only line of defense.
 - Speed: parsing and execution each drop one per-token copy + one `malloc` per statement, expected to improve in the same direction.

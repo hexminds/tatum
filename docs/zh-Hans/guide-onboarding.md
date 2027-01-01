@@ -1,14 +1,13 @@
 ---
 title: 新人上手
 doc_id: GUIDE-ONBOARDING
-version: 0.9
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 category: guide
 source_of_truth: false
 ---
-
 # 新人上手
 
 > 这是入门材料的入口页；详细内容已归纳到[`onboarding/`](./onboarding/README.md)。本页只回答「先读哪、怎么走」，不复制环境、流程与逐日计划。
@@ -97,7 +96,7 @@ python tests/doc_version.py --check
 8. 不在发现文档冲突时自行「顺手统一」；
    按 `AGENTS.md` §10 停手记录。
 9. 不把遗留问题留在对话里；写进 `development-status.md`、
-   `development-log.md` 或 `.ai/bug-log.md`。
+   `../../tracking/development-log.md` 或 `tracking/bug-log.md`。
 10. 不未经授权提交、
     推送或执行破坏性 Git 操作。
 

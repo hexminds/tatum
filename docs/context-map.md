@@ -1,10 +1,10 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: false
 ---
@@ -19,13 +19,13 @@ not a source of truth; content and line numbers follow each document.
   (≤ 24 KB) is a milestone snapshot, read on demand rather than every session.
 - **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s
   `offset`/`limit`, never more than 150 lines at a time.
-- **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`,
+- **Never read whole**: `../tracking/development-log.md`, `test-cases.md`, `tests/test-cases.cmake`,
   `tools/insns.dat`, `src/lang_*tables.h`, Golden files, and any generated artifact.
 - **Granularity**: level-two headings by default; `design-insn-tables.md` goes to level three (it is
   the largest document and is most often consulted batch by batch). For finer anchors use
   `grep -n '^### ' <doc>`.
-- **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
-  batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
+- **`../tracking/development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
+  batch; locate by date or card number with `grep -nE '^## ' tracking/development-log.md`.
 - **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line
   numbers may shift after documents change; when a heading is unchanged, relocate it with
   `grep -n '^## ' <doc>`.
@@ -452,7 +452,7 @@ To look up by change type see §1; to locate by section see §2.
 
 ```sh
 grep -nE '^## |^### ' docs/design-insn-tables.md
-grep -nE '^## ' docs/development-log.md | tail -20
+grep -nE '^## ' tracking/development-log.md | tail -20
 grep -n '^### ' .ai/sessions/INDEX.md
 grep -n 'avx512' tools/insns.dat | head
 ```

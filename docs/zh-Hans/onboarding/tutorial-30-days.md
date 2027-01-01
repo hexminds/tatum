@@ -1,10 +1,10 @@
 ---
 title: 30 天入门到独立贡献
 doc_id: ONBOARDING-30D
-version: 0.5
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -227,7 +227,7 @@ source_of_truth: false
 
 - **读**：[`task-card.md`](../process/task-card.md)；[`workflow.md`](workflow.md) §4。
 - **做**：选一个低风险 L1（补一条已核对的数据行、补一个 Golden 说明、改一个工具脚本的内部路径），写完整卡：目标、依据、级别、设计五要素、白名单、验证方式。
-- **交付**：`.ai/task-cards/TC-<三位>-<slug>.md` 草稿；先不要实现。
+- **交付**：`tracking/task-cards/TC-<三位>-<slug>.md` 草稿；先不要实现。
 - **检查**：请 `OWNER`/导师确认 `status: Confirmed` 后再写代码。
 
 ### Day 24 实现：红 → 绿
@@ -252,7 +252,7 @@ source_of_truth: false
 
 ### Day 26 文档与收尾
 
-- **做**：升版受控文档；更新 [`development-status.md`](../development-status.md)、[`development-log.md`](../development-log.md)、`.ai/sessions/`；勾 DoD。
+- **做**：升版受控文档；更新 [`development-status.md`](../development-status.md)、[`../../../tracking/development-log.md`](../development-log.md)、`.ai/sessions/`；勾 DoD。
 - **交付**：文档 diff 与交接记录。
 - **检查**：`git diff` 只含白名单；`doc_version.py --check` 通过。
 
@@ -274,7 +274,7 @@ source_of_truth: false
 
 ### Day 29 Capstone 验证与复盘
 
-- **做**：跑完整验证矩阵；把失败与修正写进卡的「偏离项」；更新 [`development-status.md`](../development-status.md)/[`development-log.md`](../development-log.md)/交接。
+- **做**：跑完整验证矩阵；把失败与修正写进卡的「偏离项」；更新 [`development-status.md`](../development-status.md)/[`../../../tracking/development-log.md`](../development-log.md)/交接。
 - **交付**：一页验证报告。
 - **检查**：任何“未跑”的项都写明原因，不用“应该没问题”代替。
 

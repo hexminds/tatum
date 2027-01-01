@@ -1,10 +1,10 @@
 ---
 title: Requirements and Acceptance Criteria
 doc_id: REQ
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -186,11 +186,11 @@ Numbers are never reused; when a requirement is withdrawn it is marked `Deprecat
 
 | ID | Requirement | Acceptance |
 | --- | --- | --- |
-| NFR-01 | Cross-platform: builds and passes full ctest on Windows / Linux / macOS | Build + ctest on each platform |
+| NFR-01 | Cross-platform: builds and passes full ctest on Windows / Linux / macOS (x86_64 delivered; macOS arm64 in scope, pending sliced implementation per [ADR-0303](adr/0303-macos-arm64-hosted-target-scope.md)) | Build + ctest on each delivered platform |
 | NFR-02 | Zero third-party runtime dependencies: artifacts link only the C standard library | Dependency-list review (`technology-selection.md` §4) |
 | NFR-03 | Zero new build warnings (MSVC `/W4`, GCC `-Wall -Wextra -Wpedantic`) | `grep -ci warning` on the build log = 0 |
 | NFR-04 | Generated-artifact idempotence: `git status` clean after regeneration | Each `--check` script |
-| NFR-05 | Test expectations come from independent sources (SDM / NASM / iced-x86), never self-certified by the implementation under test | Case comments and `development-log.md` records |
+| NFR-05 | Test expectations come from independent sources (SDM / NASM / iced-x86), never self-certified by the implementation under test | Case comments and `../tracking/development-log.md` records |
 | NFR-06 | Diagnostics are locatable: every error carries a source location, ordinary errors do not stop subsequent checks | `golden_fail_location` and similar cases |
 | NFR-07 | Performance conclusions are reproducible: judged only by the end-to-end methodology of `tools/bench/bench_assemble.py`, **no CI timing threshold** (shared machines necessarily jitter), changes also require byte-identical artifacts | Manual cross-check of the baseline script + `adr/0029` §4 record |
 | NFR-08 | Disassembly-throughput conclusions are reproducible: judged only by `tools/bench/bench_disasm.py`'s four tiers (`roundtrip`/`known-repeat`/`random`/`prefix-dense`) and the `--shapes` single-shape methodology — Release binary, median per class, **no CI timing threshold**; report three quantities together (**MB/s, lines/sec, cycles/line**) (`MB/s` is polluted by "bytes/line", looking only at it misidentifies the bottleneck); any related change requires **byte-identical disassembly text** | Manual cross-check of the baseline script + `adr/0066` §2 record + `golden_disasm_*` byte-by-byte comparison |

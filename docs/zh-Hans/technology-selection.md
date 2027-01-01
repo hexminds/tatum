@@ -1,10 +1,10 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -35,7 +35,7 @@ source_of_truth: true
 
 | 工具 | 用途 | 约束 |
 | --- | --- | --- |
-| **NASM** | 生成对照字节码，验证编码正确性 | 版本记录在测试注释或 [`development-log.md`](development-log.md) |
+| **NASM** | 生成对照字节码，验证编码正确性 | 版本记录在测试注释或 [`../../tracking/development-log.md`](development-log.md) |
 | **iced-x86** | 独立解码器，验证编码可解释 | 与 NASM 冲突时以 Intel SDM 为准并记录差异 |
 
 这两个工具**只用于验证**，不参与构建；缺失时相关测试应明确报错或跳过，不得静默通过。

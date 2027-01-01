@@ -1,10 +1,10 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -190,7 +190,7 @@ source_of_truth: true
 | NFR-02 | 零第三方运行时依赖：产物只链接 C 标准库 | 依赖清单审查（`technology-selection.md` §4） |
 | NFR-03 | 构建零新增告警（MSVC `/W4`、GCC `-Wall -Wextra -Wpedantic`） | 构建日志 `grep -ci warning` = 0 |
 | NFR-04 | 生成物幂等：重新生成后 `git status` 无差异 | 各 `--check` 脚本 |
-| NFR-05 | 测试期望值来自独立来源（SDM / NASM / iced-x86），不以被测实现自证 | 用例注释与 `development-log.md` 记录 |
+| NFR-05 | 测试期望值来自独立来源（SDM / NASM / iced-x86），不以被测实现自证 | 用例注释与 `../../tracking/development-log.md` 记录 |
 | NFR-06 | 诊断可定位：每条错误带源位置，普通错误不中断后续检查 | `golden_fail_location` 等用例 |
 | NFR-07 | 性能结论可复现：只按 `tools/bench/bench_assemble.py` 的端到端口径判定，**不设 CI 计时门槛**（共享机器上必然抖动），改动同时要求产物逐字节不变 | 基线脚本人工核对 + `adr/0029` §4 记录 |
 | NFR-08 | 反汇编吞吐结论可复现：只按 `tools/bench/bench_disasm.py` 的四档（`roundtrip`/`known-repeat`/`random`/`prefix-dense`）与 `--shapes` 单形态口径判定——Release 二进制、每类取中位、**不设 CI 计时门槛**；同时报告 **MB/s、行/秒、周期/行**三个量（`MB/s` 会被「字节/行」污染，单看它会误判瓶颈）；任何相关改动要求**反汇编文本逐字节不变** | 基线脚本人工核对 + `adr/0066` §2 记录 + `golden_disasm_*` 逐字节比对 |

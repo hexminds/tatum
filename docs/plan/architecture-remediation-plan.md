@@ -1,10 +1,10 @@
 ---
 title: Architecture Review and Remediation Plan
 doc_id: PLAN-ARCH-REMEDIATION
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-25
+last_reviewed: 2027-01-01
 category: plan
 source_of_truth: false
 ---
@@ -228,13 +228,13 @@ Deferred explicitly; see §7.
 
 | Batch | Card | Findings | Level | Scope |
 | --- | --- | --- | --- | --- |
-| A | [TC-417](../../.ai/task-cards/TC-417-align-docs-and-gates.md) | F-06, F-09, F-10 | L1 | Documentation wording, one new check script, derived-index repair — **Done** |
-| B | [TC-418](../../.ai/task-cards/TC-418-unify-exec-interpreter.md) | F-01 | L1 | `src/exec.c` interpreter unification — **Done** |
-| C | [TC-419](../../.ai/task-cards/TC-419-extract-lang-vocab-module.md) | F-02 | L1 | New `src/lang_vocab` leaf module — **Done** |
-| D | [TC-420](../../.ai/task-cards/TC-420-decouple-tatum-nm-from-link.md) | F-04 | L1 | `link_elf.c` split; `tatum-nm` link set — **Done** |
-| E | [TC-421](../../.ai/task-cards/TC-421-share-object-format-codec.md) | F-03 | L1 | Shared format read/write layers — **Done** |
-| F | [TC-422](../../.ai/task-cards/TC-422-split-hotspot-functions.md) | F-05 | L1 | Six function splits — **Done** |
-| G | [TC-423](../../.ai/task-cards/TC-423-split-build-and-test-layout.md) | F-07, F-08 | L1 | Build library split, test file split — **Done** |
+| A | [TC-417](../../tracking/task-cards/TC-417-align-docs-and-gates.md) | F-06, F-09, F-10 | L1 | Documentation wording, one new check script, derived-index repair — **Done** |
+| B | [TC-418](../../tracking/task-cards/TC-418-unify-exec-interpreter.md) | F-01 | L1 | `src/exec.c` interpreter unification — **Done** |
+| C | [TC-419](../../tracking/task-cards/TC-419-extract-lang-vocab-module.md) | F-02 | L1 | New `src/lang_vocab` leaf module — **Done** |
+| D | [TC-420](../../tracking/task-cards/TC-420-decouple-tatum-nm-from-link.md) | F-04 | L1 | `link_elf.c` split; `tatum-nm` link set — **Done** |
+| E | [TC-421](../../tracking/task-cards/TC-421-share-object-format-codec.md) | F-03 | L1 | Shared format read/write layers — **Done** |
+| F | [TC-422](../../tracking/task-cards/TC-422-split-hotspot-functions.md) | F-05 | L1 | Six function splits — **Done** |
+| G | [TC-423](../../tracking/task-cards/TC-423-split-build-and-test-layout.md) | F-07, F-08 | L1 | Build library split, test file split — **Done** |
 
 All seven cards are internal refactors: no CLI contract, no diagnostic text, no generated artifact and
 no emitted byte may change (INV-07, INV-02, INV-08).

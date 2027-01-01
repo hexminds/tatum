@@ -214,7 +214,7 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
 
 1. 先读 [`AGENTS.md`](AGENTS.md)（协作契约、优先级、变更分级）与
    `docs/development-status.md`，再读最新交接 `.ai/sessions/`。
-2. 黄区及以上改动必须先有 `Accepted` 的 ADR 与 `status: Confirmed` 的任务卡（`.ai/task-cards/TC-<三位>-<slug>.md`），卡内写清改动点、取向、影响面、被否方案与验证方式。
+2. 黄区及以上改动必须先有 `Accepted` 的 ADR 与 `status: Confirmed` 的任务卡（`tracking/task-cards/TC-<三位>-<slug>.md`），卡内写清改动点、取向、影响面、被否方案与验证方式。
 3. 正确性相关改动先写失败测试；提交前跑构建、测试与全部提交门禁。
 4. 提交信息格式：`<type>(<scope>): <编号锚点> <描述>`，type 取
    `feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore` 等，

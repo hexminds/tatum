@@ -1,6 +1,6 @@
 # 跨 AI 接手要点（实战索引）
 
-> **本文件不是事实源。** 决策看 `docs/adr/`（仅 Accepted）、契约看 `docs/`、授权看 `.ai/task-cards/`、每轮事实看 `.ai/sessions/`、缺陷看 `.ai/bug-log.md`。这里只收「其它 AI 接手时最容易踩、且权威文档里散落难找」的实操要点，每条给症状、判据与权威出处；出处用文档名与章节/关键词，不写行号（行号会漂移）。
+> **本文件不是事实源。** 决策看 `docs/adr/`（仅 Accepted）、契约看 `docs/`、授权看 `tracking/task-cards/`、每轮事实看 `.ai/sessions/`、缺陷看 `tracking/bug-log.md`。这里只收「其它 AI 接手时最容易踩、且权威文档里散落难找」的实操要点，每条给症状、判据与权威出处；出处用文档名与章节/关键词，不写行号（行号会漂移）。
 >
 > **同步规则**：每次开发完写交接时，把本轮新增的可复用陷阱按同一格式补进来；见 `docs/process/session-handoff.md` §4 模板与 `docs/process/ai-workflow.md` §5。`.workbuddy/` 是工具本机私有副本，不作事实源，也不从这里读取结论。
 
@@ -21,7 +21,7 @@
   日志混入 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]` 后提前退出、
   没有 `Ran N tests` 汇总；合并临时文件到一个目录再删无效（守卫按整棵树计数）。
   这是环境限制，不改测试断言。出处：`docs/operations.md` §3、
-  `docs/development-log.md` 搜 `safe-delete`、`.ai/bug-log.md` BUG-002。
+  `tracking/development-log.md` 搜 `safe-delete`、`tracking/bug-log.md` BUG-002。
 - 链接瞬态：`LNK1235`（`tatum_core.lib` COFF 符号表损坏）只定点删该 lib 与
   `build/src/tatum_core.dir/Debug/*.obj` 后重建；`LNK1209` 删该目标 `.pdb`
   与 `.tlog`；`LNK1168` 多半是活会话占着 `tatum-dbg.exe`。**别删整棵构建树。**
@@ -60,13 +60,13 @@
 ## 2. 测试与门禁
 
 - 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。
-- 并行用例的写盘路径必须是**用例名**的函数，不能是输入文件名的函数：同一份源的正/负两路若共用中间 `.pp`，`ctest -j` 下互抢并报 `IO004`，看起来像语义 bug，串行永不复现。出处：`.ai/bug-log.md` BUG-024、`docs/development-log.md` 搜 `BUG-024`。
+- 并行用例的写盘路径必须是**用例名**的函数，不能是输入文件名的函数：同一份源的正/负两路若共用中间 `.pp`，`ctest -j` 下互抢并报 `IO004`，看起来像语义 bug，串行永不复现。出处：`tracking/bug-log.md` BUG-024、`tracking/development-log.md` 搜 `BUG-024`。
 - Golden 分两层：`run_case.cmake` 只跑前段比展开文本，`run_pipeline.cmake` 跑 preproc → lang 比字节。跨两段才成立的契约（如折叠后值域越界）必须端到端测；不要把「下游必然拒收的中间产物」钉成期望值。
 - 自 ADR-0260 起没有 `--frontend`/`-a`/`--assemble`：`--syntax` 同时选方言与宏阶段（`tatum` 默认 `#` 卫生展开；`nasm` `%` 文本预处理；`masm`/`asm86` MASM 文本预处理），`-E` 停在展开阶段，`--no-preprocess` 直接汇编已展开输入。golden harness（`run_case.cmake`/`run_fail.cmake`）在用例未点名方言/模式时补 `--syntax=nasm -E`（`run_deps.cmake` 补 `--syntax=nasm`）；原生 tatum 用例须显式 `--syntax=tatum`。改 harness 补全规则时 `tests/gen_test_report.py` 的同一判据必须同步，否则报告里的命令与实际执行不一致。出处：ADR-0260、TC-411、`docs/design-frontends.md` §1、`docs/testing.md` §4.1。
 - C 测试源码里 `//n` 会把整行注释掉（相邻字面量拼接），指令静默 0 字节时先 dump 测试实际源码再怀疑编码器。清单断言按节头定位，别写死「第 N 行」。
 - `fuzz_smoke` 同时覆盖汇编与反汇编；判零发现前先看摘要里的 `assemble=` /`disasm=` 两档计数。determinism 口径是同一 seed **且同一版脚本**。出处：`docs/testing.md`、`docs/security-privacy.md` §2。
 - `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言“加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
-- 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。出处：`docs/external-tools/nasm-bugs.md`、`docs/development-log.md` 搜 BUG-049。
+- 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。出处：`docs/reference/nasm-bugs.md`、`tracking/development-log.md` 搜 BUG-049。
 - 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回 frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，`check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
 - 门禁不查快照数字漂移：新增诊断调用点/指令行/测试后，同一轮必须重测并刷新中英 `development-status.md` 的现状要点、指标表（诊断覆盖率、`insns.dat` 行/形式/助记符、单测检查项数、文档/ID/ADR 计数、Windows SKIP 列表），以及中文镜像文档缺失的段落（`doc_version` 只查英文源版本号；镜像 frontmatter 由 `mirror_parity` 查，正文段落仍不查）。计数来源：`check_docs` 首行、`gen_diag_codes.py --check`、`wc -l tools/insns.dat` 与生成表计数、各 `build-release/tests/unit/Release/test_*.exe` 末行。出处：TC-382、TC-383、`SESSION-20261217-06.md`。
 - C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
@@ -75,7 +75,7 @@
   `requirements.md`). `check_docs` checks ID coverage, not status equality, so a
   mismatch passes the gate silently. Move explanatory detail to another column
   rather than appending it to the status cell. Source: `requirements.md` §6.
-- `lang_srcmap_build_early()` 是 `LX001`–`LX004` 的唯一源坐标重映射机制：词法诊断在主词法趟内发出，此时正式 srcmap 还没建；删早表会让 `%line` 带标记输入的错误行号退回中间流行号（`:2:1` → `:4:1`），`TestLexSourceMap` / `TestDiagSourceMap` / `TestLangIncludeAndDeps` 的相关用例会红。改 preproc→lang 交付方式时保留早表，或先在主词法趟内实现等价的增量建表并证明坐标逐字不变。出处：TC-388、`docs/development-log.md`。
+- `lang_srcmap_build_early()` 是 `LX001`–`LX004` 的唯一源坐标重映射机制：词法诊断在主词法趟内发出，此时正式 srcmap 还没建；删早表会让 `%line` 带标记输入的错误行号退回中间流行号（`:2:1` → `:4:1`），`TestLexSourceMap` / `TestDiagSourceMap` / `TestLangIncludeAndDeps` 的相关用例会红。改 preproc→lang 交付方式时保留早表，或先在主词法趟内实现等价的增量建表并证明坐标逐字不变。出处：TC-388、`tracking/development-log.md`。
 - `PP` 的输出出口有两个：`pp->out`（`FILE*`）非空时优先，`%use` 包加载靠临时重定向它来丢弃输出；为 NULL 时写 `pp->out_mem`（两段流水线的 `SBuf`）。新增写输出代码一律走 `pp_out_text`/`pp_out_putc`/`pp_out_printf`，直接 `fputs(pp->out)` 会在内存流水线里空指针或丢内容。出处：TC-388、`src/preproc.c`。
 - After translating a doc, remove any stale fixup rule in
   `website/scripts/prepare-docs.mjs` that targets a phrase from the old language;
@@ -190,7 +190,7 @@
 
 - 三个前端 `preproc`（默认只展开）/ `lang`（只汇编）/ `asm`（两段都做），没有隐式切换；`-E` 是取展开文本的显式入口。`-o` 一条命令只承载一种产物；无 `-o` 派生到 cwd（stdin 报 `CL021`），`-o -` 与没给 `-o` 必须分开。出处：ADR-0071/0072、`docs/syntax-v0.1.md`。
 - 注释字符方言相关：tatum 下 `;` 是同行语句分隔符、`;;` 才是注释；仅 nasm 方言下 `;` 是行注释。lang 前端没有注释语义，golden 说明注释一律用 `;;`。
-- 文本全部借用 `LangPool`（`const char *`），释放顺序 IR → module → pool；`lang_toklist_free` 只 free 数组，它同时服务四处释放，改它等于改四处语义。对象文件符号名仍自有。出处：`docs/development-log.md` 搜 LangPool。
+- 文本全部借用 `LangPool`（`const char *`），释放顺序 IR → module → pool；`lang_toklist_free` 只 free 数组，它同时服务四处释放，改它等于改四处语义。对象文件符号名仍自有。出处：`tracking/development-log.md` 搜 LangPool。
 - `%assign` 只存数值（`'ab'` 折成 25185），要字符串宏用 `%define`；`trunc(...)` 必须占满整个操作数，不进表达式解析器；`#expr` 只活在宏层，不进汇编操作数；`syntax` 没有 `equ`，常量用 `#const`。出处：ADR-0051/0061、`docs/syntax-v0.1.md`。
 - `-l` 两个前端都收但内容不同：lang 出汇编清单（含地址/字节/symbols/xref），preproc 只出预处理清单。`-l` 与 `--emit-asm`/`--dump-tokens`/`-M` 互斥；旧的 `--list requires --frontend=lang` 契约已删除。
 - `%line` 由 lang 认，尾随宏名由内向外、数量不限，`%rep` 帧写 `@<n>`；要看源行号必须 `--line-markers`。xref 去重键是（名字, 行, 列），宏体内引用只到行不带列。出处：ADR-0062/0063/0064。
@@ -201,7 +201,7 @@
 - `[list]` 只有方括号形式（裸写 `list` 在 NASM 里是标签）；可见性在 `asm_stmt` 执行前采样到 `LstRec.listed`，所以 `[list -]` 行可见、`[list +]` 行隐藏。改清单过滤先看 `asm_stmt` 与 `render_listing` 两处，别在 `asm_list` 里改渲染。出处：ADR-0210、TC-298。
 - `[warning]` 的类别名会被词法拆成 `number` `-` `overflow`，必须把剩余记号拼接后再比；覆盖字段是 -1/0/1/2 四态，不能写成 bool。出处：ADR-0211。
 - `[map]` 的文本在输出层 `render_map`，写文件在 `lang_run.c`，汇编器不碰文件系统。`[map]`/`[list]`/`[warning]` 不置 `seen_stmt`，否则其后的 `org` 会被 `AS142` 拒收。出处：ADR-0212、TC-300。
-- `docs/plan/roadmap.md` §12 的「在办 / 待实施」是快照，会落后于任务卡：引用前先查 `.ai/task-cards/` 的 `status` 与 `development-status.md`，发现漂移按 AGENTS §10 先报告再同步。出处：TC-295。
+- `docs/plan/roadmap.md` §12 的「在办 / 待实施」是快照，会落后于任务卡：引用前先查 `tracking/task-cards/` 的 `status` 与 `development-status.md`，发现漂移按 AGENTS §10 先报告再同步。出处：TC-295。
 - roadmap 清理要区分「状态词」与「卡元数据」：P19/P20 已按 status 与审计报告改为已完成，但 TC-163 仍是 `Confirmed` 且清单未勾——这类卡不要顺手改 Done，先登记偏离等人工确认。出处：TC-296。
 - MASM 简化段的引导点（`.MODEL`/`.DATA?`）：`scan_ident` 要**先吞一个前导 `.` 再把 `.` 排除出标识符正文**。让 `.` 留在字符集里会把 `.DATA?` 合成一个记号（`?` 分支失效）；只让 `@` 进字符集而不管 `.` 则 `.MODEL` 变零长度记号原地打转，表现为 `IO001 out of memory`。出处：TC-307、ADR-0218。
 - `.MODEL` 的预定义 `@code/@data/@stack/DGROUP` 必须在**第一趟**就作为常量可见（值可先占位 0）。解析器用「EQU 是否存在」区分立即数与裸数据符号；等到第二趟前才建立会让第一趟把 `mov bx, DGROUP` 估成内存操作数（4 字节），第二趟发 3 字节，段长与产物对不上。出处：TC-307。
@@ -222,7 +222,7 @@
 - AMD 手册（S-10）：Intel 起源看 S-01，AMD 起源（3DNow!、SSE4a、XOP/TBM/LWP、
   `clzero`、`monitorx`/`mwaitx`、`rdpru`、`prefetchw`）看 S-10；AVX-512/APX/
   AVX10 只认 S-01。3DNow! 参考在 Vol 5 而非 Vol 3。出处：`docs/reference/sources.md`。
-- NASM 3.02 逐字节对拍是 P16 判据；剩余差异全是有意偏离。`%pragma macho` 会改产物（头 flags `0x2000` 并关闭跳转短形择优），不能只当语法。出处：ADR-0074、0094、`docs/external-tools/nasm-bugs.md`。
+- NASM 3.02 逐字节对拍是 P16 判据；剩余差异全是有意偏离。`%pragma macho` 会改产物（头 flags `0x2000` 并关闭跳转短形择优），不能只当语法。出处：ADR-0074、0094、`docs/reference/nasm-bugs.md`。
 - `-O` 三档（ADR-0213）：改立即数选择前先看 `InsnForm.opt2` 与 `insn_imm_selectable()` 的档位判据，别在 C 里按助记符特判；`-O0` 的 `jcc` 比 `-O1` 短是 NASM 的已知非单调，不要当 bug「修」。出处：ADR-0213 §2/§3、`design-insn-tables.md`「优化模型」。
 - 外部汇编器的接受/拒绝要按**值域**采样。`bits 64` 的 `push dword 5` 在 NASM 3.02 报错，但 `push dword 0x7fffffff` / `push dword sym` 接受（NASM 把操作数尺寸检查挂在短形式之后）。只测一个值会把缺陷误读成规则；判责先补短/长两值，再看 SDM。出处：BUG-055、ADR-0214 §2.3/D4。
 
@@ -275,7 +275,7 @@
   否则会看到已修好的解析错误（如 `PA006`）复现。出处：`operations.md`
   §1.6、TC-315、TC-415。
 
-- **16 位可运行夹具必须保证 call/ret 配对**：`call`（近）只压 IP，必须配 `ret`；只有 `call far` 才配 `retf`。错配时 `retf` 从栈上取到垃圾 CS，DOS 下直接跑飞/卡死，而结构 Golden 仍可能全绿。出处：`.ai/bug-log.md` BUG-053、`tests/link/fixtures/omf16_common*.asm`。
+- **16 位可运行夹具必须保证 call/ret 配对**：`call`（近）只压 IP，必须配 `ret`；只有 `call far` 才配 `retf`。错配时 `retf` 从栈上取到垃圾 CS，DOS 下直接跑飞/卡死，而结构 Golden 仍可能全绿。出处：`tracking/bug-log.md` BUG-053、`tests/link/fixtures/omf16_common*.asm`。
 
 - **Microsoft Library 的字典偏移是“成员头起点”（不是数据起点）**：`!<arch>\n` 后每个成员是 60 字节头 + 数据，两个 `/` 链接成员里的偏移都指向成员头。llvm-lib 实测：第二链接成员（小端）为 `成员数 + 成员偏移 + 符号数 + 16 位 1 基索引 + 符号名`，第一（大端）为 `符号项数 + 成员偏移 + 符号名`。按数据起点解析会整体偏 60 字节。出处：ADR-0223 D14、`link_lib.c`、TC-318。
 
@@ -317,7 +317,7 @@
   只有 `bits == 16` 在取指前检查 `halted`（旧宽路径不查，统一后按原样保留）。做行为保持重构时，
   用临时差分程序随机生成各宽度码流，逐步比对旧/新实现的 `ExecCpu` 全字段与 64 KiB 内存——
   本轮就是这样查出了 BUG-064（宽路径 8 位 `MOV`/`C6` 写内存按操作数宽度多写并清零相邻字节）。
-  出处：TC-418、`.ai/bug-log.md` BUG-064、`src/exec.c`。
+  出处：TC-418、`tracking/bug-log.md` BUG-064、`src/exec.c`。
 - **加方言分支要同时改 `exec_line` 的活动区与非活动区**：非活动区若只判 `pp_active()`，MASM 的 `ELSE`/`ENDIF` 会被当成普通行透传；两个条件必须是 `!pp_active() || (pp->masm && !masm_active())`。出处：ADR-0231 D3、`src/preproc.c`、TC-328。
 
 - **代入把整行消成空时不能落回原文**：`exec_line` 的空行分支要加 `!pp->line_changed`，否则被宏展开吃掉的行走「空行」路径又把原文本写回去。出处：ADR-0231 D3、`src/preproc.c`、TC-328。
@@ -575,7 +575,7 @@
 
 - **`-static` 与 ASan 互斥**：ASan 运行时要动态加载器，静态链接的 ASan 目标在链接期报 `undefined reference to _DYNAMIC`；本仓 `tatum`/`tatum-dbg`/`tatum-link`/`tatum-ar`/`tatum-nm` 五个独立二进制在非 MSVC、非 Apple 平台默认加 `-static`。判据：`grep 'LINK_FLAGS.*-static' build.ninja` 看链接行；sanitizer 树用 `-DTATUM_STATIC_LINK=OFF` 关掉，别在 `src/CMakeLists.txt` 里正则匹配 `CMAKE_C_FLAGS` 去猜是不是 sanitizer 构建。出处：TC-459、`src/CMakeLists.txt`、`docs/high-level-design.md`。
 
-- **新增任务卡后必须重跑 `python tools/gen_ai_index.py`**：`.ai/task-cards/INDEX.md` 与 `.ai/sessions/INDEX.md` 是生成物，新增或删除卡片后不重跑，pre-commit 钩子的 `gen_ai_index --check` 就会以「现有 N 行，应为 N+1 行」判红。出处：TC-459、`docs/process/dev-test-playbook.md` §3。
+- **新增任务卡后必须重跑 `python tools/gen_ai_index.py`**：`tracking/task-cards/INDEX.md` 与 `.ai/sessions/INDEX.md` 是生成物，新增或删除卡片后不重跑，pre-commit 钩子的 `gen_ai_index --check` 就会以「现有 N 行，应为 N+1 行」判红。出处：TC-459、`docs/process/dev-test-playbook.md` §3。
 
 - **Long-lived agent shell cannot find `cl.exe` or `node`/`nasm` on PATH on Windows**: Git Bash strips
   environment variables whose names contain parentheses (`ProgramFiles(x86)`), and a long-running
@@ -609,7 +609,7 @@
 
 - **VS 升到 2026 (v18) 后 `vswhere.exe` 可能缺失，`Launch-VsDevShell.ps1` 与 `tools/build.py` 的 MSVC 自动发现双双失效**：判据是 `C:\Program Files\Microsoft Visual Studio\Installer\vswhere.exe` 不存在、注册表 `ProgramFiles(x86)` 读出空值，而 VS 实例本体在 `C:\Program Files\Microsoft Visual Studio\18\<edition>`。不要为此修 `tools/env_config.py` 或创建 `.tatum.local.json`：在跑 `python tools/verify.py` 的同一会话里先 `Import-Module <vs>\Common7\Tools\Microsoft.VisualStudio.DevShell.dll; Enter-VsDevShell -VsInstallPath <vs> -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'`（给 `-VsInstallPath` 时 `Enter-VsDevShell` 不走 vswhere），看到 `cl.exe` 后直接跑 verify。出处：SESSION-20261228-21（记账收口轮）。
 
-- **历史任务卡 frontmatter 有三代键名与多代证据形态，批量脚本不能只认 `card_id:` / `## Actual Changes`**：键名有 `id:`（TC-163 等）、`card_id:`、`task_id:`（TC-445 等）；交付证据有英文 `## Actual Changes`、中文 `## 实际改动`、`## 实际改动 / 偏离项`、`## 验收结果`，或全部验收框 `- [x]` 勾完，或交付提交正文 + `docs/development-log.md` 记录。判据：批量前先按 `(?:card_id|task_id|id):` 抽 ID 并同时查这几种证据标题，否则会误判为「无证据」。出处：SESSION-20261228-22（全量卡片状态审计轮）。
+- **历史任务卡 frontmatter 有三代键名与多代证据形态，批量脚本不能只认 `card_id:` / `## Actual Changes`**：键名有 `id:`（TC-163 等）、`card_id:`、`task_id:`（TC-445 等）；交付证据有英文 `## Actual Changes`、中文 `## 实际改动`、`## 实际改动 / 偏离项`、`## 验收结果`，或全部验收框 `- [x]` 勾完，或交付提交正文 + `tracking/development-log.md` 记录。判据：批量前先按 `(?:card_id|task_id|id):` 抽 ID 并同时查这几种证据标题，否则会误判为「无证据」。出处：SESSION-20261228-22（全量卡片状态审计轮）。
 
 - **提交标题出现卡号不等于交付，交付提交也可能不写卡号**：建卡/收口 docs 提交同样会带卡号；反之 TC-263..TC-269 的拆分提交只写范围（`TC-262～TC-266`）、`aeb7dd0b` 一个提交同时交付 TC-445..448。判定必须多源（卡内证据段 + 验收框 + `development-log.md` + 仓库产物），找不到锚点时用交付内容特征词（如 `lang_disasm_decode`、`vpsllvq`）在 `git log` 反查后再取日期。`git log --format='%h %ad %s' --date=short` 的列序是「哈希 日期 主题」，正则别把日期写在哈希前。出处：SESSION-20261228-22。
 

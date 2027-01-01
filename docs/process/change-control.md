@@ -1,10 +1,10 @@
 ---
 title: Change Control
 doc_id: PROCESS-CHANGE-CONTROL
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -39,7 +39,7 @@ The change level decides "whether an ADR and a task card are needed"; [`../testi
 
 When a change touches several documents, update them in this order so intermediate states are not mistaken for conclusions:
 
-1. **Code / data** → 2. **Tests** → 3. **Generated artifacts** (regenerate) → 4. **Design documents** (`design-*`, [`high-level-design.md`](../high-level-design.md)) → 5. **Specifications** ([`syntax-v0.1.md`](../syntax-v0.1.md), [`macro-system.md`](../macro-system.md), [`keywords.md`](../keywords.md)) → 6. **[`development-status.md`](../development-status.md)** (snapshot) → 7. **[`development-log.md`](../development-log.md)** (chronicle) → 8. **`.ai/sessions/`** (handoff) → 9. **ADR index** (when an ADR is added)
+1. **Code / data** → 2. **Tests** → 3. **Generated artifacts** (regenerate) → 4. **Design documents** (`design-*`, [`high-level-design.md`](../high-level-design.md)) → 5. **Specifications** ([`syntax-v0.1.md`](../syntax-v0.1.md), [`macro-system.md`](../macro-system.md), [`keywords.md`](../keywords.md)) → 6. **[`development-status.md`](../development-status.md)** (snapshot) → 7. **[`../../tracking/development-log.md`](../../tracking/development-log.md)** (chronicle) → 8. **`.ai/sessions/`** (handoff) → 9. **ADR index** (when an ADR is added)
 
 Reason: specifications and designs describe "what it should be" while status/log describe "what it is"; updating the former before the latter keeps a process state from being written down as a conclusion.
 

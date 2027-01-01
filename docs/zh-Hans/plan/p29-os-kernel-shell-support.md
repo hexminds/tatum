@@ -1,10 +1,10 @@
 ---
 title: "阶段 P29 开发计划：OS 内核与 Ring-3 Shell 联合交付 —— Tatum 侧支持与协调"
 doc_id: PLAN-P29
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 category: plan
 source_of_truth: true
 ---
@@ -150,14 +150,14 @@ flowchart LR
 1. **启动序列**（`AGENTS.md` §2）：运行 `python tools/check_context_budget.py --boot`；读
    `docs/development-status.md` + 最新 `.ai/sessions/SESSION-*.md` + 本计划。
 2. **代码前授权**：
-   - **P29-M1–M3（L0/L1）**：英文任务卡（`.ai/task-cards/TC-xxxx-p29-*.md`，`status: Draft` →
+   - **P29-M1–M3（L0/L1）**：英文任务卡（`tracking/task-cards/TC-xxxx-p29-*.md`，`status: Draft` →
      确认 → `Confirmed`）即可。
    - 由 `matum` 请求开启的新工具链特性属 **L2**：写 C 代码前需要英文 ADR（`status: Proposed` →
      确认 → `Accepted`）与匹配的 `Confirmed` 任务卡。
 3. **TDD 与验证矩阵**（`AGENTS.md` §2.2）：先写失败测试（记录红相）；在任务卡白名单内实现；用
    `python tools/format.py` 格式化；按变更类型运行门禁（对 M2 为完整 Debug & Release `ctest`）。
 4. **文档同步与提交**：更新 `docs/plan/roadmap.md`、`docs/development-status.md` 与
-   `docs/development-log.md`；受控文档版本只增一次（`python tests/doc_version.py --bump ...`）；
+   `tracking/development-log.md`；受控文档版本只增一次（`python tests/doc_version.py --bump ...`）；
    运行 `python tools/gen_ai_index.py`；写 `.ai/sessions/SESSION-*.md`；验证所有提交前门禁。
    **无明确授权不提交**（`AGENTS.md` §9）。
 5. **与 `matum` 的跨仓库协调**：除 `matum/.ai/inbox/` 下的新备注外，绝不编辑 `matum/` 内文件

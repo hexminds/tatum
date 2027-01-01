@@ -1,10 +1,10 @@
 ---
 title: 通知与交互协议
 doc_id: PROC-NOTIFY
-version: 0.5
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -53,13 +53,13 @@ source_of_truth: true
 - 读文件、跑只读检查、生成临时构建目录。
 - 运行测试与门禁脚本。
 - 在 `temp/` 下写临时脚本与日志。
-- 更新 [`development-status.md`](../development-status.md) / [`development-log.md`](../development-log.md) / `.ai/sessions/*`——这些是[`AGENTS.md`](../../AGENTS.md) 强制要求的收尾动作，不属于范围外改动。
+- 更新 [`development-status.md`](../development-status.md) / [`../../../tracking/development-log.md`](../development-log.md) / `.ai/sessions/*`——这些是[`AGENTS.md`](../../AGENTS.md) 强制要求的收尾动作，不属于范围外改动。
 
 ## 6. 异常处理
 
 | 情形 | 做法 |
 | --- | --- |
-| 门禁脚本自身报错（非内容问题） | 先判定是环境问题还是脚本缺陷；环境问题记录到 [`.ai/bug-log.md`](../../.ai/bug-log.md) 并以 `unset` 绕开；脚本缺陷按缺陷修 |
+| 门禁脚本自身报错（非内容问题） | 先判定是环境问题还是脚本缺陷；环境问题记录到 [`tracking/bug-log.md`](../../tracking/bug-log.md) 并以 `unset` 绕开；脚本缺陷按缺陷修 |
 | 构建环境不可用 | 报告实际报错原文 + 已尝试的绕法；不把"环境问题"当"测试通过" |
 | 发现更大的设计问题 | A 档提出；不在本批顺手改（红线第 9 条） |
 | 用户指令与规范冲突 | 指出冲突的两个出处，请用户裁决；不自行"顺手统一" |

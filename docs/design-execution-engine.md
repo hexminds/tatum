@@ -1,10 +1,10 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.25
+version: 0.26
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: false
 ---
@@ -425,7 +425,7 @@ New tests must go red first then green; `tests/test-cases.cmake` and generated d
 ## 10. Phased plan
 
 1. **TC-159 (landed)**: `src/exec.{h,c}`, 16-bit whitelist, `R`/`T`, DB012.
-2. **TC-160 (second batch of this phase)**: 32/64-bit integer subset (REX, SIB, disp32), `G` continuous execution and breakpoints, DB013 step cap; card `.ai/task-cards/TC-160-...`.
+2. **TC-160 (second batch of this phase)**: 32/64-bit integer subset (REX, SIB, disp32), `G` continuous execution and breakpoints, DB013 step cap; card `tracking/task-cards/TC-160-...`.
 3. **TC-475 (landed)**: `exec_init_mem` configurable flat memory, bounds/rollback and commit-only write callbacks for the headless embedding API (ADR-0281, §2.1).
 4. **TC-477 (landed)**: encoding anatomy, CPU profile gating/`CPUID`, segmented real mode and A20 (ADR-0284, §2.2, §6.3).
 5. **TC-478 (landed)**: embedding Phase 3 — port I/O hooks, trap overrides, real-mode IVT frame/`IRET`/`STI`/`CLI`/`SYSCALL`, `inject_irq`, deterministic counters, halted in all modes and state snapshot (ADR-0285, §2.3–§2.6, §6.4).

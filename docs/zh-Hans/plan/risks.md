@@ -1,10 +1,10 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 > 本文件是风险登记与复审规则的唯一出处。路线图与任务组安排见 [`roadmap.md`](./roadmap.md)。
 >
-> 登记规则：编号 `RISK-NN` 一经分配永不复用；**关闭的风险不删行**，改「状态」为「已关闭」并写关闭依据。风险不复述缺陷——已发生的缺陷进[`.ai/bug-log.md`](../../.ai/bug-log.md)，这里只记尚未发生但可能发生的。
+> 登记规则：编号 `RISK-NN` 一经分配永不复用；**关闭的风险不删行**，改「状态」为「已关闭」并写关闭依据。风险不复述缺陷——已发生的缺陷进[`tracking/bug-log.md`](../../tracking/bug-log.md)，这里只记尚未发生但可能发生的。
 
 ## 1. 风险清单
 
@@ -43,7 +43,7 @@ source_of_truth: true
 - **每批开始时**：读一遍本表，确认本批触及哪些风险项，写进任务卡或交接记录。
 - **每阶段结束时**：逐条判定状态（活跃 / 已缓解 / 已关闭），关闭须写依据。
 - **新增风险**：编号取当前最大值 +1，进表即生效；删除需求式风险不删行。
-- **与缺陷的分工**：风险「已发生」即转 [`.ai/bug-log.md`](../../.ai/bug-log.md)，本表状态改「已关闭」并指向 `BUG-NNN`。
+- **与缺陷的分工**：风险「已发生」即转 [`tracking/bug-log.md`](../../tracking/bug-log.md)，本表状态改「已关闭」并指向 `BUG-NNN`。
 
 ## 4. 已关闭
 

@@ -1,10 +1,10 @@
 ---
 title: TDD Policy
 doc_id: PROC-TDD
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 source_of_truth: true
 ---
 
@@ -39,7 +39,7 @@ The textbook red-green-refactor cycle assumes the thing under test is a function
 
 - `check_docs.py` has `--selftest`: it builds a minimal repository in a temporary directory and injects each class of error (missing `doc_id`, `adr_id` not matching the filename, broken link, ADR number gap, reference to an undefined ID) to confirm each is detected.
 - Adding a gate rule requires adding a self-test case at the same time, otherwise the rule is not effectively live.
-- A failing self-test means the gate is broken: log it as a defect in [`.ai/bug-log.md`](../../.ai/bug-log.md); defects in external tools such as NASM go to [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md).
+- A failing self-test means the gate is broken: log it as a defect in [`tracking/bug-log.md`](../../tracking/bug-log.md); defects in external tools such as NASM go to [`reference/nasm-bugs.md`](../reference/nasm-bugs.md).
 
 ## 5. Green Phase and Refactoring
 
@@ -56,7 +56,7 @@ From most to least trustworthy:
 3. Already-committed Golden files (valid only for **unchanged** behavior).
 4. The implementation's own output — **never usable as an expected value** ([`../testing.md`](../testing.md) §7).
 
-The tools and versions used for external cross-checks must be recorded in the test comments or [`development-log.md`](../development-log.md); otherwise nobody can tell six months later whether the Golden still holds.
+The tools and versions used for external cross-checks must be recorded in the test comments or [`../../tracking/development-log.md`](../../tracking/development-log.md); otherwise nobody can tell six months later whether the Golden still holds.
 
 ## 7. Common Deviations
 

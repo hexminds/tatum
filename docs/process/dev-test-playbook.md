@@ -1,10 +1,10 @@
 ---
 title: Design, Optimization, Review, Development and Testing Playbook
 doc_id: DEV-TEST-PLAYBOOK
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-28
+last_reviewed: 2027-01-01
 category: process
 source_of_truth: false
 ---
@@ -97,7 +97,7 @@ Core principles:
 1. **Phase 1 (code freeze & single full T3)**: once code/tests/tables are frozen, run `python tools/verify.py` **once** (runs 8 doc gates + Debug & Release CTest and stamps `.verify_stamp.json`). Record the measured numbers.
 2. **Phase 2 (Handoff docs & fast gate re-check — never re-run full CTest)**:
    - Bump modified controlled docs once with `python tools/doc_version.py --bump <file>` (never double-bump before commit).
-   - Update the task card and write `.ai/sessions/SESSION-YYYYMMDD-XX.md` (daily L0/L1/L2 tasks do **not** manually edit `docs/development-status.md` or `docs/development-log.md`; update `development-status.md` only on milestone transitions).
+   - Update the task card and write `.ai/sessions/SESSION-YYYYMMDD-XX.md` (daily L0/L1/L2 tasks do **not** manually edit `docs/development-status.md` or `tracking/development-log.md`; update `development-status.md` only on milestone transitions).
    - Regenerate `.ai/` indexes and `.ai/STATUS.md` with `python tools/gen_ai_index.py`.
    - Confirm `python tools/verify.py --gates-only` exits `0` (re-running `python tools/verify.py` with unchanged code also re-runs the 8 gates and prints `[SKIP]` via `.verify_stamp.json`; optional cue: `python tools/notify.py --type done`).
 3. Wait for explicit commit authorization (`AGENTS.md` §9); commit with `<type>(<scope>): <anchor> <summary>` in English (enforced by `.githooks/commit-msg`), using PowerShell single-quoted here-strings `@'...'@` so backticks are preserved; never use `--no-verify`.

@@ -1,10 +1,10 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-27
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -12,6 +12,12 @@ source_of_truth: true
 # Technology Selection
 
 > Records **conclusions** and rationale; the full reasoning of each decision is in `adr/`. This file only states "what we use, why, and what we don't introduce", so that each new session does not have to re-argue from scratch.
+
+## Writing principles: four elements + complete positive/negative examples
+
+Every key technology selection must carry four elements — **background and problem**, **alternatives compared**, **conclusion and rationale**, and **complete positive and negative code examples** — so that the reasoning can be replayed without reopening the original discussion. A one-line table row or a pseudo-code fragment does **not** count as an example: include full fenced code blocks for both the chosen form and the rejected form.
+
+Two fixed write moments prevent drift: (1) in the **same batch** in which an ADR moves `Proposed → Accepted`, write the discussion context into this document (or record `N/A` with a reason for pure license/governance decisions); (2) at **implementation close-out**, backfill final diagnostic wording, boundary differences, and actual regression case paths. `tools/check_docs.py` enforces this for new Accepted technical ADRs (`ADR-0302` onward).
 
 ## 1. Build and language
 
@@ -35,7 +41,7 @@ Scripts must not introduce `pip install` dependencies — INV-05 requires that a
 
 | Tool | Purpose | Constraint |
 | --- | --- | --- |
-| **NASM** | Generate reference bytecode to verify encoding correctness | Version recorded in test comments or [`development-log.md`](development-log.md) |
+| **NASM** | Generate reference bytecode to verify encoding correctness | Version recorded in test comments or [`../tracking/development-log.md`](../tracking/development-log.md) |
 | **iced-x86** | Independent decoder to verify encodings are explainable | On conflict with NASM, Intel SDM is authoritative and the difference is recorded |
 
 These two tools are **for verification only** and do not participate in the build; when absent, the relevant tests must report explicitly or skip, never pass silently.
@@ -56,9 +62,95 @@ Introducing any new dependency requires a pass over this table with justificatio
 | Unit-test framework (Unity / CMocka) | The existing assert macros + CTest are sufficient and must satisfy INV-05 | When assertion needs exceed what macros can express |
 | Multi-platform CI (Windows / macOS) | Landed in `.github/workflows/ci.yml` (`ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` via Ninja presets + `tools/check_inv08_golden.py`, [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) | Re-evaluate matrix cost if runner minutes become constrained |
 | CI sanitizer / fuzz jobs | Landed in `.github/workflows/sanitizers.yml` (weekly + manual `ubuntu-latest` Clang ASan/UBSan + fuzz corpus replay, [ADR-0268](adr/0268-ci-multi-platform-and-sanitizer-jobs.md)) | Re-evaluate adding PR-time sanitizer smoke if corpus grows rapidly |
+| macOS arm64 / AArch64 backend | Not introduced: in scope, pending sliced implementation (x86_64 delivered, CI runs x86_64 Mach-O under Rosetta 2; [ADR-0303](adr/0303-macos-arm64-hosted-target-scope.md)) | Re-evaluate when `matum` opens its first arm64 Mach-O integration card or Rosetta 2 is deprecated |
 
 ## 6. Version policy
 
 - The software version is maintained in `CMakeLists.txt` at `project(tatum VERSION x.y.z)`, currently `0.1.0`.
 - The version is not bumped without user confirmation; a bump is an L2 change and must sync the key figures in [`docs/index.md`](index.md) and [`development-status.md`](development-status.md).
 - The external release form is the CPack archive plus `cmake --install` (see `operations.md` §5).
+
+## 7. Full-context selection records (ADR-0302 onward)
+
+### 7.1 Three-layer repository layout — `ADR-0302`
+
+- **Background and problem**: AI runtime state, uncontrolled project audit records, and controlled specs were mixed in `.ai/` and `docs/`; three `docs/` subdirectories held one or two files each.
+- **Alternatives compared**: keep `.ai/task-cards/` in place (diverges from four-repo alignment); move active generated artifacts in `docs/web/` to `docs/assets/` (breaks the ADR-0003 generated-artifact contract); leave single-file directories (inconsistent with `matum/docs/reference/`).
+- **Conclusion and rationale**: introduce `tracking/` for `task-cards/`, `bug-log.md`, and `development-log.md`; consolidate `docs/external-tools/nasm-bugs.md` → `docs/reference/nasm-bugs.md` (superseding ADR-0203 path only) and `docs/superpowers/plans/*` → `docs/plan/archive/*`; keep `docs/web/` and `docs/img/` untouched. Historical records are not rewritten.
+- **Positive example (current layout and generator paths)**:
+
+```python
+# tools/gen_ai_index.py
+SESSIONS = ROOT / ".ai" / "sessions"
+CARDS = ROOT / "tracking" / "task-cards"
+bug_log = ROOT / "tracking" / "bug-log.md"
+```
+
+```text
+tracking/task-cards/INDEX.md          # generated index follows the cards
+docs/reference/nasm-bugs.md           # append-only external-tool defect log
+docs/plan/archive/                    # exempt from frontmatter gates
+docs/web/js/lexer-dfa.js              # active generated artifact: unchanged
+```
+
+- **Negative example (retired paths in active code/docs)**:
+
+```python
+CARDS = ROOT / ".ai" / "task-cards"    # WRONG: use tracking/task-cards
+bug_log = ROOT / ".ai" / "bug-log.md"  # WRONG: use tracking/bug-log.md
+```
+
+```text
+docs/external-tools/nasm-bugs.md       # WRONG: use docs/reference/nasm-bugs.md
+docs/superpowers/plans/                # WRONG: use docs/plan/archive/
+```
+
+- **Close-out backfill**: `tools/verify.py --gates-only` 0 failures; `tools/check_docs.py --selftest` 19 classes detected; no compiler warnings (docs-only batch).
+
+### 7.2 macOS arm64 hosted target scope — `ADR-0303`
+
+- **Background and problem**: Apple Silicon is the default `macos-latest` runner architecture; Intel `macos-15-intel` hits Homebrew warnings and missing bottles. `tatum` currently delivers x86_64 only.
+- **Alternatives compared**: stay x86_64-only (diverges from `matum` ADR-0054 v0.3); claim arm64 support on Rosetta 2 CI results (false claim, violates INV-01); implement AArch64 inside `matum` (violates `matum` `I-04`).
+- **Conclusion and rationale**: include macOS arm64 as an in-scope target pending sliced implementation; distinguish delivered x86_64 from pending AArch64 encoding, Mach-O arm64 relocations, linking, and native CI; coordinate slices with `matum`.
+- **Positive example (accurate status table)**:
+
+```markdown
+| macOS x86_64 hosted build + ctest | Delivered |
+| Mach-O 64/32 x86_64 object + executable | Delivered (ADR-0221) |
+| macOS arm64 (Apple Silicon) | In scope, pending sliced implementation (ADR-0303) |
+```
+
+- **Negative example (overclaiming)**:
+
+```text
+"tatum supports macOS arm64"                  # WRONG: no AArch64 backend exists
+"macos-latest CI proves native arm64 bytes"   # WRONG: Rosetta 2 runs x86_64 Mach-O
+```
+
+- **Close-out backfill**: documentation-only scope decision; no runtime diagnostics added; regression check is `tools/verify.py --gates-only` plus `check_doc_cpu_names.py` (untouched `syntax-v0.1.md` §9.3 CPU list).
+
+### 7.3 Container-format detection in `--disasm` — `ADR-0304`
+
+- **Background and problem**: `tatum --disasm` decodes any input as a flat binary at 16 bits / offset 0, so the Mach-O magic `CF FA ED FE` of a produced executable is misread as `iret` / `cli` / `in ax, dx` instead of its code section.
+- **Alternatives compared**: always auto-detect and ignore `--disasm-bits` (breaks flat contract and fuzz expectations); shell out to `otool`/`readelf`/`dumpbin` (violates INV-05/INV-08); include symbol labels in slice 1 (separate symbol-table formats, deferred).
+- **Conclusion and rationale**: keep flat binary as exact default; auto-detect Mach-O / ELF / PE(COFF) by magic when neither `--disasm-bits`, `--base` nor the new `--disasm-flat` is supplied; derive width from container class and decode each executable section at its virtual address using the existing decoder core. `TC-517` is drafted pending `Confirmed`.
+- **Positive example (container mode and explicit flat escape)**:
+
+```sh
+tatum --disasm --color=never build/release/bin/tatum-link
+tatum --disasm --disasm-flat --disasm-bits 32 --base 0x100 flat.bin
+```
+
+- **Negative example (pre-fix and forbidden changes)**:
+
+```text
+# Before: CF FA ED FE decoded as iret / cli / in ax, dx / inc byte [bx]
+# Forbidden in slice 1: symbol names in output, -o listing, external binutils dependency
+```
+
+```c
+/* Forbidden: bypassing existing mutual-exclusion checks in src/cli_args.c */
+if (opts->disasm) opts->out_path = path;   /* WRONG: --disasm must not write files */
+```
+
+- **Close-out backfill**: pending implementation (`TC-517` Draft); actual diagnostics, boundary differences and regression paths to be filled at close-out.

@@ -1,10 +1,10 @@
 ---
 title: Instruction Form Table Design Evolution Record
 doc_id: DESIGN-INSN
-version: 0.135
+version: 0.136
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-22
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -1714,7 +1714,7 @@ Verification: red phase `test_lang_asm` 21 failures (11141 cases) and `test_lang
 - The data layer adds only one row: `movsxd gpr32,rm32 GPR.B64.NONE:63/r`, i.e. SDM's `MOVSXD r32, r/m32` (no REX.W, long mode only); complementary to `arpl`'s `N64`, `bits 32` `63 /r` still decodes as `arpl`.
 - The alias layer adds six static entries in `lang_asm.c`: four width-fixing aliases (`movsxb`/`movsxw`/`movzxb`/`movzxw`) fill the source operand's `width` to 1 or 2 before matching (memory sources equivalently write `byte`/`word`, and register sources are checked for equal width), and two pure-rename aliases (`salx`→`shlx` and `vbcstnebf16ps`→`vbcstnebf162ps`) only swap the mnemonic and then go through existing data rows. Both are source-level only; disassembly still outputs the base mnemonic, and `lang_is_mnemonic()` recognizes them too.
 - Do not register SDM-undefined `MOVSX/MOVZX r16, r/m16`: although `movsx ax, bx` (`66 0F BF`) is accepted by NASM and iced, Intel SDM has no such form, so `movsxw ax, *`/`movzxw ax, *` report `AS105` and the two 16-bit-destination audit cases remain candidates.
-- Accountability: NASM encodes `bswap ax` as `86 C4` (`xchg al, ah`) and `jmpe ax` as `66 0F 00 F0` (`0F 00 /6` is unallocated and iced decodes `(bad)`), recorded as BUG-048 in `docs/external-tools/nasm-bugs.md`; this repo maintains rejection.
+- Accountability: NASM encodes `bswap ax` as `86 C4` (`xchg al, ah`) and `jmpe ax` as `66 0F 00 F0` (`0F 00 /6` is unallocated and iced decodes `(bad)`), recorded as BUG-048 in `docs/reference/nasm-bugs.md`; this repo maintains rejection.
 - Verification: red phase six aliases `AS121` and `movsxd eax` `AS105`; green phase `test_lang_asm` 12710→**12771** and `test_lang_disasm` 7751→**7763**, with 15 new `tc227-*` matrix entries all `same`; mnemonics 1704 unchanged, forms 3519→**3520**, `insns.dat` 4284→**4287** lines, type words 91 unchanged, keys 101 unchanged; audit candidates 39→**34**, successes 1239→**1244**, undecided 599 with `--check` consistent.
 ## 2026-12-01: Three Future ISA Items: MSR Access and Bit Reverse (TC-229 / ADR-0169)
 

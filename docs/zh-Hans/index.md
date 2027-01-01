@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.68
+version: 0.81
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-23
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -54,9 +54,9 @@ source_of_truth: true
 | 文件 | 内容 | 状态 | 单一事实源 |
 | --- | --- | --- | --- |
 | [`development-status.md`](./development-status.md) | 当前状态快照：阶段、现状要点、最近 5 条、下一步、未收口遗留、关键数字（≤ 20 KB，唯一必读全文） | Accepted | **是（当前状态）** |
-| [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
+| [`../../tracking/development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
 | [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） |
-| [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
+| [`plan/archive/*.md`](../plan/archive) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
 
 **指南与入门**
 
@@ -80,7 +80,7 @@ source_of_truth: true
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
 | [`context-map.md`](./context-map.md) | 上下文定位图：文档章节 → 起始行 → 约体量，用于按需读取（由 `tools/gen_context_map.py` 生成） | Accepted | 否（导航） |
 | [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
-| [`external-tools/nasm-bugs.md`](./external-tools/nasm-bugs.md) | NASM 等外部工具缺陷台账（append-only，编号沿用 BUG-NNN；ADR-0203） | Accepted | **是（外部工具缺陷）** |
+| [`reference/nasm-bugs.md`](./reference/nasm-bugs.md) | NASM 等外部工具缺陷台账（append-only，编号沿用 BUG-NNN；ADR-0203） | Accepted | **是（外部工具缺陷）** |
 | [`design-execution-engine.md`](./design-execution-engine.md) | 离线执行引擎设计：16/32/64 寄存器模型、64 KiB 扁平内存、整数白名单、标志语义、单步与 `R`/`T`/`G` 命令契约、DB012/DB013 口径（ADR-0112 授权，TC-159/160 实施）；§8.1 增补 `E`/`P`/`F` 与 `D` 数据源统一（ADR-0113 / TC-161）；§8.2 增补 `C` 条件断点与 `M` 只写观察点（ADR-0114 / TC-162） | Draft | 否（Draft 无约束力） |
 
 ### 1.3 决策
@@ -183,9 +183,9 @@ source_of_truth: true
 | 路径 | 用途 | 生命周期 / 权威性 |
 | --- | --- | --- |
 | [`.ai/README.md`](../.ai/README.md) | 任务卡、交接记录与 Bug 台账的存放规则 | 长期；规则 |
-| `.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
+| `tracking/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
 | `.ai/sessions/` | 会话交接记录（每轮结束写入） | 每轮；**是（每轮事实）** |
-| [`.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训（本仓代码） | append-only；**是（缺陷记录）** |
+| [`tracking/bug-log.md`](../tracking/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训（本仓代码） | append-only；**是（缺陷记录）** |
 | [`.ai/handoff-practices.md`](../.ai/handoff-practices.md) | 跨 AI 接手要点：实操陷阱的「症状 → 判据 → 权威出处」索引，每轮交接同步 | 长期；**否（派生索引，权威在各条出处）** |
 | `.github/ISSUE_TEMPLATE/` | Issue Forms：Bug 与文档问题模板；`config.yml` 关闭空白 Issue 并导流 Discussions/安全渠道 | 长期；与 [`community.md`](community.md) 一致 |
 | `.githooks/pre-commit` | 提交前跑 `check_docs`、`gen_test_docs --check`、`doc_version --check` | 本地钩子；`git config core.hooksPath .githooks` 启用 |
@@ -198,7 +198,7 @@ source_of_truth: true
 | 决策理由 | `docs/adr/`，并更新 [`adr/README.md`](adr/README.md) |
 | 计划、流程 | `docs/plan/`、`docs/process/` |
 | 与外部实现的对比报告 | `docs/comparison/`；取证脚本放 `tools/probes/` |
-| 外部工具自身的缺陷 | `docs/external-tools/<tool>-bugs.md`（ADR-0203） |
+| 外部工具自身的缺陷 | `docs/reference/<tool>-bugs.md`（ADR-0203） |
 | 可重复的回归用例 | `tests/`，注册 CTest 并更新 `test-cases.cmake` |
 | 生成器、数据源、手动工具 | `tools/` |
 | 每轮协作事实 | `.ai/` |
@@ -212,7 +212,7 @@ source_of_truth: true
 | 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`charter.md`](./charter.md) → [`glossary.md`](./glossary.md) → [`requirements.md`](./requirements.md) → [`high-level-design.md`](./high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
 | 测试人员 | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`requirements.md`](./requirements.md) → [`traceability.md`](./traceability.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |
 | 架构设计师 | [`roles.md`](./roles.md) → [`charter.md`](./charter.md) → [`high-level-design.md`](./high-level-design.md) → 06 组设计文档 → [`adr/README.md`](./adr/README.md) → [`traceability.md`](./traceability.md) |
-| 评审 / 审计 | [`AGENTS.md`](../AGENTS.md) §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`traceability.md`](./traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
+| 评审 / 审计 | [`AGENTS.md`](../AGENTS.md) §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`traceability.md`](./traceability.md) → [`../../tracking/development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
 | 安全评审 | [`roles.md`](./roles.md) → [`security-privacy.md`](./security-privacy.md) §2 → §8 → [`operations.md`](./operations.md) → [`testing.md`](./testing.md) |
 | 文档维护者 | [`roles.md`](./roles.md) → 本文件 → [`glossary.md`](./glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tests/check_docs.py` |
 | 发布 / 维护 | [`roles.md`](./roles.md) → [`process/branching-strategy.md`](process/branching-strategy.md) → [`process/document-versioning.md`](process/document-versioning.md) → [`operations.md`](./operations.md) |
@@ -230,7 +230,7 @@ source_of_truth: true
 
 ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/README.md) §2；ADR 不使用 `Archived`（它有 `Superseded`/`Deprecated`）。
 
-**回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是 2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在 [`AGENTS.md`](../AGENTS.md)、[`development-log.md`](development-log.md) 或设计文档中找到出处。
+**回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是 2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在 [`AGENTS.md`](../AGENTS.md)、[`../../tracking/development-log.md`](development-log.md) 或设计文档中找到出处。
 
 ## 4. Frontmatter 约定
 

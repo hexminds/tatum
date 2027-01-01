@@ -1,10 +1,10 @@
 ---
 title: Traceability Matrix
 doc_id: TRACE
-version: 0.86
+version: 0.87
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -140,7 +140,7 @@ Abbreviations: `insn` = `design-insn-tables.md`, `syntax` = `syntax-v0.1.md`, `k
 | NFR-02 | `technology-selection.md` §4 | No constant dependencies; `compat.h` isolates platform differences | Dependency-list review | Implemented |
 | NFR-03 | `c-coding-style.md` §2.2 | `/W4`, `-Wall -Wextra -Wpedantic` | Zero warnings in the build log | Implemented |
 | NFR-04 | `index.md` §1.4 | Each generator's `--check` | `insn_tables_gen`, `doc_cpu_names`, `test_docs_sync`, `lexer_dfa_gen` | Implemented |
-| NFR-05 | `testing.md` §7 | Case comments record NASM / iced-x86 versions | Spot-check case comments against `development-log.md` | Implemented |
+| NFR-05 | `testing.md` §7 | Case comments record NASM / iced-x86 versions | Spot-check case comments against `../tracking/development-log.md` | Implemented |
 | NFR-06 | `frontends` §2 | `src/diag.c` | `golden_fail_location`, `test_diag` | Implemented |
 | NFR-07 | `adr/0029` §4 | `tools/bench/bench_assemble.py`, `src/lang_asm.c` (`reg_lookup`) | Manual cross-check of the baseline script (not in CTest) | Implemented |
 | NFR-08 | `adr/0066` §2, `design-disassembler.md` §8.7/§8.8 | `tools/bench/bench_disasm.py`, `src/lang_disasm.c` (`lang_disasm_print_row`) | Manual cross-check of the baseline script (not in CTest) + byte-by-byte comparison of `golden_disasm_*` | Implemented |

@@ -1,10 +1,10 @@
 ---
 title: 文本驻留池与记号文本所有权
 doc_id: DESIGN-TEXT-POOL
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2027-01-01
 category: design
 source_of_truth: true
 ---
@@ -112,4 +112,4 @@ lang_asm_assemble(…)     汇编：沿用 IR/AST 的借用指针
 ## 5. 依据
 
 - 分析依据：[`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) §4.1。
-- 决策记录：ADR-0037；实测见 [`development-log.md`](./development-log.md) 的 TC-038 条目。
+- 决策记录：ADR-0037；实测见 [`../../tracking/development-log.md`](./development-log.md) 的 TC-038 条目。

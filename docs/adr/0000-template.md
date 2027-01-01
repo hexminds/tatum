@@ -14,6 +14,9 @@ source_of_truth: false
 - **Date**: YYYY-MM-DD
 - **Scope**: <module / document / contract>
 - **Related**: <design document section / AGENTS clause / commit hash>
+- **Technical selection sync**: <docs/technology-selection.md §x.y | N/A + reason for pure license/governance decisions>
+
+> **Four-element requirement** (technical/architecture ADRs): §1 background and problem, §3 alternatives compared, §2 conclusion and rationale, and complete positive and negative examples with at least two full fenced code blocks (a table row or pseudo-code fragment is not an example). Pure license/governance decisions may state `N/A` in the field above. When `Proposed → Accepted`, write the discussion context into `docs/technology-selection.md` in the same batch; at implementation close-out, backfill final diagnostic wording, boundary differences, and actual regression case paths.
 
 ## 1. Background and problem
 
@@ -49,3 +52,7 @@ Re-evaluate this decision when any of the following holds:
 ## 6. Basis
 
 - <Document section / code location / commit hash>
+
+## 7. Technical selection sync (filled at acceptance / close-out)
+
+- <`docs/technology-selection.md` §x.y written in the same batch, or `N/A` + reason; close-out diagnostics, boundary differences, and regression paths backfilled here>

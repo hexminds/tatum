@@ -1,10 +1,10 @@
 ---
 title: 角色与职责
 doc_id: ROLES
-version: 0.5
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2027-01-01
 category: overview
 source_of_truth: true
 ---
@@ -43,7 +43,7 @@ source_of_truth: true
 | `ARCH` | `charter.md` → `high-level-design.md` → 06 组设计文档 → `adr/README.md` → `traceability.md` | 评审一个 ADR 或跨模块设计，写出影响面与否决项 |
 | `D` | `index.md` → 本文件 → `guide-onboarding.md` → `01`/`02`/`03` → `05` → 相关 06 文档 → `process/ai-workflow.md` | 完成一个 L0 文档修正，再按卡完成一个 L1 数据行/小批次 |
 | `T` | 本文件 → `testing.md` → `test-cases.md` → `requirements.md` → `traceability.md` → `guide-add-instruction.md`（涉及时） | 跑一次双配置基线 CTest，为一个负例补断言 |
-| `REV` | `AGENTS.md` §8 → `index.md` §1 → 本文件 → `traceability.md` → `adr/README.md` → `development-log.md` 对应批次 | 评审一次文档/代码改动，逐条核对红线与验证矩阵 |
+| `REV` | `AGENTS.md` §8 → `index.md` §1 → 本文件 → `traceability.md` → `adr/README.md` → `../../tracking/development-log.md` 对应批次 | 评审一次文档/代码改动，逐条核对红线与验证矩阵 |
 | `SEC` | 本文件 → `security-privacy.md` §2/§8 → `operations.md` → `testing.md` | 按威胁模型 T-01～T-10 做一次边界复查 |
 | `DOC` | 本文件 → `index.md` → `glossary.md` → `process/document-versioning.md` → `tests/check_docs.py` | 跑一轮文档门禁，修一个索引或术语缺口 |
 | `REL` | 本文件 → `process/branching-strategy.md` → `process/document-versioning.md` → `operations.md` | 按发布清单做一次构建/回滚演练 |

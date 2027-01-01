@@ -1,10 +1,10 @@
 ---
 title: 协作流程与外部贡献
 doc_id: ONBOARDING-WORKFLOW
-version: 0.5
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2027-01-01
 source_of_truth: false
 ---
 
@@ -113,7 +113,7 @@ python tests/gen_test_docs.py --check
 
 ## 4. 任务卡：授权边界
 
-黄区及以上改动必须有一张 `.ai/task-cards/TC-<三位>-<slug>.md`，且 `status: Confirmed`。最小例子：
+黄区及以上改动必须有一张 `tracking/task-cards/TC-<三位>-<slug>.md`，且 `status: Confirmed`。最小例子：
 
 ```markdown
 ---
@@ -216,8 +216,8 @@ ctest --test-dir build/debug --output-on-failure
 - [ ] 测试红→绿记录、失败输出与通过输出都在；
 - [ ] 生成物已重新生成并通过对应 `--check`；
 - [ ] 受控文档已升版，`doc_version.py --check` 通过；
-- [ ] `development-status.md`、`development-log.md`、交接记录已更新；
-- [ ] 缺陷已登记 `.ai/bug-log.md`（如有）。
+- [ ] `development-status.md`、`../../../tracking/development-log.md`、交接记录已更新；
+- [ ] 缺陷已登记 `tracking/bug-log.md`（如有）。
 
 ### 8.2 提交格式
 
