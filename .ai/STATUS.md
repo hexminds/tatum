@@ -5,10 +5,10 @@
 
 ## Overview
 
-- **Task cards**: 524 (Done 524)
-- **Sessions**: 525 (latest: [SESSION-20270102-04](sessions/SESSION-20270102-04.md))
+- **Task cards**: 525 (Done 525)
+- **Sessions**: 526 (latest: [SESSION-20270102-05](sessions/SESSION-20270102-05.md))
 - **ADRs**: 309
-- **Open bugs**: 1 (BUG-092)
+- **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-526](../tracking/task-cards/TC-526-bug092-label32-layout.md) | Done | L0 | 2027-01-02 | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) |
 | [TC-525](../tracking/task-cards/TC-525-bug091-pe-codeview-merge.md) | Done | L0 | 2027-01-02 | Fix BUG-091: merge PE CodeView .debug$S/.debug$T subsections on multi-object -g links |
 | [TC-524](../tracking/task-cards/TC-524-pe-codeview-symbol-labels.md) | Done | L2 | 2027-01-02 | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols |
 | [TC-523](../tracking/task-cards/TC-523-pe-export-symbol-labels.md) | Done | L2 | 2027-01-02 | Add PE export-directory labels to tatum --disasm --disasm-symbols |
 | [TC-522](../tracking/task-cards/TC-522-macho-dyn-emit-symtab.md) | Done | L2 | 2027-01-02 | Extend tatum-link -g/--emit-symtab to dynamic Mach-O images |
-| [TC-521](../tracking/task-cards/TC-521-macho-emit-symtab.md) | Done | L2 | 2027-01-02 | Extend tatum-link -g/--emit-symtab to static Mach-O images |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-05](sessions/SESSION-20270102-05.md) | Fix BUG-092: emit S_LABEL32 in the canonical CodeView field order (writer + decoder) |
 | 2027-01-02 | [SESSION-20270102-04](sessions/SESSION-20270102-04.md) | Fix BUG-091: merge PE CodeView .debug$S/.debug$T on multi-object -g links |
 | 2027-01-02 | [SESSION-20270102-03](sessions/SESSION-20270102-03.md) | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols |
 | 2027-01-02 | [SESSION-20270102-02](sessions/SESSION-20270102-02.md) | Add PE export-directory labels to tatum --disasm --disasm-symbols |
 | 2027-01-02 | [SESSION-20270102-01](sessions/SESSION-20270102-01.md) | Extend tatum-link -g/--emit-symtab to dynamic Mach-O images |
-| 2027-01-02 | [SESSION-20270101-10](sessions/SESSION-20270101-10.md) | Extend tatum-link -g/--emit-symtab to static Mach-O images |

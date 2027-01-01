@@ -283,7 +283,9 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir
         put_cstr(&s, "Tatum");
         sym_record_end(&s, rec);
 
-        /* S_LABEL32: flags(u32) + offset(u32, SECREL) + segment(u16, SECTION) */
+        /* S_LABEL32, canonical layout (BUG-092; NASM 3.02 output/codeview.c and
+         * LLVM SymbolRecordMapping.cpp): offset(u32, SECREL) + segment(u16, SECTION)
+         * + flags(u8) + name at record offset 11. */
         for (size_t i = 1; i < obj->n_syms; i++) {
             const LangObjSym *sym = &obj->syms[i];
             if (sym->section_sym || sym->section != text_sec) {
@@ -291,9 +293,9 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir
             }
             rec = s.len;
             sym_record_begin(&s, S_LABEL32);
-            put_u32(&s, 0);
             put_addr_field(&s, &rs, (uint32_t)sym->offset, text_sym, CV_REL_SECREL);
             put_u16_field(&s, &rs, 0, text_sym, CV_REL_SECTION);
+            put_u8(&s, 0);
             put_cstr(&s, sym->name);
             sym_record_end(&s, rec);
         }

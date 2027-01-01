@@ -4878,7 +4878,12 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
         last = struct.unpack_from("<I", f2, 36)[0] & 0x7fffffff
         self.assertEqual((first, last), (6, 7))
 
-    def test_win64_label32_segment_is_u16(self):
+    def test_win64_label32_canonical_layout(self):
+        """BUG-092: S_LABEL32 must use the canonical NASM/LLVM field order
+        (payload: offset u32 @0, segment u16 @4, flags u8 @6, name @7).
+        The SECREL/SECTION fields hold 0 in the object and are filled by the
+        SECREL/SECTION relocations at link time (ADR-0101); the name at
+        payload offset 7 is the layout discriminator (old layout: 10)."""
         proc, data = self._compile("win64")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         secs = self._coff_sections(data)
@@ -4887,7 +4892,11 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
         syms = self._cv_symbols(subs[0xf1])
         label = [payload for kind, payload in syms if kind == 0x1105]
         self.assertTrue(label)
-        self.assertEqual(label[0][8:10], b"\0\0")
+        body = label[0]
+        self.assertEqual(struct.unpack_from("<I", body, 0)[0], 0)   # SECREL (relocated)
+        self.assertEqual(struct.unpack_from("<H", body, 4)[0], 0)   # SECTION (relocated)
+        self.assertEqual(body[6], 0)                                # flags u8
+        self.assertEqual(body[7:body.index(b"\0", 7)], b"_start")   # name @7
 
     def test_win64_type_records_use_nasm_layout(self):
         proc, data = self._compile("win64")

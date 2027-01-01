@@ -240,8 +240,10 @@ def cv_labels(section_data):
         for rk, body in cv_symbols(payload):
             if rk != S_LABEL32:
                 continue
-            flags, secrel, seg = struct.unpack_from("<IIH", body, 0)
-            name = body[10:body.index(b"\0", 10)].decode("ascii", "replace")
+            # BUG-092 canonical layout: offset u32 @0, segment u16 @4, flags u8 @6, name @7.
+            secrel, seg = struct.unpack_from("<IH", body, 0)
+            flags = body[6]
+            name = body[7:body.index(b"\0", 7)].decode("ascii", "replace")
             labels[name] = (flags, secrel, seg)
     return labels
 

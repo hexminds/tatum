@@ -1,7 +1,7 @@
 ---
 title: "PE CodeView S_LABEL32 symbol labels in tatum --disasm --disasm-symbols (L2)"
 adr_id: ADR-0309
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -30,8 +30,10 @@ source_of_truth: true
    the `.debug$S` section carries the 4-byte signature `4` followed by CodeView 8 subsections
    `{kind:u32, size:u32, payload}` (`0xf3` STRTAB, `0xf4` FILECHKMS, `0xf2` LINES, `0xf1`
    SYMBOLS); SYMBOLS holds records `{len:u16, kind:u16, payload}` (`len` excludes itself)
-   including `S_LABEL32` (`0x1105`: `flags:u32`, `offset:u32` SECREL, `segment:u16` SECTION,
-   NUL-terminated name). `tatum-link -g` keeps `.debug$S`/`.debug$T` as read-only discardable
+   including `S_LABEL32` (`0x1105`: `offset:u32` SECREL, `segment:u16` SECTION,
+   `flags:u8`, NUL-terminated name at record offset 11 — the canonical NASM/LLVM field
+   order; `BUG-092` fixed the writer's former flags-first `u32` order). `tatum-link -g`
+   keeps `.debug$S`/`.debug$T` as read-only discardable
    sections (`ADR-0282` D7) and applies the SECREL/SECTION relocations.
 4. Verified 2027-01-02 on `tatum -f win64 -g` + `tatum-link -g -e _start`: the PE32+ image
    `.text` is RVA `0x1000` (section 1) and `.debug$S` is RVA `0x2000` size `0xdc`; its SYMBOLS
@@ -180,10 +182,10 @@ const unsigned char *name = payload + len;  /* WRONG: len is attacker-controlled
   verbatim (`BUG-091`); the linker now merges each kept debug section into one conforming
   CodeView 8 stream before layout (`TC-525`, `Fixed`), so every object's `S_LABEL32` labels
   are decodable and single-object `-g` images stay byte-identical.
-- `S_LABEL32` records written in the spec field order used by NASM 3.02 and LLVM
-  (`offset`, `segment`, `flags(u8)`, name at record offset 11) are not decoded; the decoder
-  matches Tatum's writer order (`flags(u32)` first, name at offset 14). The writer/decoder
-  pair is tracked as `BUG-092`, `Open`.
+- `S_LABEL32` records written in the spec field order used by NASM 3.02 and LLVM were not
+  decoded until `BUG-092` was fixed (`TC-526`): the writer now emits the canonical order
+  (`offset`, `segment`, `flags(u8)`, name at record offset 11) and the decoder reads the
+  same layout, so NASM-produced `.debug$S` streams yield label rows too.
 
 **Verification**
 
@@ -212,6 +214,15 @@ const unsigned char *name = payload + len;  /* WRONG: len is attacker-controlled
   Release `python tools/build.py -c release --test` 348 (343 passed, 5 expected SKIPs);
   `python3 tests/gen_diag_codes.py --check` unchanged (625 codes / 1900 call sites);
   `docs/test-cases.md` regenerated (349 cases).
+- **Actual results (`TC-526` / `BUG-092`, 2027-01-02)**: red phase
+  `test_win64_label32_canonical_layout` failed against the old writer (name landed at
+  payload offset 10, `b'' != b'_start'`); green phase the same test,
+  `debug_passthrough_e2e`, `disasm_symbols_e2e`, `container_formats_e2e`,
+  `golden_disasm_*`, `unit_disasm` and `test_lang_disasm` pass. Object probe: the
+  `S_LABEL32` record is `10 00 05 11 | 00000000 | 0000 | 00 | "_start\0"` — SECREL @4 and
+  SECTION @8 hold 0 in the object (SECREL/SECTION relocations fill them at link time),
+  flags `u8` @10, name @11. NASM 3.02 `-g -f win64` object linked with `tatum-link -g -e
+  _start` now prints `nhelper` at `0x14000100b` (previously no labels, fail-soft).
 
 ## 7. Review triggers
 
@@ -220,10 +231,9 @@ const unsigned char *name = payload + len;  /* WRONG: len is attacker-controlled
 - Revisit for `.debug$S` in COFF relocatable objects if the COFF symbol table is ever stripped
   from them, for MSVC `link.exe` images that merge multiple `.debug$S`-like sections, or for
   a structured `--disasm` output mode.
-- `BUG-091` multi-object `-g` CodeView merging is fixed by `TC-525`; revisit the decoder if
-  a future linker change alters subsection order or record layouts.
-- Revisit the `S_LABEL32` field order together with the assembler writer when `BUG-092` is
-  fixed (writer and decoder must change in the same commit).
+- `BUG-091` multi-object `-g` CodeView merging is fixed by `TC-525` and `BUG-092` (the
+  `S_LABEL32` field order) by `TC-526`; revisit the decoder if a future linker or writer
+  change alters subsection order or record layouts.
 
 ## 8. Basis
 

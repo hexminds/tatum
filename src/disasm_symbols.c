@@ -493,15 +493,16 @@ static int collect_cv_symbols(const unsigned char *p, size_t len, uint64_t image
             break;
         }
         const unsigned char *rec = p + q;
-        /* S_LABEL32 (0x1105): flags:u32, offset:u32 (SECREL), segment:u16, name */
-        if (rd16(rec + 2, 0) == 0x1105u && total >= 16u) {
+        /* S_LABEL32 (0x1105), canonical layout (BUG-092): offset:u32 (SECREL),
+         * segment:u16, flags:u8, name at record offset 11. */
+        if (rd16(rec + 2, 0) == 0x1105u && total >= 12u) {
             size_t nlen = 0;
-            uint16_t segment = rd16(rec + 12, 0);
-            uint32_t offset = rd32(rec + 8, 0);
-            if (segment >= 1u && segment <= nsec && name_ok(rec + 14, (size_t)total - 14u, &nlen)) {
+            uint16_t segment = rd16(rec + 8, 0);
+            uint32_t offset = rd32(rec + 4, 0);
+            if (segment >= 1u && segment <= nsec && name_ok(rec + 11, (size_t)total - 11u, &nlen)) {
                 const unsigned char *sec = buf + secoff + (size_t)(segment - 1u) * 40u;
                 uint64_t va = image_base + (uint64_t)rd32(sec + 12, 0) + (uint64_t)offset;
-                if (va_in_code(c, va) && push_symbol(out, va, rec + 14, nlen) != 0) {
+                if (va_in_code(c, va) && push_symbol(out, va, rec + 11, nlen) != 0) {
                     return 1;
                 }
             }
