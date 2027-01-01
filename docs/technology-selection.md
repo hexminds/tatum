@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -274,3 +274,42 @@ uint32_t fn = rd32(buf + function_rva);  /* WRONG: RVA is not a file offset */
 ```
 
 - **Close-out backfill**: implemented in `src/disasm_symbols.c` (`pe_rva_to_off()` + `collect_pe_exports()`, invoked from the `DISASM_CONTAINER_PE` branch after `collect_coff()`, plus the header comment); `tests/disasm/symbol_labels.py` gains the PE32+/PE32 DLL export cases, aliased exports and corrupt export-directory fail-soft case; `tests/test-cases.cmake` and `docs/test-cases.md` are synced. No new diagnostic codes or call sites (`docs/diagnostics.md` unchanged). Regression is `disasm_symbols_e2e`, `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, `test_lang_disasm` in Debug and Release.
+
+### 7.8 PE CodeView `S_LABEL32` symbol labels — `ADR-0309`
+
+- **Background and problem**: `ADR-0308` §3 deferred CodeView `.debug$S` `S_LABEL32` labels and §7 registered them as a review trigger. `tatum -f win64 -g` writes `.debug$S` (CodeView 8 signature `4` plus `f3` STRTAB / `f4` FILECHKMS / `f2` LINES / `f1` SYMBOLS subsections, with `S_LABEL32` records holding SECREL offset, 1-based SECTION and a NUL-terminated name) and `tatum-link -g` keeps the section as read-only discardable data (`ADR-0282` D7), applying its SECREL/SECTION relocations. Verified 2027-01-02 on `tatum -f win64 -g` + `tatum-link -g -e _start`: the PE32+ image has `.text` at RVA `0x1000` (section 1), `.debug$S` at RVA `0x2000` size `0xdc` with `S_LABEL32` `_start` (offset 0) and `helper` (offset `0xb`), and zero `PointerToSymbolTable`/`NumberOfSymbols` with no export directory; `tatum --disasm --disasm-symbols` printed no label rows.
+- **Alternatives compared**: keep deferring (`tatum-link -g` images are then the only self-linked PE artifact whose function names show nowhere); have the linker fabricate a COFF symbol table (breaks `ADR-0282` D7 bytes and invents symbols); decode COFF object `.debug$S` (the 18-byte symbol table already supplies the same labels); decode `S_GDATA32`/`S_LDATA32` data labels (`va_in_code` filters them); reuse `src/codeview.c` (writer-only helpers, keeps a dependency on the assembler); shell out to `llvm-pdbutil`/`dumpbin`/`objdump` (INV-05/INV-08); add `DS` diagnostics for malformed `.debug$S` (optional debug metadata must stay fail-soft); read `.debug$T`/PDB types (no code addresses).
+- **Conclusion and rationale**: in `src/disasm_symbols.c`, after `collect_coff()` and `collect_pe_exports()`, add `collect_pe_codeview()` for PE32/PE32+ only: scan the section table for an 8-byte `.debug$S` name, read raw data clamped to `min(VirtualSize, SizeOfRawData)`, require signature `4`, walk 4-byte aligned subsections `{kind, size}` and only the `0xf1` SYMBOLS payload, walk records `{len:u16, kind:u16, payload}` with total `len + 2` and only `S_LABEL32` (`0x1105`: `flags:u32`, `offset:u32` SECREL, `segment:u16` 1-based SECTION, name at record offset 14), compute `image_base + section[segment-1].VirtualAddress + offset` with the optional-header magic rules shared via `pe_opt_image_base()`, validate the name with `name_ok`, keep only VAs passing `va_in_code`, reuse `push_symbol`/`DISASM_SYM_MAX_COUNT`, and merge with other sources through the existing global sort + `(va, name)` dedup. No new CLI option, diagnostic code, or default-output change. Implemented by `TC-524` (2027-01-02).
+- **Positive example (`-g` PE executable shows CodeView labels)**:
+
+```sh
+tatum -f win64 -g -o g.obj g.asm
+tatum-link -g -e _start -o g.exe g.obj
+tatum --disasm --disasm-symbols --color=never g.exe
+```
+
+```text
+0000000140001000  _start:
+0000000140001000  B8 01 00 00 00           mov eax, 0x1
+0000000140001005  E8 01 00 00 00           call 0x14000100b
+000000014000100a  C3                       ret
+000000014000100b  helper:
+000000014000100b  B8 02 00 00 00           mov eax, 0x2
+0000000140001010  C3                       ret
+```
+
+- **Negative example (forbidden behaviour)**:
+
+```text
+"a -g PE image needs a COFF symbol table to show labels"  # WRONG: S_LABEL32 is the source
+"S_LABEL32 offset is a file offset"                       # WRONG: SECREL is section-relative
+"segment is a 0-based section index"                      # WRONG: SECTION is 1-based
+"malformed .debug$S adds a DS diagnostic"                 # WRONG: fail-soft, no new code
+```
+
+```c
+/* Forbidden: dereferencing a CodeView record past its payload */
+const unsigned char *name = payload + len;  /* WRONG: len is attacker-controlled */
+```
+
+- **Close-out backfill**: implemented in `src/disasm_symbols.c` (`pe_opt_image_base()` shared by both PE collectors, `collect_cv_symbols()` and `collect_pe_codeview()` invoked from the `DISASM_CONTAINER_PE` branch after `collect_pe_exports()`); `tests/disasm/symbol_labels.py` gains `pe_section()`/`codeview_symbols_offset()` and `check_pe_codeview_labels()` (single `-g` PE executable, no-`.debug$S` control, bad signature and truncated record fail-soft); `tests/test-cases.cmake` and `docs/test-cases.md` are synced. No new diagnostic codes or call sites (`docs/diagnostics.md` unchanged). Regression is `disasm_symbols_e2e`, `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, `test_lang_disasm` in Debug and Release. Known limitation: linking several `-g` COFF objects concatenates their `.debug$S` sections verbatim (`link_coff.c` `link_section_find_or_add`), producing a non-conforming CodeView stream; only the first object's subsection stream is decoded (tracked as `BUG-091`, `Open`).

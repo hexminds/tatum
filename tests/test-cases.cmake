@@ -2768,9 +2768,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME disasm_symbols_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum --disasm --disasm-symbols 可选符号标签端到端（TC-520 / ADR-0305，TC-523 / ADR-0308）：用 tatum -f macho64/elf64/win64 现场汇编含 _start/helper/gval 的多符号夹具，核对可执行代码段符号输出 ADDR NAME: 标签行（数据符号不输出、按地址排序去重、标签紧邻同址指令前），去掉标签行后默认输出与带选项输出逐字节一致；无导出的链接产物无标签行；PE 侧用 tatum-link -shared --export/--def 生成 PE32+ 与 PE32 DLL，核对具名导出成为标签（数据导出被过滤、别名共享同址且按名排序、标签紧邻同址指令前）、导出目录 RVA 越界时静默无标签；--disasm-symbols 缺 --disasm 报 CL006 退 2、--help 列出该选项、--disasm-flat 下无标签、Mach-O LC_SYMTAB symoff 越界时安全忽略；macOS 上与 otool -tV 首个标签地址对照"
-    CONDITIONS "tests/disasm/symbol_labels.py --tatum <构建目录>/tatum --tatum-link <构建目录>/tatum-link --real-macho <构建目录>/tatum；临时目录现场汇编与链接（PE 导出用 .def 临时文件），无外部依赖（otool 对照仅 macOS 可用时执行）"
-    RESULTS "通过：退出码 0，标签行位置/顺序/过滤（含 PE 导出目录具名导出）、默认输出不变、CLI 契约与畸形符号表/导出目录容错均符合；失败：缺少标签、数据符号或转发导出泄露、改动指令行、flat 模式仍输出标签、CL006 缺失或畸形符号表/导出目录崩溃"
+    PURPOSE "tatum --disasm --disasm-symbols 可选符号标签端到端（TC-520 / ADR-0305，TC-523 / ADR-0308）：用 tatum -f macho64/elf64/win64 现场汇编含 _start/helper/gval 的多符号夹具，核对可执行代码段符号输出 ADDR NAME: 标签行（数据符号不输出、按地址排序去重、标签紧邻同址指令前），去掉标签行后默认输出与带选项输出逐字节一致；无导出的链接产物无标签行；PE 侧用 tatum-link -shared --export/--def 生成 PE32+ 与 PE32 DLL，核对具名导出成为标签（数据导出被过滤、别名共享同址且按名排序、标签紧邻同址指令前）、导出目录 RVA 越界时静默无标签；tatum -f win64 -g + tatum-link -g 生成的无导出 PE 镜像核对 .debug$S 的 CodeView S_LABEL32 成为标签（COFF 符号表与导出目录均为空、数据符号不输出、去掉标签行后与默认输出一致、无 -g 对照镜像无标签、签名损坏或记录长度截断时静默无标签且退 0；TC-524 / ADR-0309）；--disasm-symbols 缺 --disasm 报 CL006 退 2、--help 列出该选项、--disasm-flat 下无标签、Mach-O LC_SYMTAB symoff 越界时安全忽略；macOS 上与 otool -tV 首个标签地址对照"
+    CONDITIONS "tests/disasm/symbol_labels.py --tatum <构建目录>/tatum --tatum-link <构建目录>/tatum-link --real-macho <构建目录>/tatum；临时目录现场汇编与链接（PE 导出用 .def 临时文件，-g 镜像用 tatum -f win64 -g 与 tatum-link -g），无外部依赖（otool 对照仅 macOS 可用时执行）"
+    RESULTS "通过：退出码 0，标签行位置/顺序/过滤（含 PE 导出目录具名导出来源与 PE CodeView .debug$S S_LABEL32 来源）、默认输出不变、CLI 契约与畸形符号表/导出目录/.debug$S 容错均符合；失败：缺少标签、数据符号或转发导出泄露、改动指令行、flat 模式仍输出标签、CL006 缺失或畸形符号表/导出目录崩溃"
 )
 
 tatum_case_descr(

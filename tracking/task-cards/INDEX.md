@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 522 张：Done 522。
+> 收录 523 张：Done 523。
 
 ## By Status
 
-### Done（522）
+### Done（523）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -532,3 +532,4 @@
 | TC-521 | Extend tatum-link -g/--emit-symtab to static Mach-O images | L2 | 2027-01-02 | [TC-521-macho-emit-symtab.md](TC-521-macho-emit-symtab.md) |
 | TC-522 | Extend tatum-link -g/--emit-symtab to dynamic Mach-O images | L2 | 2027-01-02 | [TC-522-macho-dyn-emit-symtab.md](TC-522-macho-dyn-emit-symtab.md) |
 | TC-523 | Add PE export-directory labels to tatum --disasm --disasm-symbols | L2 | 2027-01-02 | [TC-523-pe-export-symbol-labels.md](TC-523-pe-export-symbol-labels.md) |
+| TC-524 | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols | L2 | 2027-01-02 | [TC-524-pe-codeview-symbol-labels.md](TC-524-pe-codeview-symbol-labels.md) |

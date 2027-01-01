@@ -5,10 +5,10 @@
 
 ## Overview
 
-- **Task cards**: 522 (Done 522)
-- **Sessions**: 523 (latest: [SESSION-20270102-02](sessions/SESSION-20270102-02.md))
-- **ADRs**: 308
-- **Open bugs**: 0 (none)
+- **Task cards**: 523 (Done 523)
+- **Sessions**: 524 (latest: [SESSION-20270102-03](sessions/SESSION-20270102-03.md))
+- **ADRs**: 309
+- **Open bugs**: 1 (BUG-091)
 
 ## Active Task Cards
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-524](../tracking/task-cards/TC-524-pe-codeview-symbol-labels.md) | Done | L2 | 2027-01-02 | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols |
 | [TC-523](../tracking/task-cards/TC-523-pe-export-symbol-labels.md) | Done | L2 | 2027-01-02 | Add PE export-directory labels to tatum --disasm --disasm-symbols |
 | [TC-522](../tracking/task-cards/TC-522-macho-dyn-emit-symtab.md) | Done | L2 | 2027-01-02 | Extend tatum-link -g/--emit-symtab to dynamic Mach-O images |
 | [TC-521](../tracking/task-cards/TC-521-macho-emit-symtab.md) | Done | L2 | 2027-01-02 | Extend tatum-link -g/--emit-symtab to static Mach-O images |
 | [TC-520](../tracking/task-cards/TC-520-disasm-symbol-labels.md) | Done | L2 | 2027-01-02 | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers |
-| [TC-519](../tracking/task-cards/TC-519-macos-iced-doctor-import-check.md) | Done | L0 | 2027-01-02 | Fix tools/doctor.py false OK for unimportable iced-x86 on macOS x86_64 and log BUG-090 |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-03](sessions/SESSION-20270102-03.md) | Add PE CodeView S_LABEL32 labels to tatum --disasm --disasm-symbols |
 | 2027-01-02 | [SESSION-20270102-02](sessions/SESSION-20270102-02.md) | Add PE export-directory labels to tatum --disasm --disasm-symbols |
 | 2027-01-02 | [SESSION-20270102-01](sessions/SESSION-20270102-01.md) | Extend tatum-link -g/--emit-symtab to dynamic Mach-O images |
 | 2027-01-02 | [SESSION-20270101-10](sessions/SESSION-20270101-10.md) | Extend tatum-link -g/--emit-symtab to static Mach-O images |
 | 2027-01-02 | [SESSION-20270101-09](sessions/SESSION-20270101-09.md) | Add opt-in --disasm-symbols label rows for Mach-O / ELF / PE(COFF) containers |
-| 2027-01-02 | [SESSION-20270101-08](sessions/SESSION-20270101-08.md) | Fix macOS x86_64 compatibility gaps and align local toolchain baseline |

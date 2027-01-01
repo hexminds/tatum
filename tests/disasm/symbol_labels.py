@@ -12,8 +12,11 @@ and that flat / CLI / malformed-symbol-table paths behave safely. PE images are
 additionally exercised through `tatum-link -shared --export/--def`: named exports
 of the export directory become label rows (ADR-0308), aliased exports share one
 address, data exports are filtered, and a corrupt export directory is ignored
-without labels. When a real symbol-bearing Mach-O executable and `otool` are
-supplied, also compares the label rows with `otool -tV`.
+without labels. PE32+ images linked with `tatum-link -g` additionally expose
+`S_LABEL32` records from the CodeView `.debug$S` section as label rows (ADR-0309),
+and corrupt `.debug$S` data is ignored without labels. When a real symbol-bearing
+Mach-O executable and `otool` are supplied, also compares the label rows with
+`otool -tV`.
 
 Uses only the Python 3 standard library (INV-05).
 """
@@ -158,6 +161,99 @@ def export_dir_offset(data: bytes) -> int:
     opt = pe + 24
     magic, = struct.unpack_from("<H", data, opt)
     return opt + (112 if magic == 0x20B else 96)
+
+
+def pe_section(data: bytes, name: bytes) -> tuple[int, int, int, int]:
+    """Return (vaddr, vsize, rawptr, rawsize) of the PE section called `name`."""
+    pe, = struct.unpack_from("<I", data, 0x3C)
+    nsec, = struct.unpack_from("<H", data, pe + 6)
+    optsz, = struct.unpack_from("<H", data, pe + 20)
+    secoff = pe + 24 + optsz
+    for i in range(nsec):
+        off = secoff + i * 40
+        if data[off:off + 8].rstrip(b"\0") == name:
+            vsize, vaddr, rawsize, rawptr = struct.unpack_from("<IIII", data, off + 8)
+            return vaddr, vsize, rawptr, rawsize
+    raise AssertionError(f"no PE section {name!r}")
+
+
+def codeview_symbols_offset(data: bytes, rawptr: int, length: int) -> int:
+    """Offset of the first CodeView 8 SYMBOLS (0xf1) subsection payload."""
+    end = rawptr + length
+    pos = rawptr + 4
+    while pos + 8 <= end:
+        kind, size = struct.unpack_from("<II", data, pos)
+        if kind == 0xF1:
+            return pos + 8
+        pos = (pos + 8 + size + 3) & ~3
+    raise AssertionError("no CodeView SYMBOLS subsection in .debug$S")
+
+
+def check_pe_codeview_labels(exe: Path, link_exe: Path, tmp: Path) -> None:
+    """ADR-0309: S_LABEL32 records in a -g PE image's .debug$S are label sources."""
+    src = tmp / "cv.asm"
+    src.write_text(SOURCE, encoding="utf-8")
+    obj = tmp / "cv.obj"
+    p = run([str(exe), "--no-config", "-f", "win64", "-g", "-o", str(obj), str(src)])
+    assert p.returncode == 0, f"assemble -g obj failed: {p.stdout}\n{p.stderr}"
+    image = tmp / "cv.exe"
+    q = run([str(link_exe), "-g", "-e", "_start", "-o", str(image), str(obj)])
+    assert q.returncode == 0, f"link -g exe failed: {q.stdout}\n{q.stderr}"
+
+    raw = image.read_bytes()
+    pe, = struct.unpack_from("<I", raw, 0x3C)
+    sym_ptr, nsyms = struct.unpack_from("<II", raw, pe + 4 + 8)
+    assert sym_ptr == 0 and nsyms == 0, (
+        f"fixture unexpectedly has a COFF symbol table (ptr={sym_ptr}, nsyms={nsyms})"
+    )
+    exp_rva, = struct.unpack_from("<I", raw, export_dir_offset(raw))
+    assert exp_rva == 0, f"fixture unexpectedly has an export directory (rva=0x{exp_rva:x})"
+    vaddr, vsize, rawptr, rawsize = pe_section(raw, b".debug$S")
+    assert rawptr != 0 and vsize != 0, "linked -g image has no .debug$S data"
+
+    # Only CodeView can supply labels here; _start/helper must appear, gval must not.
+    check_symbols(exe, image, "win64 -g executable", expect_symbols=True)
+
+    # Control: the same link without -g carries no .debug$S and stays label-free.
+    plain = tmp / "cv_plain.exe"
+    q = run([str(link_exe), "-e", "_start", "-o", str(plain), str(obj)])
+    assert q.returncode == 0, f"link plain exe failed: {q.stdout}\n{q.stderr}"
+    check_symbols(exe, plain, "win64 executable without .debug$S", expect_symbols=False)
+
+    sec_len = min(vsize, rawsize)
+
+    # Corrupt signature: fail soft, no labels, exit 0, unchanged instruction rows.
+    bad = bytearray(raw)
+    struct.pack_into("<I", bad, rawptr, 0)
+    bad_sig = tmp / "cv_bad_sig.exe"
+    bad_sig.write_bytes(bytes(bad))
+    bbase = run([str(exe), "--no-config", "--disasm", "--color=never", str(bad_sig)])
+    bsym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never",
+                str(bad_sig)])
+    assert bbase.returncode == 0 and bsym.returncode == 0, (
+        f"bad .debug$S signature crashed: {bsym.stderr}"
+    )
+    assert strip_labels(bsym.stdout) == bbase.stdout, "bad .debug$S signature changed rows"
+    assert not [r for r in parse_lines(bsym.stdout) if r[0] == "label"], (
+        "bad .debug$S signature emitted labels"
+    )
+
+    # Truncated record length: the SYMBOLS scan stops, no labels, exit 0.
+    bad = bytearray(raw)
+    syms = codeview_symbols_offset(raw, rawptr, sec_len)
+    struct.pack_into("<H", bad, syms, 0xFFFF)
+    bad_rec = tmp / "cv_bad_rec.exe"
+    bad_rec.write_bytes(bytes(bad))
+    rbase = run([str(exe), "--no-config", "--disasm", "--color=never", str(bad_rec)])
+    rsym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never",
+                str(bad_rec)])
+    assert rbase.returncode == 0 and rsym.returncode == 0, (
+        f"bad .debug$S record crashed: {rsym.stderr}"
+    )
+    assert strip_labels(rsym.stdout) == rbase.stdout, "bad .debug$S record changed rows"
+    assert not [r for r in parse_lines(rsym.stdout) if r[0] == "label"], (
+        "bad .debug$S record emitted labels"
+    )
 
 
 def check_pe_dll_exports(exe: Path, link_exe: Path, tmp: Path) -> None:
@@ -326,6 +422,7 @@ def main() -> int:
         check_corrupt_symtab(exe, tmp)
         if link_exe is not None:
             check_pe_dll_exports(exe, link_exe, tmp)
+            check_pe_codeview_labels(exe, link_exe, tmp)
         if args.real_macho:
             real = Path(args.real_macho).resolve()
             if real.is_file():

@@ -4,12 +4,13 @@
  */
 
 /* Symbol-table reader for `tatum --disasm --disasm-symbols` (ADR-0305 / TC-520,
- * ADR-0308 / TC-523).
+ * ADR-0308 / TC-523, ADR-0309 / TC-524).
  *
  * Reads Mach-O LC_SYMTAB (nlist / nlist_64), ELF SHT_SYMTAB / SHT_DYNSYM,
- * PE/COFF 18-byte symbol records, and the PE export directory (named exports of
- * PE32/PE32+ images). Only C11 standard library (INV-05); all reads are
- * bounds-checked and malformed tables are ignored silently.
+ * PE/COFF 18-byte symbol records, the PE export directory (named exports of
+ * PE32/PE32+ images), and PE CodeView `.debug$S` S_LABEL32 records. Only C11
+ * standard library (INV-05); all reads are bounds-checked and malformed tables
+ * are ignored silently.
  */
 
 #include "disasm_symbols.h"
@@ -374,6 +375,23 @@ static int pe_rva_to_off(const unsigned char *buf, size_t n, uint64_t secoff, ui
     return 0;
 }
 
+/* Optional-header magic and image base (`0x10b` PE32 / `0x20b` PE32+); returns
+ * the magic or 0 when unsupported. Caller validated optsz and buffer bounds. */
+static uint16_t pe_opt_image_base(const unsigned char *opt, uint16_t optsz, uint64_t *base) {
+    if (optsz < 32) {
+        return 0;
+    }
+    uint16_t magic = rd16(opt, 0);
+    if (magic == 0x20bu) {
+        *base = rd64(opt + 24, 0);
+    } else if (magic == 0x10bu) {
+        *base = (uint64_t)rd32(opt + 28, 0);
+    } else {
+        return 0;
+    }
+    return magic;
+}
+
 /* ADR-0308: named exports from the PE export directory (data directory 0).
  * Ordinal-only exports carry no name and are skipped; forwarders (RVA inside
  * the export directory itself) and data exports (RVA outside code sections)
@@ -388,15 +406,13 @@ static int collect_pe_exports(const unsigned char *buf, size_t n, uint64_t coff_
         return 0;
     }
     const unsigned char *opt = hdr + 20;
-    uint16_t magic = rd16(opt, 0);
     uint64_t image_base = 0;
+    uint16_t magic = pe_opt_image_base(opt, optsz, &image_base);
     uint32_t nent_off = 0, dd_off = 0;
     if (magic == 0x20bu) { /* PE32+ */
-        image_base = rd64(opt + 24, 0);
         nent_off = 108;
         dd_off = 112;
     } else if (magic == 0x10bu) { /* PE32 */
-        image_base = (uint64_t)rd32(opt + 28, 0);
         nent_off = 92;
         dd_off = 96;
     } else {
@@ -463,6 +479,100 @@ static int collect_pe_exports(const unsigned char *buf, size_t n, uint64_t coff_
     return 0;
 }
 
+/* ADR-0309: CodeView 8 `S_LABEL32` records from the PE `.debug$S` section.
+ * Only function labels whose VA lands in a code section are kept; the record
+ * name is NUL-terminated inside the record and validated by `name_ok`. */
+static int collect_cv_symbols(const unsigned char *p, size_t len, uint64_t image_base,
+                              const unsigned char *buf, uint64_t secoff, uint16_t nsec,
+                              const DisasmContainer *c, DisasmSymbolTable *out) {
+    size_t q = 0;
+    while (q + 4 <= len) {
+        uint16_t reclen = rd16(p + q, 0); /* record bytes after this 16-bit field */
+        uint32_t total = (uint32_t)reclen + 2u;
+        if (reclen < 2u || (uint64_t)total > (uint64_t)(len - q)) {
+            break;
+        }
+        const unsigned char *rec = p + q;
+        /* S_LABEL32 (0x1105): flags:u32, offset:u32 (SECREL), segment:u16, name */
+        if (rd16(rec + 2, 0) == 0x1105u && total >= 16u) {
+            size_t nlen = 0;
+            uint16_t segment = rd16(rec + 12, 0);
+            uint32_t offset = rd32(rec + 8, 0);
+            if (segment >= 1u && segment <= nsec && name_ok(rec + 14, (size_t)total - 14u, &nlen)) {
+                const unsigned char *sec = buf + secoff + (size_t)(segment - 1u) * 40u;
+                uint64_t va = image_base + (uint64_t)rd32(sec + 12, 0) + (uint64_t)offset;
+                if (va_in_code(c, va) && push_symbol(out, va, rec + 14, nlen) != 0) {
+                    return 1;
+                }
+            }
+        }
+        q += total;
+    }
+    return 0;
+}
+
+static int collect_pe_codeview(const unsigned char *buf, size_t n, uint64_t coff_off,
+                               const DisasmContainer *c, DisasmSymbolTable *out) {
+    if (!fits(n, coff_off, 20)) {
+        return 0;
+    }
+    const unsigned char *hdr = buf + coff_off;
+    uint16_t nsec = rd16(hdr + 2, 0);
+    uint16_t optsz = rd16(hdr + 16, 0);
+    if (optsz < 32 || !fits(n, coff_off + 20u, optsz)) {
+        return 0;
+    }
+    uint64_t image_base = 0;
+    if (pe_opt_image_base(hdr + 20, optsz, &image_base) == 0) {
+        return 0;
+    }
+    uint64_t secoff = coff_off + 20u + (uint64_t)optsz;
+    if (!fits(n, secoff, (uint64_t)nsec * 40u)) {
+        return 0;
+    }
+    for (uint16_t i = 0; i < nsec; i++) {
+        const unsigned char *s = buf + secoff + (size_t)i * 40u;
+        if (memcmp(s, ".debug$S", 8) != 0) {
+            continue;
+        }
+        uint32_t vsize = rd32(s + 8, 0);
+        uint32_t rawsize = rd32(s + 16, 0);
+        uint32_t rawptr = rd32(s + 20, 0);
+        uint64_t seclen = rawsize;
+        if (vsize && (uint64_t)vsize < seclen) {
+            seclen = (uint64_t)vsize;
+        }
+        if (seclen < 8u || !fits(n, rawptr, seclen)) {
+            continue;
+        }
+        const unsigned char *blob = buf + rawptr;
+        if (rd32(blob, 0) != 4u) { /* CV_SIGNATURE */
+            continue;
+        }
+        size_t pos = 4;
+        while (pos + 8 <= (size_t)seclen) {
+            uint32_t kind = rd32(blob + pos, 0);
+            uint32_t size = rd32(blob + pos + 4, 0);
+            if ((uint64_t)size > (uint64_t)seclen - pos - 8u) {
+                break;
+            }
+            if (kind == 0xf1u) { /* SYMBOLS subsection */
+                int rc =
+                    collect_cv_symbols(blob + pos + 8, size, image_base, buf, secoff, nsec, c, out);
+                if (rc != 0) {
+                    return rc;
+                }
+            }
+            uint64_t next = ((uint64_t)pos + 8u + size + 3u) & ~(uint64_t)3u;
+            if (next <= pos || next >= (uint64_t)seclen) {
+                break;
+            }
+            pos = (size_t)next;
+        }
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------ entry */
 
 int disasm_symbols_collect(const unsigned char *buf, size_t n, const DisasmContainer *c,
@@ -490,6 +600,9 @@ int disasm_symbols_collect(const unsigned char *buf, size_t n, const DisasmConta
         rc = collect_coff(buf, n, (uint64_t)pe + 4u, 1, c, out);
         if (rc == 0) {
             rc = collect_pe_exports(buf, n, (uint64_t)pe + 4u, c, out);
+        }
+        if (rc == 0) {
+            rc = collect_pe_codeview(buf, n, (uint64_t)pe + 4u, c, out);
         }
         break;
     }
