@@ -1,7 +1,7 @@
 ---
 title: Disassembler Design (P12)
 doc_id: DESIGN-DISASM
-version: 0.31
+version: 0.32
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-01
@@ -554,7 +554,7 @@ Five additional unit tests were added (`test_lang_disasm` 1602 → **1612**): 1 
 | Exit | Form | Purpose |
 | --- | --- | --- |
 | `tatum-dbg`'s `U` | `U [addr [n]]`, defaults to 8 entries from the last `U`/`A` position; each line `address  bytes  text` | Interactive viewing |
-| `tatum --disasm` | `tatum --disasm <file.bin> [--base 0x100] [--disasm-bits 16]`; prints text line by line in the same format, `--base` affects `org` semantics | Batch comparison, scripting |
+| `tatum --disasm` | `tatum --disasm <file> [--base 0x100] [--disasm-bits 16] [--disasm-flat]`; prints text line by line in the same format, `--base` affects `org` semantics; without `--disasm-bits`/`--base`/`--disasm-flat` a Mach-O / ELF / PE(COFF) container is auto-detected and its executable code sections are decoded at their virtual addresses (ADR-0304) | Batch comparison, scripting |
 
 Both share the same rendering function, differing only in "whether to print the byte column" (`--disasm` prints it by default too). **Diagnostics are emitted only by `--disasm`**: it reports §8.2's `DS` codes on stderr, with coordinates "input file + byte offset" (`s.bin:+0x1A:`, ADR-0058 D3); `U` emits none.
 

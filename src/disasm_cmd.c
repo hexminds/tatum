@@ -19,6 +19,7 @@
 
 #include "compat.h"
 #include "diag.h"
+#include "disasm_container.h"
 #include "lang_disasm.h"
 
 #include <inttypes.h>
@@ -262,6 +263,45 @@ static void ds_summary(const DsStats *st) {
  * 入口
  * ================================================================ */
 
+/* One contiguous byte range to disassemble (ADR-0304 / TC-517). */
+typedef struct {
+    const unsigned char *data;
+    size_t size;
+    int bits;
+    uint64_t base;
+    uint64_t file_off; /* diagnostic coordinate: byte offset in the input file */
+} DisasmChunk;
+
+static void disasm_decode_chunks(DsStats *st, const DisasmChunk *chunks, size_t n_chunks, FILE *out,
+                                 const TatumTheme *theme, int color_out) {
+    for (size_t ci = 0; ci < n_chunks; ci++) {
+        const DisasmChunk *ch = &chunks[ci];
+        int digits = addr_digits(ch->bits);
+        size_t off = 0;
+        uint64_t addr = ch->base;
+        while (off < ch->size) {
+            LangDisasmInsn ins;
+            int len = lang_disasm_one(ch->data + off, ch->size - off, ch->bits, addr, &ins);
+            if (len <= 0) {
+                break;
+            }
+            if (color_out) {
+                lang_disasm_print_row_themed(out, theme, color_out, digits, addr, ch->data + off,
+                                             len, &ins);
+            } else {
+                /* 颜色关闭（含所有管道/基准）走快路径：ADR-0066 的吞吐基线
+                 * 就是量这条路径，ADR-0103 D5 明确不为着色改它。 */
+                lang_disasm_print_row(out, digits, addr, ch->data + off, len, &ins);
+            }
+            if (ins.reason != LANG_DISASM_OK) {
+                ds_count(st, ins.reason, ch->file_off + (uint64_t)off, ch->data + off, len);
+            }
+            off += (size_t)len;
+            addr += (uint64_t)len;
+        }
+    }
+}
+
 int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
                     const char *const *suppress, int n_suppress, int show_suppressed,
                     const TatumTheme *theme, int color_out, int color_err) {
@@ -270,6 +310,14 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
 }
 
 int disasm_run_file_limited(const char *path, int bits, uint64_t base, FILE *out,
+                            const char *const *suppress, int n_suppress, int show_suppressed,
+                            const TatumTheme *theme, int color_out, int color_err,
+                            unsigned long long max_input_bytes) {
+    return disasm_run_auto_limited(path, 1, bits, base, out, suppress, n_suppress, show_suppressed,
+                                   theme, color_out, color_err, max_input_bytes);
+}
+
+int disasm_run_auto_limited(const char *path, int flat_mode, int bits, uint64_t base, FILE *out,
                             const char *const *suppress, int n_suppress, int show_suppressed,
                             const TatumTheme *theme, int color_out, int color_err,
                             unsigned long long max_input_bytes) {
@@ -304,34 +352,46 @@ int disasm_run_file_limited(const char *path, int bits, uint64_t base, FILE *out
         return 0;
     }
 
-    int digits = addr_digits(bits);
-    size_t off = 0;
-    uint64_t addr = base;
-    DsStats st;
+    DisasmContainer container;
+    DisasmChunk flat;
+    DisasmChunk *chunks = &flat;
+    size_t n_chunks = 1;
+    unsigned long long total = (unsigned long long)n;
 
+    memset(&container, 0, sizeof container);
+    if (!flat_mode && disasm_container_probe(buf, n, &container) == 0 && container.n_sections > 0) {
+        chunks = (DisasmChunk *)calloc(container.n_sections, sizeof *chunks);
+        if (!chunks) {
+            diag_error_c("IO001", NULL, 0, "out of memory");
+            disasm_container_free(&container);
+            free(buf);
+            diag_unbind(prev);
+            return 1;
+        }
+        total = 0;
+        for (size_t i = 0; i < container.n_sections; i++) {
+            const DisasmContainerSection *s = &container.sections[i];
+            chunks[i].data = s->data;
+            chunks[i].size = s->size;
+            chunks[i].bits = container.bits;
+            chunks[i].base = s->va;
+            chunks[i].file_off = (uint64_t)(s->data - buf);
+            total += (unsigned long long)s->size;
+        }
+        n_chunks = container.n_sections;
+    } else {
+        flat.data = buf;
+        flat.size = n;
+        flat.bits = bits;
+        flat.base = base;
+        flat.file_off = 0;
+    }
+
+    DsStats st;
     memset(&st, 0, sizeof st);
     st.path = strcmp(path, "-") == 0 ? "<stdin>" : path;
-    st.total = (unsigned long long)n;
-
-    while (off < n) {
-        LangDisasmInsn ins;
-        int len = lang_disasm_one(buf + off, n - off, bits, addr, &ins);
-        if (len <= 0) {
-            break;
-        }
-        if (color_out) {
-            lang_disasm_print_row_themed(out, theme, color_out, digits, addr, buf + off, len, &ins);
-        } else {
-            /* 颜色关闭（含所有管道/基准）走快路径：ADR-0066 的吞吐基线
-             * 就是量这条路径，ADR-0103 D5 明确不为着色改它。 */
-            lang_disasm_print_row(out, digits, addr, buf + off, len, &ins);
-        }
-        if (ins.reason != LANG_DISASM_OK) {
-            ds_count(&st, ins.reason, (uint64_t)off, buf + off, len);
-        }
-        off += (size_t)len;
-        addr += (uint64_t)len;
-    }
+    st.total = total;
+    disasm_decode_chunks(&st, chunks, n_chunks, out, theme, color_out);
     ds_summary(&st);
 
     if (diag_error_count() != 0) {
@@ -341,6 +401,10 @@ int disasm_run_file_limited(const char *path, int bits, uint64_t base, FILE *out
     if (show_suppressed) {
         diag_report_suppressed();
     }
+    if (chunks != &flat) {
+        free(chunks);
+    }
+    disasm_container_free(&container);
     free(buf);
     diag_unbind(prev);
     return rc;

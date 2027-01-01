@@ -176,6 +176,8 @@
 - **flat binary 里多个输入节各自按自身对齐拼接，不是首尾相接**：`--oformat=binary` 的输出中，同一输出节（如 `.text`）的多个输入节各按节对齐（`.text`=16）就位——`boot.o`/`kern.o` 各一条 `ret` 时镜像是 `C3`@16 与 `C3`@32（中间 15 字节零），不是相邻的 `C3 C3`。写逐字节夹具前先按「输出节顺序 + 每输入节对齐」手推，再用 Debug/Release 两个构建带字节核对；`.bss` 只占内存不写文件，`_end` 仍按内存 VMA 计。出处：ADR-0246 D3、TC-396、`tests/link/bin_e2e.py`。
 - 含内部点号的节名在 `asm_section()` 记号层拼名并校验（ADR-0274 / TC-454）：tatum 切成 `.`/`text`/`.`/`boot`，masm 切成 `.text`/`.`/`boot`，nasm 已把点号留在标识符里；词法器还会把 `..boot` 整体扫成单个 `IDENT`，所以校验必须覆盖以 `..` 开头的标识符，否则 `.text..boot` 会错报 AS153 而不是 AS295。COFF 长名写出器发 `<Zeros=0><Offset>`（不是 `/<offset>`，但 `objfmt_coff_name()` 两种都解），字符串表首 4 字节是表长，名字在 `strtab + offset`；`tatum-link` 的 PE 输出会按 `coff_canon()` 规范化自定义 COFF 节名。出处：ADR-0274、`src/lang_asm_directive.c`、`src/lang_obj_coff.c`、`src/link/link_coff.c`。
 
+- **读取容器格式按规范结构体逐字段核对偏移**：Mach-O `segment_command_64` 的 `initprot` 在 +60、`nsects` 在 +64（32 位 +44/+48，段头 72/56 字节），读错会把 `flags` 当 `nsects=0`，探测静默回落 flat。PE 的 `SizeOfRawData` 按 `FileAlignment` 补齐（7 字节 `.text` 常写 512），解码长度须用 `VirtualSize` 截断；COFF 对象 `VirtualSize` 为 0 才用 raw size。非 x86 机器（ARM/IA64/AArch64）不识别、回落 flat。出处：TC-517、`src/disasm_container.c`。
+
 ## 6. 诊断
 
 - 码是必需契约：新增调用点必须带码，`diag_codes_check` 按覆盖率判红；接口名是 `diag_error_c_at`（码在前、位置在后），不是 `diag_error_at_c`。填完码先看生成器的分母有没有变（写错接口名时分母从 586 掉到 394）。

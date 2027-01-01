@@ -95,6 +95,9 @@ typedef struct {
     char *derived_output; /* 派生产物名（ADR-0072 D2），需 free */
     bool output_stdout;   /* -o - ：用户点名要 stdout，不派生 */
     bool disasm;
+    bool disasm_flat;          /* --disasm-flat: force flat-binary decoding (ADR-0304) */
+    bool disasm_bits_explicit; /* --disasm-bits supplied: implies flat mode */
+    bool disasm_base_explicit; /* --base supplied: implies flat mode */
     int disasm_bits;
     uint64_t disasm_base;
     int format;

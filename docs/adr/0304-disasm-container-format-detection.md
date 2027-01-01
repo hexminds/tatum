@@ -1,7 +1,7 @@
 ---
 title: "Add container-format detection to tatum --disasm (L2)"
 adr_id: ADR-0304
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-01
@@ -11,9 +11,9 @@ source_of_truth: true
 
 # ADR-0304 Add Container-Format Detection to `tatum --disasm` (L2)
 
-- **Status**: Accepted (2027-01-01; design approved, implementation pending `TC-517` confirmation)
+- **Status**: Accepted (2027-01-01; design approved, implemented by `TC-517` on 2027-01-01)
 - **Date**: 2027-01-01
-- **Scope**: `src/disasm_cmd.c`, `src/cli_args.c`, `src/cli_run.c`, `docs/design-disassembler.md` §1, `docs/guide-user-manual.md`, `tests/test-cases.cmake`, new container-fixture tests
+- **Scope**: `src/disasm_container.c` / `.h` (new), `src/disasm_cmd.c` / `.h`, `src/cli_args.c`, `src/cli_internal.h`, `src/cli_run.c`, `src/CMakeLists.txt`, `docs/design-disassembler.md` §1/§9, `docs/operations.md`, `tests/disasm/container_formats.py`, `tests/test-cases.cmake`
 - **Related**: `matum/.ai/inbox/MATUM-20270101-disasm-container-formats.md`, ADR-0053 (shared instruction tables), ADR-0058 (unrecognized-byte diagnostics), ADR-0221 (Mach-O 64 linking), `docs/design-object-files.md`
 - **Technical selection sync**: [`docs/technology-selection.md`](../technology-selection.md) §7.3
 

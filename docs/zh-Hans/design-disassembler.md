@@ -1,7 +1,7 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.31
+version: 0.32
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-01
@@ -27,7 +27,7 @@ bytes --disasm--> text --assemble--> bytes'   要求 bytes' == bytes
 
 - 不做符号化。反汇编器只看字节，不读符号表、不还原重定位——`jmp 0x107` 而不是 `jmp label`。
 - 不做控制流分析（不区分代码与数据），`U` 从给定地址起按长度切分。
-- 不支持 16 位目标文件（项目本身不支持），只作用于 flat binary 与交互会话镜像。
+- 不支持 16 位目标文件（项目本身不支持）。flat binary 与交互会话镜像仍是默认输入；自动识别 Mach-O / ELF / PE(COFF) 容器代码节是 [ADR-0304](./adr/0304-disasm-container-format-detection.md)（`TC-517`）加入的独立可选出口（可用 `--disasm-flat` 退回 flat 解码），符号化仍延后。
 - 不做 Intel/MASM 双语法，只出 Tatum 语法。
 
 ## 2. 单一数据源与索引
@@ -554,7 +554,7 @@ static const InsnDef *def_of_form(int form) {
 | 出口 | 形态 | 用途 |
 | --- | --- | --- |
 | `tatum-dbg` 的 `U` | `U [addr [n]]`，缺省从上次 `U`/`A` 的位置起 8 条；每行 `地址  字节  文本` | 交互查看 |
-| `tatum --disasm` | `tatum --disasm <file.bin> [--base 0x100] [--disasm-bits 16]`；逐行打印同格式文本，`--base` 影响 `org` 语义 | 批量对拍、脚本化 |
+| `tatum --disasm` | `tatum --disasm <file> [--base 0x100] [--disasm-bits 16] [--disasm-flat]`；逐行打印同格式文本，`--base` 影响 `org` 语义；未给 `--disasm-bits`/`--base`/`--disasm-flat` 时自动识别 Mach-O / ELF / PE(COFF) 容器并在各可执行代码节的虚拟地址上解码（ADR-0304） | 批量对拍、脚本化 |
 
 两者共用同一个渲染函数，格式只在「是否打印字节列」上有差别（`--disasm` 默认也打印）。**诊断只由 `--disasm` 发**：它在 stderr 报 §8.2 的 `DS` 码，坐标是「输入文件 + 字节偏移」（`s.bin:+0x1A:`，ADR-0058 D3）；`U` 不发。
 

@@ -2750,6 +2750,14 @@ tatum_case_descr(
     RESULTS "通过：退出码 0，输出 check_mirror_parity 摘要（对齐对数 / 落后于基线的对数 / 超前的对数）与缺少镜像的警告行；失败：存在未登记在基线中的版本不一致，或镜像 version 超前英文源，stderr 列出每对文件名与两侧 version/last_reviewed")
 
 tatum_case_descr(
+    NAME container_formats_e2e
+    GROUP "检查脚本"
+    PURPOSE "tatum --disasm 容器格式自动识别端到端（TC-517 / ADR-0304）：用 tatum -f macho64/elf64/win64 现场汇编最小 .text 夹具并用 tatum-link 链接成可执行文件，核对自动识别魔数与类后以 64 位宽度反汇编代码节（目标文件的指令序列恰为 nop/mov eax/mov+ret 且地址连续、可执行文件用容器虚拟地址、不把头魔数解成 iret/cli、不产生 DS001/DS002 头字节告警）；显式 --disasm-bits 32 与 --base 0x100 保持 flat 语义（32 位 / 16 位地址列）；--disasm-flat 缺 --disasm 报 CL006 退 2、帮助文本列出 --disasm-flat；以 Mach-O 魔数开头的裸二进制在 --disasm-flat 下走 flat 解码且畸形容器安全回落；无魔数裸二进制仍按 16 位 flat 缺省解码"
+    CONDITIONS "tests/disasm/container_formats.py --tatum <构建目录>/tatum --tatum-link <构建目录>/tatum-link；临时目录现场汇编与链接，无外部依赖，所有宿主同口径"
+    RESULTS "通过：退出码 0，三种容器的对象与可执行文件指令/地址、flat 兼容与覆盖、CLI 契约与畸形回落均符合；失败：把容器头当 16 位指令解码、位宽或虚拟地址错误、代码节缺失、--disasm-flat 未生效、CL006 缺失或畸形容器崩溃"
+)
+
+tatum_case_descr(
     NAME nm_e2e
     GROUP "检查脚本"
     PURPOSE "tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）；TC-466 / ADR-0283 Slice D 段覆盖 ELF64 `.tdata`/`.tbss` 映射为 D/B、Mach-O 64/32（节字母 T/D/B/R、n_value 地址、宽度 16/8、-S 大小 0、-g/-u/-n 过滤，非 x86 或非 MH_OBJECT 报 NM004、截断报 NM003）、OMF 16/32（PUBDEF 为 T/D/B/R、EXTDEF 为 U、宽度 4/8、-S 大小 0、畸形报 NM003），以及 GNU/COFF、Darwin/BSD Mach-O 与 OMF 归档成员按内容魔数分派并输出 `member:`/`path:member:` 头"

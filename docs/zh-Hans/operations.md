@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.71
+version: 0.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-01
@@ -343,6 +343,9 @@ build/release/bin/tatum-dbg -b 64
 build/release/bin/tatum --disasm out.bin
 build/release/bin/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
+# 反汇编容器可执行文件（Mach-O / ELF / PE 自动识别，ADR-0304）
+build/release/bin/tatum --disasm --color=never build/release/bin/tatum-link
+
 # 16 位 DOS：OMF 对象 → MZ EXE（默认）或 .COM（ADR-0223）
 build/release/bin/tatum -f omf --syntax nasm -o app.obj app.asm
 build/release/bin/tatum-link -o app.exe app.obj
@@ -461,7 +464,7 @@ cd build/release && cpack                                # tatum-<版本>-<平�
 - 抑制：`--suppress <码|前缀>`（或环境变量 `TATUM_SUPPRESS`、配置文件 `"suppress"` 键）可关掉 `warning` 与 `note`，三来源取并集；`error` 不可抑制，指定 error 码直接 `error[CL017]` 退 2。抑制是原地丢弃（不输出、不计数），生效表见 `--show-config actual`（ADR-0057）。
 - `--show-config actual`：排查配置合并结果。
 - `--dump-tokens`：排查词法层问题。
-- `--disasm <file.bin>`：把一份 flat binary 反汇编成`地址  字节  文本` 三列。`--disasm-bits <16|32|64>` 指定解码位宽（缺省 16），`--base <addr>` 指定镜像起始地址（缺省 0，影响分支目标与地址列）。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/ `--dump-tokens`/`--show-config` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
+- `--disasm <file>`：把输入反汇编成`地址  字节  文本` 三列。默认（既未给 `--disasm-bits`、`--base`，也未给 `--disasm-flat`）按魔数自动识别 Mach-O（32/64）、ELF（32/64）与 PE/COFF（x86/x64）容器：解码位宽取自容器类别，各可执行代码节（`__TEXT,__text`、`SHF_EXECINSTR`、`IMAGE_SCN_CNT_CODE`/`IMAGE_SCN_MEM_EXECUTE`）按其虚拟地址解码；畸形、截断或非 x86 容器回落到 flat 解码。`--disasm-flat` 让以容器魔数开头的裸二进制强制走 flat 解码（它要求同时给 `--disasm`，否则报 `CL006`）；显式给 `--disasm-bits <16|32|64>`（缺省 16）或 `--base <addr>`（缺省 0，影响分支目标与地址列）同样选择 flat 模式并逐字节保持旧的 flat 契约。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/ `--dump-tokens`/`--show-config` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
 - 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr 说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 Tatum 写不出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppressDS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。**`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
 - 抑制统计（`--show-suppressed`，ADR-0059）：打开后运行末尾补一条 `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`，说明这次丢弃了多少条、分别是什么码。被抑制的诊断**仍然丢弃**（不输出、不计数、不影响退出码），这条统计只是自查通道，且**绕过抑制表**——写了 `--suppress CL` 也照发。批处理与 `--disasm` 两条出口都生效。按文件抑制**不做**：Tatum 一次只编一个文件，`--suppress` 本来就是单文件粒度（ADR-0059 D1）。
 - 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息（启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成 `tatum-dbg: error[DB00x]: …`，语句本身的错仍是 `<dbg>:<会话语句序号>: error[ASxxx]: …`。**退出码不由诊断驱动**：会话里出过错仍退 0，只有启动参数错才退 2；交互会话不设错误上限（连打多条错命令不会被「too many errors」闸住）。码表与查码见 [`diagnostics.md`](./diagnostics.md)。

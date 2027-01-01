@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-01
@@ -133,7 +133,7 @@ docs/superpowers/plans/                # WRONG: use docs/plan/archive/
 
 - **Background and problem**: `tatum --disasm` decodes any input as a flat binary at 16 bits / offset 0, so the Mach-O magic `CF FA ED FE` of a produced executable is misread as `iret` / `cli` / `in ax, dx` instead of its code section.
 - **Alternatives compared**: always auto-detect and ignore `--disasm-bits` (breaks flat contract and fuzz expectations); shell out to `otool`/`readelf`/`dumpbin` (violates INV-05/INV-08); include symbol labels in slice 1 (separate symbol-table formats, deferred).
-- **Conclusion and rationale**: keep flat binary as exact default; auto-detect Mach-O / ELF / PE(COFF) by magic when neither `--disasm-bits`, `--base` nor the new `--disasm-flat` is supplied; derive width from container class and decode each executable section at its virtual address using the existing decoder core. `TC-517` is drafted pending `Confirmed`.
+- **Conclusion and rationale**: keep flat binary as exact default; auto-detect Mach-O / ELF / PE(COFF) by magic when neither `--disasm-bits`, `--base` nor the new `--disasm-flat` is supplied; derive width from container class and decode each executable section at its virtual address using the existing decoder core. Implemented by `TC-517` (2027-01-01).
 - **Positive example (container mode and explicit flat escape)**:
 
 ```sh
@@ -153,4 +153,4 @@ tatum --disasm --disasm-flat --disasm-bits 32 --base 0x100 flat.bin
 if (opts->disasm) opts->out_path = path;   /* WRONG: --disasm must not write files */
 ```
 
-- **Close-out backfill**: pending implementation (`TC-517` Draft); actual diagnostics, boundary differences and regression paths to be filled at close-out.
+- **Close-out backfill**: implemented in `src/disasm_container.c` (self-contained C11 probe/reader: Mach-O 32/64 LE/BE, ELF 32/64 LE/BE with `SHF_EXECINSTR` + `SHT_NOBITS` skip, PE/COFF with `VirtualSize`/`SizeOfRawData` clamp and `IMAGE_SCN_CNT_CODE`/`IMAGE_SCN_MEM_EXECUTE`), dispatched from `src/disasm_cmd.c`; x86/x64 machine check keeps non-x86 containers on the legacy flat path, malformed/truncated headers also fall back to flat decoding; `--disasm-flat` without `--disasm` reports `CL006` exit 2; regression is `container_formats_e2e` (`tests/disasm/container_formats.py`, objects + linked executables + flat escape + malformed fallback) plus the existing `golden_disasm_*` / `unit_disasm` / `test_lang_disasm` suites in Debug and Release.

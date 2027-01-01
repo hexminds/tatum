@@ -94,8 +94,9 @@ int cli_run(CliArgs *a) {
         for (int i = 0; i < cfg->n_suppress; i++) {
             sup[i] = cfg->suppress[i];
         }
-        return disasm_run_file_limited(a->input, a->disasm_bits, a->disasm_base, stdout, sup,
-                                       cfg->n_suppress, a->show_suppressed ? 1 : 0, &a->theme,
+        int flat_mode = a->disasm_flat || a->disasm_bits_explicit || a->disasm_base_explicit;
+        return disasm_run_auto_limited(a->input, flat_mode, a->disasm_bits, a->disasm_base, stdout,
+                                       sup, cfg->n_suppress, a->show_suppressed ? 1 : 0, &a->theme,
                                        a->color_out ? 1 : 0, a->color_err ? 1 : 0,
                                        cfg->max_input_bytes);
     }

@@ -35,4 +35,15 @@ int disasm_run_file_limited(const char *path, int bits, uint64_t base, FILE *out
                             const TatumTheme *theme, int color_out, int color_err,
                             unsigned long long max_input_bytes);
 
+/* Container-aware entry for `tatum --disasm` (ADR-0304 / TC-517).
+ *
+ * When `flat_mode` is 0 and the input starts with a recognised Mach-O / ELF /
+ * PE(COFF) magic, decodes executable code sections at the container's width
+ * and virtual addresses. Otherwise (including malformed container headers and
+ * when `flat_mode` is non-zero) behaves exactly like `disasm_run_file_limited`. */
+int disasm_run_auto_limited(const char *path, int flat_mode, int bits, uint64_t base, FILE *out,
+                            const char *const *suppress, int n_suppress, int show_suppressed,
+                            const TatumTheme *theme, int color_out, int color_err,
+                            unsigned long long max_input_bytes);
+
 #endif /* TATUM_DISASM_CMD_H */

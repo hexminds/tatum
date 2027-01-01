@@ -71,6 +71,7 @@ static const OptSpec OPTIONS[] = {
     {"emit-doc", 0, true},
     {"list", 'l', true},
     {"disasm", 0, false},
+    {"disasm-flat", 0, false},
     {"disasm-bits", 0, true},
     {"base", 0, true},
     {"format", 'f', true},
@@ -206,10 +207,15 @@ void usage(FILE *fp) {
                 "      --emit-doc <html|markdown|json>\n");
     fprintf(fp, "                           --syntax=tatum: scan documentation comments\n"
                 "                           and write an API reference instead of assembling\n"
-                "      --disasm             disassemble a flat binary instead of "
-                "assembling\n"
+                "      --disasm             disassemble a binary or auto-detected "
+                "container instead of\n"
+                "                           assembling\n"
+                "      --disasm-flat        force flat-binary decoding for "
+                "--disasm (skip\n"
+                "                           Mach-O / ELF / PE(COFF) auto-detection)\n"
                 "      --disasm-bits <n>    disassembly mode width: 16, 32 or 64 "
-                "(default: 16)\n"
+                "(default: 16;\n"
+                "                           explicit value also selects flat mode)\n"
                 "      --base <addr>        image base address for disassembly "
                 "(default: 0)\n"
                 "  -l, --list <file>        write a source listing to <file>\n"
@@ -947,6 +953,10 @@ static int cli_long_output_option(CliArgs *a, const OptResult *r) {
         a->disasm = true;
         return 1;
     }
+    if (strcmp(r->name, "disasm-flat") == 0) {
+        a->disasm_flat = true;
+        return 1;
+    }
     if (strcmp(r->name, "disasm-bits") == 0) {
         char *end = NULL;
         long v = strtol(r->arg, &end, 10);
@@ -957,6 +967,7 @@ static int cli_long_output_option(CliArgs *a, const OptResult *r) {
             return 2;
         }
         a->disasm_bits = (int)v;
+        a->disasm_bits_explicit = true;
         return 1;
     }
     if (strcmp(r->name, "base") == 0) {
@@ -970,6 +981,7 @@ static int cli_long_output_option(CliArgs *a, const OptResult *r) {
             return 2;
         }
         a->disasm_base = (uint64_t)v;
+        a->disasm_base_explicit = true;
         return 1;
     }
     if (strcmp(r->name, "MD") == 0) {
@@ -1063,6 +1075,12 @@ static int cli_validate_args(CliArgs *a) {
             usage(stderr);
             return 2;
         }
+    }
+
+    if (a->disasm_flat && !a->disasm) {
+        diag_tool_error_c("CL006", "--disasm-flat requires --disasm");
+        usage(stderr);
+        return 2;
     }
 
     if (a->no_config && a->config_path) {

@@ -472,6 +472,16 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME diag_codes_check
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/gen_diag_codes.py --check)
+
+    # Container-format auto-detection in --disasm (TC-517 / ADR-0304):
+    # Mach-O 64, ELF64, and PE/COFF object code sections at 64-bit width,
+    # plus --disasm-flat escape hatch and explicit --disasm-bits override.
+    add_test(NAME container_formats_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/disasm/container_formats.py
+                --tatum $<TARGET_FILE:tatum>
+                --tatum-link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(container_formats_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()
