@@ -1922,9 +1922,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME debug_passthrough_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B）：静态 ELF32 的 .symtab/.strtab（16 字节 Elf32_Sym、入口 VMA 与节号）与 .debug_* 节（非可分配、携带入口 VMA），PE32+/PE32 的 .debug$S/.debug$T（特征码 0x40000240、CodeView 子节与类型记录合法、S_LABEL32 的 SECREL/SECTION 已按最终节地址回填），重复链接逐字节一致，无 -g 时不出现调试节，以及 -g 对 OMF/二进制/动态 ELF -l/--target=kex 仍报 LK009，格式门控消息为「only valid for ELF, PE or Mach-O output」、动态 ELF -l 消息为「only valid for static ELF or PE output」"
+    PURPOSE "tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B）：静态 ELF32 的 .symtab/.strtab（16 字节 Elf32_Sym、入口 VMA 与节号）与 .debug_* 节（非可分配、携带入口 VMA），PE32+/PE32 的 .debug$S/.debug$T（特征码 0x40000240、CodeView 子节与类型记录合法、S_LABEL32 的 SECREL/SECTION 已按最终节地址回填），多对象 -g（TC-525 / BUG-091）合并为单一特征码、每类子节各一、标签齐全的符合规范 CodeView 流，重复链接逐字节一致，无 -g 时不出现调试节，以及 -g 对 OMF/二进制/动态 ELF -l/--target=kex 仍报 LK009，格式门控消息为「only valid for ELF, PE or Mach-O output」、动态 ELF -l 消息为「only valid for static ELF or PE output」"
     CONDITIONS "tests/link/debug_passthrough_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构断言，不依赖宿主可执行"
-    RESULTS "通过：退出码 0，ELF32 与 PE 调试节结构、符号编码、重定位回填与负例诊断全部成立；失败：任一断言不成立或链接失败"
+    RESULTS "通过：退出码 0，ELF32 与 PE 调试节结构、符号编码、重定位回填（含多对象 -g 的 CodeView 合并，TC-525 / BUG-091）与负例诊断全部成立；失败：任一断言不成立或链接失败"
 )
 
 tatum_case_descr(

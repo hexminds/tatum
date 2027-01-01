@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -312,4 +312,4 @@ tatum --disasm --disasm-symbols --color=never g.exe
 const unsigned char *name = payload + len;  /* WRONG: len is attacker-controlled */
 ```
 
-- **Close-out backfill**: implemented in `src/disasm_symbols.c` (`pe_opt_image_base()` shared by both PE collectors, `collect_cv_symbols()` and `collect_pe_codeview()` invoked from the `DISASM_CONTAINER_PE` branch after `collect_pe_exports()`); `tests/disasm/symbol_labels.py` gains `pe_section()`/`codeview_symbols_offset()` and `check_pe_codeview_labels()` (single `-g` PE executable, no-`.debug$S` control, bad signature and truncated record fail-soft); `tests/test-cases.cmake` and `docs/test-cases.md` are synced. No new diagnostic codes or call sites (`docs/diagnostics.md` unchanged). Regression is `disasm_symbols_e2e`, `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, `test_lang_disasm` in Debug and Release. Known limitation: linking several `-g` COFF objects concatenates their `.debug$S` sections verbatim (`link_coff.c` `link_section_find_or_add`), producing a non-conforming CodeView stream; only the first object's subsection stream is decoded (tracked as `BUG-091`, `Open`).
+- **Close-out backfill**: implemented in `src/disasm_symbols.c` (`pe_opt_image_base()` shared by both PE collectors, `collect_cv_symbols()` and `collect_pe_codeview()` invoked from the `DISASM_CONTAINER_PE` branch after `collect_pe_exports()`); `tests/disasm/symbol_labels.py` gains `pe_section()`/`codeview_symbols_offset()` and `check_pe_codeview_labels()` (single `-g` PE executable, no-`.debug$S` control, bad signature and truncated record fail-soft); `tests/test-cases.cmake` and `docs/test-cases.md` are synced. No new diagnostic codes or call sites (`docs/diagnostics.md` unchanged). Regression is `disasm_symbols_e2e`, `container_formats_e2e`, `golden_disasm_*`, `unit_disasm`, `test_lang_disasm` in Debug and Release. The multi-object limitation was resolved by `TC-525` (`src/link/link_codeview.c` merges each kept debug section into one conforming stream before layout, `BUG-091` `Fixed`). Note: `S_LABEL32` records follow the assembler's field order (`flags(u32)`, `offset`, `segment`, name at record offset 14); the spec order used by NASM 3.02 and LLVM (`offset`, `segment`, `flags(u8)`, name at offset 11) is not decoded — tracked as `BUG-092`, `Open`.

@@ -638,6 +638,22 @@ static bool coff_merge_node(LinkImage *img, CoffPending *node) {
         }
     }
 
+    if (ok && img->emit_debug) {
+        uint32_t text_base = 0;
+        for (uint16_t j = 0; j < node->nsec; j++) {
+            if (node->secs[j].merged >= 0 && strcmp(node->secs[j].name, ".text") == 0) {
+                text_base = (uint32_t)node->secs[j].base;
+                break;
+            }
+        }
+        for (uint16_t j = 0; j < node->nsec; j++) {
+            CoffPendSec *sec = &node->secs[j];
+            if (sec->merged >= 0 && sec->size > 0 && coff_kept_debug(sec->name)) {
+                link_cv_chunk_add(img, sec->merged, (uint32_t)sec->base, sec->size, text_base);
+            }
+        }
+    }
+
     uint32_t nsyms = node->nsyms;
     char **keys = NULL;
     bool *is_sec = NULL;
@@ -781,6 +797,11 @@ static bool coff_merge_node(LinkImage *img, CoffPending *node) {
                 }
                 if (kind == LINK_R_SECTION || kind == LINK_R_SECREL) {
                     target_sec = node->secs[ssec - 1].merged;
+                    if (kind == LINK_R_SECREL) {
+                        /* Section-symbol SECREL: the field carries the offset inside
+                         * the input section; add that section's merged base. */
+                        addend += (int64_t)node->secs[ssec - 1].base;
+                    }
                 } else {
                     char tmp[64];
                     snprintf(tmp, sizeof tmp, "@sec.%u.%u", img->n_inputs, (unsigned)symidx);
@@ -836,6 +857,9 @@ bool link_coff_flush(LinkImage *img) {
     bool ok = coff_select(img);
     for (size_t n = 0; ok && n < img->n_pending_coff; n++) {
         ok = coff_merge_node(img, &img->pending_coff[n]);
+    }
+    if (ok) {
+        link_codeview_merge(img);
     }
     /* Winners point into pending nodes that are about to be freed. */
     for (size_t i = 0; i < img->n_comdats; i++) {

@@ -1,7 +1,7 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02

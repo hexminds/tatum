@@ -14,7 +14,8 @@ of the export directory become label rows (ADR-0308), aliased exports share one
 address, data exports are filtered, and a corrupt export directory is ignored
 without labels. PE32+ images linked with `tatum-link -g` additionally expose
 `S_LABEL32` records from the CodeView `.debug$S` section as label rows (ADR-0309),
-and corrupt `.debug$S` data is ignored without labels. When a real symbol-bearing
+corrupt `.debug$S` data is ignored without labels, and a two-object `-g` link shows
+every object's labels at the merged `.text` VA (TC-525 / BUG-091). When a real symbol-bearing
 Mach-O executable and `otool` are supplied, also compares the label rows with
 `otool -tV`.
 
@@ -254,6 +255,47 @@ def check_pe_codeview_labels(exe: Path, link_exe: Path, tmp: Path) -> None:
     assert not [r for r in parse_lines(rsym.stdout) if r[0] == "label"], (
         "bad .debug$S record emitted labels"
     )
+
+    # Multi-object -g link (TC-525 / BUG-091): a second -g object's labels are
+    # merged into the same .debug$S stream and land at their merged .text VA.
+    src2 = tmp / "cv2.asm"
+    src2.write_text(
+        "bits 64\nsection .text\nglobal third\nthird:\n    mov eax, 3\n    ret\n",
+        encoding="utf-8",
+    )
+    obj2 = tmp / "cv2.obj"
+    p = run([str(exe), "--no-config", "-f", "win64", "-g", "-o", str(obj2), str(src2)])
+    assert p.returncode == 0, f"assemble second -g obj failed: {p.stdout}\n{p.stderr}"
+    multi = tmp / "cv_multi.exe"
+    q = run([str(link_exe), "-g", "-e", "_start", "-o", str(multi), str(obj), str(obj2)])
+    assert q.returncode == 0, f"multi -g link failed: {q.stdout}\n{q.stderr}"
+    mraw = multi.read_bytes()
+    mbase = run([str(exe), "--no-config", "--disasm", "--color=never", str(multi)])
+    msym = run([str(exe), "--no-config", "--disasm", "--disasm-symbols", "--color=never",
+                str(multi)])
+    assert mbase.returncode == 0 and msym.returncode == 0, f"multi disasm failed: {msym.stderr}"
+    assert strip_labels(msym.stdout) == mbase.stdout, "multi -g labels changed instruction rows"
+    mrows = parse_lines(msym.stdout)
+    mlabels = {name: int(addr, 16) for kind, addr, name in mrows if kind == "label"}
+    assert {"_start", "helper", "third"} <= set(mlabels), mlabels
+    mpe, = struct.unpack_from("<I", mraw, 0x3C)
+    mopt = mpe + 24
+    mmagic, = struct.unpack_from("<H", mraw, mopt)
+    mbase_va = (struct.unpack_from("<Q", mraw, mopt + 24)[0] if mmagic == 0x20B
+                else struct.unpack_from("<I", mraw, mopt + 28)[0])
+    text_va, _, _, _ = pe_section(mraw, b".text")
+    assert mlabels["_start"] == mbase_va + text_va, mlabels
+    assert mlabels["helper"] == mbase_va + text_va + 6, mlabels
+    assert mlabels["third"] == mbase_va + text_va + 0x10, mlabels
+    for idx, (kind, addr, detail) in enumerate(mrows):
+        if kind != "label":
+            continue
+        assert idx + 1 < len(mrows) and mrows[idx + 1][0] == "insn", (
+            f"label {detail} not followed by an instruction"
+        )
+        assert mrows[idx + 1][1] == addr, (
+            f"label {detail} at {addr} mismatches next instruction {mrows[idx + 1][1]}"
+        )
 
 
 def check_pe_dll_exports(exe: Path, link_exe: Path, tmp: Path) -> None:

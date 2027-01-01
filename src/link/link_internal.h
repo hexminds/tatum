@@ -234,6 +234,21 @@ typedef struct {
     int64_t addend;
 } LinkDynReloc;
 
+/* PE -g CodeView inputs (TC-525 / BUG-091): one chunk per input .debug$S /
+ * .debug$T section appended to an output section, and the length of the last
+ * merged stream per output section. */
+typedef struct {
+    uint32_t sec;       /* output section index */
+    uint32_t off;       /* chunk offset inside the output section */
+    uint32_t size;      /* raw chunk length */
+    uint32_t text_base; /* base of this input's .text chunk in merged .text */
+} LinkCvChunk;
+
+typedef struct {
+    uint32_t sec;
+    uint32_t len;
+} LinkCvSecLen;
+
 typedef struct {
     LinkOutSection *secs;
     size_t n_secs, cap_secs;
@@ -316,6 +331,10 @@ typedef struct {
     LinkDynReloc *dyn_relocs; /* computed .rela.dyn entries (count + fill) */
     size_t n_dyn_relocs;
     size_t n_rela_relative; /* leading R_X86_64_RELATIVE entries (DT_RELACOUNT) */
+    LinkCvChunk *cv_chunks;
+    size_t n_cv_chunks, cap_cv_chunks;
+    LinkCvSecLen *cv_lens;
+    size_t n_cv_lens, cap_cv_lens;
 } LinkImage;
 
 /* Parsed linker script AST (opaque outside link_script.c). */
@@ -347,6 +366,12 @@ int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags, u
                              bool bss);
 bool link_section_append(LinkImage *img, int sec, const void *data, size_t len, size_t align);
 int link_sym_find(const LinkImage *img, const char *name);
+/* TC-525 / BUG-091: CodeView merge bookkeeping for PE -g COFF links. */
+void link_cv_chunk_add(LinkImage *img, int sec, uint32_t off, uint32_t size, uint32_t text_base);
+bool link_cv_seclen_get(const LinkImage *img, uint32_t sec, uint32_t *len);
+void link_cv_seclen_set(LinkImage *img, uint32_t sec, uint32_t len);
+void link_codeview_merge(LinkImage *img);
+
 bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off, int64_t addend,
                     const char *sym, int target_sec);
 int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind, bool strong);

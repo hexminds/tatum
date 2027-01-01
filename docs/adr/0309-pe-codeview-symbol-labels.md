@@ -1,7 +1,7 @@
 ---
 title: "PE CodeView S_LABEL32 symbol labels in tatum --disasm --disasm-symbols (L2)"
 adr_id: ADR-0309
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -176,11 +176,14 @@ const unsigned char *name = payload + len;  /* WRONG: len is attacker-controlled
   factored inside the module.
 - Only `S_LABEL32` in `.debug$S` is decoded; `S_GPROC32`, `S_GDATA32`/`S_LDATA32`, line
   numbers, PDB references, and `.debug$T` types remain out of scope.
-- Linking two or more `-g` COFF objects concatenates their `.debug$S` bytes verbatim (a
-  pre-existing `link_coff.c` behaviour, tracked as `BUG-091`, `Open`), so only the first
-  object's subsection stream is valid and later objects' labels stay invisible until the
-  linker merges CodeView sections at subsection/record level. Single-object `-g` images are
-  fully covered.
+- Linking two or more `-g` COFF objects originally concatenated their `.debug$S` bytes
+  verbatim (`BUG-091`); the linker now merges each kept debug section into one conforming
+  CodeView 8 stream before layout (`TC-525`, `Fixed`), so every object's `S_LABEL32` labels
+  are decodable and single-object `-g` images stay byte-identical.
+- `S_LABEL32` records written in the spec field order used by NASM 3.02 and LLVM
+  (`offset`, `segment`, `flags(u8)`, name at record offset 11) are not decoded; the decoder
+  matches Tatum's writer order (`flags(u32)` first, name at offset 14). The writer/decoder
+  pair is tracked as `BUG-092`, `Open`.
 
 **Verification**
 
@@ -217,8 +220,10 @@ const unsigned char *name = payload + len;  /* WRONG: len is attacker-controlled
 - Revisit for `.debug$S` in COFF relocatable objects if the COFF symbol table is ever stripped
   from them, for MSVC `link.exe` images that merge multiple `.debug$S`-like sections, or for
   a structured `--disasm` output mode.
-- Revisit the single-object limitation once `BUG-091` is fixed (multi-object `-g` CodeView
-  section merging in `link_coff.c`).
+- `BUG-091` multi-object `-g` CodeView merging is fixed by `TC-525`; revisit the decoder if
+  a future linker change alters subsection order or record layouts.
+- Revisit the `S_LABEL32` field order together with the assembler writer when `BUG-092` is
+  fixed (writer and decoder must change in the same commit).
 
 ## 8. Basis
 

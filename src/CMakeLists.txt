@@ -184,6 +184,7 @@ set_target_properties(tatum-dbg PROPERTIES
 add_executable(tatum-link
     link/link_main.c
     link/link_coff.c
+    link/link_codeview.c
     link/link_image.c
     link/link_merge.c
     link/link_import.c

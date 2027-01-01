@@ -110,6 +110,8 @@ void link_image_free(LinkImage *img) {
         free(img->dyn_exports[i].name);
     }
     free(img->dyn_exports);
+    free(img->cv_chunks);
+    free(img->cv_lens);
     free(img->dyn_relocs);
     free(img->soname);
     free(img->pe_dll_name);

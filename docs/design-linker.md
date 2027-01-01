@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -899,7 +899,14 @@ byte-identical (ADR-0282 D10).
   offsets/numbers, and the PE writer emits them in the fixed order after `.idata` (before
   `.edata`/`.reloc`) with characteristics `0x40000240`
   (`CNT_INITIALIZED_DATA | MEM_READ | LNK_INFO`). PE32+ and PE32 are both covered; no PDB is
-  produced.
+  produced. When several `-g` COFF objects are linked, `link_codeview.c` (TC-525 / BUG-091)
+  rebuilds each kept section into one conforming CodeView 8 stream before layout: a single
+  signature, one subsection of each kind in canonical `f3`/`f4`/`f2`/`f1` order, a unioned
+  STRTAB with remapped FILECHKMS `NameIndex` values, one LINES header plus one line block per
+  input whose pair offsets are rebased by the input's merged `.text` base, concatenated
+  SYMBOLS/type records with exact duplicates dropped, and every kept relocation remapped
+  through a byte-origin map (the LINES header relocations of every input after the first are
+  dropped); malformed input leaves the section untouched (fail-soft).
 - **Gating (D9, partially superseded by ADR-0306 D1)**: `-g` reports `LK009` for OMF,
   `--target=kex`, `-T`/`--script`, dynamic `-l` links and `--oformat=binary`. The format gate
   message is now `--emit-symtab is only valid for ELF, PE or static Mach-O output`; the
@@ -908,8 +915,8 @@ byte-identical (ADR-0282 D10).
   emits no relocations).
 - **Verification**: unit `test_lang_asm_cfi` (CIE/FDE bytes, rules, `AS301` paths) and E2E
   `eh_frame_e2e` (CIE dedup, FDE pointers/addresses/ranges, malformed input), plus
-  `debug_passthrough_e2e` (ELF32 `.symtab`/`.debug_*`, PE `.debug$S`/`.debug$T` and negative
-  `LK009` paths). `docs/diagnostics.md` and `docs/test-cases.md` are regenerated.
+  `debug_passthrough_e2e` (ELF32 `.symtab`/`.debug_*`, PE `.debug$S`/`.debug$T` incl. the
+  multi-object CodeView merge of TC-525 / BUG-091, and negative `LK009` paths). `docs/diagnostics.md` and `docs/test-cases.md` are regenerated.
 
 ## 27. P30 Batch 3D: data/TLS imports and Mach-O/OMF tools (ADR-0283 / TC-466)
 
