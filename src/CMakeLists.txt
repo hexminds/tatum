@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 # Layered static libraries (TC-423): the build graph mirrors the one-way dependency
 # direction that docs/high-level-design.md §1 declares. tatum_util is the leaf layer;
 # the assembler pipeline sits on it, and the text preprocessor sits on the assembler

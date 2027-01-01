@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """量出现有差距：把入库 NASM 语料直接交给 tatum 汇编前端（不是 pp）。
 
 基线 nasm -f elf32|elf64 <src>，被测 tatum --syntax=<dialect> 同参数，

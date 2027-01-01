@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """词法 DFA 生成器一致性检查（只读，在临时目录重新生成）。
 
 1. 把 tools/lexer-dfa.json 复制到临时目录，重新运行 tools/gen_lexer_dfa.py，

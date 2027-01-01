@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """生成与校验诊断错误码表（ADR-0056 D6）。
 
 单一数据源：src/diag_codes.def（每行 DIAG_CODE(码, 级别, 描述)）。

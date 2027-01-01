@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """`--disasm` 吞吐基线（`design-disassembler.md` §8.3）。
 
 用法::

@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """生成 NASM 遍数/展开代价基准的大体积源文件（不落仓库，只写 temp/probes/）。
 
 三份生成源分别代表三种形态，仓库里只保留生成器：

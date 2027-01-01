@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """从本机 NASM 源码的 macros/*.mac 生成 src/nasm_use_pkgs.h。
 
 只读 NASM 源码，只在 tatum 内写一个头文件；生成物不得手改（INV-02）。

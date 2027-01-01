@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """生成 CPU 能力表（src/lang_cpu_tables.h 与 src/lang_cpu_tables.c）。
 
 数据模型参考 NASM 的 insns.dat（每行指令标注所需 CPU 指令集）：

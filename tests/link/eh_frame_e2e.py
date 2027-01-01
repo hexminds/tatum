@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """ELF .eh_frame 端到端测试（TC-465 / ADR-0282 Slice A）。
 
 用 tatum 汇编两个带 .cfi_* 的 ELF 对象，交给 tatum-link 合成静态映像，

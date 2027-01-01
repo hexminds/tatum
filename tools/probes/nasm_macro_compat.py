@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 # -*- coding: utf-8 -*-
 """NASM 宏/预处理器特性对照探针（取证用，不入 CTest）。
 

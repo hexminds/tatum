@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """对字节不同的语料文件，用两边清单逐语句对比，定位第一处不同的编码。
 
 nasm -l 与 tatum -l 都给出「源行号 / 偏移 / 字节 / 原文」，按源行号对齐后

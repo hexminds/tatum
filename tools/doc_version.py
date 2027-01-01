@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """文档版本提交锁：正文改了但 frontmatter 的 version 没升，就拒绝提交。
 
 用法：

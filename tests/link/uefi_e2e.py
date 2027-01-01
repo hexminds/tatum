@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """tatum-link PE UEFI subsystem end-to-end test (TC-499 / ADR-0299).
 
 Assembles a minimal win64 COFF object with `tatum -f win64`, links it with

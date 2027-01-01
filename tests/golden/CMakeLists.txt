@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 set(GOLDEN_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
 set(GOLDEN_CASES

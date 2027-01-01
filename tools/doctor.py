@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """Read-only environment diagnostics for tatum (`python tools/doctor.py`).
 
 Uses only the Python 3 standard library (INV-05, INV-08). Checks required and

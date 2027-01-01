@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """tatum-ar 端到端测试（TC-321 / ADR-0226，TC-322 / ADR-0227）。
 
 用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l

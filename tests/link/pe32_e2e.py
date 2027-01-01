@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """tatum-link Windows PE32 端到端测试（TC-311 / ADR-0222）。
 
 流程：tatum -f win32 生成 COFF → tatum-link 链接 → 断言 PE32 头、4 字节

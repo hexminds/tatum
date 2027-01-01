@@ -6,7 +6,7 @@
 ## Overview
 
 - **Task cards**: 515 (In Progress 1, Done 514)
-- **Sessions**: 514 (latest: [SESSION-20270101-03](sessions/SESSION-20270101-03.md))
+- **Sessions**: 515 (latest: [SESSION-20270101-04](sessions/SESSION-20270101-04.md))
 - **ADRs**: 301
 - **Open bugs**: 0 (none)
 
@@ -30,8 +30,8 @@
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-01 | [SESSION-20270101-04](sessions/SESSION-20270101-04.md) | Process cross-repo handoffs: Actions v7 upgrade and SPDX header blank lines |
 | 2027-01-01 | [SESSION-20270101-03](sessions/SESSION-20270101-03.md) | Fix BUG-089: MASM data directives drop relocations in object mode |
 | 2027-01-01 | [SESSION-20270101-02](sessions/SESSION-20270101-02.md) | Adopt Apache-2.0 LICENSE, NOTICE, check_copyright.py, and SPDX headers |
 | 2027-01-01 | [SESSION-20270101-01](sessions/SESSION-20270101-01.md) | P30 Phase 4 decisions + ADR-0301 TC-513 configurable input/line byte limits |
 | 2026-12-31 | [SESSION-20261231-11](sessions/SESSION-20261231-11.md) | TC-512 fix BUG-088 exec_reg_set() high-byte upper-bit preservation |
-| 2026-12-31 | [SESSION-20261231-10](sessions/SESSION-20261231-10.md) | TC-511 fix BUG-086/BUG-087 32-bit sp_w & ModRM EA wrap, remove dead RDPID block |

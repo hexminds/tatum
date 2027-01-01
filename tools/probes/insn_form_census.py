@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """形式级缺口审计：NASM 每个操作数签名 vs tatum，bits 32/64 逐字节。
 
 与 `insn_census.py`（助记符级、模板命中即停）互补：本脚本按 NASM

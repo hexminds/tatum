@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """语义级校验：原始 5150 ROM 与 tatum 产物是否只差「编码选择」，不差语义。
 
 `cmp_rom.py` 回答「字节哪里不同」，本脚本回答「**语义哪里不同**」，后者才是

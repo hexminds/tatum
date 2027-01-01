@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """「跨签名可合一」对的静态近似 dry-run —— **结论：已否证，勿据此设计门禁**。
 
 背景：ADR-0054 初稿（0.1）打算用「静态交集模型」算出所有「两行都能接受同一

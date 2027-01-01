@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """语料差分测试：真 tatum（C 实现）vs lexer-dfa.js（δ 解释器）。
 
 对 tests/lexer_diff/corpus.json 的每条见证输入：

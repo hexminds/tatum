@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """tatum-link PE ASLR / DLL exports and ELF64 PIE / -shared end-to-end test
 (TC-464 / ADR-0280).
 

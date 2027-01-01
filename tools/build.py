@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """Cross-platform build and test entry point for tatum (Windows / Linux / macOS).
 
 Uses only the Python 3 standard library (INV-05, INV-08). Replaces the need

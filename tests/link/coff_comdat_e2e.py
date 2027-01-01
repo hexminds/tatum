@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """COFF COMDAT 端到端测试（TC-462 / ADR-0278 D2）。
 
 用 `tatum -f win64` 汇编带 `section name(comdat=…, leader=…, assoc=…)` 声明的

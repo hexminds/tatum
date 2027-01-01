@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """tatum-link Mach-O 32 端到端测试（TC-311 / ADR-0222）。
 
 现代 macOS 不运行 i386 可执行文件，因此本用例在所有宿主只做结构

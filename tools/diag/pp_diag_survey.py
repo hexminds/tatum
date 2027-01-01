@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """盘点 preproc.c 的全部诊断调用点，归一化文案后按文案分组。
 
 用法：python tools/diag/pp_diag_survey.py [file ...]

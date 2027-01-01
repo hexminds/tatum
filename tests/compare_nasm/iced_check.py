@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """8086 解码回读核对：用 iced-x86 把 tatum 产出的字节按 16 位反汇编，
 确认「解码能还原源码写的写法」。
 

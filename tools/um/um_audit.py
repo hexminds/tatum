@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """把手册里所有 ```asm 代码块抽出来，逐个用 tatum 跑一遍并打印产物。
 
 用于人工核对手册中写的「产物」是否与真实输出一致。

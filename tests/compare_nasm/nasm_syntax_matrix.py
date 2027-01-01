@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """NASM 写法逐条对照：同一段源码，``nasm`` 与 ``tatum --syntax=nasm`` 各编
 一次，判据是**逐字节相同**（``-f bin``），不是「tatum 有没有报错」。
 

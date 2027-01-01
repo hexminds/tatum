@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 # -*- coding: utf-8 -*-
 """把 IBM 5150 BIOS 的 MASM 源码翻译成 tatum 可编译的 .asm。
 

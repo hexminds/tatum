@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 # 覆盖率引导 fuzz（ADR-0105 / TC-145）：本树只产 harness。其余测试都链分层库
 # （tatum_preproc / tatum_asm / tatum_util，见 src/CMakeLists.txt，TC-423），
 # 而核心库只插桩不链 sancov 运行时，注册上去必然链接失败——所以整份列表在

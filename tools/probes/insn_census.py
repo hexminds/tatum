@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """指令助记符普查：NASM 3.02 vs tatum，bits 16/32/64 逐字节。
 
 用途：回答「tatum 有没有 NASM 认识而自己编不出的助记符」。与

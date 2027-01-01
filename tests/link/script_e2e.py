@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """tatum-link linker script and --keep-section end-to-end test (TC-463 / ADR-0279).
 
 All expectations are derived by hand from the ADR-0279 script semantics and the

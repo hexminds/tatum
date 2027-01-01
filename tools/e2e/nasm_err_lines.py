@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """按诊断码归并语料里每一条错误的**源码原文**，用来逐条清扫。
 
 分两步，好处是行号一定对得上：先用 `-E` 把文件展开成 .pp（落盘），再对

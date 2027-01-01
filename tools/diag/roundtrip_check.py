@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """从 test_lang_asm.c 抽出 asm_ok 的源码串，逐语句做往返诊断。
 
 每条语句的字节取自 `-l` 清单，模式取「能往返的那一个」（真实模式必在

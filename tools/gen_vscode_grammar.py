@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """生成 VS Code TextMate 语法高亮文件（editors/vscode/syntaxes/tatum.tmLanguage.json）。
 
 指令助记符来自单一数据源 tools/insns.dat 与 tools/nasm_unimplemented.dat

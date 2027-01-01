@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """生成指令模式表（src/lang_insn_tables.h 与 src/lang_insn_tables.c）。
 
 数据源：tools/insns.dat（语法见该文件头部注释）。每条指令的每个

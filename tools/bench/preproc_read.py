@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """对比预处理器按行读入与环形流读入的吞吐（ADR-0096 / TC-132）。
 
 手动基准，不进 CTest：计时受机器与磁盘缓存影响，绝对值不作为契约。

@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """tatum 的黑盒单元测试入口（TC-423）。
 
 本文件是薄入口：全部实现已迁入 tests/unit_tests/ 包，这里只负责把命令行

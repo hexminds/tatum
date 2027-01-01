@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """生成与校验测试用例说明文档。
 
 单一数据源：tests/test-cases.cmake（每个 CTest 用例一条 tatum_case_descr）。

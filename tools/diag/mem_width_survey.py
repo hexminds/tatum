@@ -1,6 +1,8 @@
 #!/usr/bin/env python
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """枚举「裸内存缺宽度报错、但宽度其实唯一」的助记符。
 
 口径：单操作数助记符 + 内存操作数。多操作数场景里宽度通常由另一个

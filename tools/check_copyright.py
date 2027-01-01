@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+
 # Copyright (c) 2026 Hexminds Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
+
 """Verify two-line English SPDX copyright headers on tracked source files.
 
 Uses only the Python 3 standard library (INV-05).
@@ -29,6 +31,8 @@ HASH_HEADER = (
     "# Copyright (c) 2026 Hexminds Technology Co., Ltd.\n"
     "# SPDX-License-Identifier: Apache-2.0\n"
 )
+
+SPDX_LINE = "SPDX-License-Identifier: Apache-2.0"
 
 C_SUFFIXES = (".c", ".h", ".cpp", ".hpp")
 HASH_SUFFIXES = (".py", ".sh")
@@ -84,28 +88,44 @@ def _is_excluded(rel: str) -> bool:
     return any(rel.startswith(prefix) for prefix in EXCLUDED_PREFIXES)
 
 
-def _check_file(rel: str) -> str | None:
+def _check_file(rel: str) -> list[str]:
     path = REPO_ROOT / rel
     if not path.is_file():
-        return None
+        return []
     text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    lines = text.split("\n")
+    errors: list[str] = []
 
     if rel.endswith(C_SUFFIXES):
         if not text.startswith(C_HEADER):
-            return f"{rel}: missing or invalid C/C++ SPDX header"
-        return None
-
-    name = Path(rel).name
-    if rel.endswith(HASH_SUFFIXES) or name in HASH_NAMES:
-        body = text
-        if body.startswith("#!"):
-            nl = body.find("\n")
-            body = body[nl + 1 :] if nl != -1 else ""
+            return [f"{rel}: missing or invalid C/C++ SPDX header"]
+        style = "c"
+        idx = 0
+    else:
+        name = Path(rel).name
+        if not (rel.endswith(HASH_SUFFIXES) or name in HASH_NAMES):
+            return []
+        style = "hash"
+        idx = 0
+        if lines and lines[0].startswith("#!"):
+            if len(lines) > 1 and lines[1].strip() != "":
+                errors.append(f"{rel}: missing blank line after shebang before SPDX header")
+            idx = 2 if len(lines) > 1 and lines[1].strip() == "" else 1
+        body = "\n".join(lines[idx:]) + ("\n" if text.endswith("\n") else "")
         if not body.startswith(HASH_HEADER):
-            return f"{rel}: missing or invalid SPDX header"
-        return None
+            return errors + [f"{rel}: missing or invalid SPDX header"]
 
-    return None
+    for i in range(idx, min(len(lines), idx + 6)):
+        if SPDX_LINE in lines[i]:
+            end = (
+                i + 1
+                if style == "c" and i + 1 < len(lines) and lines[i + 1].strip() == "*/"
+                else i
+            )
+            if end + 1 < len(lines) and lines[end + 1].strip() != "":
+                errors.append(f"{rel}: missing blank line after SPDX copyright header")
+            break
+    return errors
 
 
 def main() -> int:
@@ -116,9 +136,7 @@ def main() -> int:
         if _is_excluded(rel):
             continue
         checked += 1
-        err = _check_file(rel)
-        if err is not None:
-            errors.append(err)
+        errors.extend(_check_file(rel))
 
     if errors:
         for err in errors:
