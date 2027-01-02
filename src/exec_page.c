@@ -378,6 +378,9 @@ ExecResult exec_i_page_walk(ExecCpu *c, uint64_t linear_addr, bool is_write, boo
     }
     if ((c->efer & EFER_LMA_BIT) != 0 ||
         ((c->efer & EFER_LME_BIT) != 0 && (c->cr[4] & CR4_PAE_BIT) != 0)) {
+        if (!exec_i_is_canonical(linear_addr)) {
+            return EXEC_ERR_GP;
+        }
         return walk_64bit(c, linear_addr, is_write, is_fetch, out_pa);
     }
     if ((c->cr[4] & CR4_PAE_BIT) != 0) {

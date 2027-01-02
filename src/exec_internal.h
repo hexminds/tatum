@@ -132,4 +132,21 @@ ExecResult exec_i_page_walk(ExecCpu *c, uint64_t linear_addr, bool is_write, boo
 void exec_i_page_invlpg(ExecCpu *c, uint64_t linear_addr);
 void exec_i_page_flush_tlb(ExecCpu *c);
 
+/* exec_lm.c */
+bool exec_i_lm_active(const ExecCpu *c);
+bool exec_i_is_canonical(uint64_t addr);
+void exec_i_lm_update_lma(ExecCpu *c);
+ExecResult exec_i_lm_rdmsr(const ExecCpu *c, uint32_t msr, uint64_t *out);
+ExecResult exec_i_lm_wrmsr(ExecCpu *c, uint32_t msr, uint64_t val);
+ExecResult exec_i_lm_swapgs(ExecCpu *c, int bits);
+ExecResult exec_i_lm_syscall(ExecCpu *c, uint64_t next_rip, uint64_t *out_ip);
+ExecResult exec_i_lm_sysret(ExecCpu *c, bool is_64, uint64_t *out_ip);
+ExecResult exec_i_lm_sysenter(ExecCpu *c, uint64_t *out_ip);
+ExecResult exec_i_lm_sysexit(ExecCpu *c, bool is_64, uint64_t *out_ip);
+ExecResult exec_i_lm_deliver_vec(ExecCpu *c, int vector, bool is_sw_int, bool has_err,
+                                 uint32_t err_code, uint64_t ret_ip, uint64_t *out_ip);
+ExecResult exec_i_lm_iretq(ExecCpu *c, uint64_t *out_ip);
+void exec_i_lm_pushfq(ExecCpu *c, const StepMode *md);
+void exec_i_lm_popfq(ExecCpu *c, const StepMode *md);
+
 #endif /* TATUM_EXEC_INTERNAL_H */

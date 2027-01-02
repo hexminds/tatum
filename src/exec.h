@@ -130,6 +130,16 @@ typedef struct {
     uint16_t seg[4];              /* CS DS ES SS */
     uint64_t fs_base;             /* 64-bit FS segment base (ADR-0316 D1) */
     uint64_t gs_base;             /* 64-bit GS segment base (ADR-0316 D1) */
+    uint64_t kernel_gs_base;      /* IA32_KERNEL_GS_BASE MSR (ADR-0324 M4) */
+    uint64_t msr_star;            /* IA32_STAR MSR (ADR-0324 M4) */
+    uint64_t msr_lstar;           /* IA32_LSTAR MSR (ADR-0324 M4) */
+    uint64_t msr_cstar;           /* IA32_CSTAR MSR (ADR-0324 M4) */
+    uint64_t msr_sfmask;          /* IA32_SFMASK MSR (ADR-0324 M4) */
+    uint64_t msr_sysenter_cs;     /* IA32_SYSENTER_CS MSR (ADR-0324 M4) */
+    uint64_t msr_sysenter_esp;    /* IA32_SYSENTER_ESP MSR (ADR-0324 M4) */
+    uint64_t msr_sysenter_eip;    /* IA32_SYSENTER_EIP MSR (ADR-0324 M4) */
+    uint64_t msr_pat;             /* IA32_PAT MSR (ADR-0324 M4) */
+    uint64_t msr_apic_base;       /* IA32_APIC_BASE MSR (ADR-0324 M4) */
     uint64_t cr[5];               /* CR0..CR4 (ADR-0324 M2a) */
     uint64_t efer;                /* IA32_EFER MSR (ADR-0324 M3/M4) */
     uint64_t invlpg_count;        /* Deterministic INVLPG counter (ADR-0324 M3) */

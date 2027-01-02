@@ -12541,6 +12541,295 @@ static void m3_page64_4level_1g_2m_4k(void) {
     CHECK(g_cpu.gpr[EXEC_CX] == 0x3456789Au);
 }
 
+/* ============================================================================
+ * ADR-0324 M4: 64-bit long-mode system state tests (TC-558)
+ * ============================================================================ */
+
+static uint64_t get_u64_le(const uint8_t *buf, uint64_t off) {
+    return (uint64_t)get_u32_le(buf, (uint32_t)off) |
+           ((uint64_t)get_u32_le(buf, (uint32_t)off + 4u) << 32);
+}
+
+static void put_gdt_desc64(uint8_t *buf, uint32_t gdt_base, uint16_t sel, uint32_t base,
+                           uint32_t limit, uint8_t access, uint8_t flags_hi) {
+    uint32_t off = gdt_base + (uint32_t)(sel & ~7u);
+    uint64_t d = ((uint64_t)(limit & 0xFFFFu)) | (((uint64_t)(base & 0xFFFFFFu)) << 16) |
+                 ((uint64_t)access << 40) | (((uint64_t)((limit >> 16) & 0xFu)) << 48) |
+                 ((uint64_t)(flags_hi & 0xF0u) << 48) | (((uint64_t)(base >> 24) & 0xFFu) << 56);
+    put_u64_le(buf, off, d);
+}
+
+static void put_gdt_desc64_tss(uint8_t *buf, uint32_t gdt_base, uint16_t sel, uint64_t base,
+                               uint32_t limit, uint8_t access) {
+    uint32_t off = gdt_base + (uint32_t)(sel & ~7u);
+    uint64_t lo = ((uint64_t)(limit & 0xFFFFu)) | (((base & 0xFFFFFFULL) << 16)) |
+                  ((uint64_t)access << 40) | (((uint64_t)(limit >> 16) & 0xFu) << 48) |
+                  (((base >> 24) & 0xFFULL) << 56);
+    uint64_t hi = (base >> 32) & 0xFFFFFFFFULL;
+    put_u64_le(buf, off, lo);
+    put_u64_le(buf, off + 8u, hi);
+}
+
+static void put_idt_gate64(uint8_t *buf, uint32_t idt_base, int vec, uint16_t sel, uint64_t off,
+                           uint8_t ist, uint8_t type_attr) {
+    uint32_t a = idt_base + (uint32_t)vec * 16u;
+    uint64_t lo = (off & 0xFFFFULL) | ((uint64_t)sel << 16) | ((uint64_t)(ist & 7u) << 32) |
+                  ((uint64_t)type_attr << 40) | (((off >> 16) & 0xFFFFULL) << 48);
+    uint64_t hi = (off >> 32) & 0xFFFFFFFFULL;
+    put_u64_le(buf, a, lo);
+    put_u64_le(buf, a + 8u, hi);
+}
+
+static void setup_lm64_flat(uint64_t org, const uint8_t *code, size_t len) {
+    memset(g_mem, 0, sizeof g_mem);
+    CHECK(exec_init_mem(&g_cpu, 64, org, g_mem, sizeof g_mem));
+    exec_load_image(&g_cpu, code, len);
+    /* GDT at 0x1000: 0x08 kernel code64 (DPL=0, L=1), 0x10 kernel data (DPL=0),
+     * 0x18 user data (DPL=3), 0x20 user code64 (DPL=3, L=1), 0x28..0x37 TSS64 (16B). */
+    put_gdt_desc64(g_mem, 0x1000, 0x08, 0, 0xFFFFFu, 0x9Au, 0xAFu);
+    put_gdt_desc64(g_mem, 0x1000, 0x10, 0, 0xFFFFFu, 0x92u, 0xCFu);
+    put_gdt_desc64(g_mem, 0x1000, 0x18, 0, 0xFFFFFu, 0xF2u, 0xCFu);
+    put_gdt_desc64(g_mem, 0x1000, 0x20, 0, 0xFFFFFu, 0xFAu, 0xAFu);
+    put_gdt_desc64_tss(g_mem, 0x1000, 0x28, 0x3000, 0x67u, 0x89u);
+    /* Identity 4-level paging: PML4=0x8000, PDPT=0x9000 (1 GiB leaf at index 0). */
+    put_u64_le(g_mem, 0x8000, 0x9007ULL);
+    put_u64_le(g_mem, 0x9000, 0x0087ULL);
+    g_cpu.gdtr.base = 0x1000;
+    g_cpu.gdtr.limit = 0x003Fu;
+    g_cpu.idtr.base = 0x2000;
+    g_cpu.idtr.limit = 0x0FFFu;
+    g_cpu.cr[3] = 0x8000;
+    g_cpu.cr[4] = (1ULL << 5);                             /* CR4.PAE */
+    g_cpu.efer = (1ULL << 8) | (1ULL << 10) | (1ULL << 0); /* LME | LMA | SCE */
+    g_cpu.cr[0] = (1ULL << 31) | 1ULL;                     /* PG | PE */
+    g_cpu.seg[0] = 0x08;
+    g_cpu.seg[1] = 0x10;
+    g_cpu.seg[2] = 0x10;
+    g_cpu.seg[3] = 0x10;
+    g_cpu.seg_cache[EXEC_SEG_CS].sel = 0x08;
+    g_cpu.seg_cache[EXEC_SEG_CS].base = 0;
+    g_cpu.seg_cache[EXEC_SEG_CS].limit = 0xFFFFFFFFu;
+    g_cpu.seg_cache[EXEC_SEG_CS].attr = 0xAF9Au;
+    g_cpu.seg_cache[EXEC_SEG_CS].valid = true;
+    for (int i = EXEC_SEG_DS; i <= EXEC_SEG_GS; i++) {
+        g_cpu.seg_cache[i].sel = 0x10;
+        g_cpu.seg_cache[i].base = 0;
+        g_cpu.seg_cache[i].limit = 0xFFFFFFFFu;
+        g_cpu.seg_cache[i].attr = 0xCF92u;
+        g_cpu.seg_cache[i].valid = true;
+    }
+    g_cpu.cpl = 0;
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+}
+
+static void m4_efer_lma_and_msr_rw(void) {
+    static const uint8_t code[] = {
+        0x0F,
+        0x32, /* rdmsr */
+        0x0F,
+        0x30, /* wrmsr */
+    };
+    setup_lm64_flat(0x100, code, sizeof code);
+    /* Read IA32_EFER (0xC0000080) */
+    g_cpu.gpr[EXEC_CX] = 0xC0000080u;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((g_cpu.gpr[EXEC_AX] & (1ULL << 10)) != 0); /* LMA=1 */
+    CHECK((g_cpu.gpr[EXEC_AX] & (1ULL << 8)) != 0);  /* LME=1 */
+
+    /* Write IA32_LSTAR (0xC0000082) with canonical address */
+    g_cpu.ip = 0x102;
+    g_cpu.gpr[EXEC_CX] = 0xC0000082u;
+    g_cpu.gpr[EXEC_AX] = 0x00000400u;
+    g_cpu.gpr[EXEC_DX] = 0xFFFF8000u;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* Read back IA32_LSTAR */
+    g_cpu.ip = 0x100;
+    g_cpu.gpr[EXEC_AX] = 0;
+    g_cpu.gpr[EXEC_DX] = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x00000400u);
+    CHECK(g_cpu.gpr[EXEC_DX] == 0xFFFF8000u);
+
+    /* Non-canonical write to IA32_LSTAR -> #GP(0) */
+    g_cpu.ip = 0x102;
+    g_cpu.gpr[EXEC_CX] = 0xC0000082u;
+    g_cpu.gpr[EXEC_AX] = 0x00001000u;
+    g_cpu.gpr[EXEC_DX] = 0x00010000u; /* non-canonical */
+    put_idt_gate64(g_mem, 0x2000, 13, 0x08, 0x0500, 0, 0x8E);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0500);
+    CHECK(g_cpu.last_error_code == 0);
+
+    /* CPL=3 RDMSR -> #GP(0) (via TSS64.RSP0) */
+    put_u64_le(g_mem, 0x3000 + 0x04u, 0x7000ULL);
+    g_cpu.tr.sel = 0x28;
+    g_cpu.tr.base = 0x3000;
+    g_cpu.tr.limit = 0x67u;
+    g_cpu.tr.attr = 0x008Bu;
+    g_cpu.tr.valid = true;
+    g_cpu.ip = 0x100;
+    g_cpu.cpl = 3;
+    g_cpu.gpr[EXEC_CX] = 0xC0000080u;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0500);
+}
+
+static void m4_canonical_address_check(void) {
+    /* mov rax, [rbx] where rbx is non-canonical -> #GP(0), NOT #PF */
+    static const uint8_t code[] = {0x48, 0x8B, 0x03};
+    setup_lm64_flat(0x100, code, sizeof code);
+    g_cpu.gpr[EXEC_BX] = 0x0001000000001000ULL;
+    put_idt_gate64(g_mem, 0x2000, 13, 0x08, 0x0500, 0, 0x8E);
+    put_idt_gate64(g_mem, 0x2000, 14, 0x08, 0x0600, 0, 0x8E);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0500); /* #GP, not #PF (0x0600) */
+}
+
+static void m4_idt64_ist_and_iretq(void) {
+    static const uint8_t code[] = {
+        0xCD,
+        0x20, /* int 0x20 */
+        0x48,
+        0xCF, /* iretq */
+    };
+    setup_lm64_flat(0x100, code, sizeof code);
+    /* TSS64 at 0x3000: IST1 at offset 0x24 = 0x7800, RSP0 at offset 0x04 = 0x7000 */
+    put_u64_le(g_mem, 0x3000 + 0x04u, 0x7000ULL);
+    put_u64_le(g_mem, 0x3000 + 0x24u, 0x7800ULL);
+    g_cpu.tr.sel = 0x28;
+    g_cpu.tr.base = 0x3000;
+    g_cpu.tr.limit = 0x67u;
+    g_cpu.tr.attr = 0x008Bu;
+    g_cpu.tr.valid = true;
+
+    put_idt_gate64(g_mem, 0x2000, 0x20, 0x08, 0x0400, 1 /* IST1 */, 0xEE /* DPL=3 intr */);
+    g_cpu.cpl = 3;
+    g_cpu.seg[0] = 0x23;
+    g_cpu.seg[3] = 0x1B;
+    g_cpu.gpr[EXEC_SP] = 0x5558ULL;
+    g_cpu.flags = 0x0202ULL;
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0400);
+    CHECK(g_cpu.cpl == 0);
+    CHECK((g_cpu.flags & (1ULL << 9)) == 0);                  /* IF cleared by interrupt gate */
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x7800ULL - 40ULL);           /* 5 qwords pushed on IST1 */
+    CHECK(get_u64_le(g_mem, g_cpu.gpr[EXEC_SP]) == 0x102ULL); /* return RIP */
+
+    /* Now execute IRETQ from handler */
+    g_mem[0x0400] = 0x48;
+    g_mem[0x0401] = 0xCF;
+    g_cpu.image_start = 0x0100;
+    g_cpu.image_len = 0x0500;
+    g_cpu.ip = 0x0400;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x102ULL);
+    CHECK(g_cpu.cpl == 3);
+    CHECK(g_cpu.seg[0] == 0x23);
+    CHECK(g_cpu.seg[3] == 0x1B);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x5558ULL);
+    CHECK((g_cpu.flags & (1ULL << 9)) != 0);
+}
+
+static void m4_swapgs_syscall_sysret(void) {
+    static const uint8_t code[] = {
+        0x0F, 0x01, 0xF8, /* swapgs */
+        0x0F, 0x05,       /* syscall */
+        0x48, 0x0F, 0x07, /* sysretq */
+    };
+    setup_lm64_flat(0x100, code, sizeof code);
+    g_cpu.gs_base = 0x0000111122223333ULL;
+    g_cpu.kernel_gs_base = 0xFFFF888800001000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gs_base == 0xFFFF888800001000ULL);
+    CHECK(g_cpu.kernel_gs_base == 0x0000111122223333ULL);
+
+    /* Configure STAR/LSTAR/SFMASK and run SYSCALL from CPL=3 */
+    g_cpu.msr_star = ((uint64_t)0x0010ULL << 48) | ((uint64_t)0x0008ULL << 32);
+    g_cpu.msr_lstar = 0x0000000000000400ULL;
+    g_cpu.msr_sfmask = (1ULL << 9); /* clear IF */
+    g_cpu.cpl = 3;
+    g_cpu.flags = 0x0202ULL;
+    g_cpu.ip = 0x103;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0400ULL);
+    CHECK(g_cpu.cpl == 0);
+    CHECK(g_cpu.gpr[EXEC_CX] == 0x105ULL);
+    CHECK(g_cpu.gpr[EXEC_R11] == 0x0202ULL);
+    CHECK((g_cpu.flags & (1ULL << 9)) == 0);
+    CHECK(g_cpu.seg[0] == 0x08);
+    CHECK(g_cpu.seg[3] == 0x10);
+
+    /* SYSRETQ returns to CPL=3, RIP=RCX, CS=0x23, SS=0x1B */
+    g_cpu.ip = 0x105;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x105ULL);
+    CHECK(g_cpu.cpl == 3);
+    CHECK(g_cpu.seg[0] == 0x23);
+    CHECK(g_cpu.seg[3] == 0x1B);
+    CHECK((g_cpu.flags & (1ULL << 9)) != 0);
+}
+
+static void m4_sysenter_sysexit(void) {
+    static const uint8_t code[] = {
+        0x0F, 0x34,       /* sysenter */
+        0x48, 0x0F, 0x35, /* sysexitq */
+    };
+    setup_lm64_flat(0x100, code, sizeof code);
+    g_cpu.msr_sysenter_cs = 0x08;
+    g_cpu.msr_sysenter_esp = 0x7000ULL;
+    g_cpu.msr_sysenter_eip = 0x0400ULL;
+    g_cpu.cpl = 3;
+    g_cpu.flags = 0x0202ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.cpl == 0);
+    CHECK(g_cpu.ip == 0x0400ULL);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x7000ULL);
+    CHECK((g_cpu.flags & (1ULL << 9)) == 0);
+
+    g_cpu.ip = 0x102;
+    g_cpu.gpr[EXEC_DX] = 0x00000200ULL;
+    g_cpu.gpr[EXEC_CX] = 0x00005000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.cpl == 3);
+    CHECK(g_cpu.ip == 0x0200ULL);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x5000ULL);
+    CHECK(g_cpu.seg[0] == 0x2B); /* (0x08 + 32) | 3 */
+    CHECK(g_cpu.seg[3] == 0x33); /* (0x08 + 40) | 3 */
+}
+
+static void m4_pushfq_popfq_cpl_masking(void) {
+    static const uint8_t code[] = {
+        0x9C, /* pushfq */
+        0x9D, /* popfq */
+    };
+    setup_lm64_flat(0x100, code, sizeof code);
+    /* CPL=3 trying to modify IF (bit 9) and IOPL (bits 12..13): must be masked. */
+    g_cpu.cpl = 3;
+    g_cpu.flags = 0x00000002ULL; /* IOPL=0, IF=0 */
+    g_cpu.gpr[EXEC_SP] = 0x6000ULL;
+    put_u64_le(g_mem, 0x6000ULL, 0x00003242ULL); /* IOPL=3, IF=1, ZF=1 */
+    g_cpu.ip = 0x101;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((g_cpu.flags & (1ULL << 6)) != 0);     /* ZF updated */
+    CHECK((g_cpu.flags & (1ULL << 9)) == 0);     /* IF unchanged at CPL=3 > IOPL=0 */
+    CHECK(((g_cpu.flags >> 12) & 3ULL) == 0ULL); /* IOPL unchanged at CPL=3 */
+
+    /* CPL=0 can modify both IF and IOPL, and PUSHFQ clears RF (bit 16) on push. */
+    g_cpu.cpl = 0;
+    g_cpu.ip = 0x101;
+    g_cpu.gpr[EXEC_SP] = 0x6000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((g_cpu.flags & (1ULL << 9)) != 0);
+    CHECK(((g_cpu.flags >> 12) & 3ULL) == 3ULL);
+    g_cpu.flags |= (1ULL << 16); /* RF */
+    g_cpu.ip = 0x100;
+    g_cpu.gpr[EXEC_SP] = 0x6000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((get_u64_le(g_mem, 0x6000ULL - 8ULL) & (1ULL << 16)) == 0); /* RF cleared on push */
+}
+
 static void m3_page_fault_cr2_and_err_code(void) {
     static const uint8_t wr[] = {0x89, 0x1D, 0x00, 0x70, 0x00, 0x00}; /* mov [0x7000], ebx */
     setup_pm32_flat(0x100, wr, sizeof wr);
@@ -12736,6 +13025,12 @@ static void run_tests(void) {
     m3_page_fault_cr2_and_err_code();
     m3_page_ad_rollback_and_invlpg();
     m3_paging_disabled_regression();
+    m4_efer_lma_and_msr_rw();
+    m4_canonical_address_check();
+    m4_idt64_ist_and_iretq();
+    m4_swapgs_syscall_sysret();
+    m4_sysenter_sysexit();
+    m4_pushfq_popfq_cpl_masking();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

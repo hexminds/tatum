@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 556 张：Done 556。
+> 收录 557 张：Done 557。
 
 ## By Status
 
-### Done（556）
+### Done（557）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -566,3 +566,4 @@
 | TC-555 | System-mode M2a: 32-bit protected-mode state, CR0-CR4, GDTR/IDTR/LDTR/TR, and descriptor caches | L1 | 2027-01-02 | [TC-555-exec-m2a-protected-mode-state-and-descriptors.md](TC-555-exec-m2a-protected-mode-state-and-descriptors.md) |
 | TC-556 | System-mode M2b: 32-bit IDT gates, unified exception delivery, TSS stack switching, and far transfers | L1 | 2027-01-02 | [TC-556-exec-m2b-idt-exceptions-tss-and-ring-transitions.md](TC-556-exec-m2b-idt-exceptions-tss-and-ring-transitions.md) |
 | TC-557 | System-mode M3: 32-bit, PAE, and 4-level 64-bit paging with CR2, A/D rollback, and INVLPG | L1 | 2027-01-02 | [TC-557-exec-m3-paging-tlb-and-pf.md](TC-557-exec-m3-paging-tlb-and-pf.md) |
+| TC-558 | System-mode M4: 64-bit long-mode system state, MSRs, IDT/IST, SWAPGS, SYSCALL/SYSRET, SYSENTER/SYSEXIT, IRETQ, PUSHFQ/POPFQ | L1 | 2027-01-02 | [TC-558-exec-m4-long-mode-system-state.md](TC-558-exec-m4-long-mode-system-state.md) |

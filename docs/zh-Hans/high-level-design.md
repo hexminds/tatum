@@ -1,7 +1,7 @@
 ---
 title: Tatum 架构说明
 doc_id: ARCH
-version: 0.99
+version: 0.100
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02

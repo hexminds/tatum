@@ -239,6 +239,13 @@ ExecResult exec_i_pm_load_tr(ExecCpu *c, uint16_t sel) {
     if ((access & 0x80) == 0) {
         return EXEC_ERR_NP;
     }
+    if (exec_i_lm_active(c)) {
+        uint64_t raw_hi = pm_read_u64_le(c, daddr + 8u, 8);
+        if (c->step_err != EXEC_OK) {
+            return c->step_err;
+        }
+        cache.base |= (raw_hi & 0xFFFFFFFFULL) << 32;
+    }
     /* Mark TSS descriptor busy (bit 1 of access byte) transactionally. */
     pm_write_u64_le(c, daddr + 5, 1, (uint64_t)(access | 0x02));
     if (c->step_err != EXEC_OK) {
@@ -280,7 +287,13 @@ ExecResult exec_i_pm_set_cr(ExecCpu *c, int idx, uint64_t val) {
         return EXEC_ERR_UD;
     }
     old = c->cr[idx];
+    if (idx == 4 && exec_i_lm_active(c) && (val & (1ULL << 5)) == 0) {
+        return EXEC_ERR_GP; /* cannot clear CR4.PAE while EFER.LMA=1 */
+    }
     c->cr[idx] = val & 0xFFFFFFFFULL;
+    if (idx == 0 || idx == 4) {
+        exec_i_lm_update_lma(c);
+    }
     if (idx == 3 || (idx == 0 && ((old ^ c->cr[0]) & (1ULL << 31)) != 0) ||
         (idx == 4 && ((old ^ c->cr[4]) & ((1ULL << 4) | (1ULL << 5))) != 0)) {
         exec_i_page_flush_tlb(c);
@@ -323,21 +336,32 @@ ExecResult exec_i_pm_exec_0f01_mem(ExecCpu *c, const StepMode *md, const ModRM *
     switch (rm->reg) {
     case 0: /* SGDT m */
         pm_write_u64_le(c, addr, 2, c->gdtr.limit);
-        pm_write_u64_le(c, addr + 2, 4,
-                        md->width == 2 ? (c->gdtr.base & 0x00FFFFFFULL) : c->gdtr.base);
+        if (md->bits == 64) {
+            pm_write_u64_le(c, addr + 2, 8, c->gdtr.base);
+        } else {
+            pm_write_u64_le(c, addr + 2, 4,
+                            md->width == 2 ? (c->gdtr.base & 0x00FFFFFFULL) : c->gdtr.base);
+        }
         return c->step_err;
     case 1: /* SIDT m */
         pm_write_u64_le(c, addr, 2, c->idtr.limit);
-        pm_write_u64_le(c, addr + 2, 4,
-                        md->width == 2 ? (c->idtr.base & 0x00FFFFFFULL) : c->idtr.base);
+        if (md->bits == 64) {
+            pm_write_u64_le(c, addr + 2, 8, c->idtr.base);
+        } else {
+            pm_write_u64_le(c, addr + 2, 4,
+                            md->width == 2 ? (c->idtr.base & 0x00FFFFFFULL) : c->idtr.base);
+        }
         return c->step_err;
     case 2: /* LGDT m */
         lim = (uint16_t)pm_read_u64_le(c, addr, 2);
-        base = pm_read_u64_le(c, addr + 2, 4);
+        base = pm_read_u64_le(c, addr + 2, md->bits == 64 ? 8 : 4);
         if (c->step_err != EXEC_OK) {
             return c->step_err;
         }
-        if (md->width == 2) {
+        if (md->bits == 64 && !exec_i_is_canonical(base)) {
+            return EXEC_ERR_GP;
+        }
+        if (md->bits != 64 && md->width == 2) {
             base &= 0x00FFFFFFULL;
         }
         c->gdtr.limit = lim;
@@ -345,11 +369,14 @@ ExecResult exec_i_pm_exec_0f01_mem(ExecCpu *c, const StepMode *md, const ModRM *
         return EXEC_OK;
     case 3: /* LIDT m */
         lim = (uint16_t)pm_read_u64_le(c, addr, 2);
-        base = pm_read_u64_le(c, addr + 2, 4);
+        base = pm_read_u64_le(c, addr + 2, md->bits == 64 ? 8 : 4);
         if (c->step_err != EXEC_OK) {
             return c->step_err;
         }
-        if (md->width == 2) {
+        if (md->bits == 64 && !exec_i_is_canonical(base)) {
+            return EXEC_ERR_GP;
+        }
+        if (md->bits != 64 && md->width == 2) {
             base &= 0x00FFFFFFULL;
         }
         c->idtr.limit = lim;
@@ -533,6 +560,9 @@ static ExecResult pm_pop32(ExecCpu *c, uint32_t *esp, uint32_t *out) {
  * contributory faults -> #DF(0) -> EXEC_ERR_TRIPLE_FAULT without recursion. */
 static ExecResult pm_deliver_once(ExecCpu *c, int vector, bool is_sw_int, bool has_err,
                                   uint32_t err_code, uint64_t ret_ip, uint64_t *out_ip) {
+    if (exec_i_lm_active(c)) {
+        return exec_i_lm_deliver_vec(c, vector, is_sw_int, has_err, err_code, ret_ip, out_ip);
+    }
     uint64_t gate_off = (uint64_t)(unsigned)vector * 8u;
     uint64_t gate_raw;
     uint16_t gate_sel;
@@ -705,6 +735,9 @@ ExecResult exec_i_pm_raise_exc(ExecCpu *c, int vector, bool has_err, uint32_t er
 }
 
 ExecResult exec_i_pm_iret(ExecCpu *c, uint64_t *out_ip) {
+    if (exec_i_lm_active(c)) {
+        return exec_i_lm_iretq(c, out_ip);
+    }
     uint32_t esp = (uint32_t)c->gpr[EXEC_SP];
     uint32_t new_eip = 0;
     uint32_t new_cs_sel = 0;

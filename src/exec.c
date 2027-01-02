@@ -1428,22 +1428,12 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     }
     case 0x9B: /* WAIT / FWAIT: deterministic no-op (ADR-0295 D4) */
         break;
-    case 0x9C: { /* PUSHF/PUSHFD/PUSHFQ (ADR-0286 D3 rule 1) */
-        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
-        uint64_t step = (uint64_t)md.stack_w;
-        uint64_t sp = exec_i_reg_get(c, EXEC_SP, sp_w) - step;
-        exec_i_stack_put(c, &md, sp, md.stack_w, (uint64_t)c->flags);
-        exec_i_reg_set(c, EXEC_SP, sp_w, sp);
+    case 0x9C: /* PUSHF/PUSHFD/PUSHFQ (ADR-0286 D3 / ADR-0324 M4) */
+        exec_i_lm_pushfq(c, &md);
         break;
-    }
-    case 0x9D: { /* POPF/POPFD/POPFQ: low 16 bits into FLAGS */
-        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
-        uint64_t step = (uint64_t)md.stack_w;
-        uint64_t sp = exec_i_reg_get(c, EXEC_SP, sp_w);
-        c->flags = (uint16_t)exec_i_stack_get(c, &md, sp, md.stack_w);
-        exec_i_reg_set(c, EXEC_SP, sp_w, sp + step);
+    case 0x9D: /* POPF/POPFD/POPFQ (ADR-0324 M4) */
+        exec_i_lm_popfq(c, &md);
         break;
-    }
     case 0x98: { /* CBW / CWDE / CDQE (operand size follows md.width) */
         int w = md.width;
         uint64_t src = exec_i_reg_get(cpu, 0, w / 2);
@@ -1739,7 +1729,7 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             exec_i_set_flag(cpu, EXEC_F_OF, hi != expect_hi);
             break;
         }
-        if (cc == 0x05) { /* SYSCALL (64-bit host trap only, ADR-0285 D3) */
+        if (cc == 0x05) { /* SYSCALL (host trap override or ADR-0324 M4) */
             if (md.bits != 64) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
@@ -1747,8 +1737,30 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_SYSCALL, 0) != 0) {
                 break; /* host handled: IP already advanced by 2 */
             }
-            r = EXEC_ERR_UNSUPPORTED;
-            goto done;
+            r = exec_i_lm_syscall(c, ip, &ip);
+            if (r != EXEC_OK) {
+                int vec = exec_i_pm_err_to_vec(r);
+                if (vec >= 0 && exec_i_pm_active(c)) {
+                    r = exec_i_pm_raise_exc(c, vec, vec == 13, 0u, snap_ip, &ip, r);
+                }
+                goto done;
+            }
+            break;
+        }
+        if (cc == 0x07) { /* SYSRET (ADR-0324 M4) */
+            if (md.bits != 64) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            r = exec_i_lm_sysret(c, md.rex_w != 0, &ip);
+            if (r != EXEC_OK) {
+                int vec = exec_i_pm_err_to_vec(r);
+                if (vec >= 0 && exec_i_pm_active(c)) {
+                    r = exec_i_pm_raise_exc(c, vec, vec == 13, 0u, snap_ip, &ip, r);
+                }
+                goto done;
+            }
+            break;
         }
         if (cc >= 0x40 && cc <= 0x4F) { /* CMOVcc (SDM Vol.2 CMOVcc); requires i686 */
             ModRM rm;
@@ -2233,13 +2245,50 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             exec_i_reg_set(cpu, EXEC_DX, 4, (uint32_t)(val >> 32));
             break;
         }
-        if (cc == 0x34 || cc == 0x35) { /* SYSENTER/SYSEXIT (ADR-0291 D3); i686 */
+        if (cc == 0x30) { /* WRMSR (ADR-0324 M4) */
+            uint32_t msr = (uint32_t)c->gpr[EXEC_CX];
+            uint64_t val =
+                (c->gpr[EXEC_AX] & 0xFFFFFFFFULL) | ((c->gpr[EXEC_DX] & 0xFFFFFFFFULL) << 32);
+            r = exec_i_lm_wrmsr(c, msr, val);
+            if (r != EXEC_OK) {
+                int vec = exec_i_pm_err_to_vec(r);
+                if (vec >= 0 && exec_i_pm_active(c)) {
+                    r = exec_i_pm_raise_exc(c, vec, vec == 13, 0u, snap_ip, &ip, r);
+                }
+                goto done;
+            }
+            break;
+        }
+        if (cc == 0x32) { /* RDMSR (ADR-0324 M4) */
+            uint32_t msr = (uint32_t)c->gpr[EXEC_CX];
+            uint64_t val = 0;
+            r = exec_i_lm_rdmsr(c, msr, &val);
+            if (r != EXEC_OK) {
+                int vec = exec_i_pm_err_to_vec(r);
+                if (vec >= 0 && exec_i_pm_active(c)) {
+                    r = exec_i_pm_raise_exc(c, vec, vec == 13, 0u, snap_ip, &ip, r);
+                }
+                goto done;
+            }
+            exec_i_reg_set(cpu, EXEC_AX, 4, (uint32_t)val);
+            exec_i_reg_set(cpu, EXEC_DX, 4, (uint32_t)(val >> 32));
+            break;
+        }
+        if (cc == 0x34 || cc == 0x35) { /* SYSENTER/SYSEXIT (ADR-0291 D3 / ADR-0324 M4) */
             GATE_FEAT(CPU_FEAT_I686);
             if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_SYSCALL, 0) != 0) {
                 break; /* host handled: IP already advanced by 2 */
             }
-            r = EXEC_ERR_UNSUPPORTED;
-            goto done;
+            r = (cc == 0x34) ? exec_i_lm_sysenter(c, &ip)
+                             : exec_i_lm_sysexit(c, md.rex_w != 0, &ip);
+            if (r != EXEC_OK) {
+                int vec = exec_i_pm_err_to_vec(r);
+                if (vec >= 0 && exec_i_pm_active(c)) {
+                    r = exec_i_pm_raise_exc(c, vec, vec == 13, 0u, snap_ip, &ip, r);
+                }
+                goto done;
+            }
+            break;
         }
         if (cc == 0x1E) { /* F3 0F 1E FA/FB: ENDBR64 / ENDBR32 (ADR-0294) */
             uint8_t mb = 0;
@@ -2392,6 +2441,17 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             }
             if (mod == 3 && reg == 5 && rm == 0) { /* SERIALIZE (0F 01 E8) (ADR-0294) */
                 GATE_FEAT(CPU_FEAT_SERIALIZE);
+                break;
+            }
+            if (mod == 3 && reg == 7 && rm == 0) { /* SWAPGS (0F 01 F8, ADR-0324 M4) */
+                r = exec_i_lm_swapgs(c, md.bits);
+                if (r != EXEC_OK) {
+                    int vec = exec_i_pm_err_to_vec(r);
+                    if (vec >= 0 && exec_i_pm_active(c)) {
+                        r = exec_i_pm_raise_exc(c, vec, vec == 13, 0u, snap_ip, &ip, r);
+                    }
+                    goto done;
+                }
                 break;
             }
             if (mod == 3 && reg == 7 && rm == 1) { /* RDTSCP (0F 01 F9) */
@@ -3355,6 +3415,18 @@ done:
                     cpu->halted = true;
                     return dr;
                 }
+            }
+        } else if (r == EXEC_ERR_GP && exec_i_lm_active(cpu)) {
+            uint64_t nip = snap_ip;
+            ExecResult dr = exec_i_pm_raise_exc(cpu, 13, true, 0u, snap_ip, &nip, EXEC_ERR_GP);
+            if (dr == EXEC_ERR_FAULT) {
+                cpu->ip = md.bits == 32 ? (nip & 0xFFFFFFFFULL) : nip;
+                exec_i_commit_step_writes(cpu);
+                return dr;
+            }
+            if (dr == EXEC_ERR_TRIPLE_FAULT) {
+                cpu->halted = true;
+                return dr;
             }
         }
         return r;
