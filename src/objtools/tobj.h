@@ -112,6 +112,9 @@ typedef struct {
     size_t data_len;
     TobjReloc *relocs;
     size_t n_relocs;
+    uint32_t coff_vsize;       /* COFF/PE raw VirtualSize */
+    uint32_t coff_linenum_off; /* COFF/PE PointerToLinenumbers */
+    uint16_t coff_n_linenum;   /* COFF/PE NumberOfLinenumbers */
 } TobjSection;
 
 typedef struct {
@@ -208,6 +211,14 @@ typedef struct {
     uint32_t pe_subsys_version[2];
     TobjDir dirs[16];
     size_t n_dirs;
+    uint8_t *coff_symtab_raw; /* raw 18-byte records including aux entries */
+    uint32_t coff_symtab_n;
+    uint8_t *coff_strtab_raw; /* raw string table including 4-byte length prefix */
+    uint32_t coff_strtab_len;
+    uint8_t *pe_dos_stub; /* bytes [0 .. e_lfanew) for PE images */
+    size_t pe_dos_stub_len;
+    uint8_t *pe_opt_raw; /* exact Optional Header bytes for PE images */
+    uint16_t pe_opt_len;
 
     /* OMF */
     char *omf_module; /* THEADR/LNAMES module name */

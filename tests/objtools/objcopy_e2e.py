@@ -240,6 +240,149 @@ def main() -> int:
         r = run([args.objcopy, "-O", "win64", o64, p("bad.obj")], check=False)
         assert r.returncode == 1 and b"OC010" in r.stderr, (r.returncode, r.stderr)
 
+        # ---- 11. win64 / win32 COFF byte-identical round-trip ----
+        assert b"win64" in info.stdout and b"win32" in info.stdout, info.stdout
+        asm_w64 = p("sample_w64.asm")
+        with open(asm_w64, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 64\n"
+                "global main\n"
+                "extern ext_win\n"
+                "section .text\n"
+                "main:\n"
+                "    lea rax, [rel msg]\n"
+                "    call ext_win\n"
+                "    xor eax, eax\n"
+                "    ret\n"
+                "section .data\n"
+                "msg: db 'win64', 0\n"
+                "section .bss\n"
+                "buf: resb 16\n"
+            )
+        w64 = p("sample_w64.obj")
+        w64_rt = p("sample_w64_rt.obj")
+        run([args.tatum, "-f", "win64", asm_w64, "-o", w64])
+        run([args.objcopy, w64, w64_rt])
+        with open(w64, "rb") as f1, open(w64_rt, "rb") as f2:
+            b1, b2 = f1.read(), f2.read()
+        if b1 != b2:
+            n = min(len(b1), len(b2))
+            diff = next((i for i in range(n) if b1[i] != b2[i]), n)
+            raise AssertionError(
+                f"win64 round-trip mismatch: len {len(b1)} vs {len(b2)}, first diff at 0x{diff:x}"
+            )
+
+        asm_w32 = p("sample_w32.asm")
+        with open(asm_w32, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 32\n"
+                "global _start\n"
+                "section .text\n"
+                "_start:\n"
+                "    mov eax, msg\n"
+                "    ret\n"
+                "section .data\n"
+                "msg: db 5, 6, 7, 8\n"
+            )
+        w32 = p("sample_w32.obj")
+        w32_rt = p("sample_w32_rt.obj")
+        run([args.tatum, "-f", "win32", asm_w32, "-o", w32])
+        run([args.objcopy, w32, w32_rt])
+        with open(w32, "rb") as f1, open(w32_rt, "rb") as f2:
+            b1, b2 = f1.read(), f2.read()
+        if b1 != b2:
+            n = min(len(b1), len(b2))
+            diff = next((i for i in range(n) if b1[i] != b2[i]), n)
+            raise AssertionError(
+                f"win32 round-trip mismatch: len {len(b1)} vs {len(b2)}, first diff at 0x{diff:x}"
+            )
+
+        # ---- 12. win64 -> binary, section edits, strip, cross-format reject ----
+        w64_text = p("w64_text.bin")
+        run([args.objcopy, "-O", "binary", "-j", ".text", w64, w64_text])
+        assert os.path.getsize(w64_text) > 0
+
+        w64_dumped = p("w64_dump.bin")
+        run([args.objcopy, "--dump-section", f".text={w64_dumped}", w64, p("w64_tmp.obj")])
+        with open(w64_text, "rb") as f1, open(w64_dumped, "rb") as f2:
+            assert f1.read() == f2.read()
+
+        w64_edited = p("w64_edited.obj")
+        run(
+            [
+                args.objcopy,
+                "--add-section",
+                f".debug_x={dbg_payload}",
+                "--rename-section",
+                ".data=.rdata,alloc,readonly,contents",
+                "--set-section-alignment",
+                ".rdata=16",
+                w64,
+                w64_edited,
+            ]
+        )
+        wh = run([args.objdump, "-h", w64_edited]).stdout.decode("utf-8", "replace")
+        assert ".debug_x" in wh and ".rdata" in wh and ".data" not in wh, wh
+
+        w64_g = p("w64_g.obj")
+        run([args.objcopy, "-g", w64_edited, w64_g])
+        wgh = run([args.objdump, "-h", w64_g]).stdout.decode("utf-8", "replace")
+        assert ".debug_x" not in wgh and ".text" in wgh, wgh
+
+        w64_s = p("w64_s.obj")
+        run([args.objcopy, "-S", w64_edited, w64_s])
+        wsh = run([args.objdump, "-h", "-t", w64_s]).stdout.decode("utf-8", "replace")
+        assert ".debug_x" not in wsh and "ext_win" not in wsh, wsh
+
+        r = run([args.objcopy, "-O", "elf64", w64, p("bad.o")], check=False)
+        assert r.returncode == 1 and b"OC010" in r.stderr, (r.returncode, r.stderr)
+
+        # ---- 13. PE32+ image round-trip and header options (via tatum-link) ----
+        linker = os.path.join(os.path.dirname(args.objcopy), exe_name("tatum-link"))
+        if os.path.isfile(linker):
+            asm_pe = p("pe_entry.asm")
+            with open(asm_pe, "w", encoding="utf-8") as f:
+                f.write(
+                    "bits 64\n"
+                    "global _start\n"
+                    "section .text\n"
+                    "_start:\n"
+                    "    xor eax, eax\n"
+                    "    ret\n"
+                )
+            pe_obj = p("pe_entry.obj")
+            pe_exe = p("pe_entry.exe")
+            pe_rt = p("pe_entry_rt.exe")
+            pe_hdr = p("pe_entry_hdr.exe")
+            run([args.tatum, "-f", "win64", asm_pe, "-o", pe_obj])
+            run([linker, "-e", "_start", "-o", pe_exe, pe_obj])
+            run([args.objcopy, pe_exe, pe_rt])
+            with open(pe_exe, "rb") as f1, open(pe_rt, "rb") as f2:
+                b1, b2 = f1.read(), f2.read()
+            if b1 != b2:
+                n = min(len(b1), len(b2))
+                diff = next((i for i in range(n) if b1[i] != b2[i]), n)
+                raise AssertionError(
+                    f"PE64 round-trip mismatch: len {len(b1)} vs {len(b2)}, first diff at 0x{diff:x}"
+                )
+            run(
+                [
+                    args.objcopy,
+                    "--subsystem=windows:6.1",
+                    "--image-base=0x150000000",
+                    "--major-os-version=10",
+                    "--minor-os-version=2",
+                    "--major-image-version=3",
+                    "--minor-image-version=4",
+                    "--dll-characteristics=0x160",
+                    pe_exe,
+                    pe_hdr,
+                ]
+            )
+            ph = run([args.objdump, "-f", "-p", pe_hdr]).stdout.decode("utf-8", "replace")
+            assert "pe-x86-64" in ph and "0x150000000" in ph, ph
+            assert "subsystem" in ph.lower() and "2" in ph, ph
+
     print("objcopy_e2e: OK")
     return 0
 

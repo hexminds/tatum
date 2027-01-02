@@ -147,17 +147,26 @@ bool objld_load_coff(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
     uint32_t symptr = objfmt_rd32(h + 8);
     uint32_t nsyms = objfmt_rd32(h + 12);
     uint16_t optsize = objfmt_rd16(h + 16);
+    uint16_t fflags = objfmt_rd16(h + 18);
 
     o->fmt = TOBJ_FMT_COFF;
     o->is_pe_image = pe;
     o->raw_machine = machine;
+    o->file_flags = fflags;
     o->cpu = coff_cpu(machine);
-    o->bits = (machine == 0x8664u || machine == 0xaa64u) ? 64 : ((machine == 0x1c4u) ? 32 : 32);
+    o->bits = (machine == 0x8664u || machine == 0xaa64u) ? 64 : 32;
     o->raw = data;
     o->raw_len = len;
     o->coff_timestamp = timestamp;
     o->coff_nsyms = nsyms;
     o->coff_symoff = symptr;
+
+    if (pe) {
+        size_t stub_len = hdr - 4; /* e_lfanew */
+        o->pe_dos_stub = (uint8_t *)tatum_xmalloc(stub_len);
+        memcpy(o->pe_dos_stub, data, stub_len);
+        o->pe_dos_stub_len = stub_len;
+    }
 
     size_t sec_off = hdr + COFF_HDR_SIZE + optsize;
     if (pe) {
@@ -166,6 +175,9 @@ bool objld_load_coff(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
             return false;
         }
         const uint8_t *opt = data + hdr + COFF_HDR_SIZE;
+        o->pe_opt_raw = (uint8_t *)tatum_xmalloc(optsize);
+        memcpy(o->pe_opt_raw, opt, optsize);
+        o->pe_opt_len = optsize;
         uint16_t magic = objfmt_rd16(opt);
         o->pe_magic = magic;
         if (magic != 0x10bu && magic != 0x20bu) {
@@ -225,7 +237,6 @@ bool objld_load_coff(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
         }
         o->image_base = image_base;
     } else {
-        o->bits = 32;
         o->image_base = 0;
     }
 
@@ -256,10 +267,15 @@ bool objld_load_coff(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
         uint32_t rawsize = objfmt_rd32(sh + 16);
         uint32_t rawptr = objfmt_rd32(sh + 20);
         uint32_t relptr = objfmt_rd32(sh + 24);
+        uint32_t lnumptr = objfmt_rd32(sh + 28);
         uint16_t nrel = objfmt_rd16(sh + 32);
+        uint16_t nlnum = objfmt_rd16(sh + 34);
         uint32_t chars = objfmt_rd32(sh + 36);
         s->type = chars;
         s->raw_flags = chars;
+        s->coff_vsize = vsize;
+        s->coff_linenum_off = lnumptr;
+        s->coff_n_linenum = nlnum;
         s->addr = (uint64_t)vaddr + (pe ? image_base : 0);
         s->size = pe ? (vsize ? vsize : rawsize) : rawsize;
         s->offset = rawptr;
@@ -303,9 +319,19 @@ bool objld_load_coff(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
         }
     }
 
-    /* Symbols. Auxiliary records are skipped: they carry debug payload, not
-     * names, and the reporters never need them. */
+    /* Symbols. Auxiliary records are skipped in `o->syms[]` (the reporters
+     * never need them), while the raw 18-byte records and string table are
+     * preserved verbatim for lossless `tatum-objcopy` round-trips. */
     if (symptr && nsyms && have(len, symptr, (uint64_t)nsyms * COFF_SYM_SIZE)) {
+        size_t raw_sym_bytes = (size_t)nsyms * COFF_SYM_SIZE;
+        o->coff_symtab_raw = (uint8_t *)tatum_xmalloc(raw_sym_bytes);
+        memcpy(o->coff_symtab_raw, data + symptr, raw_sym_bytes);
+        o->coff_symtab_n = nsyms;
+        if (strtab && strtab_len >= 4) {
+            o->coff_strtab_raw = (uint8_t *)tatum_xmalloc(strtab_len);
+            memcpy(o->coff_strtab_raw, strtab, strtab_len);
+            o->coff_strtab_len = (uint32_t)strtab_len;
+        }
         for (uint32_t i = 0; i < nsyms; i++) {
             const uint8_t *sym = data + symptr + (uint64_t)i * COFF_SYM_SIZE;
             char short_name[9];

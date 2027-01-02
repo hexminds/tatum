@@ -3,18 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* objcopy_main.c — command line, ELF/bin rewrite pipeline and exit codes of
- * `tatum-objcopy` (ADR-0314 D2/D3/D5, TC-540 / P31 M2).
+/* objcopy_main.c — command line, ELF/PE-COFF/bin rewrite pipeline and exit
+ * codes of `tatum-objcopy` (ADR-0314 D2/D3/D5, TC-540 / TC-541).
  *
  *   tatum-objcopy [options] <infile> [<outfile>]
  *
- * M2 supports:
+ * M2/M3 support:
  *   - ELF32 / ELF64 lossless same-format rewrite (byte-identical round-trip)
- *   - ELF <-> flat binary conversion (-I/-O/-F binary, -B i386|x86-64)
+ *   - COFF (win32/win64) & PE32/PE32+ lossless same-format rewrite
+ *   - ELF / COFF / PE <-> flat binary conversion (-I/-O/-F binary, -B i386|x86-64)
  *   - section selection/removal/attribute/payload edits (-j, -R, --rename-section,
  *     --set-section-flags, --set-section-alignment, --add-section,
  *     --update-section, --dump-section)
  *   - stripping (-S, -g, --strip-unneeded)
+ *   - PE image header options (--subsystem, --image-base, --file-alignment,
+ *     --section-alignment, --set-start, --major/minor-*-version,
+ *     --dll-characteristics)
  *
  * Exit codes: 0 success, 1 runtime failure, 2 usage error.
  * Diagnostics go to stderr with the `OC` prefix.
@@ -48,6 +52,15 @@ enum {
 };
 
 enum { SHF_WRITE = 0x1u, SHF_ALLOC = 0x2u, SHF_EXECINSTR = 0x4u };
+
+#define IMAGE_SCN_CNT_CODE 0x00000020u
+#define IMAGE_SCN_CNT_INITIALIZED_DATA 0x00000040u
+#define IMAGE_SCN_CNT_UNINITIALIZED_DATA 0x00000080u
+#define IMAGE_SCN_ALIGN_MASK 0x00f00000u
+#define IMAGE_SCN_MEM_DISCARDABLE 0x02000000u
+#define IMAGE_SCN_MEM_EXECUTE 0x20000000u
+#define IMAGE_SCN_MEM_READ 0x40000000u
+#define IMAGE_SCN_MEM_WRITE 0x80000000u
 
 typedef enum {
     FMT_AUTO = 0,
@@ -122,6 +135,21 @@ static void usage(void) {
            "  -S, --strip-all                remove all symbol and debug information\n"
            "  -g, --strip-debug              remove debugging sections\n"
            "      --strip-unneeded           remove symbols not needed for relocations\n"
+           "      --set-start=<addr>         set entry point address (RVA for PE)\n"
+           "      --subsystem=<name>[:maj[.min]]\n"
+           "                                 set PE subsystem and optional version\n"
+           "      --image-base=<addr>        set PE ImageBase\n"
+           "      --file-alignment=<val>     set PE FileAlignment (power of 2)\n"
+           "      --section-alignment=<val>  set PE SectionAlignment (power of 2)\n"
+           "      --major-os-version=<n>     set PE MajorOperatingSystemVersion\n"
+           "      --minor-os-version=<n>     set PE MinorOperatingSystemVersion\n"
+           "      --major-image-version=<n>  set PE MajorImageVersion\n"
+           "      --minor-image-version=<n>  set PE MinorImageVersion\n"
+           "      --major-subsystem-version=<n>\n"
+           "                                 set PE MajorSubsystemVersion\n"
+           "      --minor-subsystem-version=<n>\n"
+           "                                 set PE MinorSubsystemVersion\n"
+           "      --dll-characteristics=<v>  set PE DllCharacteristics\n"
            "  -p, --preserve-dates           accepted no-op (timestamps untouched)\n"
            "  -i, --info                     list supported object formats\n"
            "      --help                     show this help\n"
@@ -133,8 +161,8 @@ static void print_info(void) {
            "  binary   (read/write flat binary)\n"
            "  elf32    (read/write ELF32)\n"
            "  elf64    (read/write ELF64)\n"
-           "  win32    (planned M3)\n"
-           "  win64    (planned M3)\n"
+           "  win32    (read/write PE/COFF i386)\n"
+           "  win64    (read/write PE/COFF x86-64)\n"
            "  macho32  (planned M4)\n"
            "  macho64  (planned M4)\n"
            "  omf      (planned M4)\n"
@@ -280,6 +308,161 @@ static bool parse_elf_sec_flags(const char *spec, uint32_t *raw_flags_out, uint3
     return true;
 }
 
+static bool parse_coff_sec_flags(const char *spec, uint32_t existing, uint32_t *raw_flags_out,
+                                 uint32_t *norm_flags_out) {
+    uint32_t rf = existing & IMAGE_SCN_ALIGN_MASK;
+    uint32_t nf = 0;
+    bool saw_readonly = false;
+    bool saw_data = false;
+    bool saw_code = false;
+    bool saw_noload = false;
+    bool saw_contents = false;
+
+    const char *p = spec;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        size_t len = comma ? (size_t)(comma - p) : strlen(p);
+        if (len == 0) {
+            return false;
+        }
+        if (len == 5 && strncmp(p, "alloc", 5) == 0) {
+            /* implied for COFF sections */
+        } else if (len == 4 && strncmp(p, "load", 4) == 0) {
+            saw_contents = true;
+        } else if (len == 8 && strncmp(p, "readonly", 8) == 0) {
+            saw_readonly = true;
+        } else if (len == 4 && strncmp(p, "code", 4) == 0) {
+            saw_code = true;
+            rf |= IMAGE_SCN_CNT_CODE | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ;
+            nf |= TOBJ_SEC_CODE;
+        } else if (len == 4 && strncmp(p, "data", 4) == 0) {
+            saw_data = true;
+            nf |= TOBJ_SEC_DATA;
+        } else if (len == 5 && strncmp(p, "debug", 5) == 0) {
+            rf |= IMAGE_SCN_MEM_DISCARDABLE | IMAGE_SCN_MEM_READ;
+            nf |= TOBJ_SEC_DEBUG | TOBJ_SEC_DISCARD;
+        } else if (len == 8 && strncmp(p, "contents", 8) == 0) {
+            saw_contents = true;
+        } else if (len == 6 && strncmp(p, "noload", 6) == 0) {
+            saw_noload = true;
+        } else {
+            return false;
+        }
+        p = comma ? comma + 1 : p + len;
+    }
+
+    if (saw_noload && !saw_contents) {
+        rf |= IMAGE_SCN_CNT_UNINITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+        nf |= TOBJ_SEC_BSS;
+    } else if (!saw_code && (saw_data || saw_contents || (nf & TOBJ_SEC_DEBUG) != 0)) {
+        rf |= IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+    } else if (!saw_code) {
+        rf |= IMAGE_SCN_MEM_READ;
+    }
+    if (!saw_readonly && !saw_code && (saw_data || saw_noload)) {
+        rf |= IMAGE_SCN_MEM_WRITE;
+    }
+    if (saw_readonly) {
+        rf &= ~IMAGE_SCN_MEM_WRITE;
+        if (!saw_code && !saw_noload) {
+            nf |= TOBJ_SEC_RODATA;
+        }
+    }
+
+    *raw_flags_out = rf;
+    *norm_flags_out = nf;
+    return true;
+}
+
+static uint32_t coff_align_flags(uint64_t align) {
+    uint32_t shift = 0;
+    uint64_t v = 1;
+    while (v < align && v < 8192u) {
+        v <<= 1;
+        shift++;
+    }
+    return (shift + 1u) << 20;
+}
+
+static bool parse_pe_subsystem(const char *s, uint32_t *subsys_out, bool *has_ver_out,
+                               uint32_t *maj_out, uint32_t *min_out) {
+    *has_ver_out = false;
+    const char *colon = strchr(s, ':');
+    size_t nlen = colon ? (size_t)(colon - s) : strlen(s);
+    if (nlen == 0) {
+        return false;
+    }
+    char name[64];
+    if (nlen >= sizeof name) {
+        return false;
+    }
+    memcpy(name, s, nlen);
+    name[nlen] = '\0';
+
+    if (strcmp(name, "native") == 0) {
+        *subsys_out = 1;
+    } else if (strcmp(name, "windows") == 0) {
+        *subsys_out = 2;
+    } else if (strcmp(name, "console") == 0) {
+        *subsys_out = 3;
+    } else if (strcmp(name, "posix") == 0) {
+        *subsys_out = 7;
+    } else if (strcmp(name, "efi_application") == 0) {
+        *subsys_out = 10;
+    } else if (strcmp(name, "efi_boot_service_driver") == 0) {
+        *subsys_out = 11;
+    } else if (strcmp(name, "efi_runtime_driver") == 0) {
+        *subsys_out = 12;
+    } else if (strcmp(name, "efi_rom") == 0) {
+        *subsys_out = 13;
+    } else if (strcmp(name, "xbox") == 0) {
+        *subsys_out = 14;
+    } else {
+        char *endp = NULL;
+        unsigned long long v = strtoull(name, &endp, 0);
+        if (!endp || *endp != '\0' || v > 0xffffu) {
+            return false;
+        }
+        *subsys_out = (uint32_t)v;
+    }
+
+    if (colon && colon[1]) {
+        const char *ver = colon + 1;
+        char *endp = NULL;
+        unsigned long long maj = strtoull(ver, &endp, 10);
+        if (!endp || endp == ver || maj > 0xffffu) {
+            return false;
+        }
+        unsigned long long minv = 0;
+        if (*endp == '.') {
+            const char *mp = endp + 1;
+            minv = strtoull(mp, &endp, 10);
+            if (!endp || endp == mp || *endp != '\0' || minv > 0xffffu) {
+                return false;
+            }
+        } else if (*endp != '\0') {
+            return false;
+        }
+        *has_ver_out = true;
+        *maj_out = (uint32_t)maj;
+        *min_out = (uint32_t)minv;
+    }
+    return true;
+}
+
+static bool parse_u64_arg(const char *s, uint64_t *out) {
+    if (!s || !s[0]) {
+        return false;
+    }
+    char *endp = NULL;
+    unsigned long long v = strtoull(s, &endp, 0);
+    if (!endp || *endp != '\0') {
+        return false;
+    }
+    *out = (uint64_t)v;
+    return true;
+}
+
 static bool write_all_bytes(const char *path, const uint8_t *data, size_t len) {
     FILE *f = fopen_utf8(path, "wb");
     if (!f) {
@@ -402,13 +585,14 @@ static bool elf_sec_has_reloc_target(const Tobj *o, size_t idx) {
     return o->secs[idx].type == SHT_REL || o->secs[idx].type == SHT_RELA;
 }
 
-static uint32_t find_section_idx(const Tobj *o, const char *name) {
-    for (size_t i = 1; i < o->n_secs; i++) {
+static int64_t find_section_idx(const Tobj *o, const char *name) {
+    size_t start = o->fmt == TOBJ_FMT_ELF ? 1u : 0u;
+    for (size_t i = start; i < o->n_secs; i++) {
         if (o->secs[i].name && strcmp(o->secs[i].name, name) == 0) {
-            return (uint32_t)i;
+            return (int64_t)i;
         }
     }
-    return 0;
+    return -1;
 }
 
 static void free_section_contents(TobjSection *s) {
@@ -736,6 +920,69 @@ static bool elf_compact_sections(Tobj *o, const bool *keep, bool strip_unneeded,
     return true;
 }
 
+static void coff_compact_sections(Tobj *o, const bool *keep, bool strip_all) {
+    size_t old_n = o->n_secs;
+    uint32_t *sec_map = (uint32_t *)tatum_xmalloc((old_n ? old_n : 1) * sizeof *sec_map);
+    size_t new_n = 0;
+    for (size_t i = 0; i < old_n; i++) {
+        if (keep[i]) {
+            sec_map[i] = (uint32_t)new_n++;
+        } else {
+            sec_map[i] = 0xffffffffu;
+        }
+    }
+
+    if (strip_all) {
+        free(o->coff_symtab_raw);
+        o->coff_symtab_raw = NULL;
+        o->coff_symtab_n = 0;
+        free(o->coff_strtab_raw);
+        o->coff_strtab_raw = NULL;
+        o->coff_strtab_len = 0;
+        o->coff_symoff = 0;
+        o->coff_nsyms = 0;
+    } else if (o->coff_symtab_raw && o->coff_symtab_n > 0) {
+        for (uint32_t i = 0; i < o->coff_symtab_n; i++) {
+            uint8_t *sym = o->coff_symtab_raw + (size_t)i * 18u;
+            int16_t secno = (int16_t)((uint16_t)sym[12] | ((uint16_t)sym[13] << 8));
+            uint8_t naux = sym[17];
+            if (secno > 0 && (size_t)(secno - 1) < old_n) {
+                uint32_t mapped = sec_map[(size_t)(secno - 1)];
+                if (mapped != 0xffffffffu) {
+                    uint16_t new_secno = (uint16_t)(mapped + 1u);
+                    sym[12] = (uint8_t)(new_secno & 0xffu);
+                    sym[13] = (uint8_t)((new_secno >> 8) & 0xffu);
+                } else {
+                    sym[12] = 0;
+                    sym[13] = 0;
+                    sym[16] = 0; /* IMAGE_SYM_CLASS_NULL */
+                }
+            }
+            i += naux;
+        }
+    }
+
+    TobjSection *new_secs = (TobjSection *)tatum_xmalloc((new_n ? new_n : 1) * sizeof *new_secs);
+    size_t dst = 0;
+    for (size_t i = 0; i < old_n; i++) {
+        if (!keep[i]) {
+            free_section_contents(&o->secs[i]);
+            continue;
+        }
+        TobjSection s = o->secs[i];
+        if (strip_all && s.relocs) {
+            free(s.relocs);
+            s.relocs = NULL;
+            s.n_relocs = 0;
+        }
+        new_secs[dst++] = s;
+    }
+    free(o->secs);
+    o->secs = new_secs;
+    o->n_secs = new_n;
+    free(sec_map);
+}
+
 static bool is_power_of_two(uint64_t v) { return v > 0 && (v & (v - 1)) == 0; }
 
 static void report_obj_error(const char *path, const TobjError *err) {
@@ -774,6 +1021,18 @@ int main(int argc, char **argv) {
         {"strip-all", 'S', false},
         {"strip-debug", 'g', false},
         {"strip-unneeded", 0, false},
+        {"set-start", 0, true},
+        {"subsystem", 0, true},
+        {"image-base", 0, true},
+        {"file-alignment", 0, true},
+        {"section-alignment", 0, true},
+        {"major-os-version", 0, true},
+        {"minor-os-version", 0, true},
+        {"major-image-version", 0, true},
+        {"minor-image-version", 0, true},
+        {"major-subsystem-version", 0, true},
+        {"minor-subsystem-version", 0, true},
+        {"dll-characteristics", 0, true},
         {"preserve-dates", 'p', false},
         {"info", 'i', false},
         {"help", 0, false},
@@ -797,6 +1056,23 @@ int main(int argc, char **argv) {
     bool strip_all = false;
     bool strip_debug = false;
     bool strip_unneeded = false;
+    bool has_set_start = false;
+    uint64_t set_start_val = 0;
+    const char *pe_subsystem_arg = NULL;
+    bool has_image_base = false;
+    uint64_t image_base_val = 0;
+    bool has_file_align = false;
+    uint64_t file_align_val = 0;
+    bool has_sec_align = false;
+    uint64_t sec_align_val = 0;
+    bool has_maj_os = false, has_min_os = false;
+    uint64_t maj_os_val = 0, min_os_val = 0;
+    bool has_maj_img = false, has_min_img = false;
+    uint64_t maj_img_val = 0, min_img_val = 0;
+    bool has_maj_sub = false, has_min_sub = false;
+    uint64_t maj_sub_val = 0, min_sub_val = 0;
+    bool has_dll_chars = false;
+    uint64_t dll_chars_val = 0;
     bool show_info = false;
     StrList pos = {0};
 
@@ -880,6 +1156,85 @@ int main(int argc, char **argv) {
             strip_debug = true;
         } else if (strcmp(nm, "strip-unneeded") == 0) {
             strip_unneeded = true;
+        } else if (strcmp(nm, "set-start") == 0) {
+            if (!parse_u64_arg(res.arg, &set_start_val)) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --set-start value '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_set_start = true;
+        } else if (strcmp(nm, "subsystem") == 0) {
+            pe_subsystem_arg = res.arg;
+        } else if (strcmp(nm, "image-base") == 0) {
+            if (!parse_u64_arg(res.arg, &image_base_val)) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --image-base value '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_image_base = true;
+        } else if (strcmp(nm, "file-alignment") == 0) {
+            if (!parse_u64_arg(res.arg, &file_align_val) || !is_power_of_two(file_align_val)) {
+                diag_error_c("OC001", "tatum-objcopy", 0,
+                             "invalid --file-alignment '%s' (must be a power of 2)", res.arg);
+                return 2;
+            }
+            has_file_align = true;
+        } else if (strcmp(nm, "section-alignment") == 0) {
+            if (!parse_u64_arg(res.arg, &sec_align_val) || !is_power_of_two(sec_align_val)) {
+                diag_error_c("OC001", "tatum-objcopy", 0,
+                             "invalid --section-alignment '%s' (must be a power of 2)", res.arg);
+                return 2;
+            }
+            has_sec_align = true;
+        } else if (strcmp(nm, "major-os-version") == 0) {
+            if (!parse_u64_arg(res.arg, &maj_os_val) || maj_os_val > 0xffffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --major-os-version '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_maj_os = true;
+        } else if (strcmp(nm, "minor-os-version") == 0) {
+            if (!parse_u64_arg(res.arg, &min_os_val) || min_os_val > 0xffffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --minor-os-version '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_min_os = true;
+        } else if (strcmp(nm, "major-image-version") == 0) {
+            if (!parse_u64_arg(res.arg, &maj_img_val) || maj_img_val > 0xffffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --major-image-version '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_maj_img = true;
+        } else if (strcmp(nm, "minor-image-version") == 0) {
+            if (!parse_u64_arg(res.arg, &min_img_val) || min_img_val > 0xffffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --minor-image-version '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_min_img = true;
+        } else if (strcmp(nm, "major-subsystem-version") == 0) {
+            if (!parse_u64_arg(res.arg, &maj_sub_val) || maj_sub_val > 0xffffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --major-subsystem-version '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_maj_sub = true;
+        } else if (strcmp(nm, "minor-subsystem-version") == 0) {
+            if (!parse_u64_arg(res.arg, &min_sub_val) || min_sub_val > 0xffffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --minor-subsystem-version '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_min_sub = true;
+        } else if (strcmp(nm, "dll-characteristics") == 0) {
+            if (!parse_u64_arg(res.arg, &dll_chars_val) || dll_chars_val > 0xffffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --dll-characteristics '%s'",
+                             res.arg);
+                return 2;
+            }
+            has_dll_chars = true;
         } else if (strcmp(nm, "preserve-dates") == 0) {
             /* documented no-op */
         }
@@ -993,14 +1348,16 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* Validate target format compatibility for M2. */
+    /* Validate target format compatibility (M2: ELF/bin, M3: PE/COFF). */
     if (out_fmt == FMT_AUTO) {
         if (o.fmt == TOBJ_FMT_ELF) {
             out_fmt = o.bits == 64 ? FMT_ELF64 : FMT_ELF32;
+        } else if (o.fmt == TOBJ_FMT_COFF) {
+            out_fmt = o.bits == 64 ? FMT_WIN64 : FMT_WIN32;
         } else if (o.fmt == TOBJ_FMT_BIN) {
             out_fmt = FMT_BINARY;
         } else {
-            diag_error_c("OC010", in_path, 0, "output target '%s' is not yet implemented in M2",
+            diag_error_c("OC010", in_path, 0, "output target '%s' is not yet implemented",
                          tobj_format_name(&o));
             tobj_free(&o);
             free(raw);
@@ -1008,10 +1365,9 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (out_fmt == FMT_WIN32 || out_fmt == FMT_WIN64 || out_fmt == FMT_MACHO32 ||
-        out_fmt == FMT_MACHO64 || out_fmt == FMT_OMF || out_fmt == FMT_SREC ||
-        out_fmt == FMT_IHEX) {
-        diag_error_c("OC010", in_path, 0, "output target '%s' is not yet implemented in M2",
+    if (out_fmt == FMT_MACHO32 || out_fmt == FMT_MACHO64 || out_fmt == FMT_OMF ||
+        out_fmt == FMT_SREC || out_fmt == FMT_IHEX) {
+        diag_error_c("OC010", in_path, 0, "output target '%s' is not yet implemented",
                      fmt_name(out_fmt));
         tobj_free(&o);
         free(raw);
@@ -1033,6 +1389,22 @@ int main(int argc, char **argv) {
         free(raw);
         goto cleanup_lists;
     }
+    if ((out_fmt == FMT_WIN32 || out_fmt == FMT_WIN64) && o.fmt != TOBJ_FMT_COFF) {
+        diag_error_c("OC010", in_path, 0, "cross-format conversion from '%s' to '%s' is rejected",
+                     tobj_format_name(&o), fmt_name(out_fmt));
+        tobj_free(&o);
+        free(raw);
+        goto cleanup_lists;
+    }
+    if (o.fmt == TOBJ_FMT_COFF &&
+        ((out_fmt == FMT_WIN32 && o.bits != 32) || (out_fmt == FMT_WIN64 && o.bits != 64))) {
+        diag_error_c("OC010", in_path, 0,
+                     "cannot convert %d-bit COFF/PE to '%s' (same-width COFF/PE only)", o.bits,
+                     fmt_name(out_fmt));
+        tobj_free(&o);
+        free(raw);
+        goto cleanup_lists;
+    }
 
     /* 1. --dump-section (runs before removals/edits). */
     for (size_t i = 0; i < dump_ops.n; i++) {
@@ -1044,8 +1416,8 @@ int main(int argc, char **argv) {
             rc = 2;
             goto cleanup_lists;
         }
-        uint32_t idx = find_section_idx(&o, sec_name);
-        if (idx == 0) {
+        int64_t idx = find_section_idx(&o, sec_name);
+        if (idx < 0) {
             diag_error_c("OC009", in_path, 0, "section '%s' not found", sec_name);
             free(sec_name);
             free(dump_path);
@@ -1076,8 +1448,8 @@ int main(int argc, char **argv) {
             rc = 2;
             goto cleanup_lists;
         }
-        uint32_t idx = find_section_idx(&o, sec_name);
-        if (idx == 0) {
+        int64_t idx = find_section_idx(&o, sec_name);
+        if (idx < 0) {
             diag_error_c("OC009", in_path, 0, "section '%s' not found for --update-section",
                          sec_name);
             free(sec_name);
@@ -1100,8 +1472,16 @@ int main(int argc, char **argv) {
         o.secs[idx].data = buf;
         o.secs[idx].data_len = buf_len;
         o.secs[idx].size = (uint64_t)buf_len;
-        if (o.secs[idx].type == SHT_NOBITS) {
+        if (o.fmt == TOBJ_FMT_ELF && o.secs[idx].type == SHT_NOBITS) {
             o.secs[idx].type = SHT_PROGBITS;
+        } else if (o.fmt == TOBJ_FMT_COFF) {
+            if (o.is_pe_image) {
+                o.secs[idx].coff_vsize = (uint32_t)buf_len;
+            }
+            if (o.secs[idx].raw_flags & IMAGE_SCN_CNT_UNINITIALIZED_DATA) {
+                o.secs[idx].raw_flags &= ~IMAGE_SCN_CNT_UNINITIALIZED_DATA;
+                o.secs[idx].raw_flags |= IMAGE_SCN_CNT_INITIALIZED_DATA;
+            }
         }
         free(sec_name);
         free(src_path);
@@ -1117,7 +1497,7 @@ int main(int argc, char **argv) {
             rc = 2;
             goto cleanup_lists;
         }
-        if (find_section_idx(&o, sec_name) != 0) {
+        if (find_section_idx(&o, sec_name) >= 0) {
             diag_error_c("OC009", in_path, 0, "section '%s' already exists", sec_name);
             free(sec_name);
             free(src_path);
@@ -1137,9 +1517,16 @@ int main(int argc, char **argv) {
         }
         TobjSection *ns = objld_add_section(&o);
         ns->name = sec_name;
-        ns->type = SHT_PROGBITS;
-        ns->raw_flags = 0;
-        ns->flags = 0;
+        if (o.fmt == TOBJ_FMT_COFF) {
+            ns->raw_flags = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+            ns->type = ns->raw_flags;
+            ns->flags = TOBJ_SEC_RODATA;
+            ns->coff_vsize = o.is_pe_image ? (uint32_t)buf_len : 0u;
+        } else {
+            ns->type = SHT_PROGBITS;
+            ns->raw_flags = 0;
+            ns->flags = 0;
+        }
         ns->addralign = 1;
         ns->size = (uint64_t)buf_len;
         ns->data = buf;
@@ -1165,24 +1552,40 @@ int main(int argc, char **argv) {
             *comma = '\0';
             flags_str = comma + 1;
         }
-        uint32_t idx = find_section_idx(&o, old_name);
-        if (idx != 0) {
+        int64_t idx = find_section_idx(&o, old_name);
+        if (idx >= 0) {
             free(o.secs[idx].name);
             o.secs[idx].name = str_dup(new_name);
             if (flags_str && flags_str[0]) {
-                uint32_t rf = 0, tp = 0, nf = 0;
-                if (!parse_elf_sec_flags(flags_str, &rf, &tp, &nf)) {
-                    diag_error_c("OC001", in_path, 0, "invalid section flags '%s'", flags_str);
-                    free(old_name);
-                    free(rhs);
-                    tobj_free(&o);
-                    free(raw);
-                    rc = 2;
-                    goto cleanup_lists;
+                if (o.fmt == TOBJ_FMT_COFF) {
+                    uint32_t rf = 0, nf = 0;
+                    if (!parse_coff_sec_flags(flags_str, o.secs[idx].raw_flags, &rf, &nf)) {
+                        diag_error_c("OC001", in_path, 0, "invalid section flags '%s'", flags_str);
+                        free(old_name);
+                        free(rhs);
+                        tobj_free(&o);
+                        free(raw);
+                        rc = 2;
+                        goto cleanup_lists;
+                    }
+                    o.secs[idx].raw_flags = rf;
+                    o.secs[idx].type = rf;
+                    o.secs[idx].flags = nf;
+                } else {
+                    uint32_t rf = 0, tp = 0, nf = 0;
+                    if (!parse_elf_sec_flags(flags_str, &rf, &tp, &nf)) {
+                        diag_error_c("OC001", in_path, 0, "invalid section flags '%s'", flags_str);
+                        free(old_name);
+                        free(rhs);
+                        tobj_free(&o);
+                        free(raw);
+                        rc = 2;
+                        goto cleanup_lists;
+                    }
+                    o.secs[idx].raw_flags = rf;
+                    o.secs[idx].type = tp;
+                    o.secs[idx].flags = nf;
                 }
-                o.secs[idx].raw_flags = rf;
-                o.secs[idx].type = tp;
-                o.secs[idx].flags = nf;
             }
         }
         free(old_name);
@@ -1199,21 +1602,37 @@ int main(int argc, char **argv) {
             rc = 2;
             goto cleanup_lists;
         }
-        uint32_t idx = find_section_idx(&o, sec_name);
-        if (idx != 0) {
-            uint32_t rf = 0, tp = 0, nf = 0;
-            if (!parse_elf_sec_flags(flags_str, &rf, &tp, &nf)) {
-                diag_error_c("OC001", in_path, 0, "invalid section flags '%s'", flags_str);
-                free(sec_name);
-                free(flags_str);
-                tobj_free(&o);
-                free(raw);
-                rc = 2;
-                goto cleanup_lists;
+        int64_t idx = find_section_idx(&o, sec_name);
+        if (idx >= 0) {
+            if (o.fmt == TOBJ_FMT_COFF) {
+                uint32_t rf = 0, nf = 0;
+                if (!parse_coff_sec_flags(flags_str, o.secs[idx].raw_flags, &rf, &nf)) {
+                    diag_error_c("OC001", in_path, 0, "invalid section flags '%s'", flags_str);
+                    free(sec_name);
+                    free(flags_str);
+                    tobj_free(&o);
+                    free(raw);
+                    rc = 2;
+                    goto cleanup_lists;
+                }
+                o.secs[idx].raw_flags = rf;
+                o.secs[idx].type = rf;
+                o.secs[idx].flags = nf;
+            } else {
+                uint32_t rf = 0, tp = 0, nf = 0;
+                if (!parse_elf_sec_flags(flags_str, &rf, &tp, &nf)) {
+                    diag_error_c("OC001", in_path, 0, "invalid section flags '%s'", flags_str);
+                    free(sec_name);
+                    free(flags_str);
+                    tobj_free(&o);
+                    free(raw);
+                    rc = 2;
+                    goto cleanup_lists;
+                }
+                o.secs[idx].raw_flags = rf;
+                o.secs[idx].type = tp;
+                o.secs[idx].flags = nf;
             }
-            o.secs[idx].raw_flags = rf;
-            o.secs[idx].type = tp;
-            o.secs[idx].flags = nf;
         }
         free(sec_name);
         free(flags_str);
@@ -1242,9 +1661,14 @@ int main(int argc, char **argv) {
             rc = 2;
             goto cleanup_lists;
         }
-        uint32_t idx = find_section_idx(&o, sec_name);
-        if (idx != 0) {
+        int64_t idx = find_section_idx(&o, sec_name);
+        if (idx >= 0) {
             o.secs[idx].addralign = (uint64_t)align;
+            if (o.fmt == TOBJ_FMT_COFF) {
+                o.secs[idx].raw_flags =
+                    (o.secs[idx].raw_flags & ~IMAGE_SCN_ALIGN_MASK) | coff_align_flags(align);
+                o.secs[idx].type = o.secs[idx].raw_flags;
+            }
         }
         free(sec_name);
         free(val_str);
@@ -1317,6 +1741,23 @@ int main(int argc, char **argv) {
             goto cleanup_lists;
         }
         free(keep);
+    } else if (o.fmt == TOBJ_FMT_COFF && need_filter) {
+        bool *keep = (bool *)tatum_xmalloc((o.n_secs ? o.n_secs : 1) * sizeof *keep);
+        for (size_t i = 0; i < o.n_secs; i++) {
+            keep[i] = true;
+            const TobjSection *s = &o.secs[i];
+            if (only_secs.n > 0 && !strlist_has(&only_secs, s->name)) {
+                keep[i] = false;
+            }
+            if (rem_secs.n > 0 && strlist_has(&rem_secs, s->name)) {
+                keep[i] = false;
+            }
+            if ((strip_debug || strip_all || strip_unneeded) && is_debug_section_name(s->name)) {
+                keep[i] = false;
+            }
+        }
+        coff_compact_sections(&o, keep, strip_all);
+        free(keep);
     } else if (o.fmt == TOBJ_FMT_BIN && (only_secs.n > 0 || rem_secs.n > 0)) {
         for (size_t i = 0; i < o.n_secs; i++) {
             if (only_secs.n > 0 && !strlist_has(&only_secs, o.secs[i].name)) {
@@ -1330,12 +1771,76 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* 7b. Entry point & PE optional header edits. */
+    if (has_image_base && o.is_pe_image) {
+        uint64_t old_base = o.image_base;
+        for (size_t i = 0; i < o.n_secs; i++) {
+            uint64_t rva = o.secs[i].addr >= old_base ? o.secs[i].addr - old_base : o.secs[i].addr;
+            o.secs[i].addr = image_base_val + rva;
+        }
+        uint64_t entry_rva = o.entry >= old_base ? o.entry - old_base : o.entry;
+        o.image_base = image_base_val;
+        o.entry = image_base_val + entry_rva;
+    }
+    if (has_set_start) {
+        if (o.is_pe_image) {
+            o.entry = o.image_base + set_start_val;
+        } else {
+            o.entry = set_start_val;
+        }
+    }
+    if (pe_subsystem_arg && o.is_pe_image) {
+        uint32_t subsys = 0, maj = 0, minv = 0;
+        bool has_ver = false;
+        if (!parse_pe_subsystem(pe_subsystem_arg, &subsys, &has_ver, &maj, &minv)) {
+            diag_error_c("OC001", in_path, 0, "invalid --subsystem value '%s'", pe_subsystem_arg);
+            tobj_free(&o);
+            free(raw);
+            rc = 2;
+            goto cleanup_lists;
+        }
+        o.pe_subsystem = subsys;
+        if (has_ver) {
+            o.pe_subsys_version[0] = maj;
+            o.pe_subsys_version[1] = minv;
+        }
+    }
+    if (has_file_align && o.is_pe_image) {
+        o.pe_align_file = (uint32_t)file_align_val;
+    }
+    if (has_sec_align && o.is_pe_image) {
+        o.pe_align_section = (uint32_t)sec_align_val;
+    }
+    if (has_maj_os && o.is_pe_image) {
+        o.pe_os_version[0] = (uint32_t)maj_os_val;
+    }
+    if (has_min_os && o.is_pe_image) {
+        o.pe_os_version[1] = (uint32_t)min_os_val;
+    }
+    if (has_maj_img && o.is_pe_image) {
+        o.pe_image_version[0] = (uint32_t)maj_img_val;
+    }
+    if (has_min_img && o.is_pe_image) {
+        o.pe_image_version[1] = (uint32_t)min_img_val;
+    }
+    if (has_maj_sub && o.is_pe_image) {
+        o.pe_subsys_version[0] = (uint32_t)maj_sub_val;
+    }
+    if (has_min_sub && o.is_pe_image) {
+        o.pe_subsys_version[1] = (uint32_t)min_sub_val;
+    }
+    if (has_dll_chars && o.is_pe_image) {
+        o.pe_dll_chars = (uint32_t)dll_chars_val;
+    }
+
     /* 8. Emit output. */
     SBuf out;
     sbuf_init(&out);
     bool emitted = false;
     if (out_fmt == FMT_ELF32 || out_fmt == FMT_ELF64) {
         emitted = objst_emit_elf(&o, &out, &err);
+    } else if (out_fmt == FMT_WIN32 || out_fmt == FMT_WIN64) {
+        emitted = objst_emit_coff(&o, &out, &err);
     } else if (out_fmt == FMT_BINARY) {
         emitted = objst_emit_bin(&o, &out, &err);
     }

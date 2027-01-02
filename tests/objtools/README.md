@@ -10,13 +10,17 @@ End-to-end checks for the `src/objtools/` executables (`ADR-0314`).
   `--disassemble-section`, `-x`), two-run byte-determinism, disassembly
   parity with `tatum --disasm`, CLI identity contract (`--help`/`--version`),
   and error-path diagnostics (`OD001`–`OD012`).
-- `objcopy_e2e.py` (CTest: `objcopy_e2e`, `TC-540` / `ADR-0314` M2): verifies
-  byte-identical ELF64/ELF32 round-trip for `tatum` outputs, ELF ↔ flat binary
+- `objcopy_e2e.py` (CTest: `objcopy_e2e`, `TC-540` / `TC-541` / `ADR-0314` M2–M3):
+  verifies byte-identical ELF64/ELF32, COFF `win64`/`win32`, and PE32+ image
+  round-trips for `tatum`/`tatum-link` outputs, ELF/COFF ↔ flat binary
   conversion (`-I`/`-O`/`-B`), section selection/removal (`-j`/`-R`), attribute
   edits (`--rename-section`, `--set-section-flags`, `--set-section-alignment`),
   payload edits (`--add-section`, `--update-section`, `--dump-section`),
-  stripping (`-S`, `-g`, `--strip-unneeded`), CLI identity (`--help`/`--version`/
-  `--info`), and error-path diagnostics (`OC001`–`OC010`).
+  stripping (`-S`, `-g`, `--strip-unneeded`), PE optional header options
+  (`--subsystem`, `--image-base`, `--file-alignment`, `--section-alignment`,
+  `--set-start`, `--major/minor-*-version`, `--dll-characteristics`), CLI
+  identity (`--help`/`--version`/`--info`), and error-path diagnostics
+  (`OC001`–`OC010`).
 
 All checks use only the Python 3 standard library (`INV-05`) and run the same
 way on Windows, Linux, and macOS (`INV-08`).

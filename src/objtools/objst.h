@@ -24,6 +24,11 @@
  * is intact, its bytes are preserved verbatim for byte-identical round-trips. */
 bool objst_emit_elf(const Tobj *o, SBuf *out, TobjError *err);
 
+/* Emit a COFF relocatable object (win32/win64) or PE32/PE32+ image from `o`.
+ * Preserves raw COFF symbol/aux records, string table, section flags/vsize,
+ * DOS stub, and PE optional header bytes for byte-identical round-trips. */
+bool objst_emit_coff(const Tobj *o, SBuf *out, TobjError *err);
+
 /* Emit a flat binary image from `o`: collects allocatable non-NOBITS sections
  * ordered by virtual address (falling back to file order when all VMAs are 0)
  * and zero-pads gaps between them. */
