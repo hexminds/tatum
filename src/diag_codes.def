@@ -684,3 +684,17 @@ DIAG_CODE(OD009, error, 节数、符号数或表偏移超出支持上限，或�
 DIAG_CODE(OD010, error, OMF 记录结构非法（截断、索引越界、LIDATA 嵌套过深或越界、FIXUPP 目标非法）)
 DIAG_CODE(OD011, error, 归档文件结构损坏（全局头、成员头或成员长度非法）)
 DIAG_CODE(OD012, error, 遇到不支持的特性（fat Mach-O、OMF 线程与绝对 fixup、未知记录类型）)
+
+/* ---- tatum-objcopy (OC): object rewriting tool (ADR-0314 D2) ---- */
+DIAG_CODE(OC001, error, invalid tatum-objcopy command-line option or argument value)
+DIAG_CODE(OC002, error, missing input file argument)
+DIAG_CODE(OC003, error, conflicting or invalid option combination)
+DIAG_CODE(OC004, error, cannot open input or auxiliary file)
+DIAG_CODE(OC005, error, cannot open or write output file)
+DIAG_CODE(OC006, error, input file is empty or cannot be read)
+DIAG_CODE(OC007, error, unrecognized or invalid object format)
+DIAG_CODE(OC008, error, malformed or truncated object header or section table)
+DIAG_CODE(OC009, error, section not found or section operation failed)
+DIAG_CODE(OC010, error, unsupported target format or cross-format conversion)
+DIAG_CODE(OC011, error, malformed archive or unsupported container feature)
+DIAG_CODE(OC012, error, symbol or relocation table consistency error during rewrite)

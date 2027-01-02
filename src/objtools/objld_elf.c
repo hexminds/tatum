@@ -204,13 +204,16 @@ bool objld_load_elf(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
     uint32_t e_shnum = rd16(&r, bits == 64 ? 60 : 48);
     uint32_t e_shstrndx = rd16(&r, bits == 64 ? 62 : 50);
 
-    (void)e_type;
     o->fmt = TOBJ_FMT_ELF;
     o->bits = bits;
     o->big_endian = r.be;
     o->raw_machine = e_machine;
     o->file_flags = e_flags;
     o->entry = e_entry;
+    o->elf_type = e_type;
+    o->elf_osabi = data[7];
+    o->elf_abiversion = data[8];
+    o->elf_shstrndx = e_shstrndx;
     o->raw = data;
     o->raw_len = len;
     switch (e_machine) {
@@ -282,6 +285,7 @@ bool objld_load_elf(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
     }
     if (e_shstrndx == TOBJ_SHN_XINDEX) {
         e_shstrndx = sh0.link;
+        o->elf_shstrndx = e_shstrndx;
     }
     if (e_shnum == 0) {
         return true;

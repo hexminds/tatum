@@ -2145,3 +2145,9 @@ source_of_truth: false
 - **测试条件**：tests/objtools/objdump_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar --objdump <构建目录>/tatum-objdump；临时目录现场汇编与链接，无外部依赖，三宿主同口径
 - **可能出现的测试结果**：通过：退出码 0，全部格式与动作输出、确定性、反汇编一致性、CLI 契约与错误码均符合；失败：格式误识别、动作输出缺失、非确定性、反汇编不一致或错误码/退出码不符
 
+### objcopy_e2e
+
+- **测试目的**：tatum-objcopy end-to-end (TC-540 / ADR-0314 M2): verifies byte-identical ELF64/ELF32 round-trip for tatum outputs, ELF <-> flat binary conversion (-I/-O/-B), section selection/removal (-j/-R), attribute edits (--rename-section/--set-section-flags/--set-section-alignment), payload edits (--add-section/--update-section/--dump-section), stripping (-S/-g/--strip-unneeded), CLI identity (--help/--version/--info) and OC001..OC010 error paths
+- **测试条件**：tests/objtools/objcopy_e2e.py --tatum <build>/tatum --objdump <build>/tatum-objdump --objcopy <build>/tatum-objcopy --ar <build>/tatum-ar; generates temporary fixtures on the fly with no external dependencies
+- **可能出现的测试结果**：Pass: exit 0 with byte-identical ELF64/32 round-trip, expected section/symbol edits, and matching OC error codes/exit codes; fail: round-trip mismatch, broken reloc/symtab remapping, or wrong exit/error code
+

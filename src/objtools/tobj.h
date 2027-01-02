@@ -179,6 +179,10 @@ typedef struct {
     /* ELF */
     TobjPhdr *phdrs;
     size_t n_phdrs;
+    uint16_t elf_type;
+    uint8_t elf_osabi;
+    uint8_t elf_abiversion;
+    uint32_t elf_shstrndx;
 
     /* Mach-O */
     TobjSegment *segs;

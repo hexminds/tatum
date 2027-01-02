@@ -35,11 +35,11 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 1940 |
-| 已打码调用点 | 1940 |
+| 诊断调用点总数 | 1978 |
+| 已打码调用点 | 1978 |
 | 覆盖率 | 100.0% |
-| 已登记码 | 643 |
-| 阶段前缀 | 16 / 16 |
+| 已登记码 | 655 |
+| 阶段前缀 | 17 / 17 |
 
 调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是 `lang_parser.c` 的 `fail`、`lang_exec.c` 的 `exec_fail`、`expr.c` 的 `perr`）。后者的调用点握着码字面量却不是 `diag_*` 调用，漏计会让覆盖率严重失真（TC-075 补入，分母 496 → 586）。
 
@@ -767,3 +767,20 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `OD010` | error | OMF 记录结构非法（截断、索引越界、LIDATA 嵌套过深或越界、FIXUPP 目标非法） |
 | `OD011` | error | 归档文件结构损坏（全局头、成员头或成员长度非法） |
 | `OD012` | error | 遇到不支持的特性（fat Mach-O、OMF 线程与绝对 fixup、未知记录类型） |
+
+### OC — Object rewriting tool tatum-objcopy
+
+| 码 | 级别 | 含义 |
+| --- | --- | --- |
+| `OC001` | error | invalid tatum-objcopy command-line option or argument value |
+| `OC002` | error | missing input file argument |
+| `OC003` | error | conflicting or invalid option combination |
+| `OC004` | error | cannot open input or auxiliary file |
+| `OC005` | error | cannot open or write output file |
+| `OC006` | error | input file is empty or cannot be read |
+| `OC007` | error | unrecognized or invalid object format |
+| `OC008` | error | malformed or truncated object header or section table |
+| `OC009` | error | section not found or section operation failed |
+| `OC010` | error | unsupported target format or cross-format conversion |
+| `OC011` | error | malformed archive or unsupported container feature |
+| `OC012` | error | symbol or relocation table consistency error during rewrite |

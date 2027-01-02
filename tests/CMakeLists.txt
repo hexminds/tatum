@@ -540,6 +540,18 @@ if(Python3_Interpreter_FOUND)
                 --ar $<TARGET_FILE:tatum-ar>
                 --objdump $<TARGET_FILE:tatum-objdump>)
     set_tests_properties(objdump_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # tatum-objcopy object rewriter end-to-end (TC-540 / ADR-0314 M2):
+    # ELF64/32 byte-identical round-trip, ELF <-> flat binary conversion,
+    # section selection/attribute/payload edits, stripping and OC diagnostics.
+    add_test(NAME objcopy_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/objtools/objcopy_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --objdump $<TARGET_FILE:tatum-objdump>
+                --objcopy $<TARGET_FILE:tatum-objcopy>
+                --ar $<TARGET_FILE:tatum-ar>)
+    set_tests_properties(objcopy_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()

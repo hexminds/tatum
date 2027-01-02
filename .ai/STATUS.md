@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 538 (Done 538)
-- **Sessions**: 535 (latest: [SESSION-20270102-14](sessions/SESSION-20270102-14.md))
+- **Task cards**: 539 (Done 539)
+- **Sessions**: 536 (latest: [SESSION-20270102-15](sessions/SESSION-20270102-15.md))
 - **ADRs**: 315
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-540](../tracking/task-cards/TC-540-objcopy-elf-flat-and-sections.md) | Done | L2 | 2027-01-02 | tatum-objcopy core (P31 M2): ELF32/64 emitters, flat binary conversion, section payload ops, stripping, and OC diagnostics |
 | [TC-539](../tracking/task-cards/TC-539-fix-console-u8text-crash.md) | Done | L0 | 2027-01-02 | Fix BUG-095: interactive Windows console crash caused by _O_U8TEXT in src/console.c |
 | [TC-538](../tracking/task-cards/TC-538-pe-dyn-emit-symtab.md) | Done | L2 | 2027-01-02 | Extend tatum-link -g/--emit-symtab to PE images with -l DLL imports (L2) |
 | [TC-537](../tracking/task-cards/TC-537-objdump-object-inspector.md) | Done | L3 | 2027-01-02 | tatum-objdump object inspector: headers, sections, symbols, relocations, hex dump and disassembly for ELF/PE-COFF/Mach-O/OMF/flat/archives (L3) |
 | [TC-536](../tracking/task-cards/TC-536-agents-budget-20k-and-local-entry.md) | Done | L3 | 2027-01-02 | Raise AGENTS.md context budget to 20 KB and restore the .local/AGENTS.local.md entry (L3) |
-| [TC-535](../tracking/task-cards/TC-535-local-env-notes.md) | Done | L0 | 2027-01-02 | Add gitignored .local environment notes (AGENTS.local.md + host sheets) mirroring matum |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-15](sessions/SESSION-20270102-15.md) | Implement tatum-objcopy core (ADR-0314 M2, L2): ELF32/64 round-trip, flat binary, section/strip ops… |
 | 2027-01-02 | [SESSION-20270102-14](sessions/SESSION-20270102-14.md) | Complete tatum-objdump object inspector (ADR-0314 M1, L3) |
 | 2027-01-02 | [SESSION-20270102-13](sessions/SESSION-20270102-13.md) | Raise AGENTS.md budget to 20 KB and restore the .local/AGENTS.local.md entry (L3) |
 | 2027-01-02 | [SESSION-20270102-12](sessions/SESSION-20270102-12.md) | Add gitignored .local environment notes (AGENTS.local.md + ubuntu/silverfox sheets) |
 | 2027-01-02 | [SESSION-20270102-11](sessions/SESSION-20270102-11.md) | Make .ai/handoff-practices.md the single cross-AI memory; .workbuddy MEMORY.md becomes a pointer |
-| 2027-01-02 | [SESSION-20270102-10](sessions/SESSION-20270102-10.md) | Fix BUG-094: DWARF line-table file name follows the %line source marker |

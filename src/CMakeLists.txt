@@ -313,3 +313,32 @@ set_target_properties(tatum-objdump PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
+
+# Object rewriting tool (ADR-0314 D2 / TC-540, P31 M2: ELF32/64 + flat binary).
+add_executable(tatum-objcopy
+    objtools/objcopy_main.c
+    objtools/objld.c
+    objtools/objld_elf.c
+    objtools/objld_coff.c
+    objtools/objld_macho.c
+    objtools/objld_omf.c
+    objtools/objld_bin.c
+    objtools/objst_elf.c
+    objtools/objst_bin.c
+    objtools/tobj.c
+    opts.c)
+target_link_libraries(tatum-objcopy PRIVATE tatum_util)
+target_include_directories(tatum-objcopy PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/objtools)
+
+if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
+    target_link_options(tatum-objcopy PRIVATE -static)
+endif()
+
+set_target_properties(tatum-objcopy PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
