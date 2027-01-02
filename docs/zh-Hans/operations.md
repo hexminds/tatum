@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.81
+version: 0.82
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -359,9 +359,9 @@ build/release/bin/tatum -f win64 -o lib.obj lib.asm
 build/release/bin/tatum-link -shared --export addone -o lib.dll lib.obj
 build/release/bin/tatum --disasm --disasm-symbols --color=never lib.dll
 
-# PE CodeView S_LABEL32 记录作为反汇编标签（ADR-0309）
+# PE CodeView S_LABEL32 记录作为反汇编标签（ADR-0309，搭配 -l DLL 导入 ADR-0315）
 build/release/bin/tatum -g -f win64 -o dbg.obj dbg.asm
-build/release/bin/tatum-link -g -e _start -o dbg.exe dbg.obj
+build/release/bin/tatum-link -g -e _start -l kernel32 -o dbg.exe dbg.obj
 build/release/bin/tatum --disasm --disasm-symbols --color=never dbg.exe
 
 # 16 位 DOS：OMF 对象 → MZ EXE（默认）或 .COM（ADR-0223）

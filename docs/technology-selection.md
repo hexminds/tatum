@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -415,3 +415,58 @@ tatum-link 0.1.0                  # WRONG: identity carries the tool's own name
 ```
 
 - **Close-out backfill**: implemented in `tools/version.py` (`--header`/`--check`/`--print`), `CMakeLists.txt` (configure-time header generation), `src/CMakeLists.txt` (`version.c` in `tatum_util`, generated include dir, object dependency, removed five per-target `TATUM_VERSION` definitions), `src/version.c`/`src/version.h` (formatter), and the five entry files (`src/cli_args.c`, `src/dbg.c`, `src/link/link_main.c`, `src/ar/ar_main.c`, `src/nm/nm_main.c`); `tools/build.py` refreshes the header before each build and runs the `version --check` gate. Regression is `version_e2e` (`tests/cli/version_e2e.py`), plus `golden_cli_version` and `unit_tests_dbg` (identity has no whitespace, so existing regexes stay valid). No new diagnostics. Measured: `--version` prints `tatum 0.1.0+g615371ce6e91.dirty` on a dirty release tree; `version.py --check` prints `OK version CMakeLists.txt=0.1.0 CHANGELOG.md=0.1.0 tag=none`.
+
+### 7.12 `tatum-objdump` and `tatum-objcopy` object tools — `ADR-0314`
+
+- **Background and problem**: the toolchain emits ELF32/ELF64, PE/COFF, Mach-O 32/64, OMF and flat binaries and can already decode containers (`ADR-0304`/`ADR-0305`), list symbols (`tatum-nm`) and list archive members (`tatum-ar t`), but nothing shows section headers, relocations, program/file headers or a section hex dump, and nothing rewrites an object (flat-binary conversion, section and symbol selection, stripping, entry/address edits). Every reader in the tree is lossy by design — `link_elf.c`/`link_macho.c` canonicalise section names, order and flags into `LinkImage`, `disasm_container.c` keeps only executable sections, `tatum-nm` keeps only symbol rows — so reusing an existing reader cannot preserve what an object-rewriting tool must write back.
+- **Alternatives compared**: extend `tatum` with `--objdump`/`--objcopy` modes (rejected: different input class, and `tatum`'s option table is the assembler's public `INV-07` contract); reuse `LinkImage` as the rewrite model (rejected: lossy by construction); extend `LangObj` and reuse `lang_obj_*` emitters (rejected for this decision: puts raw-passthrough branches into byte-golden assembler paths, and still lacks program headers, `sh_link`/`sh_info`/`entsize`, note/debug passthrough and arbitrary symbol tables — kept as a review trigger); byte-level in-place table surgery (rejected: every offset shifts after a section add or strip); cross-format object conversion (rejected: needs relocation/symbol/flag translation semantics the charter excludes).
+- **Conclusion and rationale**: two standalone option-based executables plus one lossless `Tobj` model in a new leaf subsystem `src/objtools/` (loaders never canonicalise; unknown payloads are carried verbatim with their relocations). `tatum-objdump` is read-only and reuses the shared decoder path (`disasm_container_probe` + `lang_disasm_one` + `lang_disasm_print_row`), so `INV-03` holds and objdump output cannot drift from `tatum --disasm`. `tatum-objcopy` same-format copies must be byte-identical for files this toolchain emits (canonical round-trip invariant), and any construct it cannot reproduce must be preserved verbatim or fail with a diagnostic — never silently dropped. New diagnostic prefixes `OD`/`OC`; exit codes `0`/`1`/`2` per the toolchain contract.
+- **Positive example (inspect, and convert an object to flat binary and back)**:
+
+```sh
+tatum-objdump -h -t -r build/sample.o
+tatum-objcopy -O binary --only-section=.text app.elf64 app.bin
+```
+
+```text
+build/sample.o:     file format elf64-x86-64
+Idx Name          Size     VMA              File off  Algn  Flags
+  0 .text         0000002b 0000000000000000 00000040  2**4  AX
+SYMBOL TABLE:
+0000000000000000 g     F .text  0000002b _start
+RELOCATION RECORDS FOR [.text]:
+OFFSET           TYPE              VALUE
+0000000000000004 R_X86_64_PC32     msg-0x0000000000000004
+```
+
+- **Negative example (forbidden behaviour)**:
+
+```text
+tatum-objcopy -I elf64 -O win64 a.o b.obj   # WRONG: cross-format conversion is out of scope (OC002)
+tatum-objdump -C a.o                        # WRONG: no demangling; operands stay numeric
+tatum-objdump -d a.o -o dump.txt            # WRONG: objdump is read-only, writes nothing
+tatum-objcopy a.o b.o && cmp a.o b.o        # must be identical; a difference is a defect, not a Golden update
+```
+
+- **Close-out backfill**: pending — filled in when `TC-537`…`TC-542` close (measured parse/emit paths, diagnostics added, regression scripts, and which constructs are preserved verbatim).
+
+### 7.13 PE `-g/--emit-symtab` with `-l` DLL imports — `ADR-0315`
+
+- **Background and problem**: `ADR-0307` D1 kept `-g` combined with `-l` rejected (`LK009`, exit `2`) for ELF and PE output. Downstream `matum` links `-g`-assembled `win64` COFF objects against `-l kernel32`, so forwarding `-g` to `tatum-link` on Windows failed immediately with `LK009`. Code inspection showed `link_coff.c` (`coff_kept_debug()` / `link_cv_chunk_add()`), `link_codeview.c`, `link_import.c`, and `link_pe.c` (`build_order()` already orders `.idata` before `.debug$S`/`.debug$T`) have no structural coupling.
+- **Alternatives compared**: keeping `ADR-0307` D1 status quo (blocks `matum` Windows `-g` forwarding without any structural blocker); widening simultaneously to dynamic ELF `-g` (different `.dynsym`/`.symtab` model requiring its own ADR); special-casing `-l kernel32` (fragile); synthesizing COFF symbol tables or `IMAGE_DIRECTORY_ENTRY_DEBUG` (out of scope).
+- **Conclusion and rationale**: widen `src/link/link_main.c:860-863` from `fmt != FMT_MACHO` to `fmt != FMT_MACHO && fmt != FMT_COFF` and narrow the remaining `LK009` message to `--emit-symtab is only valid for static ELF output`. Default non-`-g` output and existing static `-g` output stay byte-identical; dynamic ELF, OMF, `--target=kex`, `-T`/`--script`, and `--oformat=binary` stay rejected with `LK009`. Implemented by `TC-538` (2027-01-02).
+- **Positive example (PE32+ executable with `-l kernel32` and CodeView passthrough)**:
+
+```sh
+tatum -g -f win64 -o dbg.obj dbg.asm
+tatum-link -g --image-base 0x400000 -e _start --subsystem console -o dbg.exe dbg.obj -l kernel32
+tatum --disasm --disasm-symbols --color=never dbg.exe
+```
+
+- **Negative example (dynamic ELF stays rejected)**:
+
+```sh
+tatum-link -g -l c -o app.elf app.o   # LK009, exit 2: only valid for static ELF output
+```
+
+- **Close-out backfill**: implemented in `src/link/link_main.c:860-863`; regression in `tests/link/debug_passthrough_e2e.py` (`check_pe_dyn`, Debug & Release both `PASS`, Windows runtime exit `42`); no new diagnostic codes.

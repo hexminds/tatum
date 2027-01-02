@@ -1,10 +1,10 @@
 ---
 title: Requirements and Acceptance Criteria
 doc_id: REQ
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 category: overview
 source_of_truth: true
 ---
@@ -21,7 +21,7 @@ source_of_truth: true
 - Granularity rule: **one FR must be provable by a named set of CTest cases**. If it cannot be, it is a wish rather than an FR; if it splits into two independent failure modes, make it two FRs.
 - Why not number per instruction: `insns.dat` already has over a thousand mnemonics and over two thousand forms, so per-instruction numbering would produce a matrix of thousands of unmaintainable rows. Instruction coverage is grouped by **encoding family** (VEX / EVEX / BW / DQ / CD …); adding an instruction inside a family adds no FR, it is only registered in the coverage table of `syntax-v0.1.md` §9.
 
-`105 FR + 8 NFR` in total.
+`107 FR + 8 NFR` in total.
 
 ## 2. Status definitions
 
@@ -181,6 +181,8 @@ Numbers are never reused; when a requirement is withdrawn it is marked `Deprecat
 | FR-104 | Introduces the `tatum-link` linker (ADR-0219): standalone executable, first batch links COFF AMD64 object files into PE32+ console programs; resolves undefined symbols from the export table of `-l <dll>`, generates IAT and `FF 25` jump stubs; fixed base address, no CRT, no `.reloc`; exit codes 0/1/2, diagnostic prefix LK. Later batches add ELF64, Mach-O 64, 32-bit and 16-bit per ADR-0219 D5 | Implemented |
 | FR-105 | Introduces the OMF archiver `tatum-ar` (ADR-0226 / ADR-0227): standalone executable, packs 16/32-bit OMF object files into a Microsoft Library; subcommands `r` (create if absent, merge if present, same-named members replaced in place, new members appended), `d` (delete members, emptying allowed), `t` (list members), `x` (extract); `PUBDEF`/`COMDEF` enter the symbol index, `EXTDEF` does not; duplicate public symbols across members and same-named members rejected; archive writing uses atomic temp-file replacement; adds `AR001`–`AR008`, exit codes 0/1/2; artifacts consumed directly by `tatum-link -l` | Implemented |
 | FR-106 | Unify the CLI on `--syntax` and remove the frontend selector (ADR-0260): `--syntax=tatum|nasm|asm86|masm` is the single selector binding an assembly dialect to its macro/expansion stage (default `tatum`); `--frontend`, `-a`, and `--assemble` are removed (`CL011`, exit 2). `-E/--preprocess` stops after the dialect's macro/expansion stage (for `tatum`, pure assembly text with no `#` directives); new `--no-preprocess` assembles pre-expanded input for the three text-preprocessed dialects (`CL007` under `tatum`, `CL006` with `-E`/`-M`). Native `-D NAME[=VAL]` binds a top-level `#const` under `tatum` (invalid names/values report `CL002`, exit 1). Macro isolation: `%` directives under `tatum` report `AS165`, `#` meta-directives under other dialects report `LX004`; `masm` and `asm86` share the MASM text preprocessor; `--line-markers` works on `-E` output of text-preprocessed dialects; `-M` works for all four dialects and is mutually exclusive with assembling-only outputs. API `TatumOptions.mode` (`TATUM_MODE_*`) replaces `frontend` (`TATUM_FRONTEND_*`), and `TatumOptions.syntax` selects the dialect; zero-initialized options mean assemble native tatum source; the default CLI dialect stays `tatum` and derived output names stay unchanged | Implemented |
+| FR-107 | Introduces the `tatum-objdump` object inspector (ADR-0314): standalone executable that reads ELF32/ELF64, PE/COFF objects and images, Mach-O 32/64, OMF, flat binaries and archives and prints file/segment headers (`-f`/`-p`), section headers (`-h`), the static and dynamic symbol tables (`-t`/`-T`), static and dynamic relocations (`-r`/`-R`), a section hex dump (`-s`) and disassembly of executable sections (`-d`/`-D`) from the shared `insns.dat` decoder; section selection `-j`, `--bits`, `--base`, `--color`; read-only (never writes a file), stdout-only output, `OD` diagnostics, exit codes 0/1/2 | Implemented (`TC-537`) |
+| FR-108 | Introduces the `tatum-objcopy` object rewriter (ADR-0314): standalone executable that loads an object into the lossless `Tobj` model and emits it again, preserving section names, order, flags, symbol tables and opaque payloads (note/debug/`eh_frame`); supports `-I`/`-O`/`-F` format selection with auto-detection (`binary`, `elf32`, `elf64`, `win32`, `win64`, `macho32`, `macho64`, `omf`, `srec`, `ihex`), section select/remove/rename/re-flag/align, section payload add/update/dump, `-S`/`-g`/`--strip-unneeded` stripping, symbol keep/strip/localize/globalize/weaken/redefine/prefix operations, `--set-start`/`--change-addresses`/`--change-section-address`, `--pad-to`/`--gap-fill`, and byte-identical same-format round trips for objects this toolchain emits; `OC` diagnostics, exit codes 0/1/2 | Not implemented |
 
 ## 5. Non-functional requirements
 

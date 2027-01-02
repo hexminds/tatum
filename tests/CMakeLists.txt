@@ -528,6 +528,18 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_CURRENT_SOURCE_DIR}/cli/version_e2e.py
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(version_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # tatum-objdump object inspector end-to-end (TC-537 / ADR-0314 M1):
+    # ELF64/32, PE/COFF object + image, Mach-O 64/32, OMF 16/32, flat binary
+    # and archives; all D2 actions, determinism, --disasm parity and OD001..OD012.
+    add_test(NAME objdump_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/objtools/objdump_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>
+                --ar $<TARGET_FILE:tatum-ar>
+                --objdump $<TARGET_FILE:tatum-objdump>)
+    set_tests_properties(objdump_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()

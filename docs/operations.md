@@ -1,7 +1,7 @@
 ---
 title: Build, Release and Operations
 doc_id: OPS
-version: 0.81
+version: 0.82
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -367,7 +367,10 @@ build/release/bin/tatum -f win64 -o lib.obj lib.asm
 build/release/bin/tatum-link -shared --export addone -o lib.dll lib.obj
 build/release/bin/tatum --disasm --disasm-symbols --color=never lib.dll
 
-# PE CodeView S_LABEL32 records as disassembly labels (ADR-0309)
+# PE CodeView S_LABEL32 records as disassembly labels (ADR-0309, -l DLL imports ADR-0315)
+build/release/bin/tatum -g -f win64 -o app.obj app.asm
+build/release/bin/tatum-link -g -e _start -l kernel32 -o app.exe app.obj
+build/release/bin/tatum --disasm --disasm-symbols --color=never app.exe
 build/release/bin/tatum -g -f win64 -o dbg.obj dbg.asm
 build/release/bin/tatum-link -g -e _start -o dbg.exe dbg.obj
 build/release/bin/tatum --disasm --disasm-symbols --color=never dbg.exe

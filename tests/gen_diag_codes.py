@@ -46,6 +46,7 @@ PREFIXES = {
     "AR": "归档工具 tatum-ar",
     "DC": "文档注释",
     "NM": "符号检查工具 tatum-nm",
+    "OD": "目标文件转储工具 tatum-objdump",
 }
 
 CODE_RE = re.compile(r"^([A-Z]{2})(\d{3})$")

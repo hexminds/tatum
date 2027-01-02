@@ -1922,9 +1922,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME debug_passthrough_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B）：静态 ELF32 的 .symtab/.strtab（16 字节 Elf32_Sym、入口 VMA 与节号）与 .debug_* 节（非可分配、携带入口 VMA），PE32+/PE32 的 .debug$S/.debug$T（特征码 0x40000240、CodeView 子节与类型记录合法、S_LABEL32 的 SECREL/SECTION 已按最终节地址回填），多对象 -g（TC-525 / BUG-091）合并为单一特征码、每类子节各一、标签齐全的符合规范 CodeView 流，重复链接逐字节一致，无 -g 时不出现调试节，以及 -g 对 OMF/二进制/动态 ELF -l/--target=kex 仍报 LK009，格式门控消息为「only valid for ELF, PE or Mach-O output」、动态 ELF -l 消息为「only valid for static ELF or PE output」"
-    CONDITIONS "tests/link/debug_passthrough_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构断言，不依赖宿主可执行"
-    RESULTS "通过：退出码 0，ELF32 与 PE 调试节结构、符号编码、重定位回填（含多对象 -g 的 CodeView 合并，TC-525 / BUG-091）与负例诊断全部成立；失败：任一断言不成立或链接失败"
+    PURPOSE "tatum-link -g 调试透传端到端（TC-465 / ADR-0282 Slice B，TC-538 / ADR-0315）：静态 ELF32 的 .symtab/.strtab（16 字节 Elf32_Sym、入口 VMA 与节号）与 .debug_* 节（非可分配、携带入口 VMA），PE32+/PE32 的 .debug$S/.debug$T（特征码 0x40000240、CodeView 子节与类型记录合法、S_LABEL32 的 SECREL/SECTION 已按最终节地址回填），PE32+ -g 搭配 -l kernel32 保留 .idata 与 .debug$S/.debug$T（Windows 追加运行退出码 42），多对象 -g（TC-525 / BUG-091）合并为单一特征码、每类子节各一、标签齐全的符合规范 CodeView 流，重复链接逐字节一致，无 -g 时不出现调试节，以及 -g 对 OMF/二进制/动态 ELF -l/--target=kex 仍报 LK009，格式门控消息为「only valid for ELF, PE or Mach-O output」、动态 ELF -l 消息为「only valid for static ELF output」"
+    CONDITIONS "tests/link/debug_passthrough_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构断言，Windows 追加运行 PE -g -l kernel32"
+    RESULTS "通过：退出码 0，ELF32 与 PE（含 -l kernel32）调试节结构、符号编码、重定位回填（含多对象 -g 的 CodeView 合并，TC-525 / BUG-091）与负例诊断全部成立；失败：任一断言不成立或链接失败"
 )
 
 tatum_case_descr(
@@ -1987,9 +1987,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME test_console
     GROUP "单元测试"
-    PURPOSE "验证控制台代码页对齐（TC-147 / ADR-0252）：Windows 下 stdout/stderr 只对控制台句柄设 _O_U8TEXT，输出代码页前后不变；stdin 是控制台时把输入代码页切到 CP_UTF8，否则保持原值；第一次调用返回 true（尽力而为），之后恒 false；POSIX 上恒为 false"
-    CONDITIONS "tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_util，无输入文件与命令行参数，由 CTest 直接执行；先用 GetConsoleMode 判断 stdin 是否控制台，再按 ADR-0252 的输入/输出契约断言性质"
-    RESULTS "通过：退出码 0，5 项 CHECK 断言全部通过；失败：断言失败并打印失败行号，表示输出代码页被改动、输入代码页未按 stdin 是否控制台取值、首次或重复调用返回值不符，或 POSIX 下返回 true")
+    PURPOSE "验证控制台代码页对齐（TC-147 / ADR-0252，BUG-095 / TC-539 修订）：Windows 下任一标准流是控制台时将输出代码页切到 CP_UTF8（禁止 _O_U8TEXT，避免 MSVC UCRT 窄字符 stdio 触发 0xC0000409）；stdin 是控制台时将输入代码页切到 CP_UTF8；重定向句柄保持原值；初始化后窄字符 fputs 正常；后续调用恒 false；POSIX 上恒为 false"
+    CONDITIONS "tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_util，无输入文件与命令行参数，由 CTest 直接执行；先用 GetConsoleMode 判断标准流是否控制台，再按修订后的 ADR-0252 D3 契约断言性质"
+    RESULTS "通过：退出码 0，6 项 CHECK 断言全部通过；失败：断言失败并打印失败行号，表示代码页未按控制台附着状态切换、窄字符写入失败、重复调用返回 true，或 POSIX 下返回 true")
 
 tatum_case_descr(
     NAME test_lang_disasm
@@ -2792,7 +2792,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME version_e2e
     GROUP "检查脚本"
-    PURPOSE "工具链版本标识端到端（TC-532 / ADR-0312）：五个面向用户的二进制（tatum / tatum-dbg / tatum-link / tatum-ar / tatum-nm）的 --version 输出单行 `<tool> <X.Y.Z>[+g<rev12>][.dirty]`、退出码 0、stderr 为空，tatum 与 tatum-dbg 的 -V 与 --version 相同，五者 --help 首行与各自身份行一致且含 usage 行；tatum 的 -V/--version 立即生效不解析其后非法选项；声明版本运行时取自 CMakeLists.txt 与 CHANGELOG.md 且两者一致；tools/version.py --check 输出 OK version、--print 与二进制身份逐字一致、--header 写入（内容不变时不改 mtime、过期重写）且宏 TATUM_VERSION/TATUM_REVISION/TATUM_DIRTY 与身份行一致"
+    PURPOSE "工具链版本标识端到端（TC-532 / ADR-0312）：六个面向用户的二进制（tatum / tatum-dbg / tatum-link / tatum-ar / tatum-nm / tatum-objdump）的 --version 输出单行 `<tool> <X.Y.Z>[+g<rev12>][.dirty]`、退出码 0、stderr 为空，tatum 与 tatum-dbg 的 -V 与 --version 相同，六者 --help 首行与各自身份行一致且含 usage 行；tatum 的 -V/--version 立即生效不解析其后非法选项；声明版本运行时取自 CMakeLists.txt 与 CHANGELOG.md 且两者一致；tools/version.py --check 输出 OK version、--print 与二进制身份逐字一致、--header 写入（内容不变时不改 mtime、过期重写）且宏 TATUM_VERSION/TATUM_REVISION/TATUM_DIRTY 与身份行一致"
     CONDITIONS "tests/cli/version_e2e.py --tatum <构建目录>/tatum；同名二进制取自同一 bin 目录；期望版本运行时从 CMakeLists.txt 与 CHANGELOG.md 解析（不硬编码），临时目录验证 --header，无外部依赖"
     RESULTS "通过：退出码 0，五工具身份行与 --help 首行、version.py 三模式全部符合；失败：任一身份行格式/版本不符、stderr 非空、--help 首行不一致、声明版本不一致、--header 重写语义或宏不符"
 )
@@ -2803,4 +2803,12 @@ tatum_case_descr(
     PURPOSE "tatum-nm ELF64 符号表列印端到端（TC-416 / ADR-0262 Phase 1）：用 tatum -f elf64 现场汇编夹具（.text/.data/.rodata/.bss 四类节的全局与本地符号、未定义外部符号），由 tatum-nm 列印符号表并逐字节比对 GNU nm 兼容的 `address [size] type name` 布局与类型字母映射（T/t 文本、D/d 数据、R/r 只读、B/b 零段、U 未定义）；断言五种模式——默认按名字典序、-n 按地址升序且未定义殿后、-g 仅全局/外部、-u 仅未定义、-S 追加大小列（仅已定义符号打印大小、未定义符号无大小），以及缺失输入的退出码 1 + stderr 诊断（INV-07）；TC-466 / ADR-0283 Slice D 段覆盖 ELF64 `.tdata`/`.tbss` 映射为 D/B、Mach-O 64/32（节字母 T/D/B/R、n_value 地址、宽度 16/8、-S 大小 0、-g/-u/-n 过滤，非 x86 或非 MH_OBJECT 报 NM004、截断报 NM003）、OMF 16/32（PUBDEF 为 T/D/B/R、EXTDEF 为 U、宽度 4/8、-S 大小 0、畸形报 NM003），以及 GNU/COFF、Darwin/BSD Mach-O 与 OMF 归档成员按内容魔数分派并输出 `member:`/`path:member:` 头"
     CONDITIONS "tests/nm/nm_e2e.py --tatum <构建目录>/tatum --nm <构建目录>/tatum-nm；归档分派段另用同目录 tatum-ar 现场打包；夹具由 tatum 现场汇编到临时目录，无外部依赖，所有宿主同口径"
     RESULTS "通过：退出码 0，五种模式的符号顺序、类型字母、地址/大小宽度、ELF/Mach-O/OMF 符号表与归档分派及缺失输入退出码/诊断均符合；失败：符号顺序、类型映射、字段宽度、旗标过滤、归档成员分派或退出码与期望不符"
+)
+
+tatum_case_descr(
+    NAME objdump_e2e
+    GROUP "检查脚本"
+    PURPOSE "tatum-objdump 目标文件检查器端到端（TC-537 / ADR-0314 M1）：用同构建目录的 tatum/tatum-link/tatum-ar 现场生成 ELF64/32、PE/COFF 对象与 PE32+ 镜像、Mach-O 64/32、OMF 16/32、平坦二进制与归档夹具，覆盖全部 D2 动作（-f/-h/-p/-t/-T/-r/-R/-s/-d/-D/-j/--disassemble-section/-x）、两次运行字节确定性、ELF64 -d 与 tatum --disasm 反汇编行逐字一致、--help/--version 身份行契约及 OD001..OD012 错误路径（缺失/空/截断/畸形归档/fat Mach-O 与平坦二进制回退提示）"
+    CONDITIONS "tests/objtools/objdump_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar --objdump <构建目录>/tatum-objdump；临时目录现场汇编与链接，无外部依赖，三宿主同口径"
+    RESULTS "通过：退出码 0，全部格式与动作输出、确定性、反汇编一致性、CLI 契约与错误码均符合；失败：格式误识别、动作输出缺失、非确定性、反汇编不一致或错误码/退出码不符"
 )

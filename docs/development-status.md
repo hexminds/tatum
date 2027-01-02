@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.356
+version: 2.357
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -18,7 +18,7 @@ source_of_truth: true
 ## Current Phase: P30 complete (Batches 1A–3D) — toolchain maturity & NASM/MASM gap closure
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/`win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20 coverage/audit; P23–P25 `matum` self-hosting (P24 M7 deferred); P26-M1–M2 bare-metal ELF + linker script (`TC-382`, `TC-463`); P27-M1a–M5 `lang` frontend; P28-M1–M5; P29-M1–M3 cross-repo governance; Wave 1/2 (`TC-433`–`TC-448`, `ADR-0266`–`ADR-0270`); macOS platform verification (`TC-449`–`TC-453`, `ADR-0271`–`ADR-0273`); **P30 complete**: 1A–1C hygiene/CI (`TC-455`, `TC-456`, `TC-459`, `TC-460`), 2A ADR promotion/doc sync (`TC-457`), 2B native `#struct` (`TC-458` / `ADR-0276`), 2C float constant expressions + COFF COMDAT declarations (`TC-462` / `ADR-0278`), 3A declarative linker script + `--keep-section` (`TC-463` / `ADR-0279`), 3B PE ASLR/DLL exports + ELF64 PIE/`-shared` (`TC-464` / `ADR-0280`), 3C `.cfi_*`/`.eh_frame` + multi-format `-g` passthrough (`TC-465` / `ADR-0282`), 3D data/TLS imports + `tatum-ar` Mach-O archives + `tatum-nm` Mach-O/OMF (`TC-466` / `ADR-0283`, closing FR-105); follow-ons: `TC-467` `#struct` doc comments (`ADR-0277`), `TC-468` COMDAT `LARGEST` (`BUG-073`), `TC-469` Mach-O `__LINKEDIT` overlap (`BUG-074`), `TC-472` Mach-O PC32 addend tail (`BUG-075`), `TC-473` `--gates-only`/stamp cache, `TC-474` auto `.ai/STATUS.md`, `TC-475` headless C11 embedding API Phase 1 (`ADR-0281`).
-- **Deferred**: `o16`/`o32` prefix-modifies-instruction stays deferred per `ADR-0168` §4 and `ADR-0249` D3/§7 (rejected for Batch 2C in `ADR-0278` §1.2/§3); P30 Phase 4 L3 decisions (D-01 object-aware symbolic disassembly/`objcopy`, D-02 configurable input-size ceiling, D-03 zh-Hans mirror parity) await owner sign-off.
+- **Deferred**: `o16`/`o32` prefix-modifies-instruction stays deferred per `ADR-0168` §4 and `ADR-0249` D3/§7 (rejected for Batch 2C in `ADR-0278` §1.2/§3); P30 Phase 4 L3 decisions were closed by the owner on 2027-01-02: D-01 authorised as full implementation (`ADR-0314` Proposed, P31 M1–M6), D-02 landed as `ADR-0301`, D-03 recorded as status quo (C1).
 - **Pending Proposed ADRs (awaiting owner decision)**: none outstanding. `ADR-0276`–`ADR-0283` were promoted `Proposed` → `Accepted` in their batches (2026-12-28/29).
 
 | Date | Card | Summary |
@@ -56,7 +56,7 @@ source_of_truth: true
 
 ## Next Steps (recommended order)
 
-1. **P30 is complete; the next phase is not yet scoped.** Candidate directions awaiting owner choice: (a) `tatum-playground` headless embedding API Phases 2–3 (encoding anatomy, CPU profile gating/`CPUID`, real-mode segmented addressing/A20, then port/trap/IRQ hooks — each needs a new L2 ADR per `ADR-0281`); (b) P30 Phase 4 L3 decisions (`D-01`–`D-03`); (c) brainstorm candidates in [`plan/feature-brainstorm-differentiators.md`](./plan/feature-brainstorm-differentiators.md).
+1. **P31 (object tools) is the current phase** (`plan/roadmap.md` §21, `ADR-0314` Proposed; owner has authorised full `tatum-objdump` + `tatum-objcopy` implementation). Remaining candidate directions: (a) `tatum-playground` headless embedding API Phases 2–3 (encoding anatomy, CPU profile gating/`CPUID`, real-mode segmented addressing/A20, then port/trap/IRQ hooks — each needs a new L2 ADR per `ADR-0281`); (b) P30 Phase 4 L3 decisions (`D-01`–`D-03`); (c) brainstorm candidates in [`plan/feature-brainstorm-differentiators.md`](./plan/feature-brainstorm-differentiators.md).
 2. **Operational follow-ons**: `TC-459` final 3-OS CI re-verification is still blocked account-side (GitHub Actions spending limit; raise the limit and re-run); optional zh-Hans mirror hygiene (216 mirrors behind baseline; `docs/design-frontends.md` and `docs/development-status.md` among them).
 3. **Do not re-review closed ground**: the 86 NASM-lenient aliases stay frozen (`insn-form-gap-audit-2026-12.md`, ADR-0123/0204/0206); `bt` has no EVEX/NF shapes (ADR-0189); 10 P20 candidates characterised (ADR-0074 §4.2); 4 disassembler boundaries are all `rip-rel` (ADR-0195); 16-bit DOS linking non-goals frozen (ADR-0257); data/TLS import non-goals frozen (ADR-0283).
 
@@ -78,6 +78,8 @@ source_of_truth: true
 | Disassembler throughput | NFR-08 measured (11.3 / 21.4 / 8.5 / 123.1 MB/s); criteria define measurement, not numeric threshold | `requirements.md` NFR-08; ADR-0066 |
 | Test-environment & CI coverage | `.github/workflows/ci.yml` covers `ubuntu-latest`, `windows-latest`, `macos-latest` × `debug`/`release` via Ninja presets + `tools/check_inv08_golden.py`; `.github/workflows/sanitizers.yml` runs weekly Clang ASan/UBSan + corpus replay. Local macOS 11.7.11 verification done in `TC-449`–`TC-453` (AppleClang 11, Python 3.9.8, CMake 4.5.1 + NASM 3.02 from source); 6 documented SKIPs on that host (`nasm_unimplemented_gen`, `web_demo_smoke`, `link_pe64_e2e`, `link_pe32_e2e`, `elf32_e2e`, `iced_check_8086`). **State (TC-459)**: after the UTF-8 stdout, NASM 3.02 and ASCII-directory repairs the last fully observed run had `format-check`, both `ubuntu-latest` and both `macos-latest` cells green and one Windows case (`win64_coff_struct`) since fixed but not re-verified; the final run and rerun could not start any job because the organisation's Actions spending limit was reached (account-level block, not a tree defect). The sanitizer job's own flags were verified locally on the remote Ubuntu host: 37/37 in the job's scope and 329/329 overall with no UBSan error | `operations.md` §1; `ADR-0268`; `SESSION-20261227-06`; `TC-459`; `TC-460`; `TC-461` |
 | zh-Hans mirror parity | 149 mirrors aligned / 216 behind baseline / 0 ahead (`check_docs.py`, 2026-12-29); optional hygiene, not a gate failure | `tests/zh_hans_mirror_baseline.txt`; P30 Phase 4 D-03 |
+| `tatum-objdump` (FR-107) | Not implemented. L3 decision `ADR-0314` Proposed (2027-01-02); milestone M1 | `plan/roadmap.md` §21; `ADR-0314` |
+| `tatum-objcopy` (FR-108) | Not implemented. L3 decision `ADR-0314` Proposed (2027-01-02); milestones M2–M5 | `plan/roadmap.md` §21; `ADR-0314` |
 
 ## Key Numbers (2026-12-29, measured by command)
 

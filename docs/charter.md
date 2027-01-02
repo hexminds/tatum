@@ -1,10 +1,10 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.11
+version: 1.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 category: overview
 source_of_truth: true
 ---
@@ -48,6 +48,8 @@ To build an x86 assembler toolchain — a language that is **clear in syntax, ex
 | Offline finite-subset interpretation and interactive front end `tatum-dbg` | Implemented | [`design-execution-engine.md`](design-execution-engine.md), [ADR-0052](adr/0052-interactive-assembler-frontend.md) |
 | Unified configuration system and `--show-config` | Implemented | [`keywords.md`](keywords.md) §7 |
 | Symbol inspection: standalone `tatum-nm` reads symbol tables from ELF64/ELF32 objects, ELF archives, and standalone COFF objects | Implemented | [ADR-0262](adr/0262-tatum-nm-symbol-inspector.md), [ADR-0263](adr/0263-tatum-nm-elf-archives.md), [ADR-0265](adr/0265-tatum-nm-coff-objects.md) |
+| Object inspection: standalone `tatum-objdump` prints file/segment headers, section headers, static and dynamic symbol tables, relocations, section hex dumps and shared-table disassembly for ELF32/ELF64, PE/COFF objects and images, Mach-O 32/64, OMF, flat binaries and archives | Planned — `ADR-0314` M1 (`TC-537`) | [`design-object-files.md`](design-object-files.md), [`design-disassembler.md`](design-disassembler.md), [ADR-0314](adr/0314-object-tools-objdump-objcopy.md) |
+| Object rewriting: standalone `tatum-objcopy` rewrites objects through the lossless `Tobj` model — format conversion (incl. flat binary), section select/remove/rename/re-flag/align/payload edits, stripping, symbol-class edits, entry/address/padding edits, byte-identical same-format round trips | Planned — `ADR-0314` M2–M5 | [`design-object-files.md`](design-object-files.md), [ADR-0314](adr/0314-object-tools-objdump-objcopy.md) |
 
 ## 3. What we do not do (Non-goals)
 
@@ -55,7 +57,7 @@ The following directions are **explicitly out of scope**; changing them requires
 
 1. **No compatibility layer with existing assemblers.** NASM- and MASM-aligned dialects are offered (`--syntax nasm|masm`), but never a bug-for-bug compatibility layer; another assembler's behavior is not our standard.
 2. **No loader.** Linking is fully in-house via `tatum-link`, authorized by [ADR-0219](adr/0219-linker-introduction.md); loading and running executables is the host OS's job, not the toolchain's.
-3. **No standalone general-purpose disassembler.** Disassembly exists only to restore text that reassembles byte-for-byte (`--disasm`, `tatum-dbg` `U`), sharing `insns.dat` with the assembler — no symbolication, control-flow analysis, 16-bit object support or NASM/MASM dual syntax; scoped by [ADR-0053](adr/0053-disassembler-shared-tables.md) / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) and [`design-disassembler.md`](design-disassembler.md).
+3. **No general-purpose binary toolkit beyond the toolchain's own needs.** Disassembly exists only to restore text that reassembles byte-for-byte (`--disasm`, `tatum-objdump -d`, `tatum-dbg` `U`), sharing `insns.dat` with the assembler; object inspection and rewriting exist to inspect and adjust `tatum`/`tatum-link` outputs and the standard objects they consume (`tatum-objdump`, `tatum-objcopy`). Explicitly out of scope: demangling, control-flow or graph analysis, source interleaving, semantic rewriting of debug information, fat/universal Mach-O handling, archive rewriting, and cross-format relocation translation; scoped by [ADR-0053](adr/0053-disassembler-shared-tables.md) / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) / [ADR-0304](adr/0304-disasm-container-format-detection.md) / [ADR-0305](adr/0305-disasm-symbol-labels.md) / [ADR-0314](adr/0314-object-tools-objdump-objcopy.md), and [`design-disassembler.md`](design-disassembler.md) / [`design-object-files.md`](design-object-files.md).
 4. **No JIT / host native code generation.** Execution is offline interpretation only (`tatum-dbg`, integer subset), never JIT or host-CPU execution — cross-platform determinism (INV-08) rules it out; scoped by ADR-0112 and [`design-execution-engine.md`](design-execution-engine.md).
 5. **No IDE / graphical interface.** The VitePress site under `website/` mirrors `docs/` for documentation; it is documentation, not a product UI.
 6. **No third-party runtime dependencies.** See INV-05.

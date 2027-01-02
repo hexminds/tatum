@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 535 张：Done 535。
+> 收录 538 张：Done 538。
 
 ## By Status
 
-### Done（535）
+### Done（538）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -545,3 +545,6 @@
 | TC-534 | Make .ai/handoff-practices.md the single cross-AI memory and reduce .workbuddy/memory/MEMORY.md to a pointer | L0 | 2027-01-02 | [TC-534-cross-ai-memory-home.md](TC-534-cross-ai-memory-home.md) |
 | TC-535 | Add gitignored .local environment notes (AGENTS.local.md + host sheets) mirroring matum | L0 | 2027-01-02 | [TC-535-local-env-notes.md](TC-535-local-env-notes.md) |
 | TC-536 | Raise AGENTS.md context budget to 20 KB and restore the .local/AGENTS.local.md entry (L3) | L3 | 2027-01-02 | [TC-536-agents-budget-20k-and-local-entry.md](TC-536-agents-budget-20k-and-local-entry.md) |
+| TC-537 | tatum-objdump object inspector: headers, sections, symbols, relocations, hex dump and disassembly for ELF/PE-COFF/Mach-O/OMF/flat/archives (L3) | L3 | 2027-01-02 | [TC-537-objdump-object-inspector.md](TC-537-objdump-object-inspector.md) |
+| TC-538 | Extend tatum-link -g/--emit-symtab to PE images with -l DLL imports (L2) | L2 | 2027-01-02 | [TC-538-pe-dyn-emit-symtab.md](TC-538-pe-dyn-emit-symtab.md) |
+| TC-539 | Fix BUG-095: interactive Windows console crash caused by _O_U8TEXT in src/console.c | L0 | 2027-01-02 | [TC-539-fix-console-u8text-crash.md](TC-539-fix-console-u8text-crash.md) |

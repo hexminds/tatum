@@ -282,3 +282,34 @@ set_target_properties(tatum-nm PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
+
+# 目标文件转储工具（ADR-0314 D2 / TC-537，M1 只含 objdump）：只读检查器，
+# 不写文件。读取器与无损模型在 objtools/，指令解码复用 tatum_asm 的
+# lang_disasm，因此 `-d` 与 `tatum --disasm` 输出必须逐字节一致；链接
+# tatum_asm 是本工具对卡片「只链 tatum_util」的唯一偏离（记录在卡末偏离项）。
+add_executable(tatum-objdump
+    objtools/objdump_main.c
+    objtools/objdump_report.c
+    objtools/objld.c
+    objtools/objld_elf.c
+    objtools/objld_coff.c
+    objtools/objld_macho.c
+    objtools/objld_omf.c
+    objtools/objld_bin.c
+    objtools/tobj.c
+    opts.c)
+target_link_libraries(tatum-objdump PRIVATE tatum_asm)
+target_include_directories(tatum-objdump PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/objtools)
+
+if(NOT MSVC AND NOT APPLE AND TATUM_STATIC_LINK)
+    target_link_options(tatum-objdump PRIVATE -static)
+endif()
+
+set_target_properties(tatum-objdump PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")

@@ -1,17 +1,17 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 0.9
+version: 1.0
 status: Draft
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 category: plan
 source_of_truth: false
 ---
 
 # Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure
 
-> **Status: Done.** All Phase 1–3 batches (1A–1C, 2A–2C, 3A–3D) are delivered and carry an Outcome line; Phase 4 (§6) remains deferred owner-decision material.
+> **Status: Done, with Phase 4 closed by owner decision (2027-01-02).** All Phase 1–3 batches (1A–1C, 2A–2C, 3A–3D) are delivered and carry an Outcome line. Phase 4: `D-02` landed as `ADR-0301`; `D-01` is authorised as full implementation under the L3 decision `ADR-0314` (milestones M1–M6 in [`roadmap.md` §21](../plan/roadmap.md)); `D-03` is recorded as the owner-chosen status quo (C1) — the mirror policy is unchanged and lag stays a warning-level metric.
 >
 > **Audience**: any human or AI contributor working on the post-P29 toolchain maturity phase. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code, comments, ADRs, task cards, handoffs, and commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates). **Baseline**: `master` at `6609317d` (2026-12-29, Batch 3D implementation commit); this closeout takes `TC-476` (next free `TC-477`; see "Card numbering" in §2); new ADRs take the next available number in `docs/adr/README.md` at drafting time.
 
@@ -176,9 +176,9 @@ Not scheduled until the owner explicitly authorizes scope/charter changes:
 
 | ID | Topic | Trade-off | Level | Status |
 | --- | --- | --- | --- | --- |
-| **D-01** | Object-aware symbolic disassembly (`tatum --disasm <obj>` / `tatum-objdump`) & `tatum-objcopy` | Requires relaxing `charter.md` §3.3; low implementation cost because `link_elf.c`/`link_coff.c` readers already exist | **L3** | Deferred (2026-12-31) |
+| **D-01** | Object-aware symbolic disassembly (`tatum --disasm <obj>` / `tatum-objdump`) & `tatum-objcopy` | Requires relaxing `charter.md` §3.3; the existing `link_*` readers canonicalise into `LinkImage` and cannot be reused as a rewrite model, so a lossless `Tobj` model is part of the decision | **L3** | **Decided (2027-01-02): full implementation**, `ADR-0314` Proposed; milestones M1–M6 in `roadmap.md` §21 (`TC-537`–`TC-542`) |
 | **D-02** | Configurable hard input-size / line-length ceiling (`security-privacy.md` §2.1 T-02) | Option A chosen: opt-in `--max-input-bytes` / `--max-line-bytes` with default `0` (unlimited) | **L2** | `ADR-0301` Accepted (`TC-513`) |
-| **D-03** | `docs/zh-Hans/` mirror parity policy | Currently 216 mirrors lag behind English | **L2** | Deferred (2026-12-31) |
+| **D-03** | `docs/zh-Hans/` mirror parity policy | Currently mirror lag is tracked against `tests/zh_hans_mirror_baseline.txt` and reported as warnings | **L2** | **Decided (2027-01-02): status quo (C1)** — policy unchanged; the owner accepts warning-level mirror lag, no gate change |
 
 ---
 

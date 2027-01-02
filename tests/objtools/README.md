@@ -1,0 +1,15 @@
+# `tests/objtools/`
+
+End-to-end checks for the `src/objtools/` executables (`ADR-0314`).
+
+- `objdump_e2e.py` (CTest: `objdump_e2e`, `TC-537` / `ADR-0314` M1): generates
+  ELF64/32, PE/COFF objects and a PE32+ image, Mach-O 64/32, OMF 16/32, flat
+  binary, and archive fixtures in a temporary directory using `tatum`,
+  `tatum-link`, and `tatum-ar` from the same build directory. Verifies every
+  D2 action (`-f`, `-h`, `-p`, `-t`, `-T`, `-r`, `-R`, `-s`, `-d`, `-D`, `-j`,
+  `--disassemble-section`, `-x`), two-run byte-determinism, disassembly
+  parity with `tatum --disasm`, CLI identity contract (`--help`/`--version`),
+  and error-path diagnostics (`OD001`–`OD012`).
+
+All checks use only the Python 3 standard library (`INV-05`) and run the same
+way on Windows, Linux, and macOS (`INV-08`).

@@ -218,14 +218,14 @@ endif()
 # 这些可执行目标不存在，install(TARGETS ...) 会在配置期报错。
 include(GNUInstallDirs)
 if(TARGET tatum)
-    install(TARGETS tatum tatum-dbg tatum-link tatum-ar
+    install(TARGETS tatum tatum-dbg tatum-link tatum-ar tatum-objdump
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 set(CPACK_PACKAGE_NAME "tatum")
 set(CPACK_PACKAGE_VENDOR "hexminds")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
-    "x86 assembler toolchain (tatum, tatum-dbg, tatum-link, tatum-ar)")
+    "x86 assembler toolchain (tatum, tatum-dbg, tatum-link, tatum-ar, tatum-objdump)")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_GENERATOR "TGZ;ZIP")
 include(CPack)
