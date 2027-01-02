@@ -72,6 +72,9 @@
   所以「改了代码没重新构建」看到的 `.dirty`/旧 rev 是正常的。`tools/version.py --check`
   只校 `CMakeLists.txt` 与 `CHANGELOG.md` 的声明版本及 HEAD tag，**不检查**工作树干净。
   出处：`docs/operations.md` §5、`docs/adr/0312-toolchain-version-identity.md`。
+- **Windows 主机上 `tatum.exe` 从测试夹具写系统临时目录失败**：症状是每条用例报 `IO003: cannot open output file 't.bin'`，连 `-k` 的小集合也全红；把 `TEMP`/`TMP` 指到工作区内目录（如 `temp/`）后正常。这是本机对子进程写盘的限制，不是产品回归。出处：`SESSION-20270102-10.md`。
+- **本机私有环境笔记**：仓库根存在 `.local/AGENTS.local.md` 时（gitignored，仅本机），按其指引**只在需要时**读对应主机篇（`ubuntu.md` / `silverfox.md`）；日常本地任务不要读，环境结论以 `docs/operations.md` 与本节为准。出处：`TC-535`。
+- **clang-cl 第二基线（ADR-0067）**：VS 只带 `clang-format`/`clang-tidy`，编译器是另有安装的 `~/tools/llvm/c/bin/clang-cl.exe`；Ninja 下 `try_compile` 会卡在 `rc.exe`（把 Windows Kits `bin/<ver>/x64` 与 MSVC `bin/Hostx64/x64` 加进 `PATH`）。Windows 上没有可用的 UBSan 运行时，只能 trap 模式（`-fsanitize=undefined -fsanitize-trap=undefined`）：UB 落 `ud1`、退出码 `0xC000001D`、无诊断文字；验插桩数 `ud1` 不数 `ud2`。出处：ADR-0067、`docs/operations.md`。
 
 ## 2. 测试与门禁
 
@@ -133,6 +136,8 @@
 - 拆巨型单测程序时用「检查项总数守恒」当判据：拆分后各程序末行的 `N checks passed` 之和必须等于拆分前那一个程序的总数（TC-423：15205 = 628 + 231 + 531 + 13815）。只看「全绿」抓不到丢用例。出处：TC-423。
 - `python tools/format.py` 只管 git 跟踪的 `src/**` 与 `include/tatum/**`，不要传 `tests/` 路径：它会对测试文件套用 `src` 的 `.clang-format`，把整份单测重排成数千行无关差异（门禁 `--check` 本就不看 tests）。误传后直接 `git checkout -- <test file>` 再重打本轮新增块。出处：TC-500 接手轮。
 - 接手时验证已改完但尚未落盘的数据卡：可用「备份 `tools/cpus.dat` 与生成表 → 用 `git show HEAD:tools/cpus.dat` 覆盖并重生成 → 跑目标用例复现红相位 → 还原备份并核对 md5」补红相位证据，比开新 worktree 全量重编快。出处：TC-500 接手轮。
+- **Windows 版 ASan 没有 LSan**：不做泄漏检测，「零发现」只覆盖越界 / UAF / 栈与全局溢出。出处：`docs/testing.md` §1.1、ADR-0055。
+- **`tools/bench_memory.py` 仅 Windows**：峰值取 `PeakWorkingSetSize`，不能读 `RUSAGE_CHILDREN`（那是所有子进程的历史最大值）；前端内存约「源文本 ×19 + 约 10 MB 地板」。出处：`docs/design-frontends.md`。
 
 ## 3. 指令表与编码器
 
@@ -148,6 +153,15 @@
 - APX/AVX-512 易混标志：`EVEX.b` 在 map4 是 ND（旧的「恒为 1」标志已撤），`aaa` bit2 才是 NF；`NFOK` 允许、`SEL` 只由显式装饰符选中、`NOOPT` 关闭 NASM 省略操作数规则（否则 `add rax, rbx` 静默补成三操作数）、`LIG` 防止 GPR 被推成 LL=0 误触 AVX-512VL 门控。反汇编只在 map4 解释 NF，`bcst` 判据要排除 `f->evexb`，`rnd` 同理。出处：`docs/design-insn-tables.md` 搜 `NOOPT` / `NFOK`，ADR-0170、0174、0175。
 - `cpus.dat` 新键追加 `[isa]` 段末、型号行只在行尾追加，且必须在 `syntax` §9.3 登记；`check_doc_cpu_names.py` 会把该节反引号词当 CPU 名校验。
 - `FIXED.m64.<bytes>` 一行同时给「仅长模式」门控与字面 REX.W 字节；反汇编对 FIXED 行按 rank 0 优先，补 `sysretq` 这类名字只需一行数据、C 零改动。若新行撤销了旧命名约定（如 TC-046 的「助记符名以 SDM 为准」），同一批必须改 `insns.dat` 注释、`syntax-v0.1` §9、`design-insn-tables` 与归档对比报告的旧说法，别留下两套口径。出处：TC-390 / PLAN-P28 §3 M1、ADR-0001。
+- **3DNow! 的 imm8 是指令身份不是操作数**：`kind=10` + `InsnForm.suffix`，`0F 0F /r` 后的 imm8 排在 ModRM/SIB/disp **之后**，别改成 `+ib`。出处：ADR-0043、`docs/design-insn-tables.md`。
+- **GFNI**：`affineqb`/`affineinvqb` 是 `0F3A CE/CF` 且 **VEX.W1**（W 是操作码的一部分）；`0F3A 6E/6F` 非法。出处：`docs/design-insn-tables.md`。
+- **`vpcompress*` / `vpexpand*`**：压缩目的在 `ModRM.rm`（`/s`）、扩展目的在 reg（`/r`）；元组按元素尺寸取 T4/T8，不是 TFV。出处：`docs/design-insn-tables.md`。
+- **`expect_nops()` 的返回值不是「编码成功」**：新加 `continue` 路径要问「全被跳过时谁报错」；`les`/`lds` 在 bits 32/64 会静默出 0 字节。出处：`src/lang_asm.c`。
+- **标签名拒绝集（ADR-0015）**：`reg_lookup` 命中、`width_prefix` 命中、字面 `st` 不能当标签名；只判顶层裸名且两趟都判；不拒助记符/伪指令/`far`/`short`/`rep`/`lock`，局部 `.ax:` 豁免。出处：ADR-0015。
+- **类型词与寄存器**：`gprW` 覆盖 16/32/64 且排 8 位（`F_NO_BYTE`）；`r32`/`r64` 没写 `gw`，放第一操作数会报「operand size required」。`regs.dat` 能力列填 isa 键（如 `x86-64`）不是 CPU 名；`tr0`/`cr1`/`cr5` 报 `undefined symbol` 是刻意的。出处：`tools/regs.dat`、`docs/design-insn-tables.md`。
+- **改立即数码要同步五处**：`IMM_CODES`、`IMM_RANK`（须显式给秩）、`ENC_GPR_RE`、`imm_code_width`、发射 switch 与 `build_rex` 的 W 判据；`mov gpr64, imm` 三选一（`B8/o+idz` 零扩展 5 字节不发 REX.W / `C7/0+iz` 负数 7 / `B8/o+io` 10）。64 位操作配 32 位立即数须 `(int64_t)(int32_t)v == v`；有意偏离 NASM：`and rax, 0xFFFFFFFF` 报错。出处：`docs/design-insn-tables.md`。
+- **能力门控按函数写、不按指令写**（`enc_desc_mem` 服务 `sgdt` 族与 `invlpg`，386 那条按调用点传 `feat`）；「整段操作码空间不存在」用映射级规则且 `br==0` 不能省；`FIXED` 行没有 `map`。写 `bits 64` 负例不要带 `cpu 386`，探针用 `cpu x86-64`。出处：ADR-0044、`docs/design-insn-tables.md`。
+- **`0F 0D` 三条各挂来源**：`/0`=`amd3dnow`、`/1`=`prefetchw`、`/2`=`prefetchwt1`（只有 `knl`）；`cpu sse`/`haswell` 拒 `prefetchw` 是故意的收紧。出处：ADR-0044。
 
 ## 4. 反汇编与往返
 
@@ -163,6 +177,8 @@
 - 解码器的门控真相是**并集**：`InsnDef.feat`（def 级，如 fma 组）∪ 命中形式 `InsnForm.feat`（形式级，如 avx512f）——EVEX FMA 的最小门控因此是 `AVX-512F, FMA` 而非单 `avx512f`；显示名来自 `CPU_FEAT_NAMES`（`AVX-512F`/`AVX`/`XOP`），不是 `cpus.dat` 键名。出处：TC-527、`lang_cpu_tables.c`。
 - AVX-512 位移走 **disp8×N 压缩**：`[rax+rcx*4+64]{1to16}` 实际编码 disp8=0x10×4，解码渲染 `+0x40`；N 由 `InsnForm.tuple` 导出（`255` 特例为 `16<<vl`），解剖报告要标 `0x10 x4 = +0x40`。出处：TC-527、`lang_disasm_render.c`。
 - tatum 原生方言**默认 bits 64**（`lang_asm_internal.h`），NASM 系方言默认 16（`preproc.c`）——「内联汇编一条指令」类工具（如 `--explain`）的缺省宽度按方言取，不能照抄 `--disasm-bits` 的 16。出处：TC-527、ADR-0310 D1。
+- **EVEX 解码补充**：保留值按取反后判（编码器对 role 0 传 `vvvv=0`，解码回 0）；`tuple=255` 是 `.TFV`（`16 << LL`）不是 255 字节，且 `disp8_scale` 必须在 `decode_modrm()` **之前**设；`{1toN}` 的 N 取数据行 `BC<N>` 而不是按宽度比算；`vzx`/`mvzx`/`zmm` 的 flags 是 64 不是 1（只判 `& 1` 会掉进 GPR 分支）；寄存器形式与内存形式同编码（`vpmovdb xmm,zmm` 与 `m128,zmm`）必须按描述符裁决（`form_rm_ok()`）；`role 0` + 固定组号的单操作数形式（`vgatherpf0dps vsibz`）目的就是 rm 自己。出处：`docs/design-disassembler.md`。
+- **重复前缀与 `, 1` 渲染**：`movs`/`stos`/`lods` 只认 `rep`，`cmps`/`scas` 必须 `repe`/`repne`（`rep cmpsb` 汇编器拒收）；`D0/D1` 的 `, 1` 编在操作码里，`ilen == 0` 时直接写 `1`。出处：`docs/design-disassembler.md`。
 
 ## 5. 对象格式与调试信息
 
@@ -201,6 +217,11 @@
 - **读取容器格式按规范结构体逐字段核对偏移**：Mach-O `segment_command_64` 的 `initprot` 在 +60、`nsects` 在 +64（32 位 +44/+48，段头 72/56 字节），读错会把 `flags` 当 `nsects=0`，探测静默回落 flat。PE 的 `SizeOfRawData` 按 `FileAlignment` 补齐（7 字节 `.text` 常写 512），解码长度须用 `VirtualSize` 截断；COFF 对象 `VirtualSize` 为 0 才用 raw size。非 x86 机器（ARM/IA64/AArch64）不识别、回落 flat。出处：TC-517、`src/disasm_container.c`。
 
 - **DWARF 的 `.debug_line` 文件表只有一条 `file_names` 表项**（ADR-0099 D2）：CU `DW_AT_name` 与表项都取首个产出字节的 `.text` 语句所辖 `%line` 标记的文件名，无标记时回退输入路径；多文件标记仍共用这一条（首个产出字节的语句决定）。行号与文件名共用 `lang_ir_debug_line()` / `lang_ir_debug_file()` 的 `lang_srcmap_find()` 判据，别在 `dwarf.c` 里重扫 `%line` 文本。CodeView 路径仍用输入路径。出处：ADR-0099 D3、`BUG-094`、`TC-533`、`src/dwarf.c`。
+- **格式判据统一走 `lang_fmt_is_obj(f)`**（`f != LANG_FMT_BIN`），32 位用 `lang_fmt_is_obj32()`，名字用 `lang_fmt_name()`；别写 `== LANG_FMT_ELF64`。出处：`src/lang_obj.h`。
+- **ELF32 结构体与重定位**：`Ehdr` 52、`Shdr` 40、`Elf32_Sym` 16（`name/value/size` u32 + `info/other` u8 + `shndx` u16）、`Rel` 8（`r_info = sym<<8 | type`）；`.rel.<name>` 是独立节（`sh_link`=symtab、`sh_info`=目标节、`entsize` 8、`addralign` 4）；类型映射 `R_386_32`(1) / `PC32`(2) / `16`(20) / `8`(22)。出处：ADR-0048、`docs/design-object-files.md`。
+- **Mach-O 32/64 结构体尺寸**：头 28/32（32 位无 `reserved`），`LC_SEGMENT[_64]` 56+68N / 72+80N，`nlist` 12 / 16；macho32 重定位全是 `GENERIC_RELOC_VANILLA`(0)，语义靠 `pcrel`/`length`。macho32 加数写 0、本地目标 `extern=0` 编码不同，对拍须屏蔽重定位字段并比节字节（flags 掩 `0x300`）。出处：ADR-0048、`docs/design-object-files.md` §9。
+- **`type <name> <kind>`** 是独立指令（`function`/`object`），不是 `global foo:function` 后缀；可前置、可作用于本地与 extern。`function` → `STT_FUNC` / COFF `0x20`，`object` → `STT_OBJECT` / COFF `0`；`st_size` 恒 0；`split_operands` 只按逗号切。出处：ADR-0046。
+- **结构对拍脚本**：`tests/compare_nasm/` 的 `coff_struct.py`、`macho_struct.py`、`obj32_struct.py`，缺 NASM 返 77；`CASES` 支持「NASM 侧另一份源」（tatum 写 `[g]`、NASM 写 `[rel g]`）。重定位归约为 `(节名, 字段偏移, 语义类型, 目标)`，不比 `align`、节文件偏移、Mach-O `addr` 与 COFF 节 flags。出处：`docs/design-object-files.md` §8/§9。
 
 ## 6. 诊断
 
@@ -211,6 +232,11 @@
 - 出口侧诊断不共用 `diag.c` 渲染器：`disasm_sink` 与 `dbg_sink` 各自实现。DS 坐标用 `line` 承载字节偏移，空位置写 `-1` 不能写 `0`（偏移 0 合法）。`tatum-dbg` 的 `main()` 顶部就 `diag_init` + `diag_bind`，否则参数错误会被渲染成 `tatum:` 前缀。裸 `fprintf(stderr, ...)` 只允许在 `*_sink` 内。
 - 新增 AS 码先 `grep -n 'DIAG_CODE(AS' src/diag_codes.def` 找**实际最大号**，不要按文档里最后出现的号推断：编号必须连续，重复码会让 `gen_diag_codes.py` 直接报「码重复」。本轮 `AS270` 已被 `{rex2}` 占用，MASM 码实际取到 `AS282`。出处：`docs/diagnostics.md`、ADR-0217 D5。
 - 改诊断文本前查文本级消费者：`diff_lexer_dfa.py` 的 `C_ERR_RE` 与 `tests/golden/run_fail.cmake` 的 `EXPECT_ERRORS` 都认特定格式，放宽等于关掉无码回归探测点。出处：`docs/testing.md` 与 ADR-0056/0057/0058。
+- **`too many errors (limit N), stopping`** 由 `diag.c:report_limit` 发出，归 `CL016`（`--max-errors` 触发，属选项生效）。出处：`docs/diagnostics.md`。
+- **抑制实现坑**：C 侧判级别要查生成表 `src/diag_codes_table.h`（`{码,级别}`，`diag_codes_check` 第 6 条验）；校验函数必须放 `src/diag_suppress.h` 的 `static inline`——`test_config` 只编 `config.c` 不链核心库，放 `diag.c` 会 `LNK2019`。抑制来源三处并集：`TATUM_SUPPRESS` → 配置 `"suppress"` → `--suppress`；只做加法，没有 `--unsuppress`（要绕开配置用 `--no-config`）；指定 error 码报 `CL017` 退 2；生效表在 `--show-config actual` 的 `suppress` 键回显。出处：ADR-0057。
+- **`--show-suppressed`**：末尾 `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`；计数按**命中的码**不按用户写的规格（`--suppress PP` 也要看到具体码），顺序=首次命中，上限 32 个不同码 → `+N more codes`；汇总行走 `emit()` 绕过抑制表（否则 `--suppress CL` 会把自查关掉）；槽位按值嵌进 `Diag`，只做 CLI 开关不进配置/环境变量。出处：ADR-0059。
+- **DS 汇总判据**：`--disasm` 的 `DS001`–`DS005` 全 warning、默认开、按类只报首条；被抑制的类不进汇总——看 `diag_warning_count()` 的增量，不要另起计数器。`tatum-dbg` 的 `DB001`–`DB008` 全 error，所以不可抑制。裸 `fprintf(stderr, …)` 门禁按花括号配平 + 函数名后缀判，只允许在 `*_sink` 体内。出处：ADR-0058、`docs/diagnostics.md`。
+- **覆盖率口径**：除 `diag_*` 直接调用，还按结构特征识别「形参含 `const char *code` 且函数体出现 `diag_*_c` 的静态出口」的调用点；`TatumDiagSink` 带 `code` 参数，sink 实现点含 `tests/unit/nasm_macros/`（通配 `tests/unit/*.c` 会漏）。出处：TC-075、`src/diag.c`。
 
 ## 7. 前端与 tatum-dbg
 
@@ -240,6 +266,11 @@
 - 命名空间导出规则落地时要按既有层次判可用位置：`alias::NAME` 在普通语句里只替换导出 `#const`，`db alias::expr(...)` 报 `EX063 unknown exported constant`；导出 `#expr` 只能用于宏层（`#const v = alias::expr(...)`），导出 `#macro` 可作顶层调用语句。导入文件的 `equ` 归属其文件，导入者不能当跨文件符号引用。出处：TC-385、`docs/syntax-v0.1.md` §4.7/§8.2。
 - 给外部做内存装配嵌入接口时别直接包 `lang_run_image`：它把 `lopt`/`aopt` 硬编码为默认 tatum 方言且不走文本预处理；`LangAsmSpan.line` 是中间行号（listing 用 `src_line_of` 查 `LangSrcMap`），NASM `align=` 的 `bin_section_align` 还会在 `lang_obj_write_bin` 里插节间零填充使 `addr - org` 不等于 `bytes` 下标。宽内存 `ExecCpu` 也别直接套旧 `exec_reg_get/set`（GPR/IP 按 16 位截断）或保留 `& 0xFFFF` 索引掩码。出处：ADR-0281、TC-475、`src/lang_run.c`、`src/lang_asm_output.c`、`src/exec.c`。
 - 跨仓 L2 公共 API 交接单（如 `tatum-playground` WASM C11 嵌入接口）即使标 P1 也不能跳过 ADR 直接写实现；先查历史 `SESSION` 是否记录 owner 曾「暂时不动」暂缓该单，owner 明确解除后再做 triage：起草 `Proposed` ADR + `Draft` 任务卡（设计五要素齐全且任务卡 ≤ 24 KiB）+ 向对方 `.ai/inbox/` 写五段式回执说明阻塞在 owner 批准，来单备份到 `temp/` 后移出本仓 `.ai/inbox/`。出处：AGENTS §4–§5、`SESSION-20261228-06` 第 4 项、`ADR-0281` 轮交接。
+- **数据伪指令越界是错不是截断**：`db` `-128..255`、`dw` `-32768..65535`、`dd` `-2147483648..4294967295`、`dq` 不查（字面量超 64 位报 `AS010`）；越界报 `AS023` 拒收（NASM 是警告后截断），刻意为之（FR-72）。显式截断写 `& 0xFF` 或 `trunc(expr)`；`trunc` 必须占满整个操作数（`trunc(ch)+1` 报 `AS239`），只是 `asm_data()` 剥的外壳、不进表达式解析器。`%define ch 'ab'` 后 `db ch` 写 2 字节。出处：`docs/syntax-v0.1.md` §9.7、ADR-0051、ADR-0061。
+- **`%line` 展开链**：尾随字段由内向外、数量不限；`%rep` 帧写 `"@<n>"`，上限 8、超出写 `"..."`；`LangSrcMark.in_macro` 不能由「链非空」推——顶层 `%rep` 的链只有 `@n`，列号有效。xref 每组先映射再按 `(行, 列)` 重排（无列按列 0）。出处：ADR-0064、ADR-0062。
+- **清单来源状态与 marker 解耦**：`set_output_src()` 每条语句无条件更新、不去重；marker 读来源状态再按「文件+行+整条链」去重——`%rep` 同一行两轮在清单里必须是两行。预处理清单列 `%5d` 行号 + 两空格 + 展开后原样，行尾 `; <链>`，文件切换打 `; file <路径>`（`%include` 后行号从 1 重来），空行不进清单；表头在源文件 == 输入名时省略 `(source ...)`。`-l` 与 `--emit-asm`/`--dump-tokens`/`-M` 互斥（`CL006`），`-l -` 与默认 stdout 冲突（`CL010`）。出处：ADR-0070、ADR-0071。
+- **`-E` / `-M` 归一化顺序**：`-E` 先把前端置 `preproc` 再判与汇编前端冲突（否则默认会汇编的前端自己撞自己）；`-M` 在「`-M` 与 asm 互斥」之前先按未显式点名前端回落 `preproc`；`-M` 与汇编前端互斥 `CL007`；`asm` 模式下只有一个 `Diag`，`--max-errors` 也约束预处理阶段。出处：ADR-0071、ADR-0072。
+- **给 `LangAsmOptions` 加字段先 grep 所有构造点**：逐字段赋值的调用点（`lang_run_stream`）没有 `memset`，新字段会带栈垃圾（症状如 `mov al, bl` 段错误）。出处：TC-061、ADR-0052。
 
 ## 8. 取证与外部参考
 
@@ -760,4 +791,4 @@
 - **`src/lang_cpu_tables.c` is a generated artifact too**: the header comment says generated, and `tools/gen_cpu_tables.py` emits both `.h` and `.c` bodies — hand edits to the `.c` get silently overwritten by the next `python tools/gen_cpu_tables.py` (which hooks/verify run). Put new accessors (`cpu_model_count()`/`cpu_model_at()`, `cpu_feat_name_at()`) in the generator template. Source: `TC-531` build failure (`undefined _cpu_model_count` after regeneration).
 - **`tatum_asm` is linked into the `tatum` executable, so `tatum_asm` code cannot call `tatum`-layer diagnostics**: `lang_asm_encode.c` needs the audit collector, so the collector/aggregation/render live in `src/isa_audit.c` (`tatum_asm`) while the CLI driver that emits `CL03x` diagnostics lives in `src/isa_audit_cmd.c` (`tatum`). Keep the split when adding new CLI drivers that the encoder must call into. Source: `TC-531` linker failure (`undefined _isa_audit_*`).
 - **Local macOS host pre-existing CTest failures (not regressions)**: `nasm_syntax_matrix`, `nasm_macro_matrix`, `win64_coff_struct`, `obj32_struct` fail because `/usr/local/bin/nasm` is 2.15.05 (COFF writer lacks special symbol types); `unit_python` fails under Release because `python` is 3.9.8 (needs 3.10+). Verify against a clean tree (`git stash`) before calling a failure a regression. Source: `TC-531` full verification.
-- **Reaching the macOS host (`silverfox`) from Windows**: the `~/.ssh/config` entry `Host silverfox` pins `HostName 192.168.0.104`, which on the Windows machine is its own Ethernet address (ping 0 ms, port 22 refused); `silverfox.local` resolves via mDNS to the current Mac address (`192.168.0.103` in TC-533, DHCP may change it). The macOS source trees live under `~/src/hexminds/` (`tatum`, `matum`, ...). Use a fresh `/tmp` build dir; pyenv (`~/.pyenv/versions/3.10.22`) is initialized only from the login shell profile `~/.bash_profile`, so a non-login `ssh` command sees the system 3.9.8 `python3` even though 3.10 is configured — either run the command through `bash -lc` (loads `~/.bash_profile`) or pass `-DPython3_EXECUTABLE=$HOME/.pyenv/versions/3.10.22/bin/python3` (Homebrew `/usr/local/opt/python@3.10/bin/python3.10` is the same 3.10.22). CMake caches the 3.9.8 path, so re-running configure in the old build dir keeps the wrong interpreter and leaves `unit_python`/docs/generator tests failing. Source: `TC-533` macOS verification.
+- **Reaching the macOS host (`silverfox`) from Windows**: the `~/.ssh/config` entry `Host silverfox` pins `HostName 192.168.0.104`, which on the Windows machine is its own Ethernet address (ping 0 ms, port 22 refused); `silverfox.local` resolves via mDNS to the current Mac address (`192.168.0.103` in TC-533, DHCP may change it). The macOS source trees live under `~/src/hexminds/` (`tatum`, `matum`, ...). The existing `~/src/hexminds/tatum` checkout can lag behind `master`, so package the current tree to `/tmp/<dir>` and use a fresh `/tmp` build dir; pyenv (`~/.pyenv/versions/3.10.22`) is initialized only from the login shell profile `~/.bash_profile`, so a non-login `ssh` command sees the system 3.9.8 `python3` even though 3.10 is configured — either run the command through `bash -lc` (loads `~/.bash_profile`) or pass `-DPython3_EXECUTABLE=$HOME/.pyenv/versions/3.10.22/bin/python3` (Homebrew `/usr/local/opt/python@3.10/bin/python3.10` is the same 3.10.22). CMake caches the 3.9.8 path, so re-running configure in the old build dir keeps the wrong interpreter and leaves `unit_python`/docs/generator tests failing. Source: `TC-533` macOS verification.

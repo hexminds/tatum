@@ -45,6 +45,9 @@ __pycache__/
 # （其中确有跨会话价值的环境结论，已落到 docs/operations.md §3）
 /.workbuddy/
 
+# 本机私有协作笔记（本机/远程主机配置与环境坑；入口 .local/AGENTS.local.md，不入库，见 .ai/README.md）
+/.local/
+
 # LaTeX 编译产物（latex-templates/ 只提交源文件 *.tex 与 *.sty）
 /latex-templates/*.aux
 /latex-templates/*.log
