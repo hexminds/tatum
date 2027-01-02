@@ -17,6 +17,7 @@
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -382,6 +383,154 @@ def main() -> int:
             ph = run([args.objdump, "-f", "-p", pe_hdr]).stdout.decode("utf-8", "replace")
             assert "pe-x86-64" in ph and "0x150000000" in ph, ph
             assert "subsystem" in ph.lower() and "2" in ph, ph
+
+        # ---- 14. Mach-O 64/32 byte-identical round-trips, binary extract & edits ----
+        asm_m64 = p("m64.asm")
+        with open(asm_m64, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 64\n"
+                "global _start\n"
+                "extern _ext_fn\n"
+                "section .text\n"
+                "_start:\n"
+                "    lea rax, [rel msg]\n"
+                "    call _ext_fn\n"
+                "    ret\n"
+                "section .data\n"
+                "msg: db 'hi', 0\n"
+            )
+        m64 = p("m64.o")
+        m64_rt = p("m64_rt.o")
+        run([args.tatum, "-f", "macho64", asm_m64, "-o", m64])
+        run([args.objcopy, m64, m64_rt])
+        with open(m64, "rb") as f1, open(m64_rt, "rb") as f2:
+            b1, b2 = f1.read(), f2.read()
+        if b1 != b2:
+            n = min(len(b1), len(b2))
+            diff = next((i for i in range(n) if b1[i] != b2[i]), n)
+            raise AssertionError(
+                f"Mach-O 64 round-trip mismatch: len {len(b1)} vs {len(b2)}, first diff at 0x{diff:x}"
+            )
+
+        otool = shutil.which("otool")
+        if otool:
+            run([otool, "-h", m64_rt])
+
+        # Mach-O 32 round-trip
+        asm_m32 = p("m32.asm")
+        with open(asm_m32, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 32\n"
+                "global _start\n"
+                "section .text\n"
+                "_start:\n"
+                "    mov eax, 42\n"
+                "    ret\n"
+                "section .data\n"
+                "val: dd 123\n"
+            )
+        m32 = p("m32.o")
+        m32_rt = p("m32_rt.o")
+        run([args.tatum, "-f", "macho32", asm_m32, "-o", m32])
+        run([args.objcopy, m32, m32_rt])
+        with open(m32, "rb") as f1, open(m32_rt, "rb") as f2:
+            assert f1.read() == f2.read(), "Mach-O 32 round-trip mismatch"
+
+        # Mach-O 64 -> flat binary extraction
+        m64_bin = p("m64.bin")
+        run([args.objcopy, "-O", "binary", "-j", "__text", m64, m64_bin])
+        assert os.path.getsize(m64_bin) > 0, "Mach-O 64 -> binary produced empty output"
+
+        # Mach-O 64 section & strip edits
+        m64_dump = p("m64_text.bin")
+        m64_edited = p("m64_edited.o")
+        m64_payload = p("m64_payload.bin")
+        with open(m64_payload, "wb") as f:
+            f.write(b"ABCD")
+        run(
+            [
+                args.objcopy,
+                f"--dump-section=__text={m64_dump}",
+                f"--add-section=.debug_m={m64_payload}",
+                "--rename-section=__data=__mydata",
+                "--set-section-alignment=__text=16",
+                m64,
+                m64_edited,
+            ]
+        )
+        mh = run([args.objdump, "-h", m64_edited]).stdout.decode("utf-8", "replace")
+        assert ".debug_m" in mh and "__mydata" in mh and "__data" not in mh, mh
+        with open(m64_bin, "rb") as f1, open(m64_dump, "rb") as f2:
+            assert f1.read() == f2.read(), "Mach-O --dump-section mismatch"
+
+        m64_g = p("m64_g.o")
+        run([args.objcopy, "-g", m64_edited, m64_g])
+        mgh = run([args.objdump, "-h", m64_g]).stdout.decode("utf-8", "replace")
+        assert ".debug_m" not in mgh and "__text" in mgh, mgh
+
+        m64_s = p("m64_s.o")
+        run([args.objcopy, "-S", m64_edited, m64_s])
+        msh = run([args.objdump, "-h", "-t", m64_s]).stdout.decode("utf-8", "replace")
+        assert ".debug_m" not in msh and "_ext_fn" not in msh, msh
+
+        r = run([args.objcopy, "-O", "elf64", m64, p("bad_m.o")], check=False)
+        assert r.returncode == 1 and b"OC010" in r.stderr, (r.returncode, r.stderr)
+
+        # ---- 15. OMF 16/32 byte-identical round-trips & binary extract ----
+        asm_omf16 = p("omf16.asm")
+        with open(asm_omf16, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 16\n"
+                "global main\n"
+                "section .text\n"
+                "main:\n"
+                "    mov ax, 1\n"
+                "    ret\n"
+                "section .data\n"
+                "msg: db 'ok', 0\n"
+            )
+        omf16 = p("omf16.obj")
+        omf16_rt = p("omf16_rt.obj")
+        run([args.tatum, "-f", "omf", asm_omf16, "-o", omf16])
+        run([args.objcopy, omf16, omf16_rt])
+        with open(omf16, "rb") as f1, open(omf16_rt, "rb") as f2:
+            assert f1.read() == f2.read(), "OMF16 round-trip mismatch"
+
+        asm_omf32 = p("omf32.asm")
+        with open(asm_omf32, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 32\n"
+                "global main32\n"
+                "section .text\n"
+                "main32:\n"
+                "    mov eax, 1\n"
+                "    ret\n"
+                "section .data\n"
+                "msg32: db 'ok32', 0\n"
+            )
+        omf32 = p("omf32.obj")
+        omf32_rt = p("omf32_rt.obj")
+        run([args.tatum, "-f", "omf", asm_omf32, "-o", omf32])
+        run([args.objcopy, omf32, omf32_rt])
+        with open(omf32, "rb") as f1, open(omf32_rt, "rb") as f2:
+            assert f1.read() == f2.read(), "OMF32 round-trip mismatch"
+
+        omf_bin = p("omf16.bin")
+        run([args.objcopy, "-O", "binary", "-j", ".text", omf16, omf_bin])
+        assert os.path.getsize(omf_bin) > 0, "OMF16 -> binary produced empty output"
+
+        r = run([args.objcopy, "-O", "elf32", omf32, p("bad_omf.o")], check=False)
+        assert r.returncode == 1 and b"OC010" in r.stderr, (r.returncode, r.stderr)
+
+        r = run([args.objcopy, "-R", ".data", omf16, p("bad_omf_mut.obj")], check=False)
+        assert r.returncode == 1 and b"OC010" in r.stderr, (r.returncode, r.stderr)
+
+        # ---- 16. Archive rewriting rejected loudly (OC011, ADR-0314 D6) ----
+        if os.path.isfile(args.ar):
+            lib = p("sample.a")
+            run([args.ar, "r", lib, o64])
+            r = run([args.objcopy, lib, p("out.a")], check=False)
+            assert r.returncode == 1 and b"OC011" in r.stderr, (r.returncode, r.stderr)
 
     print("objcopy_e2e: OK")
     return 0

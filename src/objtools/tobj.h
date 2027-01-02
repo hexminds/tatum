@@ -92,6 +92,8 @@ typedef struct {
     uint32_t sym;    /* symbol table index, TOBJ_SYM_NONE when absent */
     int64_t addend;
     bool has_addend;
+    uint32_t macho_raw_word1; /* packed Mach-O r_info word for lossless emit */
+    bool has_macho_raw;
 } TobjReloc;
 
 #define TOBJ_SYM_NONE 0xffffffffu
@@ -115,6 +117,12 @@ typedef struct {
     uint32_t coff_vsize;       /* COFF/PE raw VirtualSize */
     uint32_t coff_linenum_off; /* COFF/PE PointerToLinenumbers */
     uint16_t coff_n_linenum;   /* COFF/PE NumberOfLinenumbers */
+    char macho_segname[17];    /* Mach-O owning segment name */
+    uint32_t macho_align_pow;  /* Mach-O align exponent (section alignment = 2^p) */
+    uint32_t macho_reloff;     /* Mach-O original file offset of relocs */
+    uint32_t macho_reserved1;  /* Mach-O section reserved1 */
+    uint32_t macho_reserved2;  /* Mach-O section reserved2 */
+    uint32_t macho_reserved3;  /* Mach-O section reserved3 (64-bit only) */
 } TobjSection;
 
 typedef struct {
@@ -192,8 +200,15 @@ typedef struct {
     size_t n_segs;
     TobjLoadCmd *cmds;
     size_t n_cmds;
+    uint32_t macho_cpusubtype;
     uint32_t macho_filetype;
     uint32_t macho_flags;
+    uint8_t *macho_symtab_raw; /* raw nlist / nlist_64 table bytes */
+    uint32_t macho_symtab_n;   /* number of nlist entries */
+    uint8_t *macho_strtab_raw; /* raw LC_SYMTAB string table bytes */
+    uint32_t macho_strtab_len;
+    bool macho_modified; /* true when structural edits require repacking */
+    bool omf_modified;   /* true when edits were requested on an OMF input */
 
     /* COFF / PE */
     uint32_t coff_timestamp;

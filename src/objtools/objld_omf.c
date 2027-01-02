@@ -676,6 +676,8 @@ static bool omf_parse_fixupp(OmfMod *m, Tobj *o, const uint8_t *p, size_t n, boo
 bool objld_load_omf(const uint8_t *data, size_t len, Tobj *o, TobjError *err) {
     o->fmt = TOBJ_FMT_OMF;
     o->bits = 0;
+    o->raw = data;
+    o->raw_len = len;
     OmfMod m;
     memset(&m, 0, sizeof m);
 

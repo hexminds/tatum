@@ -41,6 +41,8 @@ void tobj_free(Tobj *o) {
     }
     free(o->segs);
     free(o->cmds);
+    free(o->macho_symtab_raw);
+    free(o->macho_strtab_raw);
     free(o->coff_symtab_raw);
     free(o->coff_strtab_raw);
     free(o->pe_dos_stub);

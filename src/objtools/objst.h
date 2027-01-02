@@ -29,6 +29,14 @@ bool objst_emit_elf(const Tobj *o, SBuf *out, TobjError *err);
  * DOS stub, and PE optional header bytes for byte-identical round-trips. */
 bool objst_emit_coff(const Tobj *o, SBuf *out, TobjError *err);
 
+/* Emit a Mach-O 32 or 64 object from `o` (honoring `o->bits`, `o->big_endian`,
+ * load commands, section metadata, raw relocation words, and LC_SYMTAB). */
+bool objst_emit_macho(const Tobj *o, SBuf *out, TobjError *err);
+
+/* Emit an OMF 16-bit or 32-bit object module from `o`. Preserves raw OMF
+ * records verbatim when unmodified; rejects unsupported record mutations. */
+bool objst_emit_omf(const Tobj *o, SBuf *out, TobjError *err);
+
 /* Emit a flat binary image from `o`: collects allocatable non-NOBITS sections
  * ordered by virtual address (falling back to file order when all VMAs are 0)
  * and zero-pads gaps between them. */

@@ -163,9 +163,9 @@ static void print_info(void) {
            "  elf64    (read/write ELF64)\n"
            "  win32    (read/write PE/COFF i386)\n"
            "  win64    (read/write PE/COFF x86-64)\n"
-           "  macho32  (planned M4)\n"
-           "  macho64  (planned M4)\n"
-           "  omf      (planned M4)\n"
+           "  macho32  (read/write Mach-O 32)\n"
+           "  macho64  (read/write Mach-O 64)\n"
+           "  omf      (read/write OMF 16/32)\n"
            "  srec     (planned M5)\n"
            "  ihex     (planned M5)\n");
 }
@@ -920,6 +920,67 @@ static bool elf_compact_sections(Tobj *o, const bool *keep, bool strip_unneeded,
     return true;
 }
 
+static void macho_compact_sections(Tobj *o, const bool *keep, bool strip_all) {
+    size_t old_n = o->n_secs;
+    uint32_t *sec_map = (uint32_t *)tatum_xmalloc((old_n ? old_n : 1) * sizeof *sec_map);
+    size_t new_n = 0;
+    for (size_t i = 0; i < old_n; i++) {
+        if (keep[i]) {
+            sec_map[i] = (uint32_t)new_n++;
+        } else {
+            sec_map[i] = 0xffffffffu;
+        }
+    }
+
+    bool is64 = (o->bits == 64);
+    size_t nl_size = is64 ? 16u : 12u;
+    if (strip_all) {
+        free(o->macho_symtab_raw);
+        o->macho_symtab_raw = NULL;
+        o->macho_symtab_n = 0;
+        free(o->macho_strtab_raw);
+        o->macho_strtab_raw = NULL;
+        o->macho_strtab_len = 0;
+        for (size_t i = 0; i < old_n; i++) {
+            free(o->secs[i].relocs);
+            o->secs[i].relocs = NULL;
+            o->secs[i].n_relocs = 0;
+        }
+    } else if (o->macho_symtab_raw && o->macho_symtab_n > 0) {
+        for (uint32_t i = 0; i < o->macho_symtab_n; i++) {
+            uint8_t *nl = o->macho_symtab_raw + (size_t)i * nl_size;
+            uint8_t ntype = nl[4];
+            if ((ntype & 0x0eu) == 0x0eu && nl[5] >= 1) {
+                uint32_t old_idx = (uint32_t)nl[5] - 1u;
+                if (old_idx < old_n && sec_map[old_idx] != 0xffffffffu) {
+                    nl[5] = (uint8_t)(sec_map[old_idx] + 1u);
+                } else if (old_idx < old_n) {
+                    /* Removed section: mark symbol N_UNDF. */
+                    nl[4] = (uint8_t)(ntype & ~0x0eu);
+                    nl[5] = 0;
+                }
+            }
+        }
+    }
+
+    size_t dst = 0;
+    for (size_t i = 0; i < old_n; i++) {
+        if (keep[i]) {
+            if (dst != i) {
+                o->secs[dst] = o->secs[i];
+            }
+            dst++;
+        } else {
+            free(o->secs[i].name);
+            free(o->secs[i].data);
+            free(o->secs[i].relocs);
+        }
+    }
+    o->n_secs = new_n;
+    o->macho_modified = true;
+    free(sec_map);
+}
+
 static void coff_compact_sections(Tobj *o, const bool *keep, bool strip_all) {
     size_t old_n = o->n_secs;
     uint32_t *sec_map = (uint32_t *)tatum_xmalloc((old_n ? old_n : 1) * sizeof *sec_map);
@@ -1348,12 +1409,16 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* Validate target format compatibility (M2: ELF/bin, M3: PE/COFF). */
+    /* Validate target format compatibility (M2: ELF/bin, M3: PE/COFF, M4: Mach-O/OMF). */
     if (out_fmt == FMT_AUTO) {
         if (o.fmt == TOBJ_FMT_ELF) {
             out_fmt = o.bits == 64 ? FMT_ELF64 : FMT_ELF32;
         } else if (o.fmt == TOBJ_FMT_COFF) {
             out_fmt = o.bits == 64 ? FMT_WIN64 : FMT_WIN32;
+        } else if (o.fmt == TOBJ_FMT_MACHO) {
+            out_fmt = o.bits == 64 ? FMT_MACHO64 : FMT_MACHO32;
+        } else if (o.fmt == TOBJ_FMT_OMF) {
+            out_fmt = FMT_OMF;
         } else if (o.fmt == TOBJ_FMT_BIN) {
             out_fmt = FMT_BINARY;
         } else {
@@ -1365,8 +1430,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (out_fmt == FMT_MACHO32 || out_fmt == FMT_MACHO64 || out_fmt == FMT_OMF ||
-        out_fmt == FMT_SREC || out_fmt == FMT_IHEX) {
+    if (out_fmt == FMT_SREC || out_fmt == FMT_IHEX) {
         diag_error_c("OC010", in_path, 0, "output target '%s' is not yet implemented",
                      fmt_name(out_fmt));
         tobj_free(&o);
@@ -1401,6 +1465,29 @@ int main(int argc, char **argv) {
         diag_error_c("OC010", in_path, 0,
                      "cannot convert %d-bit COFF/PE to '%s' (same-width COFF/PE only)", o.bits,
                      fmt_name(out_fmt));
+        tobj_free(&o);
+        free(raw);
+        goto cleanup_lists;
+    }
+    if ((out_fmt == FMT_MACHO32 || out_fmt == FMT_MACHO64) && o.fmt != TOBJ_FMT_MACHO) {
+        diag_error_c("OC010", in_path, 0, "cross-format conversion from '%s' to '%s' is rejected",
+                     tobj_format_name(&o), fmt_name(out_fmt));
+        tobj_free(&o);
+        free(raw);
+        goto cleanup_lists;
+    }
+    if (o.fmt == TOBJ_FMT_MACHO &&
+        ((out_fmt == FMT_MACHO32 && o.bits != 32) || (out_fmt == FMT_MACHO64 && o.bits != 64))) {
+        diag_error_c("OC010", in_path, 0,
+                     "cannot convert %d-bit Mach-O to '%s' (same-width Mach-O only)", o.bits,
+                     fmt_name(out_fmt));
+        tobj_free(&o);
+        free(raw);
+        goto cleanup_lists;
+    }
+    if (out_fmt == FMT_OMF && o.fmt != TOBJ_FMT_OMF) {
+        diag_error_c("OC010", in_path, 0, "cross-format conversion from '%s' to '%s' is rejected",
+                     tobj_format_name(&o), fmt_name(out_fmt));
         tobj_free(&o);
         free(raw);
         goto cleanup_lists;
@@ -1482,6 +1569,14 @@ int main(int argc, char **argv) {
                 o.secs[idx].raw_flags &= ~IMAGE_SCN_CNT_UNINITIALIZED_DATA;
                 o.secs[idx].raw_flags |= IMAGE_SCN_CNT_INITIALIZED_DATA;
             }
+        } else if (o.fmt == TOBJ_FMT_MACHO) {
+            o.macho_modified = true;
+            if ((o.secs[idx].raw_flags & 0xffu) == 0x1u ||
+                (o.secs[idx].raw_flags & 0xffu) == 0xcu) {
+                o.secs[idx].raw_flags &= ~0xffu;
+            }
+        } else if (o.fmt == TOBJ_FMT_OMF) {
+            o.omf_modified = true;
         }
         free(sec_name);
         free(src_path);
@@ -1522,6 +1617,18 @@ int main(int argc, char **argv) {
             ns->type = ns->raw_flags;
             ns->flags = TOBJ_SEC_RODATA;
             ns->coff_vsize = o.is_pe_image ? (uint32_t)buf_len : 0u;
+        } else if (o.fmt == TOBJ_FMT_MACHO) {
+            memcpy(ns->macho_segname, "__DATA", 7);
+            ns->macho_align_pow = 0;
+            ns->raw_flags = 0;
+            ns->type = 0;
+            ns->flags = TOBJ_SEC_DATA;
+            o.macho_modified = true;
+        } else if (o.fmt == TOBJ_FMT_OMF) {
+            ns->type = 0;
+            ns->raw_flags = 0;
+            ns->flags = TOBJ_SEC_DATA;
+            o.omf_modified = true;
         } else {
             ns->type = SHT_PROGBITS;
             ns->raw_flags = 0;
@@ -1556,6 +1663,11 @@ int main(int argc, char **argv) {
         if (idx >= 0) {
             free(o.secs[idx].name);
             o.secs[idx].name = str_dup(new_name);
+            if (o.fmt == TOBJ_FMT_MACHO) {
+                o.macho_modified = true;
+            } else if (o.fmt == TOBJ_FMT_OMF) {
+                o.omf_modified = true;
+            }
             if (flags_str && flags_str[0]) {
                 if (o.fmt == TOBJ_FMT_COFF) {
                     uint32_t rf = 0, nf = 0;
@@ -1668,6 +1780,17 @@ int main(int argc, char **argv) {
                 o.secs[idx].raw_flags =
                     (o.secs[idx].raw_flags & ~IMAGE_SCN_ALIGN_MASK) | coff_align_flags(align);
                 o.secs[idx].type = o.secs[idx].raw_flags;
+            } else if (o.fmt == TOBJ_FMT_MACHO) {
+                uint32_t p2 = 0;
+                uint64_t a = (uint64_t)align;
+                while (a > 1) {
+                    a >>= 1;
+                    p2++;
+                }
+                o.secs[idx].macho_align_pow = p2;
+                o.macho_modified = true;
+            } else if (o.fmt == TOBJ_FMT_OMF) {
+                o.omf_modified = true;
             }
         }
         free(sec_name);
@@ -1758,6 +1881,25 @@ int main(int argc, char **argv) {
         }
         coff_compact_sections(&o, keep, strip_all);
         free(keep);
+    } else if (o.fmt == TOBJ_FMT_MACHO && need_filter) {
+        bool *keep = (bool *)tatum_xmalloc((o.n_secs ? o.n_secs : 1) * sizeof *keep);
+        for (size_t i = 0; i < o.n_secs; i++) {
+            keep[i] = true;
+            const TobjSection *s = &o.secs[i];
+            if (only_secs.n > 0 && !strlist_has(&only_secs, s->name)) {
+                keep[i] = false;
+            }
+            if (rem_secs.n > 0 && strlist_has(&rem_secs, s->name)) {
+                keep[i] = false;
+            }
+            if ((strip_debug || strip_all || strip_unneeded) && is_debug_section_name(s->name)) {
+                keep[i] = false;
+            }
+        }
+        macho_compact_sections(&o, keep, strip_all);
+        free(keep);
+    } else if (o.fmt == TOBJ_FMT_OMF && need_filter) {
+        o.omf_modified = true;
     } else if (o.fmt == TOBJ_FMT_BIN && (only_secs.n > 0 || rem_secs.n > 0)) {
         for (size_t i = 0; i < o.n_secs; i++) {
             if (only_secs.n > 0 && !strlist_has(&only_secs, o.secs[i].name)) {
@@ -1841,6 +1983,10 @@ int main(int argc, char **argv) {
         emitted = objst_emit_elf(&o, &out, &err);
     } else if (out_fmt == FMT_WIN32 || out_fmt == FMT_WIN64) {
         emitted = objst_emit_coff(&o, &out, &err);
+    } else if (out_fmt == FMT_MACHO32 || out_fmt == FMT_MACHO64) {
+        emitted = objst_emit_macho(&o, &out, &err);
+    } else if (out_fmt == FMT_OMF) {
+        emitted = objst_emit_omf(&o, &out, &err);
     } else if (out_fmt == FMT_BINARY) {
         emitted = objst_emit_bin(&o, &out, &err);
     }

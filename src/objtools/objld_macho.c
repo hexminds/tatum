@@ -149,6 +149,7 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
         return false;
     }
     uint32_t cputype = rd32(&r, 4);
+    uint32_t cpusubtype = rd32(&r, 8);
     uint32_t filetype = rd32(&r, 12);
     uint32_t ncmds = rd32(&r, 16);
     uint32_t sizeofcmds = rd32(&r, 20);
@@ -156,7 +157,9 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
 
     o->fmt = TOBJ_FMT_MACHO;
     o->bits = is64 ? 64 : 32;
+    o->big_endian = r.swap;
     o->raw_machine = cputype;
+    o->macho_cpusubtype = cpusubtype;
     o->macho_filetype = filetype;
     o->macho_flags = flags;
     o->raw = data;
@@ -241,6 +244,7 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
                 s->name = fixed_name(data + so, 16);
                 uint64_t addr, size;
                 uint32_t foffset, align, reloff, nreloc, sflags;
+                uint32_t res1, res2, res3 = 0;
                 if (seg64) {
                     addr = rd64(&r, so + 32);
                     size = rd64(&r, so + 40);
@@ -249,6 +253,9 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
                     reloff = rd32(&r, so + 56);
                     nreloc = rd32(&r, so + 60);
                     sflags = rd32(&r, so + 64);
+                    res1 = rd32(&r, so + 68);
+                    res2 = rd32(&r, so + 72);
+                    res3 = rd32(&r, so + 76);
                 } else {
                     addr = rd32(&r, so + 32);
                     size = rd32(&r, so + 36);
@@ -257,6 +264,8 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
                     reloff = rd32(&r, so + 48);
                     nreloc = rd32(&r, so + 52);
                     sflags = rd32(&r, so + 56);
+                    res1 = rd32(&r, so + 60);
+                    res2 = rd32(&r, so + 64);
                 }
                 char segname[17];
                 memcpy(segname, data + so + 16, 16);
@@ -265,6 +274,12 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
                     free(s->name);
                     s->name = str_dup(segname);
                 }
+                memcpy(s->macho_segname, segname, 17);
+                s->macho_align_pow = align;
+                s->macho_reloff = reloff;
+                s->macho_reserved1 = res1;
+                s->macho_reserved2 = res2;
+                s->macho_reserved3 = res3;
                 s->type = sflags;
                 s->raw_flags = sflags;
                 s->addr = addr;
@@ -281,11 +296,13 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
                 }
                 if (nreloc && reloff && have(len, reloff, (uint64_t)nreloc * 8)) {
                     for (uint32_t q = 0; q < nreloc; q++) {
-                        const uint8_t *re = data + reloff + (uint64_t)q * 8;
-                        uint32_t word0 = objfmt_rd32(re);
-                        uint32_t word1 = objfmt_rd32(re + 4);
+                        uint64_t ro = (uint64_t)reloff + (uint64_t)q * 8;
+                        uint32_t word0 = rd32(&r, ro);
+                        uint32_t word1 = rd32(&r, ro + 4);
                         TobjReloc *rel = objld_add_reloc(s);
                         rel->offset = word0;
+                        rel->macho_raw_word1 = word1;
+                        rel->has_macho_raw = true;
                         /* Packed relocation word: symbolnum:24, pcrel:1,
                          * length:2, extern:1, type:4. */
                         uint32_t symnum = word1 & 0x00ffffffu;
@@ -325,6 +342,15 @@ bool objld_load_macho(const uint8_t *data, size_t len, Tobj *o, TobjError *err) 
         if (!have(len, symoff, (uint64_t)nsyms * nl_size) || !have(len, stroff, strsize)) {
             objld_fail(err, "009", "Mach-O symbol table lies outside the file");
             return false;
+        }
+        size_t symtab_bytes = (size_t)nsyms * nl_size;
+        o->macho_symtab_raw = (uint8_t *)tatum_xmalloc(symtab_bytes ? symtab_bytes : 1);
+        memcpy(o->macho_symtab_raw, data + symoff, symtab_bytes);
+        o->macho_symtab_n = nsyms;
+        if (strsize) {
+            o->macho_strtab_raw = (uint8_t *)tatum_xmalloc(strsize);
+            memcpy(o->macho_strtab_raw, data + stroff, strsize);
+            o->macho_strtab_len = strsize;
         }
         const uint8_t *strtab = data + stroff;
         for (uint32_t i = 0; i < nsyms; i++) {
