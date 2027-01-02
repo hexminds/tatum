@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 551 (Done 551)
-- **Sessions**: 548 (latest: [SESSION-20270102-27](sessions/SESSION-20270102-27.md))
-- **ADRs**: 322
+- **Task cards**: 552 (Done 552)
+- **Sessions**: 549 (latest: [SESSION-20270102-28](sessions/SESSION-20270102-28.md))
+- **ADRs**: 323
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-553](../tracking/task-cards/TC-553-headless-c11-embedding-api-phase23-jcc16-movnti-ud.md) | Done | L2 | 2027-01-02 | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 |
 | [TC-552](../tracking/task-cards/TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md) | Done | L2 | 2027-01-02 | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS |
 | [TC-551](../tracking/task-cards/TC-551-headless-c11-embedding-api-phase21-bcd-adjust.md) | Done | L2 | 2027-01-02 | Embedding API Phase 21: 8086 BCD/decimal adjust |
 | [TC-550](../tracking/task-cards/TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md) | Done | L2 | 2027-01-02 | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS |
 | [TC-549](../tracking/task-cards/TC-549-headless-c11-embedding-api-phase19-far-control-flow.md) | Done | L2 | 2027-01-02 | Embedding API Phase 19: real-mode far CALL/JMP/RET |
-| [TC-548](../tracking/task-cards/TC-548-headless-c11-embedding-api-phase18-addr-size-override.md) | Done | L2 | 2027-01-02 | Embedding API Phase 18: 0x67 address-size override prefix |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-28](sessions/SESSION-20270102-28.md) | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 (ADR-0323) |
 | 2027-01-02 | [SESSION-20270102-27](sessions/SESSION-20270102-27.md) | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS (ADR-0322) |
 | 2027-01-02 | [SESSION-20270102-26](sessions/SESSION-20270102-26.md) | Embedding API Phase 21: 8086 BCD/decimal adjust (ADR-0321) |
 | 2027-01-02 | [SESSION-20270102-25](sessions/SESSION-20270102-25.md) | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS (ADR-0320) |
 | 2027-01-02 | [SESSION-20270102-24](sessions/SESSION-20270102-24.md) | Embedding API Phase 19: real-mode far CALL/JMP/RET (ADR-0319) |
-| 2027-01-02 | [SESSION-20270102-23](sessions/SESSION-20270102-23.md) | Embedding API Phase 18: 0x67 address-size override prefix (ADR-0318) |

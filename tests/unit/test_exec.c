@@ -11806,6 +11806,170 @@ static void phase22_lss(void) {
     CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
 }
 
+static void phase23_jcc_rel16(void) {
+    /* ADR-0323 D1: near Jcc rel16 (0F 80..8F) in 16-bit mode and 66-prefixed 32-bit mode. */
+    static const uint8_t jz_fwd[] = {0x0F, 0x84, 0x10, 0x00};       /* jz +0x10 */
+    static const uint8_t jz_back[] = {0x0F, 0x84, 0xF0, 0xFF};      /* jz -0x10 */
+    static const uint8_t o16_jz_32[] = {0x66, 0x0F, 0x84, 0x04, 0x00};
+    static const uint8_t jz_64_r32[] = {0x66, 0x0F, 0x84, 0x04, 0x00, 0x00, 0x00};
+    const CpuDef *c8086 = cpu_lookup("8086");
+    const CpuDef *c386 = cpu_lookup("386dx");
+    CHECK(c8086 != NULL && c386 != NULL);
+
+    /* 16-bit taken forward */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, jz_fwd, sizeof jz_fwd);
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x114);
+
+    /* 16-bit not taken */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, jz_fwd, sizeof jz_fwd);
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 0);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x104);
+
+    /* 16-bit taken backward */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, jz_back, sizeof jz_back);
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0F4);
+
+    /* 16-bit i8086 -> EXEC_ERR_UD; i386 -> OK */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, jz_fwd, sizeof jz_fwd);
+    g_cpu.profile = c8086;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    CHECK(g_cpu.ip == 0x100);
+    g_cpu.profile = c386;
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x114);
+
+    /* 32-bit with 0x66 prefix: fetches rel16 and masks target IP to 0xFFFF */
+    {
+        uint8_t mem32[0x20000];
+        memset(mem32, 0, sizeof mem32);
+        setup_flat_mem(32, 0x10100, mem32, sizeof mem32, o16_jz_32, sizeof o16_jz_32);
+        exec_flag_set(&g_cpu, EXEC_F_ZF, 1);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.ip == 0x0109);
+    }
+
+    /* 64-bit ignores 0x66 and fetches rel32 */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, jz_64_r32, sizeof jz_64_r32);
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 1);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x10B);
+}
+
+static void phase23_movnti(void) {
+    /* ADR-0323 D2: MOVNTI m32/m64, r32/r64 (0F C3), sse2-gated, memory-only. */
+    static const uint8_t movnti32[] = {0x0F, 0xC3, 0x03};             /* movnti [ebx], eax */
+    static const uint8_t movnti64[] = {0x48, 0x0F, 0xC3, 0x07};       /* movnti [rdi], rax */
+    static const uint8_t movnti16[] = {0x0F, 0xC3, 0x07};             /* movnti [bx], eax */
+    static const uint8_t movnti_reg[] = {0x0F, 0xC3, 0xC3};           /* mod=3 invalid */
+    static const uint8_t movnti_66[] = {0x66, 0x0F, 0xC3, 0x03};      /* mandatory prefix conflict */
+    static const uint8_t movnti_lock[] = {0xF0, 0x0F, 0xC3, 0x03};
+    static const uint8_t movnti_rep[] = {0xF3, 0x0F, 0xC3, 0x03};
+    const CpuDef *c486 = cpu_lookup("486dx");
+    const CpuDef *csse2 = cpu_lookup("pentium4");
+    CHECK(c486 != NULL && csse2 != NULL);
+    uint8_t seg_mem[0x20000];
+
+    /* 32-bit store */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, movnti32, sizeof movnti32);
+    g_cpu.gpr[EXEC_BX] = 0x0200;
+    g_cpu.gpr[EXEC_AX] = 0xDEADBEEFu;
+    g_cpu.flags = 0x0045;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x103);
+    CHECK(g_cpu.flags == 0x0045);
+    CHECK(g_mem[0x0200] == 0xEF && g_mem[0x0201] == 0xBE && g_mem[0x0202] == 0xAD &&
+          g_mem[0x0203] == 0xDE);
+
+    /* 64-bit store */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, movnti64, sizeof movnti64);
+    g_cpu.gpr[EXEC_DI] = 0x0200;
+    g_cpu.gpr[EXEC_AX] = 0x0102030405060708ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_mem[0x0200] == 0x08 && g_mem[0x0207] == 0x01);
+
+    /* Segmented 16-bit store (m32, r32) */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, movnti16, sizeof movnti16);
+    g_cpu.segmented = true;
+    g_cpu.seg[1] = 0x0100; /* DS = 0x0100 -> linear 0x1000 */
+    g_cpu.gpr[EXEC_BX] = 0x0020;
+    g_cpu.gpr[EXEC_AX] = 0x11223344u;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(seg_mem[0x1020] == 0x44 && seg_mem[0x1023] == 0x11);
+
+    /* Profile gate: i486 -> #UD, pentium4 (sse2) -> OK */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, movnti32, sizeof movnti32);
+    g_cpu.profile = c486;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    g_cpu.profile = csse2;
+    g_cpu.gpr[EXEC_BX] = 0x0200;
+    g_cpu.gpr[EXEC_AX] = 0xCAFEBABEu;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+
+    /* Rejections */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, movnti_reg, sizeof movnti_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, movnti_66, sizeof movnti_66);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, movnti_lock, sizeof movnti_lock);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, movnti_rep, sizeof movnti_rep);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase23_ud0_ud1(void) {
+    /* ADR-0323 D3: UD1 (0F B9) and UD0 (0F FF) via raise_ud. */
+    static const uint8_t ud1[] = {0x0F, 0xB9};
+    static const uint8_t ud0[] = {0x0F, 0xFF};
+    static const uint8_t lock_ud1[] = {0xF0, 0x0F, 0xB9};
+    static const uint8_t rep_ud0[] = {0xF3, 0x0F, 0xFF};
+    uint8_t seg_mem[0x20000];
+
+    /* Flat 32-bit UD1/UD0 -> EXEC_ERR_UD, IP unchanged */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, ud1, sizeof ud1);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    CHECK(g_cpu.ip == 0x100);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, ud0, sizeof ud0);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    CHECK(g_cpu.ip == 0x100);
+
+    /* Segmented 16-bit UD1 -> IVT vector 6 frame pushing snap_ip */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, ud1, sizeof ud1);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_SP] = 0x0500;
+    seg_mem[6 * 4] = 0x00;
+    seg_mem[6 * 4 + 1] = 0x04; /* IP = 0x0400 */
+    seg_mem[6 * 4 + 2] = 0x00;
+    seg_mem[6 * 4 + 3] = 0x00; /* CS = 0x0000 */
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0400);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x04FA);
+    CHECK(seg_mem[0x04FA] == 0x00 && seg_mem[0x04FB] == 0x01); /* pushed snap_ip 0x0100 */
+
+    /* Segmented 16-bit UD0 -> IVT vector 6 frame pushing snap_ip */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, ud0, sizeof ud0);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_SP] = 0x0500;
+    seg_mem[6 * 4] = 0x34;
+    seg_mem[6 * 4 + 1] = 0x12; /* IP = 0x1234 */
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x1234);
+
+    /* Rejections */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, lock_ud1, sizeof lock_ud1);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, rep_ud0, sizeof rep_ud0);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -11912,6 +12076,9 @@ static void run_tests(void) {
     phase22_bound();
     phase22_int1();
     phase22_lss();
+    phase23_jcc_rel16();
+    phase23_movnti();
+    phase23_ud0_ud1();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

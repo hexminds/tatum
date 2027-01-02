@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -654,3 +654,36 @@ lss sp, ax              ; register operand -> EXEC_ERR_UNSUPPORTED
 ```
 
 - **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase22_group1_82`, `phase22_bound`, `phase22_int1`, `phase22_lss`, 6928 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase22_public_contract`, 1618 checks); no new diagnostic codes, `ExecResult` values, or CLI options.
+
+### 7.21 Headless C11 embedding API Phase 23 (near `Jcc rel16`, `MOVNTI`, and `UD0`/`UD1`) — `ADR-0323`
+
+- **Background and problem**: After `ADR-0322` (Phase 22), three small two-byte `0F` integer/control-flow gaps remained in `src/exec.c`: `0F 80..8F` was unconditionally rejected in 16-bit mode and fetched `rel32` under `66` in 32-bit mode; `0F C3` (`MOVNTI`) was missing; and `0F B9`/`0F FF` (`UD1`/`UD0`) were rejected as unsupported instead of raising `#UD`.
+- **Alternatives compared**: requiring ModRM byte fetch on `UD0`/`UD1` — rejected because bare `0F B9`/`0F FF` are valid encodings in `tools/insns.dat` and Intel SDM Vol. 2 raises `#UD` without memory access; allowing `66` to select `rel16` on near `Jcc` in 64-bit mode — rejected per SDM; skipping `CPU_FEAT_SSE2` gating on `MOVNTI` — rejected to match SDM and `tools/insns.dat`.
+- **Conclusion and rationale**: move `0F 80..8F` above the `md.bits == 16` rejection (`i386`-gated in 16-bit mode, fetching signed `rel16` masked to `0xFFFF` when `md.bits != 64 && md.width == 2`), add `0F C3` (`MOVNTI`, `sse2`-gated, memory-only, rejecting `0x66`/`LOCK`/`REP`), and route `0F B9`/`0F FF` (`UD1`/`UD0`, `i80186`-gated) through `raise_ud(c, snap_ip, &nip)`. To be implemented by `TC-553` (2027-01-02).
+- **Positive example (16/64-bit modes)**:
+
+```nasm
+bits 16
+jz near .target         ; 0F 84 xx xx: Jcc rel16 (i386-gated)
+movnti [bx], eax        ; 0F C3 07: store EAX to [DS:BX] (SSE2)
+ud1                     ; 0F B9: raises #UD
+ud0                     ; 0F FF: raises #UD
+
+bits 64
+movnti [rdi], rax       ; 48 0F C3 07: store RAX to [RDI] (SSE2)
+```
+
+- **Negative example (`i8086` / register operand / `0x66` conflict / `LOCK`)**:
+
+```nasm
+bits 16
+cpu 8086
+jz near .target         ; 0F 84 xx xx -> EXEC_ERR_UD (no i386)
+
+bits 32
+movnti eax, ebx         ; 0F C3 C3 (mod == 3) -> EXEC_ERR_UNSUPPORTED
+db 0x66, 0x0F, 0xC3, 0x03 ; mandatory-prefix conflict -> EXEC_ERR_UNSUPPORTED
+lock movnti [ebx], eax  ; F0 0F C3 03 -> EXEC_ERR_UNSUPPORTED
+```
+
+- **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase23_jcc_rel16`, `phase23_movnti`, `phase23_ud0_ud1`, 6990 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase23_public_contract`, 1634 checks); no new diagnostic codes, `ExecResult` values, or CLI options.

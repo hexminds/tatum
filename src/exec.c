@@ -3621,6 +3621,46 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             }
             goto done;
         }
+        if (cc == 0xB9 || cc == 0xFF) { /* UD1 / UD0 (ADR-0323 D3); requires i80186 */
+            uint64_t nip = 0;
+            GATE_FEAT(CPU_FEAT_I80186);
+            r = raise_ud(c, snap_ip, &nip);
+            if (r == EXEC_ERR_FAULT) {
+                ip = nip;
+            }
+            goto done;
+        }
+        if (cc == 0xC3) { /* MOVNTI m32/m64, r32/r64 (ADR-0323 D2); requires sse2 */
+            ModRM rm;
+            int seg16 = (c->segmented && md.bits == 16);
+            int w;
+            uint64_t v;
+            if (md.op66) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_SSE2);
+            DECODE_RM();
+            if (rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            w = (md.bits == 64 && md.rex_w) ? 8 : 4;
+            if (seg16 && rm.addr_w == 4 && rm.addr > 0x10000u - (uint32_t)w) {
+                r = EXEC_ERR_MEM_RANGE;
+                goto done;
+            }
+            v = reg_get(cpu, rm.reg, w);
+            if (seg16) {
+                mem_put_seg(c, rm.seg, (uint16_t)rm.addr, w, v);
+            } else {
+                mem_put(c, rm.addr, w, v);
+            }
+            if (c->step_err != EXEC_OK) {
+                goto done;
+            }
+            break;
+        }
         if (cc == 0x31) { /* RDTSC (SDM Vol.2 RDTSC); requires i586 (ADR-0291 D2) */
             uint64_t tsc = cpu->cycle_count;
             GATE_FEAT(CPU_FEAT_I586);
@@ -4049,23 +4089,25 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             }
             break;
         }
-        if (md.bits == 16) {
-            r = EXEC_ERR_UNSUPPORTED;
-            goto done;
-        }
-        if (cc < 0x80 || cc > 0x8F) {
-            r = EXEC_ERR_UNSUPPORTED;
-            goto done;
-        }
-        {
+        if (cc >= 0x80 && cc <= 0x8F) { /* Jcc rel16 / rel32 (ADR-0323 D1) */
             uint64_t d;
-            NEED(4);
-            d = fetch_le(c, &ip, 4, md.bits);
-            if (jcc_taken(cpu, cc & 0x0F)) {
-                ip = (uint64_t)((int64_t)ip + (int64_t)sign_extend(d, 4));
+            int dw;
+            if (md.bits == 16) {
+                GATE_FEAT(CPU_FEAT_I386);
             }
+            dw = (md.bits != 64 && md.width == 2) ? 2 : 4;
+            NEED(dw);
+            d = fetch_le(c, &ip, dw, md.bits);
+            if (jcc_taken(cpu, cc & 0x0F)) {
+                ip = (uint64_t)((int64_t)ip + (int64_t)sign_extend(d, dw));
+                if (dw == 2) {
+                    ip &= 0xFFFFu;
+                }
+            }
+            break;
         }
-        break;
+        r = EXEC_ERR_UNSUPPORTED;
+        goto done;
     }
     case 0x70:
     case 0x71:

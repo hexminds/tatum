@@ -3713,6 +3713,51 @@ static void cpu_phase22_public_contract(void) {
     tatum_embed_cpu_free(cpu);
 }
 
+static void cpu_phase23_public_contract(void) {
+    /* ADR-0323: near Jcc rel16, MOVNTI, and UD1/UD0 end-to-end. */
+    static const uint8_t code16[] = {
+        0x0F, 0x84, 0x02, 0x00, /* jz +2 -> 0x106 */
+        0x90, 0x90,             /* skipped */
+        0x0F, 0xC3, 0x07,       /* movnti [bx], eax */
+        0x0F, 0xB9,             /* ud1 -> IVT[6] */
+    };
+    TatumEmbedCpuConfig cfg;
+    TatumEmbedCpu *cpu;
+    uint8_t ivt6[4] = {0x50, 0x02, 0x00, 0x00}; /* 0000:0250 */
+    uint8_t got[4] = {0};
+    uint64_t val = 0;
+
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 16;
+    cfg.org = 0x100;
+    cfg.segmented = 1;
+    cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    CHECK_I64(tatum_embed_cpu_load_image(cpu, code16, sizeof code16), 0);
+    CHECK_I64(tatum_embed_cpu_mem_write(cpu, 6 * 4, ivt6, sizeof ivt6), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SP, 0, 0x0500), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x0200), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_AX, 0, 0x12345678u), 0);
+    CHECK_I64(tatum_embed_cpu_flag_set(cpu, TATUM_EMBED_F_ZF, 1), 0);
+
+    /* Jcc rel16 taken */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_IP, 0, &val), 0);
+    CHECK_I64(val, 0x106);
+
+    /* MOVNTI [bx], eax (16-bit reg_set masks AX to 0x5678) */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x0200, got, sizeof got), 0);
+    CHECK(got[0] == 0x78 && got[1] == 0x56 && got[2] == 0x00 && got[3] == 0x00);
+
+    /* UD1 -> EXEC_ERR_FAULT through IVT[6] */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_FAULT);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_IP, 0, &val), 0);
+    CHECK_I64(val, 0x0250);
+
+    tatum_embed_cpu_free(cpu);
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3750,6 +3795,7 @@ static void run_tests(void) {
     cpu_phase20_public_contract();
     cpu_phase21_public_contract();
     cpu_phase22_public_contract();
+    cpu_phase23_public_contract();
 }
 
 TEST_MAIN()
