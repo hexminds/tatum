@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 542 份：当前 371 份，归档 171 份。
+> 收录 543 份：当前 372 份，归档 171 份。
 
-### 2027-01（31 份）
+### 2027-01（32 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-22` | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD (ADR-0317) | [SESSION-20270102-22.md](SESSION-20270102-22.md) |
 | 2027-01-02 | `SESSION-20270102-21` | Embedding API Phase 16: FSGSBASE and 64-bit FS/GS segment bases (ADR-0316) | [SESSION-20270102-21.md](SESSION-20270102-21.md) |
 | 2027-01-02 | `SESSION-20270102-20` | Remote P31 verification (Ubuntu/macOS), P31 warning cleanup, and ELF64 -shared DT_HASH fix (BUG-096) | [SESSION-20270102-20.md](SESSION-20270102-20.md) |
 | 2027-01-02 | `SESSION-20270102-19` | Close P31 M6: tatum-objcopy manual, install/CPack/version identity, and P30/P31 closure (L2) | [SESSION-20270102-19.md](SESSION-20270102-19.md) |

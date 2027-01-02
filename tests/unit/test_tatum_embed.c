@@ -3384,6 +3384,68 @@ static void cpu_phase16_public_contract(void) {
     tatum_embed_cpu_free(cpu);
 }
 
+static void cpu_phase17_public_contract(void) {
+    /* ADR-0317: assemble & execute indirect CALL/JMP, PUSH/POP r/m, MOVSXD end-to-end. */
+    static const char *src = "bits 64\n"
+                             "movsxd rax, ecx\n"
+                             "push qword [rbx]\n"
+                             "pop qword [rbx+8]\n"
+                             "call rdx\n"
+                             "jmp rdi\n";
+    TatumEmbedAsmOptions aopt;
+    TatumEmbedAsmResult ares;
+    TatumEmbedCpuConfig cfg;
+    TatumEmbedCpu *cpu;
+    uint64_t val = 0;
+    uint8_t buf[8];
+
+    tatum_embed_asm_options_init(&aopt);
+    aopt.bits = 64;
+    aopt.syntax = TATUM_SYNTAX_NASM;
+    CHECK_I64(tatum_embed_assemble(src, &aopt, &ares), 0);
+
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 64;
+    cfg.org = 0x100;
+    cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    CHECK_I64(tatum_embed_cpu_load_image(cpu, ares.bytes, ares.n_bytes), 0);
+
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_CX, 0, 0xFFFFFFFFULL), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x2000ULL), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_DX, 0, 0x100ULL + ares.n_bytes - 2), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_DI, 0, 0x300ULL), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SP, 0, 0x4000ULL), 0);
+    buf[0] = 0x78;
+    buf[1] = 0x56;
+    buf[2] = 0x34;
+    buf[3] = 0x12;
+    buf[4] = 0x00;
+    buf[5] = 0x00;
+    buf[6] = 0x00;
+    buf[7] = 0x00;
+    CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x2000ULL, buf, 8), 0);
+
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* movsxd rax, ecx */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+    CHECK_I64(val, 0xFFFFFFFFFFFFFFFFULL);
+
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* push qword [rbx] */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* pop qword [rbx+8] */
+    memset(buf, 0, sizeof buf);
+    CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x2008ULL, buf, 8), 0);
+    CHECK_I64(buf[0], 0x78);
+    CHECK_I64(buf[3], 0x12);
+
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* call rdx -> jmp rdi */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* jmp rdi */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_IP, 0, &val), 0);
+    CHECK_I64(val, 0x300ULL);
+
+    tatum_embed_cpu_free(cpu);
+    tatum_embed_asm_result_free(&ares);
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3415,6 +3477,7 @@ static void run_tests(void) {
     cpu_phase14_public_contract();
     cpu_phase15_public_contract();
     cpu_phase16_public_contract();
+    cpu_phase17_public_contract();
 }
 
 TEST_MAIN()

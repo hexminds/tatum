@@ -10601,6 +10601,247 @@ static void exec32_sp_and_ea_wrap(void) {
     }
 }
 
+static void put_le64_p17(uint8_t *mem, uint64_t addr, uint64_t v) {
+    int i;
+    for (i = 0; i < 8; i++) {
+        mem[addr + (uint64_t)i] = (uint8_t)(v >> (i * 8));
+    }
+}
+
+static uint64_t get_le64_p17(const uint8_t *mem, uint64_t addr) {
+    uint64_t v = 0;
+    int i;
+    for (i = 0; i < 8; i++) {
+        v |= (uint64_t)mem[addr + (uint64_t)i] << (i * 8);
+    }
+    return v;
+}
+
+static void phase17_indirect_call_jmp(void) {
+    /* ADR-0317 D1: FF /2 (CALL r/m) and FF /4 (JMP r/m) in 64/32/16-bit modes. */
+    static const uint8_t code64[] = {
+        0xFF, 0xD0,       /* call rax (+2 -> ret 0x102) */
+        0x90,             /* nop (0x102) */
+        0xFF, 0x13,       /* call qword [rbx] (+2 -> ret 0x105) */
+        0xFF, 0xE1,       /* jmp rcx (0x105) */
+        0xFF, 0x24, 0xF3, /* jmp qword [rbx+rsi*8] */
+        0x66, 0xFF, 0xE2, /* jmp dx (16-bit masked target) */
+    };
+    static const uint8_t code16[] = {
+        0xFF,
+        0xD0, /* call ax (+2 -> ret 0x102) */
+        0xFF,
+        0x27, /* jmp word [bx] */
+    };
+    static const uint8_t code32[] = {
+        0xFF,
+        0xD0, /* call eax */
+        0xFF,
+        0xE1, /* jmp ecx */
+    };
+    uint16_t orig_flags;
+    uint64_t v = 0;
+    ExecCpu snap;
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, code64, sizeof code64);
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_ZF);
+    orig_flags = g_cpu.flags;
+    g_cpu.gpr[EXEC_SP] = 0x4000;
+    g_cpu.gpr[EXEC_AX] = 0x103;
+    g_cpu.gpr[EXEC_BX] = 0x2000;
+    g_cpu.gpr[EXEC_CX] = 0x107;
+    g_cpu.gpr[EXEC_SI] = 2;
+    g_cpu.gpr[EXEC_DX] = 0x000012345678010AULL;
+    put_le64_p17(g_mem, 0x2000, 0x105);
+    put_le64_p17(g_mem, 0x2010, 0x10A);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* call rax */
+    CHECK(g_cpu.ip == 0x103);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FF8);
+    CHECK(get_le64_p17(g_mem, 0x3FF8) == 0x102);
+    CHECK(g_cpu.flags == orig_flags);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* call qword [rbx] */
+    CHECK(g_cpu.ip == 0x105);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FF0);
+    CHECK(get_le64_p17(g_mem, 0x3FF0) == 0x105);
+    CHECK(g_cpu.flags == orig_flags);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* jmp rcx */
+    CHECK(g_cpu.ip == 0x107);
+    CHECK(g_cpu.flags == orig_flags);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* jmp qword [rbx+rsi*8] */
+    CHECK(g_cpu.ip == 0x10A);
+    CHECK(g_cpu.flags == orig_flags);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* 66 jmp dx */
+    CHECK(g_cpu.ip == 0x010A);
+    CHECK(g_cpu.flags == orig_flags);
+
+    /* Stack bounds failure on CALL r/m rolls back IP and SP. */
+    g_cpu.ip = 0x100;
+    g_cpu.gpr[EXEC_SP] = 0x4;
+    snap = g_cpu;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    CHECK(g_cpu.ip == snap.ip);
+    CHECK(g_cpu.gpr[EXEC_SP] == snap.gpr[EXEC_SP]);
+
+    /* 16-bit segmented CALL/JMP uses SS for stack and DS for [bx]. */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, code16, sizeof code16);
+    g_cpu.segmented = true;
+    g_cpu.seg[0] = 0;     /* CS */
+    g_cpu.seg[1] = 0x100; /* DS -> linear 0x1000 */
+    g_cpu.seg[3] = 0x200; /* SS -> linear 0x2000 */
+    g_cpu.gpr[EXEC_SP] = 0x0010;
+    g_cpu.gpr[EXEC_AX] = 0x0102;
+    g_cpu.gpr[EXEC_BX] = 0x0020;
+    g_mem[0x1020] = 0x00;
+    g_mem[0x1021] = 0x03;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0102);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x000E);
+    CHECK(g_mem[0x200E] == 0x02 && g_mem[0x200F] == 0x01);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0300);
+
+    /* 32-bit CALL/JMP. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, code32, sizeof code32);
+    g_cpu.gpr[EXEC_SP] = 0x3000;
+    g_cpu.gpr[EXEC_AX] = 0x0102;
+    g_cpu.gpr[EXEC_CX] = 0x0200;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0102);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x2FFC);
+    v = (uint32_t)g_mem[0x2FFC] | ((uint32_t)g_mem[0x2FFD] << 8) | ((uint32_t)g_mem[0x2FFE] << 16) |
+        ((uint32_t)g_mem[0x2FFF] << 24);
+    CHECK(v == 0x0102);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0200);
+}
+
+static void phase17_push_pop_rm(void) {
+    /* ADR-0317 D1/D2: FF /6 (PUSH r/m) and 8F /0 (POP r/m), incl. [rsp] ordering. */
+    static const uint8_t code64[] = {
+        0xFF, 0x33,       /* push qword [rbx] */
+        0xFF, 0x34, 0x24, /* push qword [rsp] (reads pre-decrement slot) */
+        0x8F, 0x04, 0x24, /* pop qword [rsp] (stores at post-increment RSP) */
+        0x8F, 0x43, 0x08, /* pop qword [rbx+8] */
+        0xFF, 0xF0,       /* push rax (r/m reg form) */
+        0x8F, 0xC1,       /* pop rcx (r/m reg form) */
+    };
+    static const uint8_t trunc8f[] = {0x8F, 0x04}; /* missing SIB */
+    uint16_t orig_flags;
+    ExecCpu snap;
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, code64, sizeof code64);
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_OF);
+    orig_flags = g_cpu.flags;
+    g_cpu.gpr[EXEC_SP] = 0x4000;
+    g_cpu.gpr[EXEC_BX] = 0x2000;
+    g_cpu.gpr[EXEC_AX] = 0xCAFEBABE12345678ULL;
+    put_le64_p17(g_mem, 0x2000, 0x1122334455667788ULL);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* push [rbx] */
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FF8);
+    CHECK(get_le64_p17(g_mem, 0x3FF8) == 0x1122334455667788ULL);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* push [rsp] */
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FF0);
+    CHECK(get_le64_p17(g_mem, 0x3FF0) == 0x1122334455667788ULL);
+
+    put_le64_p17(g_mem, 0x3FF0, 0xAAAABBBBCCCCDDDDULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* pop [rsp] -> stores at 0x3FF8 */
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FF8);
+    CHECK(get_le64_p17(g_mem, 0x3FF8) == 0xAAAABBBBCCCCDDDDULL);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* pop [rbx+8] */
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x4000);
+    CHECK(get_le64_p17(g_mem, 0x2008) == 0xAAAABBBBCCCCDDDDULL);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* push rax */
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FF8);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* pop rcx */
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x4000);
+    CHECK(g_cpu.gpr[EXEC_CX] == 0xCAFEBABE12345678ULL);
+    CHECK(g_cpu.flags == orig_flags);
+
+    /* Truncated 8F ModRM reports EXEC_ERR_TRUNCATED even with out-of-range SP. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, trunc8f, sizeof trunc8f);
+    g_cpu.gpr[EXEC_SP] = EXEC_MEM_SIZE + 16;
+    snap = g_cpu;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+    CHECK(g_cpu.ip == snap.ip);
+}
+
+static void phase17_movsxd(void) {
+    /* ADR-0317 D3: 0x63 MOVSXD (64-bit mode only). */
+    static const uint8_t code64[] = {
+        0x48, 0x63, 0xC1, /* movsxd rax, ecx */
+        0x48, 0x63, 0x13, /* movsxd rdx, dword [rbx] */
+        0x63, 0xF1,       /* movsxd esi, ecx (no REX.W: zero-extend to 64) */
+        0x66, 0x63, 0xF9, /* movsxd di, cx (66 no REX.W: keep upper 48 bits) */
+        0x4C, 0x63, 0xC1, /* movsxd r8, ecx */
+    };
+    static const uint8_t arpl[] = {0x63, 0xC1};
+    uint16_t orig_flags;
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, code64, sizeof code64);
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_ZF);
+    orig_flags = g_cpu.flags;
+    g_cpu.gpr[EXEC_CX] = 0x00000000FFFFFFF0ULL; /* -16 */
+    g_cpu.gpr[EXEC_BX] = 0x2000;
+    put_le64_p17(g_mem, 0x2000, 0x0000000080000001ULL);
+    g_cpu.gpr[EXEC_SI] = 0xFFFFFFFFFFFFFFFFULL;
+    g_cpu.gpr[EXEC_DI] = 0x123456789ABC0000ULL;
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xFFFFFFFFFFFFFFF0ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_DX] == 0xFFFFFFFF80000001ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SI] == 0x00000000FFFFFFF0ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0x123456789ABCFFF0ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[8] == 0xFFFFFFFFFFFFFFF0ULL);
+    CHECK(g_cpu.flags == orig_flags);
+
+    /* 16-bit and 32-bit 0x63 (ARPL) stay unsupported. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, arpl, sizeof arpl);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, arpl, sizeof arpl);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase17_rejections(void) {
+    /* ADR-0317: reject far FF /3 /5, FF /7, 8F /1..7, REX.R on FF/8F, and LOCK. */
+    static const uint8_t cases[][4] = {
+        {0xFF, 0x1B},             /* call far [rbx] (/3) */
+        {0xFF, 0x2B},             /* jmp far [rbx] (/5) */
+        {0xFF, 0x3B},             /* FF /7 */
+        {0x44, 0xFF, 0xD0},       /* REX.R + FF /2 */
+        {0x8F, 0x0B},             /* 8F /1 */
+        {0x44, 0x8F, 0x03},       /* REX.R + 8F /0 */
+        {0xF0, 0xFF, 0xD0},       /* LOCK call rax */
+        {0xF0, 0xFF, 0xE0},       /* LOCK jmp rax */
+        {0xF0, 0xFF, 0x33},       /* LOCK push [rbx] */
+        {0xF0, 0x8F, 0x03},       /* LOCK pop [rbx] */
+        {0xF0, 0x48, 0x63, 0xC1}, /* LOCK movsxd rax, ecx */
+    };
+    size_t i;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        ExecCpu snap;
+        setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cases[i], 4);
+        g_cpu.gpr[EXEC_BX] = 0x2000;
+        g_cpu.gpr[EXEC_SP] = 0x4000;
+        snap = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(g_cpu.ip == snap.ip);
+        CHECK(g_cpu.gpr[EXEC_SP] == snap.gpr[EXEC_SP]);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10686,6 +10927,10 @@ static void run_tests(void) {
     phase16_fsgs_overrides_64();
     phase16_rejections();
     phase16_profile_gating();
+    phase17_indirect_call_jmp();
+    phase17_push_pop_rm();
+    phase17_movsxd();
+    phase17_rejections();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

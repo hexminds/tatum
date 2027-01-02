@@ -2421,7 +2421,36 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         uint64_t a, out, cf;
         DECODE_RM();
         if (rm.reg > 1) {
-            r = EXEC_ERR_UNSUPPORTED;
+            int sp_w, ew;
+            uint64_t step, sp, target;
+            if (width8 || md.lock) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            ew = md.stack_w == 8 ? 8 : md.width;
+            sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
+            step = (uint64_t)md.stack_w;
+            if (rm.reg == 2) { /* CALL r/m (ADR-0317 D1) */
+                target = rm_get(c, &rm, ew, md.rex);
+                sp = reg_get(c, EXEC_SP, sp_w) - step;
+                stack_put(cpu, &md, sp, md.stack_w, ip);
+                reg_set(cpu, EXEC_SP, sp_w, sp);
+                ip = target & width_mask(ew);
+                break;
+            }
+            if (rm.reg == 4) { /* JMP r/m (ADR-0317 D1) */
+                target = rm_get(c, &rm, ew, md.rex);
+                ip = target & width_mask(ew);
+                break;
+            }
+            if (rm.reg == 6) { /* PUSH r/m (ADR-0317 D1) */
+                a = rm_get(c, &rm, ew, md.rex);
+                sp = reg_get(c, EXEC_SP, sp_w) - step;
+                stack_put(cpu, &md, sp, md.stack_w, a);
+                reg_set(cpu, EXEC_SP, sp_w, sp);
+                break;
+            }
+            r = EXEC_ERR_UNSUPPORTED; /* FF /3, /5 (far), /7, or REX.R */
             goto done;
         }
         if (md.lock && rm.mod == 3) {
@@ -2438,6 +2467,60 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
         cpu->flags = (uint16_t)((cpu->flags & ~(1u << EXEC_F_CF)) | cf);
         rm_put(cpu, &rm, w, md.rex, out);
+        break;
+    }
+
+    case 0x8F: { /* POP r/m (ADR-0317 D2): /0 only, post-increment SP for EA */
+        uint8_t mb;
+        uint64_t rm_ip, sp, step, val;
+        int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
+        int dst_w = md.stack_w == 8 ? 8 : md.width;
+        ModRM rm;
+        if (md.lock) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        NEED(1);
+        FETCH8(mb);
+        if (((mb >> 3) & 7) != 0 || md.rex_r) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        rm_ip = ip;
+        if (decode_modrm(c, &ip, mb, &md, &rm)) {
+            r = EXEC_ERR_TRUNCATED;
+            goto done;
+        }
+        step = (uint64_t)md.stack_w;
+        sp = reg_get(c, EXEC_SP, sp_w);
+        val = stack_get(cpu, &md, sp, md.stack_w);
+        reg_set(cpu, EXEC_SP, sp_w, sp + step);
+        if (rm.mod != 3) {
+            uint64_t tmp_ip = rm_ip;
+            if (decode_modrm(c, &tmp_ip, mb, &md, &rm)) {
+                r = EXEC_ERR_TRUNCATED;
+                goto done;
+            }
+        }
+        rm_put(cpu, &rm, dst_w, md.rex, val);
+        break;
+    }
+
+    case 0x63: { /* MOVSXD (ADR-0317 D3): 64-bit mode only */
+        ModRM rm;
+        int src_w;
+        uint64_t v;
+        if (md.bits != 64 || md.lock) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        DECODE_RM();
+        src_w = md.width == 8 ? 4 : md.width;
+        v = rm_get(cpu, &rm, src_w, md.rex);
+        if (md.width == 8) {
+            v = sign_extend(v, 4);
+        }
+        op_set(cpu, rm.reg, md.width, md.rex, v);
         break;
     }
 

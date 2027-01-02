@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 545 张：Done 545。
+> 收录 546 张：Done 546。
 
 ## By Status
 
-### Done（545）
+### Done（546）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -555,3 +555,4 @@
 | TC-544 | P31 M6: tatum-objcopy manual, install/CPack/version-identity, and P30/P31 closure | L2 | 2027-01-02 | [TC-544-objcopy-docs-install-closure.md](TC-544-objcopy-docs-install-closure.md) |
 | TC-545 | Fix ELF64 -shared missing DT_HASH (BUG-096) and P31 GCC/Clang warnings | L0 | 2027-01-02 | [TC-545-elf-dthash-and-objtools-warnings.md](TC-545-elf-dthash-and-objtools-warnings.md) |
 | TC-546 | Embedding API Phase 16: FSGSBASE and 64-bit FS/GS segment bases | L2 | 2027-01-02 | [TC-546-headless-c11-embedding-api-phase16-fsgsbase.md](TC-546-headless-c11-embedding-api-phase16-fsgsbase.md) |
+| TC-547 | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD | L2 | 2027-01-02 | [TC-547-headless-c11-embedding-api-phase17-indirect-stack-movsxd.md](TC-547-headless-c11-embedding-api-phase17-indirect-stack-movsxd.md) |

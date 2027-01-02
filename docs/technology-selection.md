@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -496,3 +496,31 @@ rdfsbase eax          ; EXEC_ERR_UNSUPPORTED (64-bit only)
 ```
 
 - **Close-out backfill**: implemented in `include/tatum/tatum_embed.h`, `src/exec.{h,c}`, and `src/tatum_embed.c`; unit tests in `tests/unit/test_exec.c` (`phase16_*`, 6439 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase16_public_contract`, 1505 checks); no new diagnostic codes or CLI options.
+
+### 7.15 Headless C11 embedding API Phase 17 (indirect `CALL`/`JMP`, `PUSH`/`POP r/m`, `MOVSXD`) — `ADR-0317`
+
+- **Background and problem**: After `ADR-0316` (Phase 16), `ExecCpu` still lacked five ubiquitous integer/control-flow/stack encodings: `FF /2` (`CALL r/m`), `FF /4` (`JMP r/m`), `FF /6` (`PUSH r/m`), `8F /0` (`POP r/m`), and 64-bit `0x63` (`MOVSXD`), blocking function pointers, jump tables, direct memory stack operations, and signed 32-to-64-bit index extensions.
+- **Alternatives compared**: bundling far `CALL`/`JMP`/`RET` (`FF /3`, `FF /5`, `EA`, `9A`, `CB`, `CA`) — rejected because segmented `CS` updates belong in a separate ADR; single-decode `8F /0` before incrementing `SP` — rejected because it violates Intel SDM Vol. 2 `POP` semantics for `pop [rsp]`; bundling `0x67` address-size override — rejected because it cross-cuts ModRM, string ops, `LOOP*`, and `XLAT`.
+- **Conclusion and rationale**: extend `case 0xFF` (only for `op == 0xFF`, keeping `FE` at `/0..1`) with `/2`, `/4`, `/6` reading target/source before updating `SP`; add `case 0x8F` (`/0` only) with ModRM-length validation first, `SP` increment before writeback, and memory-operand re-decode; add `case 0x63` (`MOVSXD`, 64-bit mode only) covering `REX.W=1`, default `r32, r/m32`, and `66` `r16, r/m16`. Reject `LOCK` (`F0`) on all five opcodes and keep `FF /3 /5 /7`, `8F /1..7`, and 16/32-bit `0x63` as `EXEC_ERR_UNSUPPORTED`. Implemented by `TC-547` (2027-01-02).
+- **Positive example (64-bit indirect call/jump, memory stack, and `MOVSXD`)**:
+
+```nasm
+bits 64
+call rax              ; FF D0: push next RIP, jump to rax
+jmp qword [rsi*8+rbx] ; FF 24 F3: jump to target read from table
+push qword [rbp-8]    ; FF 75 F8: push memory operand (reads before SP -= 8)
+pop qword [rsp]       ; 8F 04 24: pop value, SP += 8, then store at [new RSP]
+movsxd rax, ecx       ; 48 63 C1: sign-extend ecx to 64-bit rax
+```
+
+- **Negative example (far indirect, `LOCK`, or 32-bit `ARPL`)**:
+
+```nasm
+bits 64
+call far [rax]        ; FF /3 -> EXEC_ERR_UNSUPPORTED
+lock push qword [rbx] ; F0 FF /6 -> EXEC_ERR_UNSUPPORTED
+bits 32
+arpl ax, bx           ; 63 -> EXEC_ERR_UNSUPPORTED
+```
+
+- **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase17_*`, 6558 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase17_public_contract`, 1526 checks); no new diagnostic codes or CLI options.
