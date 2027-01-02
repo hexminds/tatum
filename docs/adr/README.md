@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.303
+version: 1.304
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -364,6 +364,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0315](0315-pe-dyn-emit-symtab.md) | Extend `tatum-link -g/--emit-symtab` to PE images with `-l` DLL imports (L2) | Accepted | — |
 | [ADR-0316](0316-headless-c11-embedding-api-phase16-fsgsbase.md) | Headless C11 embedding API Phase 16: `FSGSBASE` and 64-bit `FS`/`GS` segment bases (L2) | Accepted | — |
 | [ADR-0317](0317-headless-c11-embedding-api-phase17-indirect-stack-movsxd.md) | Headless C11 embedding API Phase 17: indirect `CALL`/`JMP`, `PUSH`/`POP r/m` and `MOVSXD` (L2) | Accepted | — |
+| [ADR-0318](0318-headless-c11-embedding-api-phase18-addr-size-override.md) | Headless C11 embedding API Phase 18: `0x67` address-size override prefix (L2) | Accepted | — |
 
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 

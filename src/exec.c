@@ -583,6 +583,8 @@ typedef struct {
     int rex;   /* REX byte, 0 = none */
     int rex_r, rex_x, rex_b, rex_w;
     int op66;
+    int op67;         /* 67 address-size override prefix seen (ADR-0318 D1) */
+    int addr_w;       /* effective address width: 2/4/8 (ADR-0318 D1) */
     int stack_w;      /* stack slot width: 2 in 16/66-bit, 8 in 64-bit mode, else width */
     int seg_override; /* 16-bit: 0..3 (CS/DS/ES/SS); 64-bit: 4=FS, 5=GS; -1 = none */
     int rep;          /* 0 none, 1 REP/REPE (F3), 2 REPNE (F2); last prefix wins */
@@ -593,7 +595,8 @@ typedef struct {
     int mod;
     int reg;
     int rm;
-    int seg; /* segmented mode default/override segment index */
+    int seg;    /* segmented mode default/override segment index */
+    int addr_w; /* effective address width for this EA (ADR-0318 D2) */
     uint64_t addr;
 } ModRM;
 
@@ -881,12 +884,13 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
     out->reg = ((byte >> 3) & 7) | (md->rex_r ? 8 : 0);
     out->rm = rm_low | (md->rex_b ? 8 : 0);
     out->seg = 1; /* DS default */
+    out->addr_w = md->addr_w;
     out->addr = 0;
     if (mod == 3) {
         return 0;
     }
 
-    if (md->bits == 16) {
+    if (md->addr_w == 2) {
         uint64_t base = 0, d = 0;
         int defseg = 1; /* DS */
         if (!(mod == 0 && rm_low == 6) && (rm_low == 2 || rm_low == 3 || rm_low == 6)) {
@@ -987,9 +991,9 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
             uint64_t d = fetch_le(c, ip, dbytes, md->bits);
             disp = dbytes == 1 ? sign_extend(d, 1) : sign_extend(d, 4);
         }
-        uint64_t ea = base == 16 ? 0 : base == 17 ? *ip : reg_get(c, (int)base, 8);
+        uint64_t ea = base == 16 ? 0 : base == 17 ? *ip : reg_get(c, (int)base, md->addr_w);
         if (index < 16) {
-            ea += reg_get(c, (int)index, 8) * (uint64_t)scale;
+            ea += reg_get(c, (int)index, md->addr_w) * (uint64_t)scale;
         }
         uint64_t seg_base = 0;
         if (md->bits == 64 && md->seg_override == 4) {
@@ -997,7 +1001,11 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
         } else if (md->bits == 64 && md->seg_override == 5) {
             seg_base = c->gs_base;
         }
-        out->addr = md->bits == 32 ? (uint64_t)(uint32_t)(ea + disp) : (ea + disp + seg_base);
+        if (md->addr_w == 4) {
+            out->addr = (uint64_t)(uint32_t)(ea + disp) + seg_base;
+        } else {
+            out->addr = ea + disp + seg_base;
+        }
         return 0;
     }
 }
@@ -1008,6 +1016,12 @@ static uint64_t rm_get(ExecCpu *c, const ModRM *m, int w, int rex) {
         return op_get(c, m->rm, w, rex);
     }
     if (c->segmented && c->bits == 16) {
+        if (m->addr_w == 4 && (m->addr >= 0x10000ULL || (uint64_t)w > 0x10000ULL - m->addr)) {
+            if (c->step_err == EXEC_OK) {
+                c->step_err = EXEC_ERR_MEM_RANGE;
+            }
+            return 0;
+        }
         return mem_get_seg(c, m->seg, (uint16_t)m->addr, w);
     }
     return mem_get(c, m->addr, w);
@@ -1017,6 +1031,12 @@ static void rm_put(ExecCpu *c, const ModRM *m, int w, int rex, uint64_t v) {
     if (m->mod == 3) {
         op_set(c, m->rm, w, rex, v);
     } else if (c->segmented && c->bits == 16) {
+        if (m->addr_w == 4 && (m->addr >= 0x10000ULL || (uint64_t)w > 0x10000ULL - m->addr)) {
+            if (c->step_err == EXEC_OK) {
+                c->step_err = EXEC_ERR_MEM_RANGE;
+            }
+            return;
+        }
         mem_put_seg(c, m->seg, (uint16_t)m->addr, w, v);
     } else {
         mem_put(c, m->addr, w, v);
@@ -1367,7 +1387,7 @@ static void commit_step_writes(ExecCpu *cpu) {
 static void exec_string(ExecCpu *c, const StepMode *md, uint8_t op) {
     int kind; /* 0 movs, 1 cmps, 2 stos, 3 lods, 4 scas */
     int w;
-    int addr_w = md->bits == 16 ? 2 : md->bits == 32 ? 4 : 8;
+    int addr_w = md->addr_w;
     uint64_t amask = width_mask(addr_w);
     int segmented = c->segmented && md->bits == 16;
     int src_seg = md->seg_override >= 0 ? md->seg_override : 1; /* DS slot */
@@ -1546,6 +1566,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
     memset(&md, 0, sizeof md);
     md.bits = cpu->bits;
+    md.addr_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
     md.seg_override = -1;
     if (cpu->halted) {
         return EXEC_ERR_HALTED; /* halted enforcement in all modes (ADR-0285 D4) */
@@ -1607,9 +1628,11 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 md.rep = (p == 0xF3) ? 1 : 2;
                 continue;
             }
-            if (p == 0x67) {
-                r = EXEC_ERR_UNSUPPORTED;
-                goto done;
+            if (p == 0x67) { /* ADR-0318 D1: idempotent address-size override */
+                ip++;
+                md.op67 = 1;
+                md.addr_w = (md.bits == 32) ? 2 : 4;
+                continue;
             }
             if (p == 0xF0) { /* LOCK (ADR-0290 D2) */
                 ip++;
@@ -1648,6 +1671,13 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 md.lock = 1;
                 continue;
             }
+            if (p == 0x67) { /* ADR-0318 D1: 16-bit -> 32-bit address override (i386) */
+                ip++;
+                ip = (uint16_t)ip;
+                md.op67 = 1;
+                md.addr_w = 4;
+                continue;
+            }
             if (cpu->segmented) {
                 if (p == 0x26) {
                     so = 2; /* ES */
@@ -1668,6 +1698,15 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         }
     }
     md.stack_w = md.width == 2 || md.op66 ? 2 : (cpu->bits == 64 ? 8 : md.width);
+    if (md.bits == 16 && md.op67 && cpu->profile &&
+        !cpu_feat_contains(cpu->profile->feat, CPU_FEAT_I386)) {
+        uint64_t nip = 0;
+        r = raise_ud(c, snap_ip, &nip);
+        if (r == EXEC_ERR_FAULT) {
+            ip = nip;
+        }
+        goto done;
+    }
     NEED(1);
     FETCH8(op);
     if (md.rep != 0) {
@@ -1704,13 +1743,17 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0xA1:
     case 0xA2:
     case 0xA3: { /* MOV AL/rAX, moffs and MOV moffs, AL/rAX */
-        int aw = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
+        int aw = md.addr_w;
         int w = (op == 0xA0 || op == 0xA2) ? 1 : md.width;
         uint64_t addr;
         NEED(aw);
         addr = fetch_le(c, &ip, aw, md.bits);
         if (c->segmented && md.bits == 16) {
             int seg_idx = md.seg_override >= 0 ? md.seg_override : 1; /* DS */
+            if (aw == 4 && (addr >= 0x10000ULL || (uint64_t)w > 0x10000ULL - addr)) {
+                r = EXEC_ERR_MEM_RANGE;
+                goto done;
+            }
             if (op == 0xA0 || op == 0xA1) {
                 reg_set(cpu, 0, w, mem_get_seg(c, seg_idx, (uint16_t)addr, w));
             } else {
@@ -2660,7 +2703,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0xD7: { /* XLAT/XLATB: AL = [seg:BX/EBX/RBX + AL] (ADR-0288 D2) */
-        int addr_w = md.bits == 16 ? 2 : md.bits == 32 ? 4 : 8;
+        int addr_w = md.addr_w;
         uint64_t base = reg_get(cpu, EXEC_BX, addr_w);
         uint64_t al = op_get(cpu, 0, 1, 0);
         uint64_t off = (base + al) & width_mask(addr_w);
@@ -2761,7 +2804,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     case 0xE0:
     case 0xE1:
     case 0xE2: { /* LOOPNE / LOOPE / LOOP rel8 (ADR-0287 D4) */
-        int addr_w = md.bits == 16 ? 2 : md.bits == 32 ? 4 : 8;
+        int addr_w = md.addr_w;
         uint64_t d, count;
         int taken;
         NEED(1);
@@ -2783,7 +2826,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
     case 0xE3: { /* JCXZ / JECXZ / JRCXZ rel8 */
-        int addr_w = md.bits == 16 ? 2 : md.bits == 32 ? 4 : 8;
+        int addr_w = md.addr_w;
         uint64_t d;
         NEED(1);
         d = fetch_le(c, &ip, 1, md.bits);

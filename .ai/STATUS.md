@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 546 (Done 546)
-- **Sessions**: 543 (latest: [SESSION-20270102-22](sessions/SESSION-20270102-22.md))
-- **ADRs**: 317
+- **Task cards**: 547 (Done 547)
+- **Sessions**: 544 (latest: [SESSION-20270102-23](sessions/SESSION-20270102-23.md))
+- **ADRs**: 318
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-548](../tracking/task-cards/TC-548-headless-c11-embedding-api-phase18-addr-size-override.md) | Done | L2 | 2027-01-02 | Embedding API Phase 18: 0x67 address-size override prefix |
 | [TC-547](../tracking/task-cards/TC-547-headless-c11-embedding-api-phase17-indirect-stack-movsxd.md) | Done | L2 | 2027-01-02 | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD |
 | [TC-546](../tracking/task-cards/TC-546-headless-c11-embedding-api-phase16-fsgsbase.md) | Done | L2 | 2027-01-02 | Embedding API Phase 16: FSGSBASE and 64-bit FS/GS segment bases |
 | [TC-545](../tracking/task-cards/TC-545-elf-dthash-and-objtools-warnings.md) | Done | L0 | 2027-01-02 | Fix ELF64 -shared missing DT_HASH (BUG-096) and P31 GCC/Clang warnings |
 | [TC-544](../tracking/task-cards/TC-544-objcopy-docs-install-closure.md) | Done | L2 | 2027-01-02 | P31 M6: tatum-objcopy manual, install/CPack/version-identity, and P30/P31 closure |
-| [TC-543](../tracking/task-cards/TC-543-objcopy-syms-addrs-hex.md) | Done | L2 | 2027-01-02 | tatum-objcopy symbol ops, addresses/padding, and srec/ihex (P31 M5) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-23](sessions/SESSION-20270102-23.md) | Embedding API Phase 18: 0x67 address-size override prefix (ADR-0318) |
 | 2027-01-02 | [SESSION-20270102-22](sessions/SESSION-20270102-22.md) | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD (ADR-0317) |
 | 2027-01-02 | [SESSION-20270102-21](sessions/SESSION-20270102-21.md) | Embedding API Phase 16: FSGSBASE and 64-bit FS/GS segment bases (ADR-0316) |
 | 2027-01-02 | [SESSION-20270102-20](sessions/SESSION-20270102-20.md) | Remote P31 verification (Ubuntu/macOS), P31 warning cleanup, and ELF64 -shared DT_HASH fix (BUG-096) |
 | 2027-01-02 | [SESSION-20270102-19](sessions/SESSION-20270102-19.md) | Close P31 M6: tatum-objcopy manual, install/CPack/version identity, and P30/P31 closure (L2) |
-| 2027-01-02 | [SESSION-20270102-18](sessions/SESSION-20270102-18.md) | Implement tatum-objcopy symbol ops, address/padding edits, and srec/ihex output (ADR-0314 M5, L2) |

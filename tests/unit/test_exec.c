@@ -435,8 +435,9 @@ static void exec64_stack_width(void) {
 }
 
 static void unsupported_prefix_keeps_state(void) {
-    /* 67（地址宽度前缀）不在支持集合，整条拒绝且零副作用。 */
-    static const uint8_t code[] = {0x67, 0x90};
+    /* ADR-0318: 0x67 is now supported; use LOCK NOP (F0 90) to verify rejection
+     * leaves CPU state untouched. */
+    static const uint8_t code[] = {0xF0, 0x90};
     setup_bits(32, 0x100, code, sizeof code);
     g_cpu.gpr[0] = 0x1234;
     ExecCpu before = g_cpu;
@@ -536,14 +537,13 @@ static void exec64_and_32_shared_flag_semantics(void) {
 }
 
 static void prefix_and_width_semantics(void) {
-    /* 67（地址宽度前缀）在 16/32/64 三位宽下都整条拒绝且零副作用。 */
+    /* ADR-0318: 0x67 (address-size override) is accepted in 16/32/64-bit modes. */
     static const uint8_t code67[] = {0x67, 0x90};
     int widths[3] = {16, 32, 64};
     for (int i = 0; i < 3; i++) {
         setup_bits(widths[i], 0x100, code67, sizeof code67);
-        ExecCpu before = g_cpu;
-        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
-        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.ip == 0x102);
     }
 
     /* 40 在 16 位是 inc ax；在 32 位是 inc eax；在 64 位是 REX 前缀（40 90 = NOP）。 */
@@ -10842,6 +10842,194 @@ static void phase17_rejections(void) {
     }
 }
 
+static void phase18_addr67_modrm(void) {
+    /* ADR-0318 D1/D2: 0x67 address-size override across 64/32/16-bit ModRM/SIB. */
+    /* 64-bit: 67 8B 44 8B 08  mov eax, [ebx+ecx*4+8] (upper 32 bits of RBX/RCX ignored) */
+    static const uint8_t m64_sib[] = {0x67, 0x8B, 0x44, 0x8B, 0x08};
+    /* 64-bit: 67 67 8B 44 8B 08  repeated 0x67 is idempotent */
+    static const uint8_t m64_dup[] = {0x67, 0x67, 0x8B, 0x44, 0x8B, 0x08};
+    /* 64-bit: 67 8B 05 00 01 00 00  mov eax, [eip+0x100] (next_rip = 0x107) */
+    static const uint8_t m64_eip[] = {0x67, 0x8B, 0x05, 0x00, 0x01, 0x00, 0x00};
+    /* 64-bit: 64 67 8B 03  mov eax, fs:[ebx] (fs_base added after 32-bit truncation) */
+    static const uint8_t m64_fs[] = {0x64, 0x67, 0x8B, 0x03};
+    /* 32-bit: 67 8B 00  mov eax, [bx+si] */
+    static const uint8_t m32_a16[] = {0x67, 0x8B, 0x00};
+    /* 32-bit: 67 8B 1E 00 20  mov ebx, [0x2000] */
+    static const uint8_t m32_disp16[] = {0x67, 0x8B, 0x1E, 0x00, 0x20};
+    /* 16-bit: 67 8B 43 04  mov ax, [ebx+4] */
+    static const uint8_t m16_a32[] = {0x67, 0x8B, 0x43, 0x04};
+    /* 16-bit segmented: 67 8B 03  mov ax, [ebx] (offset > 0xFFFF -> EXEC_ERR_MEM_RANGE) */
+    static const uint8_t m16_seg_lim[] = {0x67, 0x8B, 0x03};
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, m64_sib, sizeof m64_sib);
+    g_cpu.gpr[EXEC_BX] = 0xFFFFFFFF00001000ULL;
+    g_cpu.gpr[EXEC_CX] = 0x1234567800000002ULL;
+    put_le64_p17(g_mem, 0x1010, 0x00000000DEADBEEFULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x00000000DEADBEEFULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, m64_dup, sizeof m64_dup);
+    g_cpu.gpr[EXEC_BX] = 0xFFFFFFFF00001000ULL;
+    g_cpu.gpr[EXEC_CX] = 0x0000000000000002ULL;
+    put_le64_p17(g_mem, 0x1010, 0x00000000CAFEBABEULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x00000000CAFEBABEULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, m64_eip, sizeof m64_eip);
+    put_le64_p17(g_mem, 0x207, 0x0000000011223344ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000011223344ULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, m64_fs, sizeof m64_fs);
+    g_cpu.fs_base = 0x2000;
+    g_cpu.gpr[EXEC_BX] = 0xFFFFFFFF00000100ULL;
+    put_le64_p17(g_mem, 0x2100, 0x0000000055667788ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000055667788ULL);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, m32_a16, sizeof m32_a16);
+    g_cpu.gpr[EXEC_BX] = 0xFFFF1000ULL;
+    g_cpu.gpr[EXEC_SI] = 0xAAAA0200ULL;
+    put_le64_p17(g_mem, 0x1200, 0x0000000089ABCDEFULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000089ABCDEFULL);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, m32_disp16, sizeof m32_disp16);
+    put_le64_p17(g_mem, 0x2000, 0x0000000044332211ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_BX] == 0x0000000044332211ULL);
+
+    /* 16-bit flat mode with >64 KiB linear address via 0x67 */
+    {
+        static uint8_t big_mem[0x20000];
+        memset(big_mem, 0, sizeof big_mem);
+        setup_flat_mem(16, 0x100, big_mem, sizeof big_mem, m16_a32, sizeof m16_a32);
+        g_cpu.gpr[EXEC_BX] = 0x12000ULL;
+        big_mem[0x12004] = 0xCD;
+        big_mem[0x12005] = 0xAB;
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0xABCDULL);
+    }
+
+    /* 16-bit segmented mode enforces 64 KiB limit for addr_w == 4 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, m16_seg_lim, sizeof m16_seg_lim);
+    g_cpu.segmented = true;
+    g_cpu.seg[1] = 0x0000;
+    g_cpu.gpr[EXEC_BX] = 0x10000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    g_cpu.gpr[EXEC_BX] = 0x2000ULL;
+    g_mem[0x2000] = 0x34;
+    g_mem[0x2001] = 0x12;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x1234ULL);
+}
+
+static void phase18_addr67_non_modrm(void) {
+    /* ADR-0318 D3: moffs, strings, XLAT, LOOPcc, JCXZ/JECXZ with 0x67. */
+    /* 64-bit: 67 A1 00 20 00 00  mov eax, [0x2000] (32-bit moffs) */
+    static const uint8_t moffs64[] = {0x67, 0xA1, 0x00, 0x20, 0x00, 0x00};
+    /* 64-bit: 64 67 A1 00 01 00 00  mov eax, fs:[0x100] */
+    static const uint8_t moffs64_fs[] = {0x64, 0x67, 0xA1, 0x00, 0x01, 0x00, 0x00};
+    /* 64-bit: 67 F3 A4  rep movsb (ECX/ESI/EDI) */
+    static const uint8_t rep_movsb64[] = {0x67, 0xF3, 0xA4};
+    /* 64-bit: 67 D7  xlatb ([EBX + AL]) */
+    static const uint8_t xlat64[] = {0x67, 0xD7};
+    /* 64-bit: 67 E2 02  loop +2 (ECX, zero-extends to RCX) */
+    static const uint8_t loop64[] = {0x67, 0xE2, 0x02};
+    /* 64-bit: 67 E3 04  jecxz +4 (tests ECX, ignores upper 32 bits of RCX) */
+    static const uint8_t jecxz64[] = {0x67, 0xE3, 0x04};
+    /* 32-bit: 67 E2 02  loop +2 (CX, preserves upper 16 bits of ECX) */
+    static const uint8_t loop32[] = {0x67, 0xE2, 0x02};
+    /* 32-bit: 67 E3 04  jcxz +4 (tests CX, ignores upper 16 bits of ECX) */
+    static const uint8_t jcxz32[] = {0x67, 0xE3, 0x04};
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, moffs64, sizeof moffs64);
+    put_le64_p17(g_mem, 0x2000, 0x0000000012345678ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0000000012345678ULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, moffs64_fs, sizeof moffs64_fs);
+    g_cpu.fs_base = 0x2000;
+    put_le64_p17(g_mem, 0x2100, 0x00000000AABBCCDDULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x00000000AABBCCDDULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rep_movsb64, sizeof rep_movsb64);
+    g_cpu.gpr[EXEC_SI] = 0xFFFFFFFF00002000ULL;
+    g_cpu.gpr[EXEC_DI] = 0xFFFFFFFF00002100ULL;
+    g_cpu.gpr[EXEC_CX] = 0xFFFFFFFF00000003ULL;
+    g_mem[0x2000] = 'T';
+    g_mem[0x2001] = 'A';
+    g_mem[0x2002] = 'T';
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_mem[0x2100] == 'T' && g_mem[0x2101] == 'A' && g_mem[0x2102] == 'T');
+    CHECK(g_cpu.gpr[EXEC_SI] == 0x0000000000002003ULL);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0x0000000000002103ULL);
+    CHECK(g_cpu.gpr[EXEC_CX] == 0ULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, xlat64, sizeof xlat64);
+    g_cpu.gpr[EXEC_BX] = 0xFFFFFFFF00002000ULL;
+    g_cpu.gpr[EXEC_AX] = 0x02;
+    g_mem[0x2002] = 0x7E;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((g_cpu.gpr[EXEC_AX] & 0xFF) == 0x7E);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, loop64, sizeof loop64);
+    g_cpu.gpr[EXEC_CX] = 0xFFFFFFFF00000002ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_CX] == 1ULL);
+    CHECK(g_cpu.ip == 0x105);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, jecxz64, sizeof jecxz64);
+    g_cpu.gpr[EXEC_CX] = 0xFFFFFFFF00000000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x107);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, loop32, sizeof loop32);
+    g_cpu.gpr[EXEC_CX] = 0xABCD0002ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_CX] == 0xABCD0001ULL);
+    CHECK(g_cpu.ip == 0x105);
+
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, jcxz32, sizeof jcxz32);
+    g_cpu.gpr[EXEC_CX] = 0xABCD0000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x107);
+}
+
+static void phase18_addr67_cpu_gate(void) {
+    /* ADR-0318 D4: 16-bit 0x67 requires CPU_FEAT_I386 via raise_ud. */
+    static const uint8_t code[] = {0x67, 0x8B, 0x03};
+    const CpuDef *i286 = cpu_isa_lookup("i286");
+    const CpuDef *i386 = cpu_isa_lookup("i386");
+    CHECK(i286 != NULL && i386 != NULL);
+
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, code, sizeof code);
+    g_cpu.profile = i286;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    /* Segmented 16-bit delivers vector 6 (#UD) when profile lacks i386. */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, code, sizeof code);
+    g_cpu.profile = i286;
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_SP] = 0x4000;
+    g_mem[6 * 4 + 0] = 0x50;
+    g_mem[6 * 4 + 1] = 0x05;
+    g_mem[6 * 4 + 2] = 0x00;
+    g_mem[6 * 4 + 3] = 0x00;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0550);
+
+    /* Succeeds on i386. */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, code, sizeof code);
+    g_cpu.profile = i386;
+    g_cpu.gpr[EXEC_BX] = 0x2000;
+    g_mem[0x2000] = 0x78;
+    g_mem[0x2001] = 0x56;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x5678ULL);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -10931,6 +11119,9 @@ static void run_tests(void) {
     phase17_push_pop_rm();
     phase17_movsxd();
     phase17_rejections();
+    phase18_addr67_modrm();
+    phase18_addr67_non_modrm();
+    phase18_addr67_cpu_gate();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

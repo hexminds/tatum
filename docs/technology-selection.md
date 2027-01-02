@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -524,3 +524,28 @@ arpl ax, bx           ; 63 -> EXEC_ERR_UNSUPPORTED
 ```
 
 - **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase17_*`, 6558 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase17_public_contract`, 1526 checks); no new diagnostic codes or CLI options.
+
+### 7.16 Headless C11 embedding API Phase 18 (`0x67` address-size override prefix) — `ADR-0318`
+
+- **Background and problem**: `ExecCpu` unconditionally rejected `0x67` in 32/64-bit modes and ignored it in 16-bit mode, blocking 32-bit ModRM/SIB addressing in 64-bit mode, `a16` ModRM/looping in 32-bit mode, and `a32` real-mode addressing stubs.
+- **Alternatives compared**: supporting `0x67` only in 64-bit mode — rejected because `a16`/`a32` share the same `StepMode.addr_w` refactor; unreal-mode >64 KiB offsets in segmented 16-bit mode — rejected because real-mode segment limits are 64 KiB; toggling `addr_w` on repeated `0x67` — rejected because Intel SDM Vol. 2 §2.1.1 specifies prefix idempotency.
+- **Conclusion and rationale**: add `StepMode.addr_w` (default `2`/`4`/`8`) and `op67` with idempotent `0x67` override (`16→4` gated on `CPU_FEAT_I386`, `32→2`, `64→4`), dispatch `decode_modrm` on `md->addr_w == 2`, keep EIP-relative addressing and post-truncation `FS:`/`GS:` bases in 64-bit mode, enforce the 64 KiB segment limit for `addr_w == 4` in segmented 16-bit mode, and switch `moffs`, `exec_string`, `XLAT`, `LOOPcc`, and `JCXZ`/`JECXZ`/`JRCXZ` to `addr_w`. Implemented by `TC-548` (2027-01-02).
+- **Positive example (`0x67` across 64/32/16-bit modes)**:
+
+```nasm
+bits 64
+mov eax, [ebx+ecx*4+8]  ; 67 8B 44 8B 08: 32-bit EA zero-extended to 64 bits
+a32 jecxz .done         ; 67 E3 xx: tests ECX (not RCX)
+a32 loop .again         ; 67 E2 xx: decrements ECX (zero-extends to RCX)
+bits 32
+a16 mov eax, [bx+si]    ; 67 8B 00: 16-bit ModRM EA
+```
+
+- **Negative example (16-bit `0x67` on `i8086`/`i286`)**:
+
+```nasm
+bits 16                 ; profile = i8086 / i286 (no i386)
+a32 mov ax, [ebx]       ; 67 8B 03 -> EXEC_ERR_UD (or real-mode vector 6)
+```
+
+- **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase18_addr67_*`, 6621 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase18_public_contract`, 1540 checks); no new diagnostic codes or CLI options.
