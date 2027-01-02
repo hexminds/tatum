@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.63
+version: 0.64
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -1933,7 +1933,12 @@ tatum --no-config -f elf64 -o m.o m.asm
 行表把每条产生字节的语句映射到源行。
 坐标来自 `LangAsmSpans` + `LangSrcMap`：
 两段式流程带 `--line-markers` 时回指原始源行，
-否则用喂给汇编器的输入行。ELF 的地址字段走重定位；
+否则用喂给汇编器的输入行。
+对 DWARF（ELF 与 Mach-O），CU 的 `DW_AT_name` 与唯一的 `file_names` 表项
+还跟随管辖首个产出字节的 `.text` 语句的 `%line` 标记：标记带文件名时用它，
+无标记时回退到输入路径；
+多个文件名的标记仍共用这一条表项。
+CodeView 保留输入路径。ELF 的地址字段走重定位；
 Mach-O 写节内偏移且 `nreloc=0`、
 字符串用 `DW_FORM_strp`、不产 `__debug_aranges`；
 win 的符号记录是 `S_OBJNAME` / `S_COMPILE2` / `S_LABEL32`。

@@ -135,6 +135,18 @@ int lang_ir_debug_line(const LangIr *ir, size_t stmt_index) {
     return s->line;
 }
 
+const char *lang_ir_debug_file(const LangIr *ir, size_t stmt_index) {
+    if (!ir || stmt_index >= ir->n) {
+        return NULL;
+    }
+    const LangIrStmt *s = &ir->v[stmt_index];
+    const LangSrcMark *mk = lang_srcmap_find(&ir->srcmap, s->line);
+    if (mk && mk->src_line > 0 && mk->file && mk->file[0]) {
+        return mk->file;
+    }
+    return NULL;
+}
+
 void lang_srdefs_trace(void) {
     const LangSrcMark *mk = t_active_mark;
     if (!mk || mk->defs.n == 0) {

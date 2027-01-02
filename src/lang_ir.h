@@ -138,6 +138,12 @@ bool lang_srcmap_active_has_macro(void);
  * statements, else the statement's own line. */
 int lang_ir_debug_line(const LangIr *ir, size_t stmt_index);
 
+/* ADR-0099 D3: source file carried by the `%line` marker governing statement
+ * `stmt_index` (interned in LangPool), or NULL when no marker with a non-empty
+ * file name applies. Companion to lang_ir_debug_line(); same single
+ * lang_srcmap_find() criterion (ADR-0097 §3). */
+const char *lang_ir_debug_file(const LangIr *ir, size_t stmt_index);
+
 /* Stamp the most recently appended statement with an expansion node id. */
 void lang_ir_set_exp(LangIr *ir, int exp_id);
 

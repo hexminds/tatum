@@ -200,6 +200,8 @@
 
 - **读取容器格式按规范结构体逐字段核对偏移**：Mach-O `segment_command_64` 的 `initprot` 在 +60、`nsects` 在 +64（32 位 +44/+48，段头 72/56 字节），读错会把 `flags` 当 `nsects=0`，探测静默回落 flat。PE 的 `SizeOfRawData` 按 `FileAlignment` 补齐（7 字节 `.text` 常写 512），解码长度须用 `VirtualSize` 截断；COFF 对象 `VirtualSize` 为 0 才用 raw size。非 x86 机器（ARM/IA64/AArch64）不识别、回落 flat。出处：TC-517、`src/disasm_container.c`。
 
+- **DWARF 的 `.debug_line` 文件表只有一条 `file_names` 表项**（ADR-0099 D2）：CU `DW_AT_name` 与表项都取首个产出字节的 `.text` 语句所辖 `%line` 标记的文件名，无标记时回退输入路径；多文件标记仍共用这一条（首个产出字节的语句决定）。行号与文件名共用 `lang_ir_debug_line()` / `lang_ir_debug_file()` 的 `lang_srcmap_find()` 判据，别在 `dwarf.c` 里重扫 `%line` 文本。CodeView 路径仍用输入路径。出处：ADR-0099 D3、`BUG-094`、`TC-533`、`src/dwarf.c`。
+
 ## 6. 诊断
 
 - 码是必需契约：新增调用点必须带码，`diag_codes_check` 按覆盖率判红；接口名是 `diag_error_c_at`（码在前、位置在后），不是 `diag_error_at_c`。填完码先看生成器的分母有没有变（写错接口名时分母从 586 掉到 394）。

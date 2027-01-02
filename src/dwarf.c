@@ -240,6 +240,26 @@ static void emit_info(SBuf *b, SBuf *str, DwarfRelocs *rs, const LangObj *obj, i
     memcpy(b->data + unit_start, &total, 4);
 }
 
+/* ADR-0099 D2/D3: the single CU / file_names table name. When the first
+ * byte-producing .text statement is governed by a `%line` marker carrying a
+ * file name, that name is used; otherwise (no marker) the assembler input
+ * path. The line table keeps one file entry, so the first emitted row decides
+ * deterministically when markers name several files. */
+static const char *dwarf_source_file(const LangIr *ir, const LangAsmSpans *spans, int text_sec,
+                                     const char *fallback) {
+    if (spans && ir) {
+        for (size_t i = 0; i < spans->n; i++) {
+            const LangAsmSpan *sp = &spans->v[i];
+            if (sp->len == 0 || sp->sec != text_sec) {
+                continue;
+            }
+            const char *file = (i < ir->n) ? lang_ir_debug_file(ir, i) : NULL;
+            return (file && file[0]) ? file : fallback;
+        }
+    }
+    return fallback;
+}
+
 /* 行表：每条产生字节的语句一条 set_address + advance_line + copy。 */
 static void emit_line(SBuf *b, DwarfRelocs *rs, const LangAsmSpans *spans, const LangIr *ir,
                       const char *name, uint32_t sym, int text_sec, uint64_t text_size, bool is64,
@@ -351,6 +371,7 @@ bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir, c
     }
     uint32_t sym = section_symbol(obj, sec);
     uint64_t text_size = obj->secs[sec].size;
+    const char *file = dwarf_source_file(ir, spans, sec, name);
 
     SBuf abbrev, info, line, aranges;
     DwarfRelocs ri, rl, ra;
@@ -363,8 +384,8 @@ bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir, c
     memset(&ra, 0, sizeof ra);
 
     emit_abbrev(&abbrev, DF_ELF);
-    emit_info(&info, NULL, &ri, obj, sec, name, sym, text_size, is64, DF_ELF);
-    emit_line(&line, &rl, spans, ir, name, sym, sec, text_size, is64, DF_ELF);
+    emit_info(&info, NULL, &ri, obj, sec, file, sym, text_size, is64, DF_ELF);
+    emit_line(&line, &rl, spans, ir, file, sym, sec, text_size, is64, DF_ELF);
     emit_aranges(&aranges, &ra, sym, text_size, is64);
 
     bool ok = commit_section(obj, ".debug_abbrev", &abbrev, &empty) &&
@@ -394,6 +415,7 @@ bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir,
     }
     uint32_t sym = section_symbol(obj, sec);
     uint64_t text_size = obj->secs[sec].size;
+    const char *file = dwarf_source_file(ir, spans, sec, name);
 
     SBuf abbrev, info, line, str;
     DwarfRelocs ri, rl;
@@ -405,8 +427,8 @@ bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir,
     memset(&rl, 0, sizeof rl);
 
     emit_abbrev(&abbrev, DF_MACHO);
-    emit_info(&info, &str, &ri, obj, sec, name, sym, text_size, is64, DF_MACHO);
-    emit_line(&line, &rl, spans, ir, name, sym, sec, text_size, is64, DF_MACHO);
+    emit_info(&info, &str, &ri, obj, sec, file, sym, text_size, is64, DF_MACHO);
+    emit_line(&line, &rl, spans, ir, file, sym, sec, text_size, is64, DF_MACHO);
 
     /* 4 节均不挂重定位：地址字段在 emit 阶段已写死为节内偏移。 */
     bool ok = commit_section(obj, ".debug_abbrev", &abbrev, &empty) &&

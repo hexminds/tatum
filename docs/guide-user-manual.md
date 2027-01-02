@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.63
+version: 0.64
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -1946,7 +1946,11 @@ All three families give CU/compiland records the source file and code address
 range, and the line table maps every byte-producing statement to a source
 line. Coordinates come from `LangAsmSpans` + `LangSrcMap`: in a two-stage flow
 with `--line-markers` they point back to the original source line, otherwise
-to the input line fed to the assembler. ELF address fields go through
+to the input line fed to the assembler. For DWARF (ELF and Mach-O), the CU
+`DW_AT_name` and the single `file_names` entry also follow the `%line` marker
+that governs the first byte-producing `.text` statement, falling back to the
+input path when no marker applies; markers naming several files still share
+that one entry. CodeView keeps the input path. ELF address fields go through
 relocations; Mach-O writes section-relative offsets with `nreloc=0`, uses
 `DW_FORM_strp` for strings and emits no `__debug_aranges`; win symbol records
 are `S_OBJNAME` / `S_COMPILE2` / `S_LABEL32`. These are all **semantic

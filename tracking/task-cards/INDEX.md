@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 531 张：Done 531。
+> 收录 532 张：Done 532。
 
 ## By Status
 
-### Done（531）
+### Done（532）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -541,3 +541,4 @@
 | TC-530 | Fix macho_symtab_e2e on non-macOS hosts by synthesizing a minimal libSystem.B.tbd stub | L0 | 2027-01-02 | [TC-530-macho-symtab-e2e-syslib-stub.md](TC-530-macho-symtab-e2e-syslib-stub.md) |
 | TC-531 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) | L2 | 2027-01-02 | [TC-531-isa-audit-report.md](TC-531-isa-audit-report.md) |
 | TC-532 | Implement toolchain version identity (ADR-0312) | L2 | 2027-01-02 | [TC-532-toolchain-version-identity.md](TC-532-toolchain-version-identity.md) |
+| TC-533 | Fix BUG-094: DWARF line-table file name follows the %line source marker | L0 | 2027-01-02 | [TC-533-dwarf-line-file-from-srcmark.md](TC-533-dwarf-line-file-from-srcmark.md) |

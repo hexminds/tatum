@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 530 份：当前 359 份，归档 171 份。
+> 收录 531 份：当前 360 份，归档 171 份。
 
-### 2027-01（19 份）
+### 2027-01（20 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-10` | Fix BUG-094: DWARF line-table file name follows the %line source marker | [SESSION-20270102-10.md](SESSION-20270102-10.md) |
 | 2027-01-02 | `SESSION-20270102-09` | Toolchain version identity copied from matum (ADR-0312) and AGENTS tech-selection rule | [SESSION-20270102-09.md](SESSION-20270102-09.md) |
 | 2027-01-02 | `SESSION-20270102-08` | Add tatum --report-isa / --target-cpu CLI minimum-ISA audit report (ADR-0311) | [SESSION-20270102-08.md](SESSION-20270102-08.md) |
 | 2027-01-02 | `SESSION-20270102-07` | Fix BUG-093 ELF64 NOBITS .bss file layout, record PowerShell verification shell, process matum hand… | [SESSION-20270102-07.md](SESSION-20270102-07.md) |

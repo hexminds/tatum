@@ -3839,6 +3839,39 @@ class TestDwarfDebugInfo(TatumTestCase):
         end = data.index(b"\0", pos)
         return data[pos:end].decode("utf-8", "replace"), end + 1
 
+    def _line_file_names(self, data, is64):
+        secs = self._sections(data, is64)
+        off, size = secs[".debug_line"]
+        lp = data[off:off + size]
+        opcode_base = lp[14]
+        pos = 15 + opcode_base - 1
+        while True:  # include dirs: non-empty cstrs then an empty cstr
+            end = lp.index(b"\0", pos)
+            if end == pos:
+                pos += 1
+                break
+            pos = end + 1
+        names = []
+        while True:  # file names: entries terminated by an empty cstr
+            end = lp.index(b"\0", pos)
+            if end == pos:
+                break
+            names.append(lp[pos:end].decode("utf-8", "replace"))
+            pos = end + 1
+            for _ in range(3):
+                _, pos = self._uleb(lp, pos)
+        return names
+
+    def _cu_name(self, data, is64):
+        secs = self._sections(data, is64)
+        off, _ = secs[".debug_info"]
+        pos = off + 4 + 2 + 4 + 1
+        code, pos = self._uleb(data, pos)
+        self.assertEqual(code, 1)
+        _, pos = self._cstr(data, pos)  # DW_AT_producer
+        name, _ = self._cstr(data, pos)  # DW_AT_name
+        return name
+
     def _compile(self, fmt="elf64", *args, source=None):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:
@@ -3988,6 +4021,54 @@ class TestDwarfDebugInfo(TatumTestCase):
         self.assertIn(6, lines, "宏展开语句应映射到调用行 6: %r" % rows)
         self.assertIn(7, lines, "ret 源行 7 不应丢失: %r" % rows)
         self.assertNotIn(2, lines, "宏体定义行 2 不应进入行表: %r" % rows)
+
+    LINE_MARKED_SRC = ("%line 2 \"app.mtm\"\n"
+                       "bits 64\n"
+                       "section .text\n"
+                       "global _start\n"
+                       "%line 3 \"app.mtm\"\n"
+                       "_start:\n"
+                       "  mov eax, 1\n"
+                       "%line 4 \"app.mtm\"\n"
+                       "  ret\n")
+
+    def test_elf64_dwarf_file_name_follows_line_marker(self):
+        """BUG-094 / ADR-0099 D3: CU name and file_names use the %line file."""
+        proc, data = self._compile("elf64", source=self.LINE_MARKED_SRC)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._line_file_names(data, True), ["app.mtm"])
+        self.assertEqual(self._cu_name(data, True), "app.mtm")
+        secs = self._sections(data, True)
+        for sec in (".debug_info", ".debug_line"):
+            off, size = secs[sec]
+            self.assertNotIn(b"t.asm", data[off:off + size],
+                             "%s leaked the input path" % sec)
+
+    def test_elf64_dwarf_file_name_defaults_to_input(self):
+        proc, data = self._compile("elf64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        names = self._line_file_names(data, True)
+        self.assertEqual(len(names), 1)
+        self.assertTrue(names[0].endswith("t.asm"), names)
+        self.assertEqual(self._cu_name(data, True), names[0])
+
+    def test_elf64_dwarf_file_name_single_entry_first_row(self):
+        """ADR-0099 D2 single file_names entry: the first emitted .text row picks it."""
+        src = ("bits 64\n"
+               "section .text\n"
+               "global _start\n"
+               "%line 2 \"first.mtm\"\n"
+               "_start:\n"
+               "  mov eax, 1\n"
+               "%line 3 \"second.mtm\"\n"
+               "  ret\n")
+        proc, data = self._compile("elf64", source=src)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._line_file_names(data, True), ["first.mtm"])
+        self.assertEqual(self._cu_name(data, True), "first.mtm")
+        rows = self._line_rows(data, True)
+        lines = [v for kind, v in rows if kind == "line"]
+        self.assertEqual(lines, [2, 3], rows)
 
     def test_elf32_has_dwarf_sections(self):
         proc, data = self._compile(
@@ -4617,6 +4698,42 @@ class TestMachoDebugInfo(TestDwarfDebugInfo):
         self.assertEqual(sum(1 for k, _ in rows if k == "end"), 1)
         addrs = [v for kind, v in rows if kind == "addr"]
         self.assertEqual(addrs[0], 0, "第一个 set_address 应为 0")
+
+    @staticmethod
+    def _macho_line_file_names(blob):
+        opcode_base = blob[14]
+        pos = 15 + opcode_base - 1
+        while True:  # include dirs
+            end = blob.index(b"\0", pos)
+            if end == pos:
+                pos += 1
+                break
+            pos = end + 1
+        names = []
+        while True:  # file names
+            end = blob.index(b"\0", pos)
+            if end == pos:
+                break
+            names.append(blob[pos:end].decode("utf-8", "replace"))
+            pos = end + 1
+            for _ in range(3):
+                _, pos = TestMachoDebugInfo._uleb(blob, pos)
+        return names
+
+    def test_macho64_dwarf_file_name_follows_line_marker(self):
+        proc, data = self._compile("macho64", source=self.LINE_MARKED_SRC)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        line = self._section_blob(data, "__debug_line")
+        self.assertEqual(self._macho_line_file_names(line), ["app.mtm"])
+        info = self._section_blob(data, "__debug_info")
+        strblob = self._section_blob(data, "__debug_str")
+        pos = 4 + 2 + 4 + 1
+        code, pos = self._uleb(info, pos)
+        self.assertEqual(code, 1)
+        pos += 4  # DW_AT_producer is a strp on Mach-O
+        name_off = struct.unpack_from("<I", info, pos)[0]
+        end = strblob.index(b"\0", name_off)
+        self.assertEqual(strblob[name_off:end].decode("utf-8"), "app.mtm")
 
     def test_macho32_has_dwarf_sections(self):
         proc, data = self._compile(
