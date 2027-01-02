@@ -1066,6 +1066,7 @@ static int lock_opcode_allowed(int op) {
     case 0x31: /* XOR r/m, r */
     case 0x80:
     case 0x81:
+    case 0x82:
     case 0x83: /* group 1 immediates */
     case 0x86:
     case 0x87: /* XCHG r/m, r */
@@ -2058,11 +2059,16 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
     case 0x80:
     case 0x81:
+    case 0x82:
     case 0x83: { /* group 1: ADD/OR/ADC/SBB/AND/SUB/XOR/CMP r/m, imm */
-        int w = op == 0x80 ? 1 : md.width;
+        int w = (op == 0x80 || op == 0x82) ? 1 : md.width;
         ModRM rm;
         uint64_t a, b, out;
         int nb, carry;
+        if (op == 0x82 && md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED; /* 0x82 invalid in 64-bit mode (ADR-0322 D1) */
+            goto done;
+        }
         DECODE_RM();
         if (rm.reg > 7) {
             r = EXEC_ERR_UNSUPPORTED; /* REX.R on opcode-extension group */
@@ -2072,7 +2078,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED; /* CMP (/7) and registers are not lockable */
             goto done;
         }
-        nb = (op == 0x80 || op == 0x83) ? 1 : (md.width == 2 ? 2 : 4);
+        nb = (op == 0x80 || op == 0x82 || op == 0x83) ? 1 : (md.width == 2 ? 2 : 4);
         NEED(nb);
         b = fetch_le(c, &ip, nb, md.bits);
         if (op == 0x83) {
@@ -2837,6 +2843,54 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             goto done;
         }
         break;
+    case 0xF1: /* INT1 / ICEBP (vector 1; ADR-0322 D3) */
+        if (md.lock || md.rep) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        r = int_deliver(c, 1, &ip);
+        if (r != EXEC_OK) {
+            goto done;
+        }
+        break;
+    case 0x62: { /* BOUND r16/r32, m (16/32-bit only, i80186-gated; ADR-0322 D2) */
+        ModRM rm;
+        int w = md.width;
+        int64_t idx, lo, hi;
+        uint64_t lo_u, hi_u, addr2;
+        if (md.bits == 64 || md.lock || md.rep) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        GATE_FEAT(CPU_FEAT_I80186);
+        DECODE_RM();
+        if (rm.mod == 3) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        if (c->segmented && md.bits == 16 && rm.addr_w == 4 &&
+            rm.addr > 0x10000u - (uint32_t)(2 * w)) {
+            r = EXEC_ERR_MEM_RANGE;
+            goto done;
+        }
+        addr2 = (rm.addr + (uint64_t)w) & width_mask(rm.addr_w);
+        lo_u = (c->segmented && md.bits == 16) ? mem_get_seg(c, rm.seg, (uint16_t)rm.addr, w)
+                                               : mem_get(c, rm.addr, w);
+        hi_u = (c->segmented && md.bits == 16) ? mem_get_seg(c, rm.seg, (uint16_t)addr2, w)
+                                               : mem_get(c, addr2, w);
+        if (c->step_err != EXEC_OK) {
+            r = c->step_err;
+            goto done;
+        }
+        idx = (int64_t)sign_extend(reg_get(c, rm.reg, w), w);
+        lo = (int64_t)sign_extend(lo_u, w);
+        hi = (int64_t)sign_extend(hi_u, w);
+        if (idx < lo || idx > hi) {
+            r = raise_fault(c, 5, snap_ip, &ip, EXEC_ERR_UNSUPPORTED);
+            goto done;
+        }
+        break;
+    }
     case 0xCE: { /* INTO (vector 4 on OF=1; ADR-0286 D3 rule 2) */
         if (md.bits == 64) {
             r = EXEC_ERR_UNSUPPORTED; /* CE is invalid in 64-bit mode */
@@ -3081,6 +3135,33 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             cpu->gpr[EXEC_BX] = ebx;
             cpu->gpr[EXEC_CX] = ecx;
             cpu->gpr[EXEC_DX] = edx;
+            break;
+        }
+        if (cc == 0xB2) { /* LSS r16, m16:16 (segmented 16-bit real mode; ADR-0322 D4) */
+            ModRM rm;
+            uint64_t off16, seg16;
+            if (!c->segmented || md.bits != 16 || md.lock || md.rep || md.op66) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            if (rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            if (rm.addr_w == 4 && rm.addr > 0xFFFCu) {
+                r = EXEC_ERR_MEM_RANGE;
+                goto done;
+            }
+            off16 = mem_get_seg(c, rm.seg, (uint16_t)rm.addr, 2);
+            seg16 = mem_get_seg(c, rm.seg, (uint16_t)(rm.addr + 2), 2);
+            if (c->step_err != EXEC_OK) {
+                r = c->step_err;
+                goto done;
+            }
+            reg_set(c, rm.reg, 2, off16);
+            c->seg[3] = (uint16_t)seg16; /* SS */
             break;
         }
         if (cc == 0xB6 || cc == 0xB7 || cc == 0xBE || cc == 0xBF) {

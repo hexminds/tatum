@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 550 张：Done 550。
+> 收录 551 张：Done 551。
 
 ## By Status
 
-### Done（550）
+### Done（551）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -560,3 +560,4 @@
 | TC-549 | Embedding API Phase 19: real-mode far CALL/JMP/RET | L2 | 2027-01-02 | [TC-549-headless-c11-embedding-api-phase19-far-control-flow.md](TC-549-headless-c11-embedding-api-phase19-far-control-flow.md) |
 | TC-550 | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS | L2 | 2027-01-02 | [TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md](TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md) |
 | TC-551 | Embedding API Phase 21: 8086 BCD/decimal adjust | L2 | 2027-01-02 | [TC-551-headless-c11-embedding-api-phase21-bcd-adjust.md](TC-551-headless-c11-embedding-api-phase21-bcd-adjust.md) |
+| TC-552 | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS | L2 | 2027-01-02 | [TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md](TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md) |

@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -627,3 +627,30 @@ daa                     ; 27 -> EXEC_ERR_UNSUPPORTED
 ```
 
 - **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase21_daa_das`, `phase21_aaa_aas`, `phase21_aam_aad`, `phase21_bcd_rejections`, 6853 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase21_public_contract`, 1601 checks); no new diagnostic codes or CLI options.
+
+### 7.20 Headless C11 embedding API Phase 22 (legacy 16/32-bit integer completion and real-mode `LSS`) — `ADR-0322`
+
+- **Background and problem**: After `ADR-0321`, 233 of 256 single-byte opcodes were handled in `src/exec.c`; excluding prefixes, x87 escapes (`D8..DF`), and undocumented `SALC` (`D6`), only `0x62` (`BOUND`), `0x82` (group-1 `r/m8, imm8` alias), and `0xF1` (`INT1`/`ICEBP`) remained. Real-mode `LDS`/`LES` landed in Phase 20, leaving `LSS` (`0F B2`) missing for the existing `SS` segment slot.
+- **Alternatives compared**: adding `EXEC_ERR_BOUND = 10` to `ExecResult`/`TatumEmbedExecResult` — rejected to keep the public enum and ABI surface unchanged (matching Phases 19–21); bundling `LFS`/`LGS` (`0F B4`/`0F B5`) — rejected because `ExecCpu.seg[4]` has no `FS`/`GS` 16-bit selector slots; bundling undocumented `SALC` (`0xD6`) — rejected as outside Intel SDM Vol. 2.
+- **Conclusion and rationale**: implement `0x82` (sharing `0x80` and `LOCK` rules in 16/32-bit modes), `0x62` (`BOUND`, 16/32-bit, `i80186`-gated, `#BR` vector 5 in segmented 16-bit via `raise_fault`, `EXEC_ERR_UNSUPPORTED` in flat/32-bit), `0xF1` (`INT1`/`ICEBP` via `int_deliver(c, 1, &ip)`), and `0x0F B2` (`LSS`, segmented 16-bit only, `i386`-gated, loading `SS` slot 3). To be implemented by `TC-552` (2027-01-02).
+- **Positive example (16/32-bit and segmented real mode)**:
+
+```nasm
+bits 16
+db 0x82, 0xC0, 0x05     ; alias for add al, 5
+bound ax, [bx]          ; 62 07: no-op when lower <= ax <= upper (signed)
+db 0xF1                 ; INT1 -> trap hook vector 1 or real-mode IVT[1]
+lss sp, [bx]            ; 0F B2 27: SP = [DS:BX], SS = [DS:BX+2]
+```
+
+- **Negative example (64-bit mode / register operand)**:
+
+```nasm
+bits 64
+db 0x82, 0xC0, 0x05     ; 82 -> EXEC_ERR_UNSUPPORTED
+db 0x62, 0x07           ; 62 -> EXEC_ERR_UNSUPPORTED
+bits 16
+lss sp, ax              ; register operand -> EXEC_ERR_UNSUPPORTED
+```
+
+- **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase22_group1_82`, `phase22_bound`, `phase22_int1`, `phase22_lss`, 6928 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase22_public_contract`, 1618 checks); no new diagnostic codes, `ExecResult` values, or CLI options.

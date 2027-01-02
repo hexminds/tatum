@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 547 份：当前 376 份，归档 171 份。
+> 收录 548 份：当前 377 份，归档 171 份。
 
-### 2027-01（36 份）
+### 2027-01（37 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-27` | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS (ADR-0322) | [SESSION-20270102-27.md](SESSION-20270102-27.md) |
 | 2027-01-02 | `SESSION-20270102-26` | Embedding API Phase 21: 8086 BCD/decimal adjust (ADR-0321) | [SESSION-20270102-26.md](SESSION-20270102-26.md) |
 | 2027-01-02 | `SESSION-20270102-25` | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS (ADR-0320) | [SESSION-20270102-25.md](SESSION-20270102-25.md) |
 | 2027-01-02 | `SESSION-20270102-24` | Embedding API Phase 19: real-mode far CALL/JMP/RET (ADR-0319) | [SESSION-20270102-24.md](SESSION-20270102-24.md) |
