@@ -1,10 +1,10 @@
 ---
 title: "tatum --explain: CLI encoding anatomy and CPU gate report for a single instruction (L2)"
 adr_id: ADR-0310
-version: 0.9
-status: Proposed
+version: 0.10
+status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-02
+last_reviewed: 2027-01-03
 category: decision
 source_of_truth: true
 ---

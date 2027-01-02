@@ -1,17 +1,17 @@
 ---
 title: "tatum --explain: CLI encoding anatomy and CPU gate report for a single instruction (L2)"
 adr_id: ADR-0310
-version: 0.9
-status: Proposed
+version: 0.10
+status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-02
+last_reviewed: 2027-01-03
 category: decision
 source_of_truth: true
 ---
 
 # ADR-0310 `tatum --explain` — CLI Encoding Anatomy and CPU Gate Report (L2)
 
-- **Status**: Accepted (2027-01-02; owner approved via "接受并开始实现"; to be implemented by `TC-527`)
+- **Status**: Accepted (2027-01-02; owner approved via "接受并开始实现"; implemented by `TC-527`, `Done`)
 - **Date**: 2027-01-02
 - **Scope**: `src/explain_cmd.c` (new), `src/explain_cmd.h` (new), `src/cli_args.c`, `src/cli_run.c`, `src/cli_internal.h`, `src/lang_disasm.h`, `src/lang_disasm_decode.c`, `src/diag_codes.def`, `tests/cli/explain_e2e.py` (new), `tests/test-cases.cmake`, `docs/test-cases.md` (generated), `docs/design-disassembler.md`, `docs/operations.md`, `docs/high-level-design.md`, `docs/diagnostics.md` (generated), `docs/technology-selection.md`, `docs/adr/README.md`
 - **Related**: `ADR-0284` (embedding API Phase 2: encoding-anatomy span API, `Done` via `TC-477`), `ADR-0285`-class Phase 3 CPU profile work (`TC-478` `Done`), `ADR-0053` D6 (shared disassembly renderer), `ADR-0125` (128-bit `CpuFeat` capability mask), `ADR-0123`/`ADR-0204`/`ADR-0206` (frozen alias audit — not reopened here), `PLAN-BRAINSTORM-FEATURES` §2.2

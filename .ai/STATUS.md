@@ -6,7 +6,7 @@
 ## Overview
 
 - **Task cards**: 563 (Done 563)
-- **Sessions**: 560 (latest: [SESSION-20270103-06](sessions/SESSION-20270103-06.md))
+- **Sessions**: 561 (latest: [SESSION-20270103-07](sessions/SESSION-20270103-07.md))
 - **ADRs**: 324
 - **Open bugs**: 0 (none)
 
@@ -28,8 +28,8 @@ None.
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-03 | [SESSION-20270103-07](sessions/SESSION-20270103-07.md) | — Doc hygiene: stale Embedding Phase 2-3 open item + ADR-0310 frontmatter |
 | 2027-01-03 | [SESSION-20270103-06](sessions/SESSION-20270103-06.md) | — TC-564 `exec_inject_irq` in protected and long mode |
 | 2027-01-03 | [SESSION-20270103-05](sessions/SESSION-20270103-05.md) | — TC-563 I/O APIC (82093AA) + interrupt redirection |
 | 2027-01-03 | [SESSION-20270103-04](sessions/SESSION-20270103-04.md) | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) |
 | 2027-01-03 | [SESSION-20270103-03](sessions/SESSION-20270103-03.md) | Fix 16-bit 0x66 operand-size override prefix and IN/OUT/INS/OUTS width (BUG-097) |
-| 2027-01-03 | [SESSION-20270103-02](sessions/SESSION-20270103-02.md) | System-mode M5b: headless VGA/Bochs VBE, PCI Type-1 config space, and IDE/ATA PIO (ADR-0324) |

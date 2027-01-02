@@ -1,10 +1,10 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.358
+version: 2.359
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-02
+last_reviewed: 2027-01-03
 category: overview
 source_of_truth: true
 ---
@@ -66,7 +66,6 @@ source_of_truth: true
 | --- | --- | --- |
 | 16-bit OMF & archive boundaries | 16/32-bit OMF, `tatum-ar` (`r`/`q`/`s`/`d`/`t`/`x`, OMF/COFF/ELF64/Mach-O Darwin/BSD), far pointers `LOC=3/11` landed; Mach-O archive members delivered by `TC-466` (FR-105 closed); non-goals per ADR-0257: 4 GB segments, group-base `LOC=13`, `LOC=5/6`, LE/LX/PharLap | ADR-0257, ADR-0224–0230/0238/0248/0254/0283 |
 | Dynamic/TLS import boundaries | ELF copy relocations, ELF32 data/TLS imports, dynamic/initial-exec/TLV TLS (`..gottpoff`, `TLSGD`, Mach-O TLV, PE TLS), Mach-O archive pulling in `tatum-link`, and fat/universal Mach-O stay out of scope | ADR-0283 §non-goals |
-| Embedding API Phases 2–3 | Phase 1 delivered (`TC-475` / `ADR-0281`); Phase 2 (encoding anatomy, CPU profile `#UD` gating/`CPUID`, segmented real-mode/A20) and Phase 3 (port/trap/IRQ/cycle hooks) need separate L2 ADRs | `ADR-0281` D1/§out-of-scope |
 | Optional listing (`-l`) enhancements | Expansion chains, `%rep` rounds, `nobits` length display landed (ADR-0063/0064/0106) | `syntax-v0.1.md` §9.6 |
 | E2/E3 migration (if restarted) | Requires dropping "diagnostics unchanged" premise and updating 6 assertions | `design-insn-tables.md` §5 |
 | Merging GPR/mem on EVEX `vmovq` | No length difference (fixed 4-byte EVEX), only W bit differs | ADR-0042 D4 declines |

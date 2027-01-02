@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 560 份：当前 389 份，归档 171 份。
+> 收录 561 份：当前 390 份，归档 171 份。
 
-### 2027-01（49 份）
+### 2027-01（50 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-03 | `SESSION-20270103-07` | — Doc hygiene: stale Embedding Phase 2-3 open item + ADR-0310 frontmatter | [SESSION-20270103-07.md](SESSION-20270103-07.md) |
 | 2027-01-03 | `SESSION-20270103-06` | — TC-564 `exec_inject_irq` in protected and long mode | [SESSION-20270103-06.md](SESSION-20270103-06.md) |
 | 2027-01-03 | `SESSION-20270103-05` | — TC-563 I/O APIC (82093AA) + interrupt redirection | [SESSION-20270103-05.md](SESSION-20270103-05.md) |
 | 2027-01-03 | `SESSION-20270103-04` | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) | [SESSION-20270103-04.md](SESSION-20270103-04.md) |
