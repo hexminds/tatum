@@ -1,10 +1,10 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.355
+version: 2.356
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 category: overview
 source_of_truth: true
 ---
@@ -99,7 +99,7 @@ source_of_truth: true
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |
 | 内存压力 | 地板 9.7 MB；源文本 ×19；`%rep` 上限内 9.9 MB；反汇编 ×2 |
 | 反汇编吞吐 | `roundtrip` 4.7 MB/s、`known-repeat` 7.2、`random` 3.4、`prefix-dense` 13.1（Release 5 次中位；只给基线不给目标） |
-| `AGENTS.md` 规模 | 174 行 / 12.9 KB（契约形态见 ADR-0008；`tools/check_context_budget.py` 上限 16 KB） |
+| `AGENTS.md` 规模 | 186 行 / 16.2 KB（契约形态见 ADR-0008；`tools/check_context_budget.py` 上限 20 KB，见 ADR-0313） |
 | 源码格式 | `.clang-format`（LLVM + 4 空格、`ColumnLimit: 100`、`Attach`）与 `.clang-tidy` 已入库；`tools/format.py` 受管 **132** 个文件，排除 5 个生成/逐字头；首次全量重排（2026-12-13）改写 122 个文件（7,281+/9,827−，净减 2,546 行），CTest 仍为 309/309；clang-format 钉在 **23.1.4** |
 
 ## 构建与测试命令

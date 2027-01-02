@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 534 张：Done 534。
+> 收录 535 张：Done 535。
 
 ## By Status
 
-### Done（534）
+### Done（535）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -544,3 +544,4 @@
 | TC-533 | Fix BUG-094: DWARF line-table file name follows the %line source marker | L0 | 2027-01-02 | [TC-533-dwarf-line-file-from-srcmark.md](TC-533-dwarf-line-file-from-srcmark.md) |
 | TC-534 | Make .ai/handoff-practices.md the single cross-AI memory and reduce .workbuddy/memory/MEMORY.md to a pointer | L0 | 2027-01-02 | [TC-534-cross-ai-memory-home.md](TC-534-cross-ai-memory-home.md) |
 | TC-535 | Add gitignored .local environment notes (AGENTS.local.md + host sheets) mirroring matum | L0 | 2027-01-02 | [TC-535-local-env-notes.md](TC-535-local-env-notes.md) |
+| TC-536 | Raise AGENTS.md context budget to 20 KB and restore the .local/AGENTS.local.md entry (L3) | L3 | 2027-01-02 | [TC-536-agents-budget-20k-and-local-entry.md](TC-536-agents-budget-20k-and-local-entry.md) |

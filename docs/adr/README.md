@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.298
+version: 1.299
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -359,6 +359,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0310](0310-tatum-explain-encoding-anatomy.md) | `tatum --explain` CLI encoding anatomy and CPU gate report for a single instruction (L2) | Accepted | — |
 | [ADR-0311](0311-isa-audit-report.md) | `--report-isa`: CLI minimum-ISA audit report for a source file (L2) | Accepted | — |
 | [ADR-0312](0312-toolchain-version-identity.md) | Toolchain version identity `<tool> <X.Y.Z>[+g<rev12>][.dirty]` (L2) | Accepted | — |
+| [ADR-0313](0313-agents-budget-and-local-entry.md) | Raise the `AGENTS.md` context budget to 20 KB and restore the local environment entry (L3) | Accepted | — |
 
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 

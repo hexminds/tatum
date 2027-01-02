@@ -1,10 +1,10 @@
 ---
 title: AI Collaboration Workflow
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 source_of_truth: true
 ---
 
@@ -73,7 +73,7 @@ Reading tiers:
 - **How to read**: consult `context-map.md` first, then use `Read`'s `offset`/`limit`; a single `Read`
   should stay under 150 lines, and documents longer than 300 lines must never be read whole.
 - **Size gate**: `python tools/check_context_budget.py` (already registered in pre-commit) caps status
-  at ≤ 24 KB, a single handoff at ≤ 8 KB, a single task card at ≤ 24 KB, and `AGENTS.md` at ≤ 16 KB.
+  at ≤ 24 KB, a single handoff at ≤ 8 KB, a single task card at ≤ 24 KB, and `AGENTS.md` at ≤ 20 KB.
   Exceeding a cap means the material belongs in history (`../../tracking/development-log.md`), not piled into the
   snapshot.
 

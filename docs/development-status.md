@@ -1,10 +1,10 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.355
+version: 2.356
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 category: overview
 source_of_truth: true
 ---
@@ -115,4 +115,4 @@ See [`operations.md`](./operations.md) and [`process/dev-test-playbook.md`](./pr
 
 - **Document map**: [`index.md`](./index.md) §1; **on-demand section map**: [`context-map.md`](./context-map.md).
 - Daily tasks do not hand-edit this file or `../tracking/development-log.md`; they regenerate `.ai/STATUS.md` and the `.ai` indexes via `python tools/gen_ai_index.py`. This file is rewritten in full at milestone transitions with command-measured numbers (`AGENTS.md` §6); per-round details go to `.ai/sessions/`.
-- Budgets gated by `tools/check_context_budget.py`: `AGENTS.md` ≤ 16 KB, this file ≤ 24 KB, `.ai/STATUS.md` ≤ 6 KB, handoff ≤ 8 KB, task card ≤ 24 KB, boot ≤ 20,000 tokens.
+- Budgets gated by `tools/check_context_budget.py`: `AGENTS.md` ≤ 20 KB, this file ≤ 24 KB, `.ai/STATUS.md` ≤ 6 KB, handoff ≤ 8 KB, task card ≤ 24 KB, boot ≤ 20,000 tokens.

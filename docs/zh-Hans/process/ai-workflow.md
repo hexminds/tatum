@@ -1,10 +1,10 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 source_of_truth: true
 ---
 
@@ -69,7 +69,7 @@ source_of_truth: true
   单次 `Read` 建议不超过 150 行，超过 300 行的文档不得整读。
 - **体积门禁**：`python tools/check_context_budget.py`（已在
   pre-commit 注册）限制 status ≤ 20 KB、单份交接 ≤ 8 KB、
-  单张任务卡 ≤ 24 KB、`AGENTS.md` ≤ 16 KB。
+  单张任务卡 ≤ 24 KB、`AGENTS.md` ≤ 20 KB。
   超限说明该写进历史（`../../../tracking/development-log.md`）而不是堆在快照里。
 
 ```sh

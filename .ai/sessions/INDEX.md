@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 533 份：当前 362 份，归档 171 份。
+> 收录 534 份：当前 363 份，归档 171 份。
 
-### 2027-01（22 份）
+### 2027-01（23 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-13` | Raise AGENTS.md budget to 20 KB and restore the .local/AGENTS.local.md entry (L3) | [SESSION-20270102-13.md](SESSION-20270102-13.md) |
 | 2027-01-02 | `SESSION-20270102-12` | Add gitignored .local environment notes (AGENTS.local.md + ubuntu/silverfox sheets) | [SESSION-20270102-12.md](SESSION-20270102-12.md) |
 | 2027-01-02 | `SESSION-20270102-11` | Make .ai/handoff-practices.md the single cross-AI memory; .workbuddy MEMORY.md becomes a pointer | [SESSION-20270102-11.md](SESSION-20270102-11.md) |
 | 2027-01-02 | `SESSION-20270102-10` | Fix BUG-094: DWARF line-table file name follows the %line source marker | [SESSION-20270102-10.md](SESSION-20270102-10.md) |

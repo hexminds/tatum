@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -11,6 +11,8 @@ source_of_truth: false
 # AGENTS.md — AI 协作契约
 
 **本文件是任何 AI 协作者进入本仓库的第一份、也是强制的一份文档。**这里只放摘要与速查；权威定义见所链接的文档。冲突时按 §1 的顺序处理。
+
+> **本机环境入口**：若本机存在 `.local/AGENTS.local.md`（已 gitignore），会话开始先读；`.local/` 下的主机篇（如 `ubuntu.md`、`silverfox.md`）按需读取，不整读。出处：`ADR-0313` / `TC-535`。
 
 ## 1. 优先级（冲突时从高到低）
 

@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 534 (Done 534)
-- **Sessions**: 533 (latest: [SESSION-20270102-12](sessions/SESSION-20270102-12.md))
-- **ADRs**: 312
+- **Task cards**: 535 (Done 535)
+- **Sessions**: 534 (latest: [SESSION-20270102-13](sessions/SESSION-20270102-13.md))
+- **ADRs**: 313
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-536](../tracking/task-cards/TC-536-agents-budget-20k-and-local-entry.md) | Done | L3 | 2027-01-02 | Raise AGENTS.md context budget to 20 KB and restore the .local/AGENTS.local.md entry (L3) |
 | [TC-535](../tracking/task-cards/TC-535-local-env-notes.md) | Done | L0 | 2027-01-02 | Add gitignored .local environment notes (AGENTS.local.md + host sheets) mirroring matum |
 | [TC-534](../tracking/task-cards/TC-534-cross-ai-memory-home.md) | Done | L0 | 2027-01-02 | Make .ai/handoff-practices.md the single cross-AI memory and reduce .workbuddy/memory/MEMORY.md to a pointer |
 | [TC-533](../tracking/task-cards/TC-533-dwarf-line-file-from-srcmark.md) | Done | L0 | 2027-01-02 | Fix BUG-094: DWARF line-table file name follows the %line source marker |
 | [TC-532](../tracking/task-cards/TC-532-toolchain-version-identity.md) | Done | L2 | 2027-01-02 | Implement toolchain version identity (ADR-0312) |
-| [TC-531](../tracking/task-cards/TC-531-isa-audit-report.md) | Done | L2 | 2027-01-02 | Implement --report-isa CLI minimum-ISA audit report (ADR-0311) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-13](sessions/SESSION-20270102-13.md) | Raise AGENTS.md budget to 20 KB and restore the .local/AGENTS.local.md entry (L3) |
 | 2027-01-02 | [SESSION-20270102-12](sessions/SESSION-20270102-12.md) | Add gitignored .local environment notes (AGENTS.local.md + ubuntu/silverfox sheets) |
 | 2027-01-02 | [SESSION-20270102-11](sessions/SESSION-20270102-11.md) | Make .ai/handoff-practices.md the single cross-AI memory; .workbuddy MEMORY.md becomes a pointer |
 | 2027-01-02 | [SESSION-20270102-10](sessions/SESSION-20270102-10.md) | Fix BUG-094: DWARF line-table file name follows the %line source marker |
 | 2027-01-02 | [SESSION-20270102-09](sessions/SESSION-20270102-09.md) | Toolchain version identity copied from matum (ADR-0312) and AGENTS tech-selection rule |
-| 2027-01-02 | [SESSION-20270102-08](sessions/SESSION-20270102-08.md) | Add tatum --report-isa / --target-cpu CLI minimum-ISA audit report (ADR-0311) |

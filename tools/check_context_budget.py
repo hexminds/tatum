@@ -33,11 +33,13 @@ KB = 1024
 # 改写它们等于改历史事实（append-only），故只约束该日期及以后的文件。
 # status 上限由 20 KB 调到 24 KB（2026-12-13）：英文事实源（ADR-0234）比同内容的
 # 中文长约 13%，20 KB 是按中文校准的值；内容未增，只是语言变长。
+# AGENTS.md 上限由 16 KB 调到 20 KB（2027-01-02，ADR-0313 / TC-536）：为加回
+# .local/AGENTS.local.md 会话启动入口留出余量，整体仍受 --boot token 上限约束。
 RULES: tuple[tuple[str, int, str, str | None], ...] = (
     (".ai/STATUS.md", 6 * KB, "自动状态看板（会话启动必读，由 gen_ai_index.py 生成）", None),
     ("docs/development-status.md", 24 * KB, "里程碑状态快照（按需查，大阶段切换时更新）", None),
     ("docs/context-map.md", 32 * KB, "章节定位图（按需查，不整读）", None),
-    ("AGENTS.md", 16 * KB, "AI 协作契约（每次会话注入）", None),
+    ("AGENTS.md", 20 * KB, "AI 协作契约（每次会话注入）", None),
     (".ai/sessions/SESSION-*.md", 8 * KB, "单份会话交接", "2026-12-02"),
     ("tracking/task-cards/TC-*.md", 24 * KB, "单张任务卡", "2026-12-02"),
 )
