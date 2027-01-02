@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 542 张：Done 542。
+> 收录 543 张：Done 543。
 
 ## By Status
 
-### Done（542）
+### Done（543）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -552,3 +552,4 @@
 | TC-541 | tatum-objcopy PE/COFF (P31 M3): lossless COFF/PE emitter, section/strip edits, and PE image header options | L2 | 2027-01-02 | [TC-541-objcopy-pe-coff.md](TC-541-objcopy-pe-coff.md) |
 | TC-542 | tatum-objcopy Mach-O/OMF (P31 M4): lossless Mach-O 32/64 and OMF emitters, binary extraction, and archive rejection | L2 | 2027-01-02 | [TC-542-objcopy-macho-omf.md](TC-542-objcopy-macho-omf.md) |
 | TC-543 | tatum-objcopy symbol ops, addresses/padding, and srec/ihex (P31 M5) | L2 | 2027-01-02 | [TC-543-objcopy-syms-addrs-hex.md](TC-543-objcopy-syms-addrs-hex.md) |
+| TC-544 | P31 M6: tatum-objcopy manual, install/CPack/version-identity, and P30/P31 closure | L2 | 2027-01-02 | [TC-544-objcopy-docs-install-closure.md](TC-544-objcopy-docs-install-closure.md) |

@@ -1,7 +1,7 @@
 ---
 title: Traceability Matrix
 doc_id: TRACE
-version: 0.88
+version: 0.89
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -33,7 +33,7 @@ source_of_truth: true
 | FR-105 | [`design-linker.md`](design-linker.md) §16 (Microsoft Library layout, dictionary and on-demand pulling), §18 (archiver merge and delete), `requirements` FR-105, ADR-0226 / ADR-0227 | ADR-0226 (Accepted, 2026-12-11; D1 scope, D2 CLI, D3 archive layout, D4 symbol index, D5 input validation, D6 reading, D7 AR diagnostics, D8 verification), ADR-0227 (Accepted, 2026-12-11; D1 scope, D2 CLI, D3 merge, D4 delete, D5 atomic write, D6 diagnostics, D7 verification) | `src/ar/ar_main.c` (`r` merge, `d` delete and atomic write), `ar_lib.c`, `ar_omf.c`, `ar_internal.h`, `src/CMakeLists.txt`, `src/diag_codes.def` (AR001–AR008) | `test_ar_lib` (107 cases), `ar_e2e` (merge/replace/delete/delete-to-empty), Debug/Release ctest | Implemented |
 | FR-106 | `frontends` §1 (dialect/mode table, dispatch, defaults), `keywords` §7, `guide-user-manual` §1.1/§2.2/§10.1, `macro-system` §1, ADR-0260 | ADR-0260 (Accepted, 2026-12-23; D1 `--syntax` single selector, D2 macro isolation, D3 native `-D`/`-E`, D4 `--no-preprocess`, D5 MASM preprocessor shared by masm/asm86, D6 removal of `--frontend`/`-a`/`--assemble`, D7 docs/tests) | `include/tatum/tatum.h` (`TATUM_MODE_*`, `TATUM_SYNTAX_*`, `TatumOptions.mode`/`syntax`), `src/cli_args.c` (option table, help text), `src/cli_run.c` (mode normalization, validation, dispatch), `src/preproc.c` (`dispatch_run`), `src/lang_exec.c` (`-D`), `src/lang_run.c`, `src/lang_asm.c`, `src/lang_lexer.c` (`meta_enabled`), `src/diag_codes.def` (`CL006`/`CL007` messages) | `TestDialectCli` in `unit_tests.py` (8 cases), full Debug/Release ctest | Implemented |
 | FR-107 | [`design-object-files.md`](design-object-files.md) (per-format headers, section tables, symbol and relocation layouts), `keywords` §7, `requirements` FR-107, ADR-0314 | ADR-0314 (Accepted, 2027-01-02; D1 charter §3.3 amendment, D2 CLI surface, D3 `Tobj` model, D4 shared decoder, D5 fidelity invariant, D6 scope, D7 milestones) | `src/objtools/` | `objdump_e2e` | Implemented (`TC-537`) |
-| FR-108 | [`design-object-files.md`](design-object-files.md) (per-format writers and byte layout), `requirements` FR-108, ADR-0314 | ADR-0314 (Proposed, 2027-01-02; D3 `Tobj` model, D5 canonical round-trip identity, D7 milestones M2–M5) | `src/objtools/` (pending) | `objcopy_fidelity_e2e` (pending) | Not implemented |
+| FR-108 | [`design-object-files.md`](design-object-files.md) (per-format writers and byte layout), `requirements` FR-108, ADR-0314 | ADR-0314 (Accepted, 2027-01-02; D3 `Tobj` model, D5 canonical round-trip identity, D7 milestones M2–M6) | `src/objtools/` | `objcopy_e2e`, `version_e2e` | Implemented (`TC-540`–`TC-544`) |
 
 ## 1. Functional requirements matrix
 

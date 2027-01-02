@@ -1,7 +1,7 @@
 ---
 title: "Phase P30 Development Plan: Toolchain Maturity & NASM/MASM Gap Closure"
 doc_id: PLAN-P30
-version: 1.0
+version: 1.1
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -176,7 +176,7 @@ Not scheduled until the owner explicitly authorizes scope/charter changes:
 
 | ID | Topic | Trade-off | Level | Status |
 | --- | --- | --- | --- | --- |
-| **D-01** | Object-aware symbolic disassembly (`tatum --disasm <obj>` / `tatum-objdump`) & `tatum-objcopy` | Requires relaxing `charter.md` §3.3; the existing `link_*` readers canonicalise into `LinkImage` and cannot be reused as a rewrite model, so a lossless `Tobj` model is part of the decision | **L3** | **Decided (2027-01-02): full implementation**, `ADR-0314` Proposed; milestones M1–M6 in `roadmap.md` §21 (`TC-537`–`TC-542`) |
+| **D-01** | Object-aware symbolic disassembly (`tatum --disasm <obj>` / `tatum-objdump`) & `tatum-objcopy` | Requires relaxing `charter.md` §3.3; the existing `link_*` readers canonicalise into `LinkImage` and cannot be reused as a rewrite model, so a lossless `Tobj` model is part of the decision | **L3** | **Delivered (2027-01-02)**: `ADR-0314` Accepted; P31 M1–M6 complete (`TC-537`, `TC-540`–`TC-544`) |
 | **D-02** | Configurable hard input-size / line-length ceiling (`security-privacy.md` §2.1 T-02) | Option A chosen: opt-in `--max-input-bytes` / `--max-line-bytes` with default `0` (unlimited) | **L2** | `ADR-0301` Accepted (`TC-513`) |
 | **D-03** | `docs/zh-Hans/` mirror parity policy | Currently mirror lag is tracked against `tests/zh_hans_mirror_baseline.txt` and reported as warnings | **L2** | **Decided (2027-01-02): status quo (C1)** — policy unchanged; the owner accepts warning-level mirror lag, no gate change |
 

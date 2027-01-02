@@ -6,7 +6,7 @@
 """End-to-end check for the toolchain version identity (TC-532 / ADR-0312).
 
 Every user-facing binary (tatum, tatum-dbg, tatum-link, tatum-ar, tatum-nm,
-tatum-objdump)
+tatum-objdump, tatum-objcopy)
 must print exactly one identity line `<tool> <X.Y.Z>[+g<rev12>][.dirty]` on
 stdout for `--version` (and `-V` where supported), exit 0 with empty stderr,
 and start `--help` with the same identity line. The declared version comes
@@ -30,7 +30,15 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
 
 TOOLS_WITH_SHORT_V = ("tatum", "tatum-dbg")
-ALL_TOOLS = ("tatum", "tatum-dbg", "tatum-link", "tatum-ar", "tatum-nm", "tatum-objdump")
+ALL_TOOLS = (
+    "tatum",
+    "tatum-dbg",
+    "tatum-link",
+    "tatum-ar",
+    "tatum-nm",
+    "tatum-objdump",
+    "tatum-objcopy",
+)
 
 
 def run(cmd, cwd=None):

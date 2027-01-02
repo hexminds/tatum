@@ -56,7 +56,7 @@ if(NOT TATUM_SANITIZE MATCHES "^(OFF|address|undefined|undefined-report)$")
         "TATUM_SANITIZE 只支持 OFF / address / undefined / undefined-report，收到：${TATUM_SANITIZE}")
 endif()
 
-# 独立二进制（tatum / tatum-dbg / tatum-link / tatum-ar / tatum-nm）的链接方式。
+# 独立二进制（tatum / tatum-dbg / tatum-link / tatum-ar / tatum-nm / tatum-objdump / tatum-objcopy）的链接方式。
 # 默认 ON：Linux 等非 MSVC、非 Apple 平台静态链接（macOS 不支持 -static）。
 # sanitizer 树必须 OFF：ASan/UBSan 需要动态加载器，静态链接的 ASan 运行时在链接期
 # 报 undefined reference to _DYNAMIC（ADR-0268 的 CI 作业实测）。
@@ -218,14 +218,14 @@ endif()
 # 这些可执行目标不存在，install(TARGETS ...) 会在配置期报错。
 include(GNUInstallDirs)
 if(TARGET tatum)
-    install(TARGETS tatum tatum-dbg tatum-link tatum-ar tatum-objdump
+    install(TARGETS tatum tatum-dbg tatum-link tatum-ar tatum-objdump tatum-objcopy
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 set(CPACK_PACKAGE_NAME "tatum")
 set(CPACK_PACKAGE_VENDOR "hexminds")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
-    "x86 assembler toolchain (tatum, tatum-dbg, tatum-link, tatum-ar, tatum-objdump)")
+    "x86 assembler toolchain (tatum, tatum-dbg, tatum-link, tatum-ar, tatum-objdump, tatum-objcopy)")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_GENERATOR "TGZ;ZIP")
 include(CPack)

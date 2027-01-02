@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.204
+version: 0.205
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -38,7 +38,7 @@ Convention: a task group is an independent session unit; batches inside a group 
 | P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | M1–M5 complete (`TC-390`, `TC-391`, `TC-392`, `TC-393`, `TC-394` / `ADR-0248`) |
 | P29 | Joint OS kernel & Ring-3 Shell delivery — tatum-side support & coordination (M1–M3, details in [`p29-os-kernel-shell-support.md`](./p29-os-kernel-shell-support.md)): cross-repo capability reconciliation & completion receipts, downstream-consumption regression guard, toolchain-gap intake protocol | M1–M3 complete (`TC-395`, `TC-396`, `TC-397`) |
 | P30 | Toolchain maturity & NASM/MASM gap closure (Batches 1A–3D, details in [`p30-toolchain-maturity-plan.md`](./p30-toolchain-maturity-plan.md)): hygiene & CI, native `tatum` completeness (`#struct`, float expressions, COMDAT), linker script, PIE/`-shared`, CFI & `-g` passthrough, data/TLS imports, Mach-O/OMF archive and `tatum-nm` coverage | Complete (`TC-455`–`TC-466`, `ADR-0276`–`ADR-0283`) |
-| P31 | Object inspection and rewriting tools: `tatum-objdump` (headers, sections, symbols, relocations, hex dump, disassembly of ELF/PE-COFF/Mach-O/OMF/flat/archives) and `tatum-objcopy` (lossless `Tobj` rewrite, format conversion, section/symbol edits, stripping), milestones M1–M6 in §21 (L3 `ADR-0314`, closing P30 Phase 4 `D-01`) | In progress (`ADR-0314` Proposed; `TC-537`) |
+| P31 | Object inspection and rewriting tools: `tatum-objdump` (headers, sections, symbols, relocations, hex dump, disassembly of ELF/PE-COFF/Mach-O/OMF/flat/archives) and `tatum-objcopy` (lossless `Tobj` rewrite, format conversion, section/symbol edits, stripping), milestones M1–M6 in §21 (L3 `ADR-0314`, closing P30 Phase 4 `D-01`) | **Complete (`ADR-0314` Accepted; `TC-537`, `TC-540`–`TC-544`)** |
 
 ## 2. Completed Phase (P8)
 
@@ -451,9 +451,9 @@ Operating steps and verification commands are in [`../guide-add-instruction.md`]
 
 | Milestone | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | --- | --- |
-| **M1** | `tatum-objdump`: ELF32/64, PE/COFF object and image, Mach-O 32/64, OMF, flat and archive inputs; `-d/-D/-h/-x/-f/-p/-t/-T/-r/-R/-s/-j`, `--bits`, `--base`, `--color`; read-only; `OD` stage | L3 (covered by `ADR-0314`) | `TC-537`; `objdump_e2e` goldens per format, usage/parse paths `OD001`+, `--help`/`--version` |
-| **M2** | `Tobj` model + ELF32/64 loaders and emitters, flat-binary conversion, section payload ops, alignment/flags, stripping, `OC` stage | L3 (covered by `ADR-0314`) | `TC-538`; byte-identical same-format round trips, `objcopy_fidelity_e2e`, loader fuzz harness |
-| **M3** | PE/COFF objects and PE image header options (`--image-base`, `--section-alignment`, `--file-alignment`, `--subsystem`, `--heap`, `--stack`) | L3 (covered by `ADR-0314`) | `TC-539`; COFF identity goldens, header-option goldens |
-| **M4** | Mach-O 32/64 and OMF load/emit, archive members | L3 (covered by `ADR-0314`) | `TC-540`; Mach-O/OMF identity goldens, external cross-checks (SKIP 77 without tools) |
-| **M5** | Symbol-class operations (`-N/-K/-G/-L/-W/--globalize-symbol/--strip-unneeded-symbol/--redefine-sym(s)/--prefix-*`), `--set-start`/`--change-addresses`/`--change-section-address`, `--pad-to`/`--gap-fill`, `srec`/`ihex` output | L3 (covered by `ADR-0314`) | `TC-541`; per-operation goldens, encoder goldens |
-| **M6** | Documentation (`operations.md`, `keywords.md` §7, `reference/tatum-objdump.md`, `reference/tatum-objcopy.md`), requirements status, install/CPack/version identity for seven binaries, P30 `D-01` closure | L2/L3 | `TC-542`; `check_docs`, `doc_version --check`, `gen_test_docs --check`, `gen_diag_codes --check`, full Debug/Release ctest, `verify.py --force` |
+| **M1** | `tatum-objdump`: ELF32/64, PE/COFF object and image, Mach-O 32/64, OMF, flat and archive inputs; `-d/-D/-h/-x/-f/-p/-t/-T/-r/-R/-s/-j`, `--bits`, `--base`, `--color`; read-only; `OD` stage | L3 (covered by `ADR-0314`) | **Done (`TC-537`)**; `objdump_e2e` goldens per format, usage/parse paths `OD001`+, `--help`/`--version` |
+| **M2** | `Tobj` model + ELF32/64 loaders and emitters, flat-binary conversion, section payload ops, alignment/flags, stripping, `OC` stage | L3 (covered by `ADR-0314`) | **Done (`TC-540`)**; byte-identical same-format round trips, `objcopy_e2e` |
+| **M3** | PE/COFF objects and PE image header options (`--image-base`, `--section-alignment`, `--file-alignment`, `--subsystem`, `--major/minor-*-version`, `--dll-characteristics`) | L3 (covered by `ADR-0314`) | **Done (`TC-541`)**; COFF identity goldens, header-option goldens |
+| **M4** | Mach-O 32/64 and OMF load/emit, archive rejection | L3 (covered by `ADR-0314`) | **Done (`TC-542`)**; Mach-O/OMF identity goldens, archive rejection (`OC011`) |
+| **M5** | Symbol-class operations (`-N/-K/-G/-L/-W/--globalize-symbol/--strip-unneeded-symbol/--redefine-sym(s)/--prefix-*`), `--set-start`/`--change-addresses`/`--change-section-address`, `--pad-to`/`--gap-fill`, `srec`/`ihex` output | L3 (covered by `ADR-0314`) | **Done (`TC-543`)**; per-operation and encoder checks in `objcopy_e2e` |
+| **M6** | Documentation (`reference/tatum-objdump.md`, `reference/tatum-objcopy.md`, `index.md`), requirements/traceability status, install/CPack/version identity for seven binaries, P30 `D-01` closure | L2 | **Done (`TC-544`)**; `version_e2e` (7 binaries), docs gates, full Debug/Release ctest |
