@@ -125,4 +125,11 @@ ExecResult exec_i_pm_far_call(ExecCpu *c, uint16_t sel, uint64_t off, uint64_t r
                               uint64_t fault_ip, uint64_t *out_ip);
 ExecResult exec_i_pm_far_ret(ExecCpu *c, uint64_t imm, uint64_t fault_ip, uint64_t *out_ip);
 
+/* exec_page.c */
+bool exec_i_page_active(const ExecCpu *c);
+ExecResult exec_i_page_walk(ExecCpu *c, uint64_t linear_addr, bool is_write, bool is_fetch,
+                            uint64_t *out_pa);
+void exec_i_page_invlpg(ExecCpu *c, uint64_t linear_addr);
+void exec_i_page_flush_tlb(ExecCpu *c);
+
 #endif /* TATUM_EXEC_INTERNAL_H */

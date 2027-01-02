@@ -12421,6 +12421,196 @@ static void m2b_real_mode_regression(void) {
     CHECK(g_cpu.ip == 0x102);
 }
 
+static void put_u64_le(uint8_t *mem, uint64_t addr, uint64_t val) {
+    put_u32_le(mem, addr, (uint32_t)(val & 0xFFFFFFFFULL));
+    put_u32_le(mem, addr + 4, (uint32_t)(val >> 32));
+}
+
+static void m3_page32_4k_and_pse_4m(void) {
+    /* MOV EAX, [0x7000] (4K page -> phys 0xC000) ; MOV [0x7004], EBX (sets D=1) ;
+     * MOV ECX, [0x0040C100] (PSE 4M page -> phys 0xC100) */
+    static const uint8_t code[] = {
+        0xA1, 0x00, 0x70, 0x00, 0x00,       /* mov eax, [0x7000] */
+        0x89, 0x1D, 0x04, 0x70, 0x00, 0x00, /* mov [0x7004], ebx */
+        0x8B, 0x0D, 0x00, 0xC1, 0x40, 0x00, /* mov ecx, [0x0040C100] */
+    };
+    setup_pm32_flat(0x100, code, sizeof code);
+    /* PD at 0x8000, PT0 at 0x9000. Identity map 0x0000..0x6FFF and 0x8000..0xFFFF. */
+    put_u32_le(g_mem, 0x8000, 0x9003u); /* PDE[0]: PT=0x9000, P|RW */
+    for (uint32_t p = 0; p < 16; p++) {
+        put_u32_le(g_mem, 0x9000 + p * 4u, (p * 0x1000u) | 0x003u);
+    }
+    /* Remap linear 0x7000 -> phys 0xC000 (P|RW, A=0, D=0). */
+    put_u32_le(g_mem, 0x9000 + 7u * 4u, 0xC003u);
+    /* PSE 4 MiB PDE[1] mapping 0x00400000 -> phys 0x00000000 (P|RW|PS). */
+    put_u32_le(g_mem, 0x8004, 0x0083u);
+    put_u32_le(g_mem, 0xC000, 0x11223344u);
+    put_u32_le(g_mem, 0xC100, 0x55667788u);
+
+    g_cpu.cr[3] = 0x8000u;
+    g_cpu.cr[4] = (1ULL << 4);   /* CR4.PSE */
+    g_cpu.cr[0] |= (1ULL << 31); /* CR0.PG = 1 */
+    g_cpu.gpr[EXEC_BX] = 0xAABBCCDDu;
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x11223344u);
+    CHECK((get_u32_le(g_mem, 0x9000 + 7u * 4u) & 0x20u) != 0); /* A=1 */
+    CHECK((get_u32_le(g_mem, 0x9000 + 7u * 4u) & 0x40u) == 0); /* D=0 */
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(get_u32_le(g_mem, 0xC004) == 0xAABBCCDDu);
+    CHECK((get_u32_le(g_mem, 0x9000 + 7u * 4u) & 0x40u) != 0); /* D=1 */
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_CX] == 0x55667788u);
+    CHECK((get_u32_le(g_mem, 0x8004) & 0x20u) != 0); /* PSE PDE A=1 */
+}
+
+static void m3_page32_pae_2m_and_4k(void) {
+    /* MOV EAX, [0x7000] (PAE 4K -> 0xC000) ; MOV EBX, [0x0020C200] (PAE 2M -> 0xC200) */
+    static const uint8_t code[] = {
+        0xA1, 0x00, 0x70, 0x00, 0x00,       /* mov eax, [0x7000] */
+        0x8B, 0x1D, 0x00, 0xC2, 0x20, 0x00, /* mov ebx, [0x0020C200] */
+    };
+    setup_pm32_flat(0x100, code, sizeof code);
+    /* PDPT at 0xA000, PD0 at 0x8000, PT0 at 0x9000 */
+    put_u64_le(g_mem, 0xA000, 0x8001ULL); /* PDPTE[0]: PD=0x8000, P */
+    put_u64_le(g_mem, 0x8000, 0x9003ULL); /* PDE[0]: PT=0x9000, P|RW */
+    for (uint64_t p = 0; p < 16; p++) {
+        put_u64_le(g_mem, 0x9000 + p * 8u, (p * 0x1000ULL) | 0x003ULL);
+    }
+    put_u64_le(g_mem, 0x9000 + 7u * 8u, 0xC003ULL); /* 0x7000 -> 0xC000 */
+    put_u64_le(g_mem, 0x8008, 0x0083ULL);           /* PDE[1]: 2M 0x200000 -> 0x0 */
+    put_u32_le(g_mem, 0xC000, 0xCAFEBABEu);
+    put_u32_le(g_mem, 0xC200, 0xDEADBEEFu);
+
+    g_cpu.cr[3] = 0xA000u;
+    g_cpu.cr[4] = (1ULL << 5);   /* CR4.PAE */
+    g_cpu.cr[0] |= (1ULL << 31); /* CR0.PG */
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xCAFEBABEu);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_BX] == 0xDEADBEEFu);
+
+    /* NX check: mark code page 0x0000..0x0FFF with NX bit (63) and enable EFER.NXE */
+    g_cpu.efer = (1ULL << 11); /* EFER.NXE */
+    g_cpu.idtr.base = 0;
+    g_cpu.idtr.limit = 0x03FFu; /* default IDTR -> raw EXEC_ERR_PF */
+    put_u64_le(g_mem, 0x9000, (1ULL << 63) | 0x003ULL);
+    g_cpu.ip = 0x100;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_PF);
+    CHECK(g_cpu.cr[2] == 0x100u);
+    CHECK((g_cpu.last_error_code & 0x11u) == 0x11u); /* P=1 | I/D=1 */
+}
+
+static void m3_page64_4level_1g_2m_4k(void) {
+    /* 64-bit: MOV EAX, [0x7000] (4K -> 0xC000);
+     *         MOV EBX, [0x20C200] (2M -> 0xC200);
+     *         MOV ECX, [0x4000C300] (1G -> 0xC300) */
+    static const uint8_t code[] = {
+        0x8B, 0x04, 0x25, 0x00, 0x70, 0x00, 0x00, /* mov eax, [0x7000] */
+        0x8B, 0x1C, 0x25, 0x00, 0xC2, 0x20, 0x00, /* mov ebx, [0x20C200] */
+        0x8B, 0x0C, 0x25, 0x00, 0xC3, 0x00, 0x40, /* mov ecx, [0x4000C300] */
+    };
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, code, sizeof code);
+    /* PML4=0xB000, PDPT=0xA000, PD=0x8000, PT=0x9000 */
+    put_u64_le(g_mem, 0xB000, 0xA003ULL); /* PML4[0] -> PDPT */
+    put_u64_le(g_mem, 0xA000, 0x8003ULL); /* PDPT[0] -> PD */
+    put_u64_le(g_mem, 0xA008, 0x0083ULL); /* PDPT[1] -> 1 GiB page at phys 0 */
+    put_u64_le(g_mem, 0x8000, 0x9003ULL); /* PD[0] -> PT */
+    put_u64_le(g_mem, 0x8008, 0x0083ULL); /* PD[1] -> 2 MiB page at phys 0 */
+    for (uint64_t p = 0; p < 16; p++) {
+        put_u64_le(g_mem, 0x9000 + p * 8u, (p * 0x1000ULL) | 0x003ULL);
+    }
+    put_u64_le(g_mem, 0x9000 + 7u * 8u, 0xC003ULL);
+    put_u32_le(g_mem, 0xC000, 0x12345678u);
+    put_u32_le(g_mem, 0xC200, 0x23456789u);
+    put_u32_le(g_mem, 0xC300, 0x3456789Au);
+
+    g_cpu.cr[3] = 0xB000u;
+    g_cpu.cr[4] = (1ULL << 5);               /* CR4.PAE */
+    g_cpu.efer = (1ULL << 8) | (1ULL << 10); /* LME | LMA */
+    g_cpu.cr[0] = (1ULL << 31) | 1ULL;       /* PG | PE */
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x12345678u);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_BX] == 0x23456789u);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_CX] == 0x3456789Au);
+}
+
+static void m3_page_fault_cr2_and_err_code(void) {
+    static const uint8_t wr[] = {0x89, 0x1D, 0x00, 0x70, 0x00, 0x00}; /* mov [0x7000], ebx */
+    setup_pm32_flat(0x100, wr, sizeof wr);
+    put_u32_le(g_mem, 0x8000, 0x9007u); /* P|RW|US */
+    for (uint32_t p = 0; p < 16; p++) {
+        put_u32_le(g_mem, 0x9000 + p * 4u, (p * 0x1000u) | 0x007u);
+    }
+    /* Case 1: 0x7000 not present */
+    put_u32_le(g_mem, 0x9000 + 7u * 4u, 0x0000u);
+    put_idt_gate32(g_mem, 0x2000, 14, 0x08, 0x0400, 0x8E); /* #PF handler */
+    g_cpu.cr[3] = 0x8000u;
+    g_cpu.cr[0] |= (1ULL << 31);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0400);
+    CHECK(g_cpu.cr[2] == 0x7000u);
+    CHECK(g_cpu.last_error_code == 0x02u); /* P=0, W=1, U=0 */
+
+    /* Case 2: read-only page + CR0.WP=1 supervisor write -> P=1, W=1, U=0 (0x03) */
+    g_cpu.ip = 0x100;
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+    g_cpu.cr[0] |= (1ULL << 16);                  /* CR0.WP */
+    put_u32_le(g_mem, 0x9000 + 7u * 4u, 0xC001u); /* P=1, RW=0 */
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0400);
+    CHECK(g_cpu.cr[2] == 0x7000u);
+    CHECK(g_cpu.last_error_code == 0x03u); /* P=1, W=1, U=0 */
+}
+
+static void m3_page_ad_rollback_and_invlpg(void) {
+    /* 4-byte write at 0x7FFE crosses into non-present page 0x8000 -> rolls back A/D on 0x7000 */
+    static const uint8_t code[] = {
+        0x89, 0x1D, 0xFE, 0x7F, 0x00, 0x00,       /* mov [0x7FFE], ebx */
+        0x0F, 0x01, 0x3D, 0x00, 0x70, 0x00, 0x00, /* invlpg [0x7000] */
+        0x0F, 0x22, 0xD8,                         /* mov cr3, eax */
+    };
+    setup_pm32_flat(0x100, code, sizeof code);
+    put_u32_le(g_mem, 0x8000, 0x9003u);
+    for (uint32_t p = 0; p < 16; p++) {
+        put_u32_le(g_mem, 0x9000 + p * 4u, (p * 0x1000u) | 0x003u);
+    }
+    put_u32_le(g_mem, 0x9000 + 7u * 4u, 0xC003u); /* 0x7000 valid, A=0, D=0 */
+    put_u32_le(g_mem, 0x9000 + 8u * 4u, 0x0000u); /* 0x8000 not present */
+    g_cpu.cr[3] = 0x8000u;
+    g_cpu.cr[0] |= (1ULL << 31);
+    g_cpu.idtr.base = 0;
+    g_cpu.idtr.limit = 0x03FFu; /* default IDTR -> returns raw EXEC_ERR_PF */
+
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_PF);
+    CHECK(g_cpu.cr[2] == 0x8000u);
+    CHECK((get_u32_le(g_mem, 0x9000 + 7u * 4u) & 0x60u) == 0u); /* A/D rolled back! */
+
+    /* Now test INVLPG and MOV CR3 TLB flush counters. */
+    g_cpu.ip = 0x106;
+    g_cpu.gpr[EXEC_AX] = 0x8000u;
+    put_u32_le(g_mem, 0x9000 + 8u * 4u, 0x8003u); /* restore 0x8000 */
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.invlpg_count == 1u);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.tlb_flush_count >= 1u);
+}
+
+static void m3_paging_disabled_regression(void) {
+    static const uint8_t code[] = {0xA1, 0x00, 0x70, 0x00, 0x00}; /* mov eax, [0x7000] */
+    setup_pm32_flat(0x100, code, sizeof code);
+    put_u32_le(g_mem, 0x7000, 0x01020304u);
+    CHECK((g_cpu.cr[0] & (1ULL << 31)) == 0);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x01020304u);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -12540,6 +12730,12 @@ static void run_tests(void) {
     m2b_double_and_triple_fault();
     m2b_far_jmp_call_ret_privilege();
     m2b_real_mode_regression();
+    m3_page32_4k_and_pse_4m();
+    m3_page32_pae_2m_and_4k();
+    m3_page64_4level_1g_2m_4k();
+    m3_page_fault_cr2_and_err_code();
+    m3_page_ad_rollback_and_invlpg();
+    m3_paging_disabled_regression();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

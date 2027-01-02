@@ -275,10 +275,16 @@ ExecResult exec_i_pm_get_cr(const ExecCpu *c, int idx, uint64_t *out) {
 }
 
 ExecResult exec_i_pm_set_cr(ExecCpu *c, int idx, uint64_t val) {
+    uint64_t old;
     if (idx != 0 && idx != 2 && idx != 3 && idx != 4) {
         return EXEC_ERR_UD;
     }
+    old = c->cr[idx];
     c->cr[idx] = val & 0xFFFFFFFFULL;
+    if (idx == 3 || (idx == 0 && ((old ^ c->cr[0]) & (1ULL << 31)) != 0) ||
+        (idx == 4 && ((old ^ c->cr[4]) & ((1ULL << 4) | (1ULL << 5))) != 0)) {
+        exec_i_page_flush_tlb(c);
+    }
     return EXEC_OK;
 }
 
@@ -359,6 +365,9 @@ ExecResult exec_i_pm_exec_0f01_mem(ExecCpu *c, const StepMode *md, const ModRM *
         }
         c->cr[0] = (c->cr[0] & ~0x000EULL) | (uint64_t)(msw & 0x000Fu);
         return EXEC_OK;
+    case 7: /* INVLPG m (ADR-0324 M3) */
+        exec_i_page_invlpg(c, addr);
+        return EXEC_OK;
     default:
         return EXEC_ERR_UNSUPPORTED;
     }
@@ -390,6 +399,8 @@ int exec_i_pm_err_to_vec(ExecResult r) {
         return 0;
     case EXEC_ERR_UD:
         return 6;
+    case EXEC_ERR_PF:
+        return 14;
     default:
         return -1;
     }

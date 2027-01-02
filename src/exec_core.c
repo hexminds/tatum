@@ -159,6 +159,27 @@ int exec_i_mem_range_ok(const ExecCpu *c, uint64_t a, int w) {
 
 uint64_t exec_i_mem_get(ExecCpu *c, uint64_t a, int w) {
     uint64_t v = 0;
+    if (exec_i_page_active(c)) {
+        for (int i = 0; i < w; i++) {
+            uint64_t pa = 0;
+            ExecResult pr = exec_i_page_walk(c, a + (uint64_t)i, false, false, &pa);
+            if (pr != EXEC_OK) {
+                if (c->step_err == EXEC_OK) {
+                    c->step_err = pr;
+                }
+                return 0;
+            }
+            if (!exec_i_mem_range_ok(c, pa, 1)) {
+                if (c->step_err == EXEC_OK) {
+                    c->step_err = EXEC_ERR_MEM_RANGE;
+                }
+                return 0;
+            }
+            v |= (uint64_t)c->mem[pa] << (8 * i);
+        }
+        c->step_data_bytes += (uint64_t)w;
+        return v;
+    }
     if (c->wrap_64k) {
         for (int i = 0; i < w; i++) {
             v |= (uint64_t)c->mem[(a + (uint64_t)i) & 0xFFFF] << (8 * i);
@@ -180,6 +201,39 @@ uint64_t exec_i_mem_get(ExecCpu *c, uint64_t a, int w) {
 }
 
 void exec_i_mem_put(ExecCpu *c, uint64_t a, int w, uint64_t v) {
+    if (exec_i_page_active(c)) {
+        for (int i = 0; i < w; i++) {
+            uint64_t pa = 0;
+            ExecResult pr = exec_i_page_walk(c, a + (uint64_t)i, true, false, &pa);
+            if (pr != EXEC_OK) {
+                if (c->step_err == EXEC_OK) {
+                    c->step_err = pr;
+                }
+                return;
+            }
+            if (!exec_i_mem_range_ok(c, pa, 1)) {
+                if (c->step_err == EXEC_OK) {
+                    c->step_err = EXEC_ERR_MEM_RANGE;
+                }
+                return;
+            }
+            if (c->n_step_writes + 1u > EXEC_STEP_WRITE_CAP) {
+                if (c->step_err == EXEC_OK) {
+                    c->step_err = EXEC_ERR_UNSUPPORTED;
+                }
+                return;
+            }
+            uint8_t old_b = c->mem[pa];
+            uint8_t new_b = (uint8_t)(v >> (8 * i));
+            c->step_writes[c->n_step_writes].addr = pa;
+            c->step_writes[c->n_step_writes].old_byte = old_b;
+            c->step_writes[c->n_step_writes].new_byte = new_b;
+            c->n_step_writes++;
+            c->mem[pa] = new_b;
+        }
+        c->step_data_bytes += (uint64_t)w;
+        return;
+    }
     if (!exec_i_mem_range_ok(c, a, w) && !c->wrap_64k) {
         if (c->step_err == EXEC_OK) {
             c->step_err = EXEC_ERR_MEM_RANGE;

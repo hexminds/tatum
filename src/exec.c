@@ -114,6 +114,14 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
 
     /* Prefixes exist only in 32/64-bit modes; 16-bit mode reads the opcode
      * directly (0x40..4x are INC/DEC there, and 0x66/0x67 are unsupported). */
+    if (exec_i_page_active(cpu)) {
+        uint64_t fetch_pa = 0;
+        ExecResult pr = exec_i_page_walk(cpu, ip, false, true, &fetch_pa);
+        if (pr != EXEC_OK) {
+            r = pr;
+            goto done;
+        }
+    }
     if (md.bits != 16) {
         for (;;) {
             uint8_t p;
@@ -2367,7 +2375,7 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             mod = (mb >> 6) & 3;
             reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
             rm = (mb & 7) | (md.rex_b ? 8 : 0);
-            if (reg == 4 || reg == 6 || (mod != 3 && reg <= 3)) {
+            if (reg == 4 || reg == 6 || (mod != 3 && (reg <= 3 || reg == 7))) {
                 ModRM mrm;
                 ip = ip_saved;
                 NEED(1);
@@ -3307,6 +3315,9 @@ done:
     }
     if (r != EXEC_OK) {
         bool keep_halted = (r == EXEC_ERR_TRIPLE_FAULT);
+        bool is_pf = (r == EXEC_ERR_PF);
+        uint64_t pf_cr2 = cpu->cr[2];
+        uint32_t pf_err = cpu->last_error_code;
         for (size_t k = cpu->n_step_writes; k > 0; k--) {
             cpu->mem[cpu->step_writes[k - 1].addr] = cpu->step_writes[k - 1].old_byte;
         }
@@ -3328,6 +3339,24 @@ done:
         cpu->step_err = EXEC_OK;
         cpu->step_data_bytes = 0;
         cpu->step_port_accesses = 0;
+        if (is_pf) {
+            cpu->cr[2] = pf_cr2;
+            cpu->last_error_code = pf_err;
+            if (exec_i_pm_active(cpu)) {
+                uint64_t nip = snap_ip;
+                ExecResult dr =
+                    exec_i_pm_raise_exc(cpu, 14, true, pf_err, snap_ip, &nip, EXEC_ERR_PF);
+                if (dr == EXEC_ERR_FAULT) {
+                    cpu->ip = md.bits == 32 ? (nip & 0xFFFFFFFFULL) : nip;
+                    exec_i_commit_step_writes(cpu);
+                    return dr;
+                }
+                if (dr == EXEC_ERR_TRIPLE_FAULT) {
+                    cpu->halted = true;
+                    return dr;
+                }
+            }
+        }
         return r;
     }
     if (md.bits == 16) {

@@ -63,21 +63,22 @@ enum {
 
 typedef enum {
     EXEC_OK = 0,
-    EXEC_ERR_UNSUPPORTED,      /* 白名单外操作码或 ModRM 扩展 */
-    EXEC_ERR_TRUNCATED,        /* 指令或立即数/位移超出镜像 */
-    EXEC_ERR_BITS,             /* 本批只执行 16 位 */
-    EXEC_ERR_HALTED,           /* 已停机，不再取指 */
-    EXEC_ERR_MEM_RANGE,        /* 访存超出配置的平坦内存 mem_size */
-    EXEC_ERR_UD,               /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
-    EXEC_ERR_IRQ_MASKED = 7,   /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
-    EXEC_ERR_FAULT = 8,        /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
-    EXEC_ERR_DIVIDE = 9,       /* #DE with no real-mode IVT delivery (ADR-0287 D1) */
-    EXEC_ERR_GP = 10,          /* #GP general protection fault (ADR-0324 M2a) */
-    EXEC_ERR_SS = 11,          /* #SS stack segment fault (ADR-0324 M2a) */
-    EXEC_ERR_NP = 12,          /* #NP segment not present (ADR-0324 M2a) */
-    EXEC_ERR_TS = 13,          /* #TS invalid TSS (ADR-0324 M2a) */
-    EXEC_ERR_DF = 14,          /* #DF double fault (ADR-0324 M2a) */
-    EXEC_ERR_TRIPLE_FAULT = 15 /* Triple fault halt (ADR-0324 M2b) */
+    EXEC_ERR_UNSUPPORTED,       /* 白名单外操作码或 ModRM 扩展 */
+    EXEC_ERR_TRUNCATED,         /* 指令或立即数/位移超出镜像 */
+    EXEC_ERR_BITS,              /* 本批只执行 16 位 */
+    EXEC_ERR_HALTED,            /* 已停机，不再取指 */
+    EXEC_ERR_MEM_RANGE,         /* 访存超出配置的平坦内存 mem_size */
+    EXEC_ERR_UD,                /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
+    EXEC_ERR_IRQ_MASKED = 7,    /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
+    EXEC_ERR_FAULT = 8,         /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
+    EXEC_ERR_DIVIDE = 9,        /* #DE with no real-mode IVT delivery (ADR-0287 D1) */
+    EXEC_ERR_GP = 10,           /* #GP general protection fault (ADR-0324 M2a) */
+    EXEC_ERR_SS = 11,           /* #SS stack segment fault (ADR-0324 M2a) */
+    EXEC_ERR_NP = 12,           /* #NP segment not present (ADR-0324 M2a) */
+    EXEC_ERR_TS = 13,           /* #TS invalid TSS (ADR-0324 M2a) */
+    EXEC_ERR_DF = 14,           /* #DF double fault (ADR-0324 M2a) */
+    EXEC_ERR_TRIPLE_FAULT = 15, /* Triple fault halt (ADR-0324 M2b) */
+    EXEC_ERR_PF = 16            /* #PF page fault (ADR-0324 M3) */
 } ExecResult;
 
 #define EXEC_STEP_WRITE_CAP 4096u /* per-step write log capacity (ADR-0287 D3) */
@@ -130,6 +131,9 @@ typedef struct {
     uint64_t fs_base;             /* 64-bit FS segment base (ADR-0316 D1) */
     uint64_t gs_base;             /* 64-bit GS segment base (ADR-0316 D1) */
     uint64_t cr[5];               /* CR0..CR4 (ADR-0324 M2a) */
+    uint64_t efer;                /* IA32_EFER MSR (ADR-0324 M3/M4) */
+    uint64_t invlpg_count;        /* Deterministic INVLPG counter (ADR-0324 M3) */
+    uint64_t tlb_flush_count;     /* Deterministic TLB flush counter (ADR-0324 M3) */
     ExecDescTable gdtr;           /* GDTR (ADR-0324 M2a) */
     ExecDescTable idtr;           /* IDTR (ADR-0324 M2a) */
     ExecSegCache ldtr;            /* LDTR descriptor cache (ADR-0324 M2a) */
