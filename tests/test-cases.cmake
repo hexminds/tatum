@@ -2723,6 +2723,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME bochs_diff
+    GROUP "检查脚本"
+    PURPOSE "Optional black-box differential check between tatum-dbg and a local Bochs binary on 16-bit real-mode snippets (ADR-0324 M1 / TC-554): compares final GPRs (AX/BX/CX/DX/BP/SI/DI/IP) and arithmetic status flags (CF/PF/AF/ZF/SF/OF, mask 0x08D5)."
+    CONDITIONS "tests/compare_bochs/bochs_diff.py --tatum <build>/tatum --tatum-dbg <build>/tatum-dbg; requires Bochs plus BIOS-bochs-latest and VGABIOS-lgpl-latest.bin (exits 77 SKIP when absent)."
+    RESULTS "Pass: exit 0 and all snippets match Bochs; fail: exit 1 with per-case register/flag mismatches on stderr."
+)
+
+tatum_case_descr(
     NAME win64_coff_struct
     GROUP "检查脚本"
     PURPOSE "COFF（win64）结构对拍：5 个用例（call+绝对寻址+全局符号、数据节 64 位重定位、三节含 bss、符号 type 的 function/object、NASM 方言 global add:function）分别用 tatum -f win64 与 NASM 3.02 -f win64 产出 .obj，解析后比较三张表——同名节的字节序列（.bss 比大小）、重定位四元组 (目标节名, offset, COFF 类型, 目标符号名)、全局符号集合 (名字, 所在节名, 值, Type)。不比整文件：NASM 写 TimeDateStamp 与记录绝对路径的 .file 符号，逐字节不可比（ADR-0045 D5）。type 用例两侧源不同（Tatum 写 type f function，NASM 写 global f:function，ADR-0046），TC-125 用例两侧都用 --syntax=nasm 的 global add:function 并断言 COFF Type=0x20（ADR-0089）"

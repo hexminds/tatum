@@ -90,6 +90,11 @@ add_library(tatum_asm STATIC
     dwarf.c
     codeview.c
     exec.c
+    exec_core.c
+    exec_decode.c
+    exec_alu.c
+    exec_string.c
+    exec_sys.c
     isa_audit.c
 )
 target_link_libraries(tatum_asm PUBLIC tatum_util)

@@ -1,7 +1,7 @@
 ---
 card_id: TC-554
 title: "System-mode M1: split src/exec.c into internal modules and add optional Bochs diff harness"
-status: Confirmed
+status: Done
 level: L1
 adr: [ADR-0324]
 created: 2027-01-02
@@ -19,6 +19,8 @@ whitelist:
   - tests/test-cases.cmake
   - tests/compare_bochs/bochs_diff.py
   - docs/test-cases.md
+  - docs/high-level-design.md
+  - docs/zh-Hans/high-level-design.md
   - tracking/task-cards/TC-554-exec-m1-modular-split-and-bochs-diff.md
 ---
 
@@ -53,13 +55,14 @@ whitelist:
 
 ## DoD
 
-- [ ] Owner sets `TC-554` to `Confirmed` before implementation edits.
-- [ ] `src/exec.c` split into internal `exec_*.c` + `exec_internal.h` with zero behavior change.
-- [ ] `src/CMakeLists.txt` updated; Debug & Release build with 0 warnings.
-- [ ] `tests/compare_bochs/bochs_diff.py` added and registered in CTest (`docs/test-cases.md` regenerated).
-- [ ] `test_exec`, `test_tatum_embed`, and `verify.py` green.
-- [ ] Handoff written and `.ai` indexes regenerated.
+- [x] Owner sets `TC-554` to `Confirmed` before implementation edits.
+- [x] `src/exec.c` split into internal `exec_*.c` + `exec_internal.h` with zero behavior change.
+- [x] `src/CMakeLists.txt` updated; Debug & Release build with 0 warnings.
+- [x] `tests/compare_bochs/bochs_diff.py` added and registered in CTest (`docs/test-cases.md` regenerated).
+- [x] `test_exec`, `test_tatum_embed`, and `verify.py` green.
+- [x] Handoff written and `.ai` indexes regenerated.
 
 ## Deviations
 
-None.
+- Added `docs/high-level-design.md` (`v0.96` -> `v0.97`) and its `zh-Hans` version-header mirror to record the new `src/exec_*.c` translation units as required by `check_arch_docs`.
+- `bochs_diff.py` uses a 9-instruction zeroing prologue and breaks directly at the trailing `hlt` (`0x0000:<end_addr>`) for portability across Bochs debugger versions instead of debugger `set` commands.

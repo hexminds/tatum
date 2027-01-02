@@ -2073,6 +2073,12 @@ source_of_truth: false
 - **测试条件**：tests/compare_nasm/iced_check.py --tatum <构建目录>/tatum；需要 Python 包 iced-x86（pip install iced-x86），未安装时以 77 退出按跳过处理；Tatum 报错的写法（已知缺口）跳过不判
 - **可能出现的测试结果**：通过：退出码 0，266 例（另 20 例因 Tatum 报错跳过）全部满足四条判据；失败：某例字节无法按 16 位解完、解出多条指令、助记符不符或寄存器宽度被改，输出给出源码写法、实际字节与解码文本
 
+### bochs_diff
+
+- **测试目的**：Optional black-box differential check between tatum-dbg and a local Bochs binary on 16-bit real-mode snippets (ADR-0324 M1 / TC-554): compares final GPRs (AX/BX/CX/DX/BP/SI/DI/IP) and arithmetic status flags (CF/PF/AF/ZF/SF/OF, mask 0x08D5).
+- **测试条件**：tests/compare_bochs/bochs_diff.py --tatum <build>/tatum --tatum-dbg <build>/tatum-dbg; requires Bochs plus BIOS-bochs-latest and VGABIOS-lgpl-latest.bin (exits 77 SKIP when absent).
+- **可能出现的测试结果**：Pass: exit 0 and all snippets match Bochs; fail: exit 1 with per-case register/flag mismatches on stderr.
+
 ### win64_coff_struct
 
 - **测试目的**：COFF（win64）结构对拍：5 个用例（call+绝对寻址+全局符号、数据节 64 位重定位、三节含 bss、符号 type 的 function/object、NASM 方言 global add:function）分别用 tatum -f win64 与 NASM 3.02 -f win64 产出 .obj，解析后比较三张表——同名节的字节序列（.bss 比大小）、重定位四元组 (目标节名, offset, COFF 类型, 目标符号名)、全局符号集合 (名字, 所在节名, 值, Type)。不比整文件：NASM 写 TimeDateStamp 与记录绝对路径的 .file 符号，逐字节不可比（ADR-0045 D5）。type 用例两侧源不同（Tatum 写 type f function，NASM 写 global f:function，ADR-0046），TC-125 用例两侧都用 --syntax=nasm 的 global add:function 并断言 COFF Type=0x20（ADR-0089）
