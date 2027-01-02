@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 541 张：Done 541。
+> 收录 542 张：Done 542。
 
 ## By Status
 
-### Done（541）
+### Done（542）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -551,3 +551,4 @@
 | TC-540 | tatum-objcopy core (P31 M2): ELF32/64 emitters, flat binary conversion, section payload ops, stripping, and OC diagnostics | L2 | 2027-01-02 | [TC-540-objcopy-elf-flat-and-sections.md](TC-540-objcopy-elf-flat-and-sections.md) |
 | TC-541 | tatum-objcopy PE/COFF (P31 M3): lossless COFF/PE emitter, section/strip edits, and PE image header options | L2 | 2027-01-02 | [TC-541-objcopy-pe-coff.md](TC-541-objcopy-pe-coff.md) |
 | TC-542 | tatum-objcopy Mach-O/OMF (P31 M4): lossless Mach-O 32/64 and OMF emitters, binary extraction, and archive rejection | L2 | 2027-01-02 | [TC-542-objcopy-macho-omf.md](TC-542-objcopy-macho-omf.md) |
+| TC-543 | tatum-objcopy symbol ops, addresses/padding, and srec/ihex (P31 M5) | L2 | 2027-01-02 | [TC-543-objcopy-syms-addrs-hex.md](TC-543-objcopy-syms-addrs-hex.md) |

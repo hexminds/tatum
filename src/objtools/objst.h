@@ -37,9 +37,26 @@ bool objst_emit_macho(const Tobj *o, SBuf *out, TobjError *err);
  * records verbatim when unmodified; rejects unsupported record mutations. */
 bool objst_emit_omf(const Tobj *o, SBuf *out, TobjError *err);
 
+/* Optional layout/padding parameters for flat binary, S-Record and Intel HEX
+ * emitters (ADR-0314 D2, TC-543). */
+typedef struct {
+    bool has_pad_to;
+    uint64_t pad_to;
+    uint8_t gap_fill;
+} ObjEmitOpts;
+
 /* Emit a flat binary image from `o`: collects allocatable non-NOBITS sections
  * ordered by virtual address (falling back to file order when all VMAs are 0)
- * and zero-pads gaps between them. */
+ * and fills gaps between them (with `opts->gap_fill`, or 0 when `opts` is NULL). */
+bool objst_emit_bin_opts(const Tobj *o, const ObjEmitOpts *opts, SBuf *out, TobjError *err);
 bool objst_emit_bin(const Tobj *o, SBuf *out, TobjError *err);
+
+/* Emit a Motorola S-Record image (`S0` header, `S1`/`S2`/`S3` data records,
+ * `S9`/`S8`/`S7` termination record) from `o`. */
+bool objst_emit_srec(const Tobj *o, const ObjEmitOpts *opts, SBuf *out, TobjError *err);
+
+/* Emit an Intel HEX image (`04` extended linear address, `00` data records,
+ * optional `05` start linear address, `01` EOF record) from `o`. */
+bool objst_emit_ihex(const Tobj *o, const ObjEmitOpts *opts, SBuf *out, TobjError *err);
 
 #endif /* TATUM_OBJST_H */

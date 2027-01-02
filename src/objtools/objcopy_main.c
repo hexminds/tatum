@@ -3,22 +3,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* objcopy_main.c — command line, ELF/PE-COFF/bin rewrite pipeline and exit
- * codes of `tatum-objcopy` (ADR-0314 D2/D3/D5, TC-540 / TC-541).
+/* objcopy_main.c — command line, object rewrite pipeline and exit codes of
+ * `tatum-objcopy` (ADR-0314 D2/D3/D5, TC-540..TC-543).
  *
  *   tatum-objcopy [options] <infile> [<outfile>]
  *
- * M2/M3 support:
+ * Supported:
  *   - ELF32 / ELF64 lossless same-format rewrite (byte-identical round-trip)
  *   - COFF (win32/win64) & PE32/PE32+ lossless same-format rewrite
- *   - ELF / COFF / PE <-> flat binary conversion (-I/-O/-F binary, -B i386|x86-64)
+ *   - Mach-O 32/64 & OMF 16/32 lossless same-format rewrite
+ *   - flat binary, Motorola S-Record (srec), Intel HEX (ihex) output
  *   - section selection/removal/attribute/payload edits (-j, -R, --rename-section,
  *     --set-section-flags, --set-section-alignment, --add-section,
- *     --update-section, --dump-section)
+ *     --update-section, --dump-section, --prefix-sections)
  *   - stripping (-S, -g, --strip-unneeded)
+ *   - symbol-class & renaming edits (-N, -K, -G, -L, -W, --globalize-symbol,
+ *     --strip-unneeded-symbol, --redefine-sym, --redefine-syms, --prefix-symbols)
+ *   - entry, address & padding edits (--set-start, --change-addresses,
+ *     --change-section-address, --pad-to, --gap-fill)
  *   - PE image header options (--subsystem, --image-base, --file-alignment,
- *     --section-alignment, --set-start, --major/minor-*-version,
- *     --dll-characteristics)
+ *     --section-alignment, --major/minor-*-version, --dll-characteristics)
  *
  * Exit codes: 0 success, 1 runtime failure, 2 usage error.
  * Diagnostics go to stderr with the `OC` prefix.
@@ -110,6 +114,130 @@ static void strlist_free(StrList *l) {
     memset(l, 0, sizeof *l);
 }
 
+typedef struct {
+    StrList strip_syms;
+    StrList keep_syms;
+    StrList keep_global_syms;
+    StrList localize_syms;
+    StrList weaken_syms;
+    StrList globalize_syms;
+    StrList strip_unneeded_syms;
+    StrList redefine_ops;
+    const char *prefix_symbols;
+    const char *prefix_sections;
+} SymOps;
+
+static bool symops_has_any(const SymOps *so) {
+    return so->strip_syms.n > 0 || so->keep_syms.n > 0 || so->keep_global_syms.n > 0 ||
+           so->localize_syms.n > 0 || so->weaken_syms.n > 0 || so->globalize_syms.n > 0 ||
+           so->strip_unneeded_syms.n > 0 || so->redefine_ops.n > 0 ||
+           (so->prefix_symbols && so->prefix_symbols[0]);
+}
+
+static void symops_free(SymOps *so) {
+    strlist_free(&so->strip_syms);
+    strlist_free(&so->keep_syms);
+    strlist_free(&so->keep_global_syms);
+    strlist_free(&so->localize_syms);
+    strlist_free(&so->weaken_syms);
+    strlist_free(&so->globalize_syms);
+    strlist_free(&so->strip_unneeded_syms);
+    strlist_free(&so->redefine_ops);
+    so->prefix_symbols = NULL;
+    so->prefix_sections = NULL;
+}
+
+static char *trim_ws(char *s) {
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') {
+        s++;
+    }
+    size_t len = strlen(s);
+    while (len > 0 &&
+           (s[len - 1] == ' ' || s[len - 1] == '\t' || s[len - 1] == '\r' || s[len - 1] == '\n')) {
+        s[--len] = '\0';
+    }
+    return s;
+}
+
+static bool load_sym_list_arg(StrList *l, const char *arg, const char *ctx) {
+    if (!arg || !arg[0]) {
+        return false;
+    }
+    if (arg[0] != '@') {
+        strlist_add(l, arg);
+        return true;
+    }
+    const char *path = arg + 1;
+    FILE *f = fopen_utf8(path, "r");
+    if (!f) {
+        diag_error_c("OC004", path, 0, "cannot read symbol list file for %s", ctx);
+        return false;
+    }
+    char line[1024];
+    while (fgets(line, sizeof line, f)) {
+        char *t = trim_ws(line);
+        if (!t[0] || t[0] == '#') {
+            continue;
+        }
+        strlist_add(l, t);
+    }
+    fclose(f);
+    return true;
+}
+
+static bool load_redefine_syms_file(StrList *l, const char *path) {
+    FILE *f = fopen_utf8(path, "r");
+    if (!f) {
+        diag_error_c("OC004", path, 0, "cannot read --redefine-syms file");
+        return false;
+    }
+    char line[2048];
+    while (fgets(line, sizeof line, f)) {
+        char *t = trim_ws(line);
+        if (!t[0] || t[0] == '#') {
+            continue;
+        }
+        char *sep = t;
+        while (*sep && *sep != ' ' && *sep != '\t' && *sep != '=') {
+            sep++;
+        }
+        if (sep == t || !*sep) {
+            fclose(f);
+            diag_error_c("OC001", path, 0, "expected '<old> <new>' in --redefine-syms file");
+            return false;
+        }
+        *sep++ = '\0';
+        while (*sep == ' ' || *sep == '\t' || *sep == '=') {
+            sep++;
+        }
+        if (!*sep) {
+            fclose(f);
+            diag_error_c("OC001", path, 0, "expected '<old> <new>' in --redefine-syms file");
+            return false;
+        }
+        char *entry = (char *)tatum_xmalloc(strlen(t) + strlen(sep) + 2);
+        sprintf(entry, "%s=%s", t, sep);
+        strlist_add(l, entry);
+        free(entry);
+    }
+    fclose(f);
+    return true;
+}
+
+static const char *lookup_redefine(const StrList *redefs, const char *name) {
+    if (!name || !name[0]) {
+        return NULL;
+    }
+    size_t nlen = strlen(name);
+    for (size_t i = 0; i < redefs->n; i++) {
+        const char *kv = redefs->items[i];
+        if (strncmp(kv, name, nlen) == 0 && kv[nlen] == '=') {
+            return kv + nlen + 1;
+        }
+    }
+    return NULL;
+}
+
 static void usage(void) {
     tatum_print_version(stdout, "tatum-objcopy");
     printf("Usage: tatum-objcopy [options] <infile> [<outfile>]\n"
@@ -135,7 +263,24 @@ static void usage(void) {
            "  -S, --strip-all                remove all symbol and debug information\n"
            "  -g, --strip-debug              remove debugging sections\n"
            "      --strip-unneeded           remove symbols not needed for relocations\n"
+           "  -N, --strip-symbol=<sym>       strip symbol (repeatable, or @file)\n"
+           "  -K, --keep-symbol=<sym>        keep symbol (repeatable, or @file)\n"
+           "  -G, --keep-global-symbol=<sym> keep only listed global symbols (or @file)\n"
+           "  -L, --localize-symbol=<sym>    localize symbol (repeatable, or @file)\n"
+           "  -W, --weaken-symbol=<sym>      weaken symbol (repeatable, or @file)\n"
+           "      --globalize-symbol=<sym>   globalize symbol (repeatable, or @file)\n"
+           "      --strip-unneeded-symbol=<sym>\n"
+           "                                 strip unneeded symbol (repeatable, or @file)\n"
+           "      --redefine-sym <old>=<new> rename a symbol\n"
+           "      --redefine-syms=<file>     rename symbols listed in <file>\n"
+           "      --prefix-symbols=<str>     add prefix to symbol names\n"
+           "      --prefix-sections=<str>    add prefix to section names\n"
            "      --set-start=<addr>         set entry point address (RVA for PE)\n"
+           "      --change-addresses=<incr>  add signed increment to entry & section VMAs\n"
+           "      --change-section-address <sec><op><val>\n"
+           "                                 adjust section VMA (op: =, +, -)\n"
+           "      --pad-to=<addr>            pad flat/srec/ihex output up to <addr>\n"
+           "      --gap-fill=<byte>          fill byte for gaps and --pad-to (default 0)\n"
            "      --subsystem=<name>[:maj[.min]]\n"
            "                                 set PE subsystem and optional version\n"
            "      --image-base=<addr>        set PE ImageBase\n"
@@ -166,8 +311,8 @@ static void print_info(void) {
            "  macho32  (read/write Mach-O 32)\n"
            "  macho64  (read/write Mach-O 64)\n"
            "  omf      (read/write OMF 16/32)\n"
-           "  srec     (planned M5)\n"
-           "  ihex     (planned M5)\n");
+           "  srec     (write Motorola S-Record)\n"
+           "  ihex     (write Intel HEX)\n");
 }
 
 static TargetFmt parse_fmt(const char *s) {
@@ -463,6 +608,51 @@ static bool parse_u64_arg(const char *s, uint64_t *out) {
     return true;
 }
 
+static bool parse_i64_arg(const char *s, int64_t *out) {
+    if (!s || !s[0]) {
+        return false;
+    }
+    bool neg = false;
+    if (*s == '-') {
+        neg = true;
+        s++;
+    } else if (*s == '+') {
+        s++;
+    }
+    uint64_t mag = 0;
+    if (!parse_u64_arg(s, &mag)) {
+        return false;
+    }
+    *out = neg ? -(int64_t)mag : (int64_t)mag;
+    return true;
+}
+
+static bool parse_sec_addr_op(const char *spec, char **sec_out, char *op_out, uint64_t *val_out) {
+    if (!spec || !spec[0]) {
+        return false;
+    }
+    const char *p = spec;
+    while (*p && *p != '=' && *p != '+' && *p != '-') {
+        p++;
+    }
+    if (p == spec || !*p || !p[1]) {
+        return false;
+    }
+    size_t slen = (size_t)(p - spec);
+    char *name = (char *)tatum_xmalloc(slen + 1);
+    memcpy(name, spec, slen);
+    name[slen] = '\0';
+    uint64_t val = 0;
+    if (!parse_u64_arg(p + 1, &val)) {
+        free(name);
+        return false;
+    }
+    *sec_out = name;
+    *op_out = *p;
+    *val_out = val;
+    return true;
+}
+
 static bool write_all_bytes(const char *path, const uint8_t *data, size_t len) {
     FILE *f = fopen_utf8(path, "wb");
     if (!f) {
@@ -602,10 +792,82 @@ static void free_section_contents(TobjSection *s) {
     memset(s, 0, sizeof *s);
 }
 
+static void encode_elf_sym_rec(uint8_t *rec, bool is64, bool be, uint32_t name_off, uint8_t info,
+                               uint8_t other, uint16_t shndx, uint64_t value, uint64_t size) {
+    memset(rec, 0, 24);
+    if (is64) {
+        if (be) {
+            rec[0] = (uint8_t)(name_off >> 24);
+            rec[1] = (uint8_t)(name_off >> 16);
+            rec[2] = (uint8_t)(name_off >> 8);
+            rec[3] = (uint8_t)name_off;
+            rec[4] = info;
+            rec[5] = other;
+            rec[6] = (uint8_t)(shndx >> 8);
+            rec[7] = (uint8_t)shndx;
+            for (int b = 0; b < 8; b++) {
+                rec[8 + b] = (uint8_t)(value >> (56 - b * 8));
+                rec[16 + b] = (uint8_t)(size >> (56 - b * 8));
+            }
+        } else {
+            rec[0] = (uint8_t)name_off;
+            rec[1] = (uint8_t)(name_off >> 8);
+            rec[2] = (uint8_t)(name_off >> 16);
+            rec[3] = (uint8_t)(name_off >> 24);
+            rec[4] = info;
+            rec[5] = other;
+            rec[6] = (uint8_t)shndx;
+            rec[7] = (uint8_t)(shndx >> 8);
+            for (int b = 0; b < 8; b++) {
+                rec[8 + b] = (uint8_t)(value >> (b * 8));
+                rec[16 + b] = (uint8_t)(size >> (b * 8));
+            }
+        }
+    } else {
+        uint32_t val = (uint32_t)value;
+        uint32_t sz = (uint32_t)size;
+        if (be) {
+            rec[0] = (uint8_t)(name_off >> 24);
+            rec[1] = (uint8_t)(name_off >> 16);
+            rec[2] = (uint8_t)(name_off >> 8);
+            rec[3] = (uint8_t)name_off;
+            rec[4] = (uint8_t)(val >> 24);
+            rec[5] = (uint8_t)(val >> 16);
+            rec[6] = (uint8_t)(val >> 8);
+            rec[7] = (uint8_t)val;
+            rec[8] = (uint8_t)(sz >> 24);
+            rec[9] = (uint8_t)(sz >> 16);
+            rec[10] = (uint8_t)(sz >> 8);
+            rec[11] = (uint8_t)sz;
+            rec[12] = info;
+            rec[13] = other;
+            rec[14] = (uint8_t)(shndx >> 8);
+            rec[15] = (uint8_t)shndx;
+        } else {
+            rec[0] = (uint8_t)name_off;
+            rec[1] = (uint8_t)(name_off >> 8);
+            rec[2] = (uint8_t)(name_off >> 16);
+            rec[3] = (uint8_t)(name_off >> 24);
+            rec[4] = (uint8_t)val;
+            rec[5] = (uint8_t)(val >> 8);
+            rec[6] = (uint8_t)(val >> 16);
+            rec[7] = (uint8_t)(val >> 24);
+            rec[8] = (uint8_t)sz;
+            rec[9] = (uint8_t)(sz >> 8);
+            rec[10] = (uint8_t)(sz >> 16);
+            rec[11] = (uint8_t)(sz >> 24);
+            rec[12] = info;
+            rec[13] = other;
+            rec[14] = (uint8_t)shndx;
+            rec[15] = (uint8_t)(shndx >> 8);
+        }
+    }
+}
+
 /* Rebuild `.symtab` + `.strtab` + any kept `.rela.*`/`.rel.*` sections when
- * sections were removed or `--strip-unneeded` ran. */
+ * sections were removed, `--strip-unneeded` ran, or symbol edits were given. */
 static bool elf_compact_sections(Tobj *o, const bool *keep, bool strip_unneeded,
-                                 const char *in_path) {
+                                 const SymOps *symops, const char *in_path) {
     size_t old_n = o->n_secs;
     uint32_t *sec_map = (uint32_t *)tatum_xmalloc((old_n ? old_n : 1) * sizeof *sec_map);
     memset(sec_map, 0, (old_n ? old_n : 1) * sizeof *sec_map);
@@ -670,137 +932,127 @@ static bool elf_compact_sections(Tobj *o, const bool *keep, bool strip_unneeded,
         }
 
         bool *keep_sym = (bool *)tatum_xmalloc(n_static * sizeof *keep_sym);
+        uint8_t *new_bind = (uint8_t *)tatum_xmalloc(n_static * sizeof *new_bind);
         uint32_t *sym_map = (uint32_t *)tatum_xmalloc(n_static * sizeof *sym_map);
+        const TobjSymbol **static_syms =
+            (const TobjSymbol **)tatum_xmalloc(n_static * sizeof *static_syms);
         memset(keep_sym, 0, n_static * sizeof *keep_sym);
+        memset(new_bind, 0, n_static * sizeof *new_bind);
         memset(sym_map, 0, n_static * sizeof *sym_map);
 
-        /* First pass: decide kept symbols (local before global invariant). */
-        uint32_t new_sym_count = 0;
-        uint32_t new_local_end = 0;
+        /* First pass: decide kept symbols and updated binding. */
         size_t static_idx = 0;
         for (size_t k = 0; k < o->n_syms; k++) {
             const TobjSymbol *sym = &o->syms[k];
             if (sym->table != 0) {
                 continue;
             }
+            static_syms[static_idx] = sym;
+            const char *orig_name = sym->name ? sym->name : "";
+            uint8_t bind = sym->bind;
             bool ksym = true;
+
             if (static_idx == 0) {
                 ksym = true; /* STN_UNDEF always kept */
             } else if (sym->shndx > 0 && sym->shndx < TOBJ_SHN_ABS && sym->shndx < old_n &&
                        !keep[sym->shndx]) {
                 ksym = false;
-            } else if (strip_unneeded && sym->bind == TOBJ_BIND_LOCAL &&
-                       sym->type != TOBJ_TYPE_FILE && !reloc_ref[static_idx]) {
-                ksym = false;
-            }
-            if (ksym) {
-                keep_sym[static_idx] = true;
-                sym_map[static_idx] = new_sym_count++;
-                if (sym->bind == TOBJ_BIND_LOCAL) {
-                    new_local_end = new_sym_count;
+            } else {
+                bool is_kept = symops && strlist_has(&symops->keep_syms, orig_name);
+                if (!is_kept) {
+                    if (symops && strlist_has(&symops->strip_syms, orig_name)) {
+                        ksym = false;
+                    } else if (symops && strlist_has(&symops->strip_unneeded_syms, orig_name) &&
+                               !reloc_ref[static_idx]) {
+                        ksym = false;
+                    } else if (strip_unneeded && sym->bind == TOBJ_BIND_LOCAL &&
+                               sym->type != TOBJ_TYPE_FILE && !reloc_ref[static_idx]) {
+                        ksym = false;
+                    }
+                }
+                if (ksym && symops && orig_name[0]) {
+                    if (symops->keep_global_syms.n > 0 && bind == TOBJ_BIND_GLOBAL &&
+                        !strlist_has(&symops->keep_global_syms, orig_name)) {
+                        bind = TOBJ_BIND_LOCAL;
+                    }
+                    if (strlist_has(&symops->localize_syms, orig_name)) {
+                        bind = TOBJ_BIND_LOCAL;
+                    }
+                    if (strlist_has(&symops->weaken_syms, orig_name)) {
+                        bind = TOBJ_BIND_WEAK;
+                    }
+                    if (strlist_has(&symops->globalize_syms, orig_name)) {
+                        bind = TOBJ_BIND_GLOBAL;
+                    }
                 }
             }
+            keep_sym[static_idx] = ksym;
+            new_bind[static_idx] = bind;
             static_idx++;
         }
 
-        /* Encode new .strtab and .symtab payloads. */
+        /* Encode new .strtab and .symtab payloads in two passes to uphold
+         * ELF's invariant that all STB_LOCAL symbols precede non-local ones. */
         SBuf strb, symb;
         sbuf_init(&strb);
         sbuf_init(&symb);
         char zero = 0;
         sbuf_putn(&strb, &zero, 1);
 
-        static_idx = 0;
-        for (size_t k = 0; k < o->n_syms; k++) {
-            const TobjSymbol *sym = &o->syms[k];
-            if (sym->table != 0) {
-                continue;
-            }
-            if (!keep_sym[static_idx++]) {
-                continue;
-            }
-            uint32_t name_off = 0;
-            if (sym->name && sym->name[0]) {
-                name_off = (uint32_t)strb.len;
-                sbuf_putn(&strb, sym->name, strlen(sym->name) + 1);
-            }
-            uint16_t shndx = (uint16_t)sym->shndx;
-            if (sym->shndx > 0 && sym->shndx < TOBJ_SHN_ABS && sym->shndx < old_n) {
-                shndx = (uint16_t)sec_map[sym->shndx];
-            }
-            uint8_t info = (uint8_t)sym->raw_type;
-            uint8_t other = sym->other;
-            uint8_t rec[24];
-            memset(rec, 0, sizeof rec);
-            if (is64) {
-                if (be) {
-                    rec[0] = (uint8_t)(name_off >> 24);
-                    rec[1] = (uint8_t)(name_off >> 16);
-                    rec[2] = (uint8_t)(name_off >> 8);
-                    rec[3] = (uint8_t)name_off;
-                    rec[4] = info;
-                    rec[5] = other;
-                    rec[6] = (uint8_t)(shndx >> 8);
-                    rec[7] = (uint8_t)shndx;
-                    for (int b = 0; b < 8; b++) {
-                        rec[8 + b] = (uint8_t)(sym->value >> (56 - b * 8));
-                        rec[16 + b] = (uint8_t)(sym->size >> (56 - b * 8));
-                    }
-                } else {
-                    rec[0] = (uint8_t)name_off;
-                    rec[1] = (uint8_t)(name_off >> 8);
-                    rec[2] = (uint8_t)(name_off >> 16);
-                    rec[3] = (uint8_t)(name_off >> 24);
-                    rec[4] = info;
-                    rec[5] = other;
-                    rec[6] = (uint8_t)shndx;
-                    rec[7] = (uint8_t)(shndx >> 8);
-                    for (int b = 0; b < 8; b++) {
-                        rec[8 + b] = (uint8_t)(sym->value >> (b * 8));
-                        rec[16 + b] = (uint8_t)(sym->size >> (b * 8));
+        uint32_t new_sym_count = 0;
+        uint32_t new_local_end = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (size_t idx = 0; idx < n_static; idx++) {
+                if (!keep_sym[idx]) {
+                    continue;
+                }
+                bool is_local = (idx == 0) || (new_bind[idx] == TOBJ_BIND_LOCAL);
+                if ((pass == 0) != is_local) {
+                    continue;
+                }
+                const TobjSymbol *sym = static_syms[idx];
+                const char *orig_name = sym->name ? sym->name : "";
+                const char *base_name = orig_name;
+                if (symops && symops->redefine_ops.n > 0 && orig_name[0]) {
+                    const char *rep = lookup_redefine(&symops->redefine_ops, orig_name);
+                    if (rep) {
+                        base_name = rep;
                     }
                 }
-            } else {
-                uint32_t val = (uint32_t)sym->value;
-                uint32_t sz = (uint32_t)sym->size;
-                if (be) {
-                    rec[0] = (uint8_t)(name_off >> 24);
-                    rec[1] = (uint8_t)(name_off >> 16);
-                    rec[2] = (uint8_t)(name_off >> 8);
-                    rec[3] = (uint8_t)name_off;
-                    rec[4] = (uint8_t)(val >> 24);
-                    rec[5] = (uint8_t)(val >> 16);
-                    rec[6] = (uint8_t)(val >> 8);
-                    rec[7] = (uint8_t)val;
-                    rec[8] = (uint8_t)(sz >> 24);
-                    rec[9] = (uint8_t)(sz >> 16);
-                    rec[10] = (uint8_t)(sz >> 8);
-                    rec[11] = (uint8_t)sz;
-                    rec[12] = info;
-                    rec[13] = other;
-                    rec[14] = (uint8_t)(shndx >> 8);
-                    rec[15] = (uint8_t)shndx;
-                } else {
-                    rec[0] = (uint8_t)name_off;
-                    rec[1] = (uint8_t)(name_off >> 8);
-                    rec[2] = (uint8_t)(name_off >> 16);
-                    rec[3] = (uint8_t)(name_off >> 24);
-                    rec[4] = (uint8_t)val;
-                    rec[5] = (uint8_t)(val >> 8);
-                    rec[6] = (uint8_t)(val >> 16);
-                    rec[7] = (uint8_t)(val >> 24);
-                    rec[8] = (uint8_t)sz;
-                    rec[9] = (uint8_t)(sz >> 8);
-                    rec[10] = (uint8_t)(sz >> 16);
-                    rec[11] = (uint8_t)(sz >> 24);
-                    rec[12] = info;
-                    rec[13] = other;
-                    rec[14] = (uint8_t)shndx;
-                    rec[15] = (uint8_t)(shndx >> 8);
+                uint32_t name_off = 0;
+                if (base_name[0]) {
+                    name_off = (uint32_t)strb.len;
+                    bool add_prefix = symops && symops->prefix_symbols &&
+                                      symops->prefix_symbols[0] && sym->type != TOBJ_TYPE_FILE &&
+                                      sym->type != TOBJ_TYPE_SECTION;
+                    if (add_prefix) {
+                        sbuf_putn(&strb, symops->prefix_symbols, strlen(symops->prefix_symbols));
+                    }
+                    sbuf_putn(&strb, base_name, strlen(base_name) + 1);
+                }
+                uint16_t shndx = (uint16_t)sym->shndx;
+                if (sym->shndx > 0 && sym->shndx < TOBJ_SHN_ABS && sym->shndx < old_n) {
+                    shndx = (uint16_t)sec_map[sym->shndx];
+                }
+                uint8_t info = (uint8_t)sym->raw_type;
+                if (new_bind[idx] != sym->bind && new_bind[idx] <= TOBJ_BIND_WEAK) {
+                    uint8_t elf_bind = new_bind[idx] == TOBJ_BIND_LOCAL
+                                           ? 0u
+                                           : (new_bind[idx] == TOBJ_BIND_GLOBAL ? 1u : 2u);
+                    info = (uint8_t)((elf_bind << 4) | (info & 0x0fu));
+                }
+                uint8_t rec[24];
+                encode_elf_sym_rec(rec, is64, be, name_off, info, sym->other, shndx, sym->value,
+                                   sym->size);
+                sbuf_putn(&symb, (const char *)rec, sym_entsize);
+                sym_map[idx] = new_sym_count++;
+                if (is_local) {
+                    new_local_end = new_sym_count;
                 }
             }
-            sbuf_putn(&symb, (const char *)rec, sym_entsize);
         }
+        free(static_syms);
+        free(new_bind);
 
         /* Replace .symtab and .strtab payloads. */
         free(o->secs[i].data);
@@ -1082,7 +1334,22 @@ int main(int argc, char **argv) {
         {"strip-all", 'S', false},
         {"strip-debug", 'g', false},
         {"strip-unneeded", 0, false},
+        {"strip-symbol", 'N', true},
+        {"keep-symbol", 'K', true},
+        {"keep-global-symbol", 'G', true},
+        {"localize-symbol", 'L', true},
+        {"weaken-symbol", 'W', true},
+        {"globalize-symbol", 0, true},
+        {"strip-unneeded-symbol", 0, true},
+        {"redefine-sym", 0, true},
+        {"redefine-syms", 0, true},
+        {"prefix-symbols", 0, true},
+        {"prefix-sections", 0, true},
         {"set-start", 0, true},
+        {"change-addresses", 0, true},
+        {"change-section-address", 0, true},
+        {"pad-to", 0, true},
+        {"gap-fill", 0, true},
         {"subsystem", 0, true},
         {"image-base", 0, true},
         {"file-alignment", 0, true},
@@ -1117,8 +1384,15 @@ int main(int argc, char **argv) {
     bool strip_all = false;
     bool strip_debug = false;
     bool strip_unneeded = false;
+    SymOps symops = {0};
     bool has_set_start = false;
     uint64_t set_start_val = 0;
+    bool has_change_addrs = false;
+    int64_t change_addrs_val = 0;
+    StrList sec_addr_ops = {0};
+    bool has_pad_to = false;
+    uint64_t pad_to_val = 0;
+    uint8_t gap_fill_val = 0;
     const char *pe_subsystem_arg = NULL;
     bool has_image_base = false;
     uint64_t image_base_val = 0;
@@ -1136,6 +1410,7 @@ int main(int argc, char **argv) {
     uint64_t dll_chars_val = 0;
     bool show_info = false;
     StrList pos = {0};
+    int rc = 1;
 
     OptParser parser;
     opt_parser_init(&parser, argc, argv, specs, n_specs);
@@ -1153,6 +1428,8 @@ int main(int argc, char **argv) {
             strlist_free(&add_ops);
             strlist_free(&update_ops);
             strlist_free(&dump_ops);
+            strlist_free(&sec_addr_ops);
+            symops_free(&symops);
             strlist_free(&pos);
             return 2;
         }
@@ -1217,13 +1494,96 @@ int main(int argc, char **argv) {
             strip_debug = true;
         } else if (strcmp(nm, "strip-unneeded") == 0) {
             strip_unneeded = true;
+        } else if (strcmp(nm, "strip-symbol") == 0) {
+            if (!load_sym_list_arg(&symops.strip_syms, res.arg, "-N/--strip-symbol")) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "keep-symbol") == 0) {
+            if (!load_sym_list_arg(&symops.keep_syms, res.arg, "-K/--keep-symbol")) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "keep-global-symbol") == 0) {
+            if (!load_sym_list_arg(&symops.keep_global_syms, res.arg, "-G/--keep-global-symbol")) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "localize-symbol") == 0) {
+            if (!load_sym_list_arg(&symops.localize_syms, res.arg, "-L/--localize-symbol")) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "weaken-symbol") == 0) {
+            if (!load_sym_list_arg(&symops.weaken_syms, res.arg, "-W/--weaken-symbol")) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "globalize-symbol") == 0) {
+            if (!load_sym_list_arg(&symops.globalize_syms, res.arg, "--globalize-symbol")) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "strip-unneeded-symbol") == 0) {
+            if (!load_sym_list_arg(&symops.strip_unneeded_syms, res.arg,
+                                   "--strip-unneeded-symbol")) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "redefine-sym") == 0) {
+            char *k = NULL, *v = NULL;
+            if (!split_kv(res.arg, &k, &v)) {
+                diag_error_c("OC001", "tatum-objcopy", 0,
+                             "expected <old>=<new> for --redefine-sym");
+                rc = 2;
+                goto cleanup_lists;
+            }
+            free(k);
+            free(v);
+            strlist_add(&symops.redefine_ops, res.arg);
+        } else if (strcmp(nm, "redefine-syms") == 0) {
+            if (!load_redefine_syms_file(&symops.redefine_ops, res.arg)) {
+                rc = 1;
+                goto cleanup_lists;
+            }
+        } else if (strcmp(nm, "prefix-symbols") == 0) {
+            symops.prefix_symbols = res.arg;
+        } else if (strcmp(nm, "prefix-sections") == 0) {
+            symops.prefix_sections = res.arg;
         } else if (strcmp(nm, "set-start") == 0) {
             if (!parse_u64_arg(res.arg, &set_start_val)) {
                 diag_error_c("OC001", "tatum-objcopy", 0, "invalid --set-start value '%s'",
                              res.arg);
-                return 2;
+                rc = 2;
+                goto cleanup_lists;
             }
             has_set_start = true;
+        } else if (strcmp(nm, "change-addresses") == 0) {
+            if (!parse_i64_arg(res.arg, &change_addrs_val)) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --change-addresses value '%s'",
+                             res.arg);
+                rc = 2;
+                goto cleanup_lists;
+            }
+            has_change_addrs = true;
+        } else if (strcmp(nm, "change-section-address") == 0) {
+            strlist_add(&sec_addr_ops, res.arg);
+        } else if (strcmp(nm, "pad-to") == 0) {
+            if (!parse_u64_arg(res.arg, &pad_to_val)) {
+                diag_error_c("OC001", "tatum-objcopy", 0, "invalid --pad-to value '%s'", res.arg);
+                rc = 2;
+                goto cleanup_lists;
+            }
+            has_pad_to = true;
+        } else if (strcmp(nm, "gap-fill") == 0) {
+            uint64_t gf = 0;
+            if (!parse_u64_arg(res.arg, &gf) || gf > 0xffu) {
+                diag_error_c("OC001", "tatum-objcopy", 0,
+                             "invalid --gap-fill value '%s' (must be 0..255)", res.arg);
+                rc = 2;
+                goto cleanup_lists;
+            }
+            gap_fill_val = (uint8_t)gf;
         } else if (strcmp(nm, "subsystem") == 0) {
             pe_subsystem_arg = res.arg;
         } else if (strcmp(nm, "image-base") == 0) {
@@ -1359,7 +1719,6 @@ int main(int argc, char **argv) {
 
     const char *in_path = pos.items[0];
     const char *out_path = pos.n == 2 ? pos.items[1] : in_path;
-    int rc = 1;
 
     uint8_t *raw = NULL;
     size_t raw_len = 0;
@@ -1387,7 +1746,7 @@ int main(int argc, char **argv) {
                 free(raw);
                 goto cleanup_lists;
             }
-        } else if (out_fmt == FMT_BINARY) {
+        } else if (out_fmt == FMT_BINARY || out_fmt == FMT_SREC || out_fmt == FMT_IHEX) {
             if (!objld_load_bin(raw, raw_len, in_path, &o, &err)) {
                 report_obj_error(in_path, &err);
                 tobj_free(&o);
@@ -1430,13 +1789,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (out_fmt == FMT_SREC || out_fmt == FMT_IHEX) {
-        diag_error_c("OC010", in_path, 0, "output target '%s' is not yet implemented",
-                     fmt_name(out_fmt));
-        tobj_free(&o);
-        free(raw);
-        goto cleanup_lists;
-    }
+    /* srec / ihex accept any loaded container (same loadable-section rules as binary). */
 
     if ((out_fmt == FMT_ELF32 || out_fmt == FMT_ELF64) && o.fmt != TOBJ_FMT_ELF) {
         diag_error_c("OC010", in_path, 0, "cross-format conversion from '%s' to '%s' is rejected",
@@ -1797,10 +2150,63 @@ int main(int argc, char **argv) {
         free(val_str);
     }
 
-    /* 7. Section selection (-j / -R) and stripping (-S / -g / --strip-unneeded). */
+    /* 7. Section selection (-j / -R), stripping (-S / -g / --strip-unneeded),
+     *    symbol-class edits, and --prefix-sections. */
+    bool need_sym_ops = symops_has_any(&symops);
+    if (need_sym_ops && o.fmt != TOBJ_FMT_ELF) {
+        diag_error_c("OC010", in_path, 0,
+                     "symbol-class operations are supported for ELF objects only");
+        tobj_free(&o);
+        free(raw);
+        goto cleanup_lists;
+    }
+
+    if (symops.prefix_sections && symops.prefix_sections[0]) {
+        const char *pfx = symops.prefix_sections;
+        size_t plen = strlen(pfx);
+        if (o.fmt == TOBJ_FMT_OMF) {
+            o.omf_modified = true;
+        } else {
+            size_t start = o.fmt == TOBJ_FMT_ELF ? 1u : 0u;
+            for (size_t i = start; i < o.n_secs; i++) {
+                const char *nm2 = o.secs[i].name;
+                if (!nm2 || !nm2[0]) {
+                    continue;
+                }
+                if (o.fmt == TOBJ_FMT_ELF) {
+                    if (i == o.elf_shstrndx || o.secs[i].type == SHT_SYMTAB ||
+                        o.secs[i].type == SHT_STRTAB) {
+                        continue;
+                    }
+                    if (strncmp(nm2, ".rela.", 6) == 0) {
+                        char *nn = (char *)tatum_xmalloc(6 + plen + strlen(nm2 + 6) + 1);
+                        sprintf(nn, ".rela.%s%s", pfx, nm2 + 6);
+                        free(o.secs[i].name);
+                        o.secs[i].name = nn;
+                        continue;
+                    }
+                    if (strncmp(nm2, ".rel.", 5) == 0) {
+                        char *nn = (char *)tatum_xmalloc(5 + plen + strlen(nm2 + 5) + 1);
+                        sprintf(nn, ".rel.%s%s", pfx, nm2 + 5);
+                        free(o.secs[i].name);
+                        o.secs[i].name = nn;
+                        continue;
+                    }
+                }
+                char *nn = (char *)tatum_xmalloc(plen + strlen(nm2) + 1);
+                sprintf(nn, "%s%s", pfx, nm2);
+                free(o.secs[i].name);
+                o.secs[i].name = nn;
+                if (o.fmt == TOBJ_FMT_MACHO) {
+                    o.macho_modified = true;
+                }
+            }
+        }
+    }
+
     bool need_filter =
         only_secs.n > 0 || rem_secs.n > 0 || strip_all || strip_debug || strip_unneeded;
-    if (o.fmt == TOBJ_FMT_ELF && need_filter) {
+    if (o.fmt == TOBJ_FMT_ELF && (need_filter || need_sym_ops)) {
         bool *keep = (bool *)tatum_xmalloc((o.n_secs ? o.n_secs : 1) * sizeof *keep);
         for (size_t i = 0; i < o.n_secs; i++) {
             keep[i] = true;
@@ -1855,9 +2261,9 @@ int main(int argc, char **argv) {
             }
         }
 
-        /* When `-j` is used without symbols referenced, still drop orphan .symtab? No,
-         * keep .symtab and remap its entries cleanly. */
-        if (!elf_compact_sections(&o, keep, strip_unneeded, in_path)) {
+        /* When `-j` is used without symbols referenced, keep .symtab and remap cleanly. */
+        if (!elf_compact_sections(&o, keep, strip_unneeded, need_sym_ops ? &symops : NULL,
+                                  in_path)) {
             free(keep);
             tobj_free(&o);
             free(raw);
@@ -1931,6 +2337,41 @@ int main(int argc, char **argv) {
             o.entry = set_start_val;
         }
     }
+    for (size_t i = 0; i < sec_addr_ops.n; i++) {
+        char *sec_name = NULL;
+        char op = 0;
+        uint64_t val = 0;
+        if (!parse_sec_addr_op(sec_addr_ops.items[i], &sec_name, &op, &val)) {
+            diag_error_c("OC001", in_path, 0,
+                         "expected <sec>=<val>, <sec>+<val>, or <sec>-<val> for "
+                         "--change-section-address");
+            tobj_free(&o);
+            free(raw);
+            rc = 2;
+            goto cleanup_lists;
+        }
+        int64_t idx = find_section_idx(&o, sec_name);
+        if (idx >= 0) {
+            if (op == '=') {
+                o.secs[idx].addr = val;
+            } else if (op == '+') {
+                o.secs[idx].addr += val;
+            } else if (op == '-') {
+                o.secs[idx].addr -= val;
+            }
+        }
+        free(sec_name);
+    }
+    if (has_change_addrs) {
+        int64_t delta = change_addrs_val;
+        o.entry = (uint64_t)((int64_t)o.entry + delta);
+        for (size_t i = 0; i < o.n_secs; i++) {
+            if (o.fmt == TOBJ_FMT_ELF && (o.secs[i].raw_flags & SHF_ALLOC) == 0) {
+                continue;
+            }
+            o.secs[i].addr = (uint64_t)((int64_t)o.secs[i].addr + delta);
+        }
+    }
     if (pe_subsystem_arg && o.is_pe_image) {
         uint32_t subsys = 0, maj = 0, minv = 0;
         bool has_ver = false;
@@ -1976,6 +2417,11 @@ int main(int argc, char **argv) {
     }
 
     /* 8. Emit output. */
+    ObjEmitOpts emit_opts;
+    emit_opts.has_pad_to = has_pad_to;
+    emit_opts.pad_to = pad_to_val;
+    emit_opts.gap_fill = gap_fill_val;
+
     SBuf out;
     sbuf_init(&out);
     bool emitted = false;
@@ -1988,7 +2434,11 @@ int main(int argc, char **argv) {
     } else if (out_fmt == FMT_OMF) {
         emitted = objst_emit_omf(&o, &out, &err);
     } else if (out_fmt == FMT_BINARY) {
-        emitted = objst_emit_bin(&o, &out, &err);
+        emitted = objst_emit_bin_opts(&o, &emit_opts, &out, &err);
+    } else if (out_fmt == FMT_SREC) {
+        emitted = objst_emit_srec(&o, &emit_opts, &out, &err);
+    } else if (out_fmt == FMT_IHEX) {
+        emitted = objst_emit_ihex(&o, &emit_opts, &out, &err);
     }
     if (!emitted) {
         report_obj_error(in_path, &err);
@@ -2020,6 +2470,8 @@ cleanup_lists:
     strlist_free(&add_ops);
     strlist_free(&update_ops);
     strlist_free(&dump_ops);
+    strlist_free(&sec_addr_ops);
+    symops_free(&symops);
     strlist_free(&pos);
     return rc;
 }

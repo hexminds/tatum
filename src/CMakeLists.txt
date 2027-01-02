@@ -314,8 +314,8 @@ set_target_properties(tatum-objdump PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin")
 
-# Object rewriting tool (ADR-0314 D2 / TC-540, TC-541, TC-542:
-# ELF32/64, PE/COFF, Mach-O 32/64, OMF, flat binary).
+# Object rewriting tool (ADR-0314 D2 / TC-540, TC-541, TC-542, TC-543:
+# ELF32/64, PE/COFF, Mach-O 32/64, OMF, flat binary, srec, ihex).
 add_executable(tatum-objcopy
     objtools/objcopy_main.c
     objtools/objld.c
@@ -329,6 +329,8 @@ add_executable(tatum-objcopy
     objtools/objst_macho.c
     objtools/objst_omf.c
     objtools/objst_bin.c
+    objtools/objst_srec.c
+    objtools/objst_ihex.c
     objtools/tobj.c
     opts.c)
 target_link_libraries(tatum-objcopy PRIVATE tatum_util)

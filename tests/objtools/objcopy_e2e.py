@@ -532,6 +532,246 @@ def main() -> int:
             r = run([args.objcopy, lib, p("out.a")], check=False)
             assert r.returncode == 1 and b"OC011" in r.stderr, (r.returncode, r.stderr)
 
+        # ---- 17. Symbol-class & renaming operations (TC-543 / ADR-0314 M5) ----
+        asm_sym = p("syms.asm")
+        with open(asm_sym, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 64\n"
+                "global keep_me, drop_me, loc_me, weak_me, ren_me\n"
+                "section .text\n"
+                "keep_me:\n"
+                "    nop\n"
+                "drop_me:\n"
+                "    nop\n"
+                "loc_me:\n"
+                "    nop\n"
+                "weak_me:\n"
+                "    nop\n"
+                "ren_me:\n"
+                "    nop\n"
+                "unneeded_local:\n"
+                "    ret\n"
+                "glob_local:\n"
+                "    ret\n"
+            )
+        o_sym = p("syms.o")
+        run([args.tatum, "-f", "elf64", asm_sym, "-o", o_sym])
+
+        # -N / -K / -L / -W / --globalize-symbol / --strip-unneeded-symbol / --redefine-sym
+        o_sym1 = p("syms1.o")
+        run(
+            [
+                args.objcopy,
+                "-N",
+                "drop_me",
+                "-N",
+                "keep_me",
+                "-K",
+                "keep_me",
+                "-L",
+                "loc_me",
+                "-W",
+                "weak_me",
+                "--globalize-symbol=glob_local",
+                "--strip-unneeded-symbol=unneeded_local",
+                "--redefine-sym",
+                "ren_me=renamed_fn",
+                o_sym,
+                o_sym1,
+            ]
+        )
+        t1 = run([args.objdump, "-t", o_sym1]).stdout.decode("utf-8", "replace")
+        assert "drop_me" not in t1, t1
+        assert "unneeded_local" not in t1, t1
+        assert "keep_me" in t1, t1
+        assert "renamed_fn" in t1 and "ren_me" not in t1, t1
+        for line in t1.splitlines():
+            if line.endswith(" loc_me"):
+                assert " l " in line, f"expected loc_me localized: {line}"
+            if line.endswith(" weak_me"):
+                assert " w " in line, f"expected weak_me weakened: {line}"
+            if line.endswith(" glob_local"):
+                assert " g " in line, f"expected glob_local globalized: {line}"
+
+        # -G --keep-global-symbol + @file + --redefine-syms + --prefix-symbols
+        keep_file = p("keep_global.txt")
+        with open(keep_file, "w", encoding="utf-8") as f:
+            f.write("# only keep_me stays global\nkeep_me\n")
+        redef_file = p("redef.txt")
+        with open(redef_file, "w", encoding="utf-8") as f:
+            f.write("# rename table\nren_me from_file\n")
+        o_sym2 = p("syms2.o")
+        run(
+            [
+                args.objcopy,
+                "-G",
+                f"@{keep_file}",
+                f"--redefine-syms={redef_file}",
+                "--prefix-symbols=px_",
+                o_sym,
+                o_sym2,
+            ]
+        )
+        t2 = run([args.objdump, "-t", o_sym2]).stdout.decode("utf-8", "replace")
+        assert "px_keep_me" in t2 and "px_from_file" in t2, t2
+        for line in t2.splitlines():
+            if line.endswith(" px_keep_me"):
+                assert " g " in line, f"expected px_keep_me global: {line}"
+            if line.endswith(" px_drop_me"):
+                assert " l " in line, f"expected px_drop_me localized by -G: {line}"
+
+        # --prefix-sections
+        o_psec = p("psec.o")
+        run([args.objcopy, "--prefix-sections=.my", o_sym, o_psec])
+        h_psec = run([args.objdump, "-h", o_psec]).stdout.decode("utf-8", "replace")
+        assert ".my.text" in h_psec, h_psec
+
+        # Unsupported symbol ops on non-ELF fail loudly with OC010.
+        r = run([args.objcopy, "-N", "_ext_fn", m64, p("bad_sym_m64.o")], check=False)
+        assert r.returncode == 1 and b"OC010" in r.stderr, (r.returncode, r.stderr)
+
+        # ---- 18. Address edits, padding, srec & ihex output (TC-543) ----
+        asm_hex = p("hextest.asm")
+        with open(asm_hex, "w", encoding="utf-8") as f:
+            f.write(
+                "bits 64\n"
+                "global _start\n"
+                "section .text\n"
+                "_start:\n"
+                "    db 0x90, 0x90, 0xc3, 0x00\n"
+                "section .data\n"
+                "    db 0xde, 0xad, 0xbe, 0xef\n"
+            )
+        o_hex = p("hextest.o")
+        run([args.tatum, "-f", "elf64", asm_hex, "-o", o_hex])
+
+        # --change-section-address + --change-addresses + --pad-to + --gap-fill -> binary
+        out_pad = p("padded.bin")
+        run(
+            [
+                args.objcopy,
+                "-O",
+                "binary",
+                "--change-section-address",
+                ".text=0x1000",
+                "--change-section-address",
+                ".data=0x1008",
+                "--change-addresses=0x100",
+                "--gap-fill=0xaa",
+                "--pad-to=0x1110",
+                o_hex,
+                out_pad,
+            ]
+        )
+        with open(out_pad, "rb") as f:
+            padded = f.read()
+        assert padded == b"\x90\x90\xc3\x00\xaa\xaa\xaa\xaa\xde\xad\xbe\xef\xaa\xaa\xaa\xaa", (
+            padded.hex()
+        )
+
+        # Helper to validate Motorola S-Record checksums and decode bytes.
+        def parse_srec(text: str):
+            mem = {}
+            entry = None
+            recs = []
+            for line in text.splitlines():
+                assert line.startswith("S"), line
+                rt = line[1]
+                raw_b = bytes.fromhex(line[2:])
+                assert raw_b[0] == len(raw_b) - 1, line
+                assert (sum(raw_b) & 0xFF) == 0xFF, f"bad srec checksum: {line}"
+                recs.append(rt)
+                if rt in ("1", "2", "3"):
+                    aw = {"1": 2, "2": 3, "3": 4}[rt]
+                    addr = int.from_bytes(raw_b[1 : 1 + aw], "big")
+                    for i, b in enumerate(raw_b[1 + aw : -1]):
+                        mem[addr + i] = b
+                elif rt in ("7", "8", "9"):
+                    aw = {"9": 2, "8": 3, "7": 4}[rt]
+                    entry = int.from_bytes(raw_b[1 : 1 + aw], "big")
+            return recs, mem, entry
+
+        # Helper to validate Intel HEX checksums and decode bytes.
+        def parse_ihex(text: str):
+            mem = {}
+            upper = 0
+            entry = None
+            saw_eof = False
+            for line in text.splitlines():
+                assert line.startswith(":"), line
+                raw_b = bytes.fromhex(line[1:])
+                cnt = raw_b[0]
+                addr = int.from_bytes(raw_b[1:3], "big")
+                rt = raw_b[3]
+                data = raw_b[4 : 4 + cnt]
+                assert (sum(raw_b) & 0xFF) == 0, f"bad ihex checksum: {line}"
+                if rt == 0x00:
+                    for i, b in enumerate(data):
+                        mem[upper + addr + i] = b
+                elif rt == 0x04:
+                    upper = int.from_bytes(data, "big") << 16
+                elif rt == 0x05:
+                    entry = int.from_bytes(data, "big")
+                elif rt == 0x01:
+                    saw_eof = True
+            assert saw_eof, "missing ihex EOF"
+            return mem, entry
+
+        out_srec = p("out.srec")
+        run(
+            [
+                args.objcopy,
+                "-O",
+                "srec",
+                "--change-section-address",
+                ".text=0x00020000",
+                "--change-section-address",
+                ".data=0x00020008",
+                "--set-start=0x00020000",
+                "--gap-fill=0xff",
+                "--pad-to=0x00020010",
+                o_hex,
+                out_srec,
+            ]
+        )
+        with open(out_srec, "r", encoding="ascii") as f:
+            srec_txt = f.read()
+        recs, smem, sentry = parse_srec(srec_txt)
+        assert recs[0] == "0" and "2" in recs and recs[-1] == "8", recs
+        assert sentry == 0x20000, hex(sentry or 0)
+        assert bytes(smem[0x20000 + i] for i in range(16)) == (
+            b"\x90\x90\xc3\x00\xff\xff\xff\xff\xde\xad\xbe\xef\xff\xff\xff\xff"
+        )
+
+        out_ihex = p("out.hex")
+        run(
+            [
+                args.objcopy,
+                "-O",
+                "ihex",
+                "--change-section-address",
+                ".text=0x00020000",
+                "--change-section-address",
+                ".data=0x00020008",
+                "--set-start=0x00020000",
+                "--gap-fill=0x55",
+                "--pad-to=0x00020010",
+                o_hex,
+                out_ihex,
+            ]
+        )
+        with open(out_ihex, "r", encoding="ascii") as f:
+            ihex_txt = f.read()
+        imem, ientry = parse_ihex(ihex_txt)
+        assert ientry == 0x20000, hex(ientry or 0)
+        assert bytes(imem[0x20000 + i] for i in range(16)) == (
+            b"\x90\x90\xc3\x00\x55\x55\x55\x55\xde\xad\xbe\xef\x55\x55\x55\x55"
+        )
+
+        # -i / --info reports srec and ihex as writable.
+        info_txt = run([args.objcopy, "-i"]).stdout.decode("utf-8", "replace")
+        assert "write Motorola S-Record" in info_txt and "write Intel HEX" in info_txt, info_txt
+
     print("objcopy_e2e: OK")
     return 0
 

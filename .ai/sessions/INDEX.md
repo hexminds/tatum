@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 538 份：当前 367 份，归档 171 份。
+> 收录 539 份：当前 368 份，归档 171 份。
 
-### 2027-01（27 份）
+### 2027-01（28 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-18` | Implement tatum-objcopy symbol ops, address/padding edits, and srec/ihex output (ADR-0314 M5, L2) | [SESSION-20270102-18.md](SESSION-20270102-18.md) |
 | 2027-01-02 | `SESSION-20270102-17` | Implement tatum-objcopy Mach-O 32/64 and OMF emitters and archive rejection checks (ADR-0314 M4, L2) | [SESSION-20270102-17.md](SESSION-20270102-17.md) |
 | 2027-01-02 | `SESSION-20270102-16` | Implement tatum-objcopy PE/COFF objects and PE image header options (ADR-0314 M3, L2) | [SESSION-20270102-16.md](SESSION-20270102-16.md) |
 | 2027-01-02 | `SESSION-20270102-15` | Implement tatum-objcopy core (ADR-0314 M2, L2): ELF32/64 round-trip, flat binary, section/strip ops… | [SESSION-20270102-15.md](SESSION-20270102-15.md) |

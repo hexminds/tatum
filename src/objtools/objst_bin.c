@@ -53,8 +53,11 @@ static bool sec_is_loadable(const Tobj *o, const TobjSection *s) {
     return true;
 }
 
-bool objst_emit_bin(const Tobj *o, SBuf *out, TobjError *err) {
+bool objst_emit_bin_opts(const Tobj *o, const ObjEmitOpts *opts, SBuf *out, TobjError *err) {
     (void)err;
+    uint8_t fill = opts ? opts->gap_fill : 0u;
+    bool has_pad_to = opts ? opts->has_pad_to : false;
+    uint64_t pad_to = opts ? opts->pad_to : 0u;
     BinSpan *spans = NULL;
     size_t n = 0;
 
@@ -92,18 +95,34 @@ bool objst_emit_bin(const Tobj *o, SBuf *out, TobjError *err) {
     qsort(spans, n, sizeof *spans, cmp_span);
 
     uint64_t base = spans[0].addr;
-    static const char z[64] = {0};
+    char fill_buf[64];
+    for (size_t k = 0; k < sizeof fill_buf; k++) {
+        fill_buf[k] = (char)fill;
+    }
     for (size_t i = 0; i < n; i++) {
         const TobjSection *s = &o->secs[spans[i].idx];
         uint64_t target_off = spans[i].addr - base;
         while (out->len < target_off) {
             size_t gap = (size_t)(target_off - out->len);
-            size_t chunk = gap < sizeof z ? gap : sizeof z;
-            sbuf_putn(out, z, chunk);
+            size_t chunk = gap < sizeof fill_buf ? gap : sizeof fill_buf;
+            sbuf_putn(out, fill_buf, chunk);
         }
         sbuf_putn(out, (const char *)s->data, s->data_len);
     }
 
+    if (has_pad_to && pad_to > base) {
+        uint64_t target_len = pad_to - base;
+        while (out->len < target_len) {
+            size_t gap = (size_t)(target_len - out->len);
+            size_t chunk = gap < sizeof fill_buf ? gap : sizeof fill_buf;
+            sbuf_putn(out, fill_buf, chunk);
+        }
+    }
+
     free(spans);
     return true;
+}
+
+bool objst_emit_bin(const Tobj *o, SBuf *out, TobjError *err) {
+    return objst_emit_bin_opts(o, NULL, out, err);
 }
