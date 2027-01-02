@@ -527,13 +527,92 @@ int exec_inject_irq(ExecCpu *cpu, int vector) {
     uint16_t snap_flags, snap_seg[4];
     bool snap_halted;
 
-    if (!cpu || !cpu->mem || !cpu->segmented || cpu->bits != 16) {
+    if (!cpu || !cpu->mem) {
         return -1;
     }
     if (vector < 0 || vector > 255) {
         return -1;
     }
     if (cpu->in_step) {
+        return -1;
+    }
+    /* TC-564: protected / long mode deliver through the M2/M4 IDT machinery
+     * (exec_i_pm_deliver_vec dispatches to the long-mode path internally).
+     * Hardware interrupts bypass gate DPL (is_sw_int=false, SDM Vol. 3
+     * Ch. 6); IF clearing follows the gate type. Failure rolls the whole
+     * architectural state back; #DF escalation counts as a delivered frame;
+     * triple fault is the terminal halt and is reported as-is. */
+    if (exec_i_pm_active(cpu)) {
+        if ((cpu->flags & (1ULL << EXEC_F_IF)) == 0) {
+            return EXEC_ERR_IRQ_MASKED;
+        }
+        cpu->in_step = true;
+        uint64_t snap_gpr[EXEC_GPR_COUNT];
+        uint16_t pm_snap_seg[4];
+        uint64_t snap_fs_base, snap_gs_base, snap_flags, snap_cr[5];
+        ExecDescTable snap_gdtr, snap_idtr;
+        ExecSegCache snap_ldtr, snap_tr, snap_seg_cache[6];
+        uint8_t snap_cpl;
+        memcpy(snap_gpr, cpu->gpr, sizeof snap_gpr);
+        memcpy(pm_snap_seg, cpu->seg, sizeof pm_snap_seg);
+        snap_fs_base = cpu->fs_base;
+        snap_gs_base = cpu->gs_base;
+        snap_flags = cpu->flags;
+        memcpy(snap_cr, cpu->cr, sizeof snap_cr);
+        snap_gdtr = cpu->gdtr;
+        snap_idtr = cpu->idtr;
+        snap_ldtr = cpu->ldtr;
+        snap_tr = cpu->tr;
+        memcpy(snap_seg_cache, cpu->seg_cache, sizeof snap_seg_cache);
+        snap_cpl = cpu->cpl;
+        snap_ip = cpu->ip;
+        snap_halted = cpu->halted;
+        cpu->n_step_writes = 0;
+        cpu->step_err = EXEC_OK;
+        cpu->step_data_bytes = 0;
+        cpu->step_port_accesses = 0;
+        ExecResult r = exec_i_pm_deliver_vec(cpu, vector, false, false, 0u, cpu->ip, &new_ip);
+        if (r == EXEC_OK || r == EXEC_ERR_FAULT) {
+            cpu->ip = new_ip;
+            cpu->halted = false; /* wake HLT (ADR-0285 D4 rule 3) */
+            exec_i_commit_step_writes(cpu);
+            cpu->step_data_bytes = 0;
+            cpu->step_port_accesses = 0;
+            cpu->step_err = EXEC_OK;
+            cpu->in_step = false;
+            return EXEC_OK;
+        }
+        if (r == EXEC_ERR_TRIPLE_FAULT) {
+            /* delivery already halted the CPU: terminal, no rollback */
+            cpu->n_step_writes = 0;
+            cpu->in_step = false;
+            return EXEC_ERR_TRIPLE_FAULT;
+        }
+        for (size_t k = cpu->n_step_writes; k > 0; k--) {
+            cpu->mem[cpu->step_writes[k - 1].addr] = cpu->step_writes[k - 1].old_byte;
+        }
+        cpu->n_step_writes = 0;
+        memcpy(cpu->gpr, snap_gpr, sizeof snap_gpr);
+        memcpy(cpu->seg, pm_snap_seg, sizeof pm_snap_seg);
+        cpu->fs_base = snap_fs_base;
+        cpu->gs_base = snap_gs_base;
+        cpu->flags = snap_flags;
+        memcpy(cpu->cr, snap_cr, sizeof snap_cr);
+        cpu->gdtr = snap_gdtr;
+        cpu->idtr = snap_idtr;
+        cpu->ldtr = snap_ldtr;
+        cpu->tr = snap_tr;
+        memcpy(cpu->seg_cache, snap_seg_cache, sizeof snap_seg_cache);
+        cpu->cpl = snap_cpl;
+        cpu->ip = snap_ip;
+        cpu->halted = snap_halted;
+        cpu->step_err = EXEC_OK;
+        cpu->step_data_bytes = 0;
+        cpu->step_port_accesses = 0;
+        cpu->in_step = false;
+        return -1;
+    }
+    if (!cpu->segmented || cpu->bits != 16) {
         return -1;
     }
     if ((cpu->flags & (uint16_t)(1u << EXEC_F_IF)) == 0) {

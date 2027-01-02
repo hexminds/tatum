@@ -1855,6 +1855,12 @@ source_of_truth: false
 - **测试条件**：Standalone C11 executable test_emu_apic_io linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero host filesystem access; expected values hand-derived from Intel SDM Vol. 3 Ch. 12 and the 82093AA register map
 - **可能出现的测试结果**：Pass: exit 0 with 89 checks, 0 failed; fail: non-zero exit with diagnostic line number for register access, REDTBL round-trip, redirection delivery, level-trigger semantics, or guest MMIO programming regression
 
+### test_exec_irq_modes
+
+- **测试目的**：exec_inject_irq in protected and long mode unit tests (TC-564 / ADR-0324 M2/M4/M5): verifies 32-bit interrupt-gate injection (EFLAGS/CS/EIP frame push, IF cleared on gate 0xE, preserved on trap gate 0xF, HLT wake), IF=0 masked rejection with zero state change, absent-gate escalation to #DF delivery (report-as-success mapping) and double-absence triple fault with terminal halt, ring-3 to ring-0 injection through the 32-bit TSS ESP0/SS0 stack switch with the SS/ESP/EFLAGS/CS/EIP frame, 64-bit long-mode gate injection (5-qword SS/RSP/RFLAGS/CS/RIP frame with 16-byte RSP alignment, IRETQ round-trip), and IST1 stack switch via the TSS64 IST area, plus vector-range/NULL/flat-mode rejection regressions
+- **测试条件**：Standalone C11 executable test_exec_irq_modes linked against tatum_asm; direct architectural state setup (CR0.PE, GDTR/IDTR, descriptor bytes, TSS memory); zero malloc, zero host wall-clock access; expected values hand-derived from Intel SDM Vol. 3 Ch. 6 and Ch. 12
+- **可能出现的测试结果**：Pass: exit 0 with 72 checks, 0 failed; fail: non-zero exit with diagnostic line number for gate frame, IF semantics, TSS/IST stack switch, escalation mapping, or rejection regression
+
 ## 检查脚本
 
 ### eh_frame_e2e

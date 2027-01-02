@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 562 (Done 562)
-- **Sessions**: 559 (latest: [SESSION-20270103-05](sessions/SESSION-20270103-05.md))
+- **Task cards**: 563 (Done 563)
+- **Sessions**: 560 (latest: [SESSION-20270103-06](sessions/SESSION-20270103-06.md))
 - **ADRs**: 324
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-564](../tracking/task-cards/TC-564-exec-inject-irq-pm-lm.md) | Done | - | 2027-01-03 | TC-564 — `exec_inject_irq` in protected and long mode |
 | [TC-563](../tracking/task-cards/TC-563-emu-io-apic-redirection.md) | Done | - | 2027-01-03 | TC-563 — I/O APIC (82093AA) with interrupt redirection |
 | [TC-562](../tracking/task-cards/TC-562-emu-local-apic-mmio-routing.md) | Done | L1 | 2027-01-03 | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) |
 | [TC-561](../tracking/task-cards/TC-561-fix-exec-in-out-op66-width.md) | Done | L0 | 2027-01-03 | Fix 16-bit IN/OUT (0xE4-0xE7, 0xEC-0xEF) 0x66 operand-size override width (BUG-097) |
 | [TC-560](../tracking/task-cards/TC-560-emu-m5b-vga-pci-ide.md) | Done | L1 | 2027-01-03 | System-mode M5b: headless VGA/Bochs VBE framebuffer, PCI Type-1 config space, and IDE/ATA PIO |
-| [TC-559](../tracking/task-cards/TC-559-emu-m5a-bus-and-core-chipset.md) | Done | L1 | 2027-01-03 | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (PIC, PIT, UART, CMOS/RTC, 8042 PS/2 + A20) |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-03 | [SESSION-20270103-06](sessions/SESSION-20270103-06.md) | — TC-564 `exec_inject_irq` in protected and long mode |
 | 2027-01-03 | [SESSION-20270103-05](sessions/SESSION-20270103-05.md) | — TC-563 I/O APIC (82093AA) + interrupt redirection |
 | 2027-01-03 | [SESSION-20270103-04](sessions/SESSION-20270103-04.md) | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) |
 | 2027-01-03 | [SESSION-20270103-03](sessions/SESSION-20270103-03.md) | Fix 16-bit 0x66 operand-size override prefix and IN/OUT/INS/OUTS width (BUG-097) |
 | 2027-01-03 | [SESSION-20270103-02](sessions/SESSION-20270103-02.md) | System-mode M5b: headless VGA/Bochs VBE, PCI Type-1 config space, and IDE/ATA PIO (ADR-0324) |
-| 2027-01-03 | [SESSION-20270103-01](sessions/SESSION-20270103-01.md) | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (ADR-0324) |
