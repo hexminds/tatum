@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 563 张：Done 563。
+> 收录 564 张：Done 564。
 
 ## By Status
 
-### Done（563）
+### Done（564）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -573,3 +573,4 @@
 | TC-562 | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) | L1 | 2027-01-03 | [TC-562-emu-local-apic-mmio-routing.md](TC-562-emu-local-apic-mmio-routing.md) |
 | TC-563 | TC-563 — I/O APIC (82093AA) with interrupt redirection | - | 2027-01-03 | [TC-563-emu-io-apic-redirection.md](TC-563-emu-io-apic-redirection.md) |
 | TC-564 | TC-564 — `exec_inject_irq` in protected and long mode | - | 2027-01-03 | [TC-564-exec-inject-irq-pm-lm.md](TC-564-exec-inject-irq-pm-lm.md) |
+| TC-565 | Embedding API Phase 24: SHLD/SHRD, LFS/LGS, and PUSH/POP FS/GS | L2 | 2027-01-03 | [TC-565-embedding-api-phase24-shld-shrd-fsgs.md](TC-565-embedding-api-phase24-shld-shrd-fsgs.md) |

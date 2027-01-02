@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.205
+version: 0.207
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-02
+last_reviewed: 2027-01-03
 source_of_truth: true
 ---
 

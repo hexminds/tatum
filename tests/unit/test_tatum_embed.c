@@ -3758,6 +3758,85 @@ static void cpu_phase23_public_contract(void) {
     tatum_embed_cpu_free(cpu);
 }
 
+static void cpu_phase24_public_contract(void) {
+    /* ADR-0325 D1-D4: SHLD/SHRD, LFS/LGS, PUSH/POP FS/GS, segmented FS:/GS: end-to-end. */
+    static const uint8_t code16[] = {
+        0x0F, 0xA4, 0xC3, 0x04,       /* shld bx, ax, 4 */
+        0x0F, 0xB4, 0x1E, 0x20, 0x01, /* lfs bx, [0x0120] */
+        0x0F, 0xA0,                   /* push fs */
+        0x64, 0xA1, 0x30, 0x00,       /* mov ax, [fs:0x0030] */
+        0x0F, 0xA9,                   /* pop gs */
+        0xF0, 0x0F, 0xA0,             /* lock push fs -> unsupported */
+    };
+    static const uint8_t far_ptr[4] = {0x30, 0x00, 0x00, 0x02}; /* off=0x0030, FS=0x0200 */
+    static const uint8_t word_abcd[2] = {0x34, 0x12};
+    TatumEmbedCpuConfig cfg;
+    TatumEmbedCpu *cpu;
+    TatumEmbedCpuState before, after;
+    uint8_t stack_sel[2] = {0};
+    uint64_t val = 0;
+
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 16;
+    cfg.org = 0x100;
+    cfg.segmented = 1;
+    cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    CHECK_I64(tatum_embed_cpu_load_image(cpu, code16, sizeof code16), 0);
+    CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x0120, far_ptr, sizeof far_ptr), 0);
+    CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x2030, word_abcd, sizeof word_abcd), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_AX, 0, 0xABCD), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x1234), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_SP, 0, 0x0500), 0);
+
+    /* SHLD BX, AX, 4: (0x1234 << 4) | (0xABCD >> 12) = 0x234A. */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_BX, 0, &val), 0);
+    CHECK_I64(val, 0x234A);
+    CHECK_I64(tatum_embed_cpu_flag_get(cpu, TATUM_EMBED_F_CF), 1);
+
+    /* LFS BX, [0x0120] -> BX=0x0030, FS=0x0200, fs_base=0x2000. */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_BX, 0, &val), 0);
+    CHECK_I64(val, 0x0030);
+    tatum_embed_cpu_state_init(&before);
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &before), 0);
+    CHECK_I64(before.fs_base, 0x2000);
+
+    /* PUSH FS -> SP=0x04FE and selector 0x0200 on stack. */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_SP, 0, &val), 0);
+    CHECK_I64(val, 0x04FE);
+    CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x04FE, stack_sel, sizeof stack_sel), 0);
+    CHECK(stack_sel[0] == 0x00 && stack_sel[1] == 0x02);
+
+    /* 0x64 FS: prefix loads AX from (0x2000 + 0x0030). */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+    CHECK_I64(val, 0x1234);
+
+    /* POP GS -> GS=0x0200, gs_base=0x2000, SP=0x0500. */
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_SP, 0, &val), 0);
+    CHECK_I64(val, 0x0500);
+    tatum_embed_cpu_state_init(&after);
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &after), 0);
+    CHECK_I64(after.gs_base, 0x2000);
+
+    /* LOCK PUSH FS fails atomically: state snapshot and IP unchanged. */
+    tatum_embed_cpu_state_init(&before);
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &before), 0);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_UNSUPPORTED);
+    tatum_embed_cpu_state_init(&after);
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &after), 0);
+    CHECK_I64(after.ip, before.ip);
+    CHECK_I64(after.gpr[TATUM_EMBED_REG_SP], before.gpr[TATUM_EMBED_REG_SP]);
+    CHECK_I64(after.flags, before.flags);
+    CHECK_I64(after.insn_count, before.insn_count);
+
+    tatum_embed_cpu_free(cpu);
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3796,6 +3875,7 @@ static void run_tests(void) {
     cpu_phase21_public_contract();
     cpu_phase22_public_contract();
     cpu_phase23_public_contract();
+    cpu_phase24_public_contract();
 }
 
 TEST_MAIN()

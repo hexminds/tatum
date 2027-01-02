@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 563 (Done 563)
-- **Sessions**: 561 (latest: [SESSION-20270103-07](sessions/SESSION-20270103-07.md))
-- **ADRs**: 324
+- **Task cards**: 564 (Done 564)
+- **Sessions**: 564 (latest: [SESSION-20270103-10](sessions/SESSION-20270103-10.md))
+- **ADRs**: 325
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-565](../tracking/task-cards/TC-565-embedding-api-phase24-shld-shrd-fsgs.md) | Done | L2 | 2027-01-03 | Embedding API Phase 24: SHLD/SHRD, LFS/LGS, and PUSH/POP FS/GS |
 | [TC-564](../tracking/task-cards/TC-564-exec-inject-irq-pm-lm.md) | Done | - | 2027-01-03 | TC-564 — `exec_inject_irq` in protected and long mode |
 | [TC-563](../tracking/task-cards/TC-563-emu-io-apic-redirection.md) | Done | - | 2027-01-03 | TC-563 — I/O APIC (82093AA) with interrupt redirection |
 | [TC-562](../tracking/task-cards/TC-562-emu-local-apic-mmio-routing.md) | Done | L1 | 2027-01-03 | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) |
 | [TC-561](../tracking/task-cards/TC-561-fix-exec-in-out-op66-width.md) | Done | L0 | 2027-01-03 | Fix 16-bit IN/OUT (0xE4-0xE7, 0xEC-0xEF) 0x66 operand-size override width (BUG-097) |
-| [TC-560](../tracking/task-cards/TC-560-emu-m5b-vga-pci-ide.md) | Done | L1 | 2027-01-03 | System-mode M5b: headless VGA/Bochs VBE framebuffer, PCI Type-1 config space, and IDE/ATA PIO |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-03 | [SESSION-20270103-10](sessions/SESSION-20270103-10.md) |  |
+| 2027-01-03 | [SESSION-20270103-09](sessions/SESSION-20270103-09.md) |  |
+| 2027-01-03 | [SESSION-20270103-08](sessions/SESSION-20270103-08.md) |  |
 | 2027-01-03 | [SESSION-20270103-07](sessions/SESSION-20270103-07.md) | — Doc hygiene: stale Embedding Phase 2-3 open item + ADR-0310 frontmatter |
 | 2027-01-03 | [SESSION-20270103-06](sessions/SESSION-20270103-06.md) | — TC-564 `exec_inject_irq` in protected and long mode |
-| 2027-01-03 | [SESSION-20270103-05](sessions/SESSION-20270103-05.md) | — TC-563 I/O APIC (82093AA) + interrupt redirection |
-| 2027-01-03 | [SESSION-20270103-04](sessions/SESSION-20270103-04.md) | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) |
-| 2027-01-03 | [SESSION-20270103-03](sessions/SESSION-20270103-03.md) | Fix 16-bit 0x66 operand-size override prefix and IN/OUT/INS/OUTS width (BUG-097) |

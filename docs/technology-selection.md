@@ -1,10 +1,10 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.41
+version: 0.44
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-02
+last_reviewed: 2027-01-03
 category: overview
 source_of_truth: true
 ---
@@ -716,3 +716,37 @@ static ExecCpu g_cpu;   /* breaks reentrancy & INV-08 */
 ```
 
 - **Close-out backfill**: pending M0–M5 implementation (`ADR-0324` accepted 2027-01-02; M1 task card `TC-554` drafted).
+
+### 7.23 Headless C11 embedding API Phase 24 (`SHLD`/`SHRD`, `LFS`/`LGS`, `PUSH`/`POP FS/GS`, segmented `0x64`/`0x65`) — `ADR-0325`
+
+- **Background and problem**: After `ADR-0323` (Phase 23 / `TC-553`) and the M2 descriptor-cache work under `ADR-0324`, the Phase 24 gap audit of pure-integer legacy rows in `tools/insns.dat` against `case 0x0F:` in `src/exec.c` found two coherent integer/segment families still unsupported: `0F B4/B5` `LFS`/`LGS`, `0F A0/A8` `PUSH FS/GS`, and `0F A1/A9` `POP FS/GS`, plus 16-bit segmented `0x64`/`0x65` `FS:`/`GS:` prefixes needed to make loaded FS/GS selectors affect linear addresses. The initial draft also listed `SHLD`/`SHRD` (`0F A4/A5/AC/AD`), but that was a false negative from scanning `case 0x0F:` as a single switch: `SHLD`/`SHRD` were already implemented under `ADR-0289` §4 rule 4 (`src/exec.c:1961`, `src/exec_alu.c:287`).
+- **Alternatives compared**: bundling `LAR`/`LSL`/`CLTS`/`INVD`/`WBINVD` (rejected — couples the integer gap batch to M2 descriptor internals and privilege checks; owner chose Option A); hint NOPs/CET (rejected — low value / new SSP state); replacing `ADR-0289`'s `CF = 0` continuation with a bit-loop `CF = 1` for 16-bit `SHLD`/`SHRD` `count > 16` (rejected by owner decision "(a)" — Intel SDM Vol. 2B leaves `DEST` and all flags undefined there, so both values are project-specific conventions and changing the shipped rule adds churn without specification gain); extending `ExecCpu.seg[4]` to `seg[6]` plus `fs_sel`/`gs_sel` (rejected — ABI churn and step-snapshot risk).
+- **Conclusion and rationale**: `ADR-0325` D1 defers to `ADR-0289` (no `SHLD`/`SHRD` code or test change); implement D2–D4 by loading segment selectors into existing `seg_cache[4/5].sel` (already snapshotted per step) and reusing `exec_i_pm_load_seg`/`exec_i_stack_put`/`exec_i_stack_get` for protected-mode checks and atomic rollback. No public API field, `ExecResult` code, CLI option, diagnostic code, or generated artifact changes. To be implemented by `TC-565` (2027-01-03).
+- **Positive example (segmented 16-bit and 32-bit modes)**:
+
+```nasm
+bits 16
+shld ax, bx, 4          ; 0F A4 C3 04: double-precision left shift
+lfs bx, [0x0120]        ; 0F B4 1E 20 01: BX = off16, FS = sel16, fs_base = sel16 << 4
+push fs                 ; 0F A0: push 2-byte FS selector
+mov ax, [fs:0x0010]     ; 64 A1 10 00: linear = (FS << 4) + 0x10 (A20 applied)
+
+bits 32
+shld eax, ebx, 8        ; 0F A4 C3 08
+push gs                 ; 0F A8: push 2-byte GS selector zero-extended to 4 bytes
+```
+
+- **Negative example (`i8086` / 64-bit / `LOCK`)**:
+
+```nasm
+bits 16
+cpu 8086
+shld ax, bx, 1          ; EXEC_ERR_UD (no CPU_FEAT_I386)
+push fs                 ; EXEC_ERR_UD (no CPU_FEAT_I386)
+
+bits 64
+lfs rbx, [rdi]          ; EXEC_ERR_UNSUPPORTED (64-bit #UD out of scope)
+lock shld ax, bx, 1     ; EXEC_ERR_UNSUPPORTED (LOCK not allowed)
+```
+
+- **Close-out backfill**: `TC-565` landed 2027-01-03 with D2 (`LFS`/`LGS`), D3 (`PUSH`/`POP FS/GS`), D4 (segmented 16-bit `0x64`/`0x65`) in `src/exec.c` and `src/exec_core.c`; D1 deferred to `ADR-0289` with no `src/exec_alu.c` change. Diagnostics: no new codes; existing `EXEC_ERR_UNSUPPORTED` / `EXEC_ERR_MEM_RANGE` / real-mode IVT `#UD` (`EXEC_ERR_FAULT`) / PM32 `#GP` (`EXEC_ERR_FAULT` + error code) paths reused. Regression: `tests/unit/test_exec.c` (`phase24_*` + updated `ADR-0286` `PUSH FS` expectation) and `tests/unit/test_tatum_embed.c` (`cpu_phase24_public_contract`), full Debug/Release CTest and `tools/verify.py`; the 4 host NASM 2.15.05 failures are pre-existing (TC-531). SDM note recorded in `ADR-0325` §2 D1: for `count > operand size`, `SHLD`/`SHRD` leave `DEST` and all flags undefined, so `CF = 0` (`ADR-0289`) is a project convention rather than an SDM requirement.

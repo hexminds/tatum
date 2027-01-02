@@ -1,10 +1,10 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.205
+version: 0.207
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-02
+last_reviewed: 2027-01-03
 source_of_truth: true
 ---
 
@@ -457,3 +457,11 @@ Operating steps and verification commands are in [`../guide-add-instruction.md`]
 | **M4** | Mach-O 32/64 and OMF load/emit, archive rejection | L3 (covered by `ADR-0314`) | **Done (`TC-542`)**; Mach-O/OMF identity goldens, archive rejection (`OC011`) |
 | **M5** | Symbol-class operations (`-N/-K/-G/-L/-W/--globalize-symbol/--strip-unneeded-symbol/--redefine-sym(s)/--prefix-*`), `--set-start`/`--change-addresses`/`--change-section-address`, `--pad-to`/`--gap-fill`, `srec`/`ihex` output | L3 (covered by `ADR-0314`) | **Done (`TC-543`)**; per-operation and encoder checks in `objcopy_e2e` |
 | **M6** | Documentation (`reference/tatum-objdump.md`, `reference/tatum-objcopy.md`, `index.md`), requirements/traceability status, install/CPack/version identity for seven binaries, P30 `D-01` closure | L2 | **Done (`TC-544`)**; `version_e2e` (7 binaries), docs gates, full Debug/Release ctest |
+
+## 22. Embedding API Phase 24: Integer and segment gap completion (Option A)
+
+> Goal: after `ADR-0323` / `TC-553` (Phase 23) and ADR-0324 M0–M5, close the Option A integer/segment gap bundle in `ExecCpu` without new public ABI fields. Owner approved `ADR-0325` (`Accepted`) and `TC-565` (`Done`) on 2027-01-03; `ADR-0325` D1 defers to `ADR-0289` (already implemented `SHLD`/`SHRD`), so Phase 24's net-new work is D2–D4.
+
+| Item | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | --- | --- |
+| **Phase 24** | `LFS`/`LGS` (`0F B4/B5`), `PUSH`/`POP FS/GS` (`0F A0/A1/A8/A9`), and segmented 16-bit `0x64`/`0x65` prefix (`ADR-0325` D2–D4); `SHLD`/`SHRD` (`0F A4/A5/AC/AD`) already covered by `ADR-0289` | L2 | **Done** (`ADR-0325` / `TC-565`); TDD red-first + Debug/Release ctest + docs sync. Deferred items recorded in `ADR-0325` §2 "Not in this batch": 32-bit PM `LFS`/`LGS`, 64-bit `#UD` delivery, `MOV FS/GS`, `LAR`/`LSL`, `CLTS`/`INVD`/`WBINVD`, `MOVDIRI`/`MOVDIR64B`, hint NOPs/CET, M6 FP/vector |

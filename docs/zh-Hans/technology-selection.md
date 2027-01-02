@@ -1,10 +1,10 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.41
+version: 0.44
 status: Accepted
 owner: funnyddq
-last_reviewed: 2027-01-02
+last_reviewed: 2027-01-03
 category: overview
 source_of_truth: true
 ---

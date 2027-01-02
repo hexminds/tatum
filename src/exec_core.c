@@ -284,7 +284,9 @@ void exec_i_mem_put(ExecCpu *c, uint64_t a, int w, uint64_t v) {
 /* Segmented 16-bit linear translation (ADR-0284 D5): segment base << 4 plus
  * 16-bit offset; A20 off forces bit 20 to zero. */
 uint64_t exec_i_seg_lin(const ExecCpu *c, int seg_idx, uint16_t off) {
-    uint32_t a = ((uint32_t)c->seg[seg_idx] << 4) + (uint32_t)off;
+    /* FS/GS use seg_cache[4/5].sel (ADR-0325 D4); CS/DS/ES/SS are unchanged. */
+    uint32_t base = seg_idx >= 4 ? (uint32_t)c->seg_cache[seg_idx].sel : (uint32_t)c->seg[seg_idx];
+    uint32_t a = (base << 4) + (uint32_t)off;
     if (!c->a20_enabled) {
         a &= 0xFFFFFu;
     }

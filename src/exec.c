@@ -213,6 +213,10 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
                     so = 3; /* SS */
                 } else if (p == 0x3E) {
                     so = 1; /* DS */
+                } else if (p == 0x64) {
+                    so = EXEC_SEG_FS; /* FS: (ADR-0325 D4) */
+                } else if (p == 0x65) {
+                    so = EXEC_SEG_GS; /* GS: (ADR-0325 D4) */
                 }
             }
             if (so < 0) {
@@ -1706,6 +1710,89 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             }
             exec_i_reg_set(c, rm.reg, 2, off16);
             c->seg[3] = (uint16_t)seg16; /* SS */
+            break;
+        }
+        if (cc == 0xB4 || cc == 0xB5) { /* LFS/LGS r16, m16:16 (ADR-0325 D2) */
+            ModRM rm;
+            uint64_t off16, seg16;
+            int seg_slot = cc == 0xB4 ? EXEC_SEG_FS : EXEC_SEG_GS;
+            if (!c->segmented || md.bits != 16 || md.lock || md.rep || md.op66) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_I386);
+            DECODE_RM();
+            if (rm.mod == 3) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            if (rm.addr_w == 4 && rm.addr > 0xFFFCu) {
+                r = EXEC_ERR_MEM_RANGE;
+                goto done;
+            }
+            off16 = exec_i_mem_get_seg(c, rm.seg, (uint16_t)rm.addr, 2);
+            seg16 = exec_i_mem_get_seg(c, rm.seg, (uint16_t)(rm.addr + 2), 2);
+            if (c->step_err != EXEC_OK) {
+                r = c->step_err;
+                goto done;
+            }
+            exec_i_reg_set(c, rm.reg, 2, off16);
+            c->seg_cache[seg_slot].sel = (uint16_t)seg16;
+            if (seg_slot == EXEC_SEG_FS) {
+                c->fs_base = (uint64_t)(uint16_t)seg16 << 4;
+            } else {
+                c->gs_base = (uint64_t)(uint16_t)seg16 << 4;
+            }
+            break;
+        }
+        if (cc == 0xA0 || cc == 0xA1 || cc == 0xA8 || cc == 0xA9) {
+            /* PUSH/POP FS/GS (ADR-0325 D3) */
+            int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
+            uint64_t step = (uint64_t)md.stack_w;
+            uint64_t sp;
+            int seg_slot = (cc & 0x08) ? EXEC_SEG_GS : EXEC_SEG_FS;
+            if (md.bits == 64) {
+                r = EXEC_ERR_UNSUPPORTED;
+                goto done;
+            }
+            GATE_FEAT(CPU_FEAT_I386);
+            if (cc == 0xA0 || cc == 0xA8) {
+                sp = exec_i_reg_get(c, EXEC_SP, sp_w) - step;
+                exec_i_stack_put(c, &md, sp, md.stack_w, c->seg_cache[seg_slot].sel);
+                if (c->step_err != EXEC_OK) {
+                    r = c->step_err;
+                    goto done;
+                }
+                exec_i_reg_set(c, EXEC_SP, sp_w, sp);
+            } else {
+                uint16_t sel;
+                sp = exec_i_reg_get(c, EXEC_SP, sp_w);
+                sel = (uint16_t)exec_i_stack_get(c, &md, sp, md.stack_w);
+                if (c->step_err != EXEC_OK) {
+                    r = c->step_err;
+                    goto done;
+                }
+                if (exec_i_pm_active(c)) {
+                    r = exec_i_pm_load_seg(c, seg_slot, sel);
+                    if (r != EXEC_OK) {
+                        int vec = exec_i_pm_err_to_vec(r);
+                        if (vec >= 0) {
+                            r = exec_i_pm_raise_exc(c, vec, true, sel, snap_ip, &ip, r);
+                        }
+                        goto done;
+                    }
+                } else {
+                    c->seg_cache[seg_slot].sel = sel;
+                    if (c->segmented && c->bits == 16) {
+                        if (seg_slot == EXEC_SEG_FS) {
+                            c->fs_base = (uint64_t)sel << 4;
+                        } else {
+                            c->gs_base = (uint64_t)sel << 4;
+                        }
+                    }
+                }
+                exec_i_reg_set(c, EXEC_SP, sp_w, sp + step);
+            }
             break;
         }
         if (cc == 0xB6 || cc == 0xB7 || cc == 0xBE || cc == 0xBF) {
