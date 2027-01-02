@@ -35,16 +35,6 @@
 #define S_GB_ZEROFILL 0xcu
 #define S_TYPE_MASK 0x000000ffu
 
-static void wr_u16_e(uint8_t *p, uint16_t v, bool be) {
-    if (be) {
-        p[0] = (uint8_t)((v >> 8) & 0xffu);
-        p[1] = (uint8_t)(v & 0xffu);
-    } else {
-        p[0] = (uint8_t)(v & 0xffu);
-        p[1] = (uint8_t)((v >> 8) & 0xffu);
-    }
-}
-
 static void wr_u32_e(uint8_t *p, uint32_t v, bool be) {
     if (be) {
         p[0] = (uint8_t)((v >> 24) & 0xffu);

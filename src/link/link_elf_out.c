@@ -30,6 +30,7 @@ enum {
     ELF_SHT_SYMTAB = 2,
     ELF_SHT_STRTAB = 3,
     ELF_SHT_RELA = 4,
+    ELF_SHT_HASH = 5,
     ELF_SHT_DYNAMIC = 6,
     ELF_SHT_NOBITS = 8,
     ELF_SHT_DYNSYM = 11,
@@ -48,9 +49,9 @@ enum {
 };
 
 static const char *const k_order[] = {
-    ".interp",   ".text",    ".plt",     ".rodata", ".eh_frame", ".tatum.symtab", ".tatum.strtab",
-    ".data",     ".got",     ".got.plt", ".dynsym", ".dynstr",   ".rela.plt",     ".rel.plt",
-    ".rela.dyn", ".dynamic", ".tdata",   ".tbss",   ".bss"};
+    ".interp",  ".text",     ".plt",     ".rodata", ".eh_frame", ".tatum.symtab", ".tatum.strtab",
+    ".data",    ".got",      ".got.plt", ".dynsym", ".dynstr",   ".hash",         ".rela.plt",
+    ".rel.plt", ".rela.dyn", ".dynamic", ".tdata",  ".tbss",     ".bss"};
 #define ORDER_N (sizeof k_order / sizeof k_order[0])
 #define RW_FIRST 7 /* ".data" 在 k_order 中的下标 */
 
@@ -514,6 +515,19 @@ static bool elf_has_data_import(const LinkImage *img) {
     return false;
 }
 
+static uint32_t elf_sysv_hash(const char *name) {
+    uint32_t h = 0;
+    for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
+        h = (h << 4) + *p;
+        uint32_t g = h & 0xF0000000u;
+        if (g) {
+            h ^= g >> 24;
+        }
+        h &= ~g;
+    }
+    return h;
+}
+
 static bool elf_dyn_prepare(LinkImage *img) {
     if (!(img->elf_shared || img->elf_pie || elf_has_data_import(img))) {
         return true;
@@ -571,6 +585,9 @@ static bool elf_dyn_prepare(LinkImage *img) {
         dyn_entries += 4; /* PLTGOT, PLTRELSZ, PLTREL, JMPREL */
     }
     dyn_entries += 4; /* STRTAB, SYMTAB, STRSZ, SYMENT */
+    if (img->n_dyn_exports > 0) {
+        dyn_entries += 1; /* DT_HASH */
+    }
     if (img->soname) {
         dyn_entries += 1; /* DT_SONAME */
     }
@@ -587,6 +604,12 @@ static bool elf_dyn_prepare(LinkImage *img) {
         !elf_append_zeros(img, ".dynstr", ELF_SHF_ALLOC, 1, dynstr_size) ||
         !elf_append_zeros(img, ".dynamic", ELF_SHF_ALLOC | ELF_SHF_WRITE, 8, dyn_size)) {
         return false;
+    }
+    if (img->n_dyn_exports > 0) {
+        size_t hash_size = (2 + n_dynsym + n_dynsym) * 4;
+        if (!elf_append_zeros(img, ".hash", ELF_SHF_ALLOC, 4, hash_size)) {
+            return false;
+        }
     }
     if (n_rel > 0) {
         if (!elf_append_zeros(img, ".rela.dyn", ELF_SHF_ALLOC, 8, n_rel * 24)) {
@@ -807,6 +830,35 @@ bool link_elf_fixup(LinkImage *img) {
         link_wr64(e + 16, 0);
     }
 
+    /* SysV .hash table for exported dynamic symbols (BUG-096). */
+    int hash_idx = sec_by_name(img, ".hash");
+    LinkOutSection *hs = hash_idx >= 0 ? &img->secs[hash_idx] : NULL;
+    if (hs) {
+        uint32_t nchain = (uint32_t)(sym->size / sym_sz);
+        uint32_t nbucket = nchain ? nchain : 1;
+        if (hs->size < (size_t)(2 + nbucket + nchain) * 4) {
+            free(need_off);
+            diag_error_c("LK008", "tatum-link", 0, ".hash is too small");
+            return false;
+        }
+        memset(hs->data, 0, hs->size);
+        link_wr32(hs->data + 0, nbucket);
+        link_wr32(hs->data + 4, nchain);
+        uint8_t *buckets = hs->data + 8;
+        uint8_t *chains = buckets + (size_t)nbucket * 4;
+        for (size_t k = 0; k < img->n_dyn_exports && !is32; k++) {
+            const LinkDynExport *de = &img->dyn_exports[k];
+            uint32_t idx = (uint32_t)de->symidx;
+            if (idx == 0 || idx >= nchain) {
+                continue;
+            }
+            uint32_t b = elf_sysv_hash(de->name) % nbucket;
+            uint32_t prev = link_rd32(buckets + (size_t)b * 4);
+            link_wr32(chains + (size_t)idx * 4, prev);
+            link_wr32(buckets + (size_t)b * 4, idx);
+        }
+    }
+
     LinkOutSection *gt = got >= 0 ? &img->secs[got] : NULL;
     LinkOutSection *rl = NULL;
     if (nfunc > 0) {
@@ -980,6 +1032,9 @@ bool link_elf_fixup(LinkImage *img) {
     }
     DYN_ENTRY(5 /* DT_STRTAB */, img->image_base + ds->rva);
     DYN_ENTRY(6 /* DT_SYMTAB */, img->image_base + sym->rva);
+    if (hs) {
+        DYN_ENTRY(4 /* DT_HASH */, img->image_base + hs->rva);
+    }
     DYN_ENTRY(10 /* DT_STRSZ */, ds->size);
     DYN_ENTRY(11 /* DT_SYMENT */, sym_sz);
     if (nfunc > 0) {
@@ -1789,6 +1844,10 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
             entsize = is32 ? 16 : 24;
         } else if (strcmp(s->name, ".dynstr") == 0) {
             type = ELF_SHT_STRTAB;
+        } else if (strcmp(s->name, ".hash") == 0) {
+            type = ELF_SHT_HASH;
+            link = dynsym >= 0 ? shidx[dynsym] : 0;
+            entsize = 4;
         } else if (strcmp(s->name, ".rela.plt") == 0) {
             type = ELF_SHT_RELA;
             link = dynsym >= 0 ? shidx[dynsym] : 0;

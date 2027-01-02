@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 543 (Done 543)
-- **Sessions**: 540 (latest: [SESSION-20270102-19](sessions/SESSION-20270102-19.md))
+- **Task cards**: 544 (Done 544)
+- **Sessions**: 541 (latest: [SESSION-20270102-20](sessions/SESSION-20270102-20.md))
 - **ADRs**: 315
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-545](../tracking/task-cards/TC-545-elf-dthash-and-objtools-warnings.md) | Done | L0 | 2027-01-02 | Fix ELF64 -shared missing DT_HASH (BUG-096) and P31 GCC/Clang warnings |
 | [TC-544](../tracking/task-cards/TC-544-objcopy-docs-install-closure.md) | Done | L2 | 2027-01-02 | P31 M6: tatum-objcopy manual, install/CPack/version-identity, and P30/P31 closure |
 | [TC-543](../tracking/task-cards/TC-543-objcopy-syms-addrs-hex.md) | Done | L2 | 2027-01-02 | tatum-objcopy symbol ops, addresses/padding, and srec/ihex (P31 M5) |
 | [TC-542](../tracking/task-cards/TC-542-objcopy-macho-omf.md) | Done | L2 | 2027-01-02 | tatum-objcopy Mach-O/OMF (P31 M4): lossless Mach-O 32/64 and OMF emitters, binary extraction, and archive rejection |
 | [TC-541](../tracking/task-cards/TC-541-objcopy-pe-coff.md) | Done | L2 | 2027-01-02 | tatum-objcopy PE/COFF (P31 M3): lossless COFF/PE emitter, section/strip edits, and PE image header options |
-| [TC-540](../tracking/task-cards/TC-540-objcopy-elf-flat-and-sections.md) | Done | L2 | 2027-01-02 | tatum-objcopy core (P31 M2): ELF32/64 emitters, flat binary conversion, section payload ops, stripping, and OC diagnostics |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-20](sessions/SESSION-20270102-20.md) | Remote P31 verification (Ubuntu/macOS), P31 warning cleanup, and ELF64 -shared DT_HASH fix (BUG-096) |
 | 2027-01-02 | [SESSION-20270102-19](sessions/SESSION-20270102-19.md) | Close P31 M6: tatum-objcopy manual, install/CPack/version identity, and P30/P31 closure (L2) |
 | 2027-01-02 | [SESSION-20270102-18](sessions/SESSION-20270102-18.md) | Implement tatum-objcopy symbol ops, address/padding edits, and srec/ihex output (ADR-0314 M5, L2) |
 | 2027-01-02 | [SESSION-20270102-17](sessions/SESSION-20270102-17.md) | Implement tatum-objcopy Mach-O 32/64 and OMF emitters and archive rejection checks (ADR-0314 M4, L2) |
 | 2027-01-02 | [SESSION-20270102-16](sessions/SESSION-20270102-16.md) | Implement tatum-objcopy PE/COFF objects and PE image header options (ADR-0314 M3, L2) |
-| 2027-01-02 | [SESSION-20270102-15](sessions/SESSION-20270102-15.md) | Implement tatum-objcopy core (ADR-0314 M2, L2): ELF32/64 round-trip, flat binary, section/strip ops… |

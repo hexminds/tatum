@@ -1384,7 +1384,8 @@ int main(int argc, char **argv) {
     bool strip_all = false;
     bool strip_debug = false;
     bool strip_unneeded = false;
-    SymOps symops = {0};
+    SymOps symops;
+    memset(&symops, 0, sizeof symops);
     bool has_set_start = false;
     uint64_t set_start_val = 0;
     bool has_change_addrs = false;

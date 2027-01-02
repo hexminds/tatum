@@ -12,6 +12,7 @@ runs on Windows and the ELF64 executable on Linux.
 """
 
 import argparse
+import os
 import struct
 import subprocess
 import sys
@@ -33,8 +34,8 @@ def u64(b, off):
     return struct.unpack_from("<Q", b, off)[0]
 
 
-def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True)
+def run(cmd, env=None):
+    return subprocess.run(cmd, capture_output=True, text=True, env=env)
 
 
 # ---------------------------------------------------------------- ELF helpers
@@ -359,6 +360,43 @@ gvar:
 """, "elf64")
         lib_so = tmp / "libdata.so"
         link(lib_so, "-shared", lib_obj)
+        lib_data = lib_so.read_bytes()
+        lib_img = parse_elf(lib_data)
+        hash_sec = elf_sec(lib_img, ".hash")
+        assert hash_sec is not None, "libdata.so missing .hash section (BUG-096)"
+        assert hash_sec["type"] == 5, ".hash must be SHT_HASH (5), got %d" % hash_sec["type"]
+        nbucket, nchain = struct.unpack_from("<II", lib_data, hash_sec["offset"])
+        assert nbucket >= 1 and nchain >= 3, "unexpected .hash dimensions %d/%d" % (nbucket, nchain)
+        dyn_sec = elf_sec(lib_img, ".dynamic")
+        assert dyn_sec is not None, "libdata.so missing .dynamic"
+        dt_tags = {}
+        for off in range(dyn_sec["offset"], dyn_sec["offset"] + dyn_sec["size"], 16):
+            tag, val = struct.unpack_from("<QQ", lib_data, off)
+            if tag == 0:
+                break
+            dt_tags[tag] = val
+        assert dt_tags.get(4) == hash_sec["addr"], "DT_HASH must point to .hash VA"
+        def sysv_hash(name):
+            h = 0
+            for ch in name.encode("ascii"):
+                h = ((h << 4) + ch) & 0xFFFFFFFF
+                g = h & 0xF0000000
+                if g:
+                    h ^= g >> 24
+                h &= ~g & 0xFFFFFFFF
+            return h
+        lib_dynsym = elf_dynsym(lib_img, lib_data)
+        buckets = struct.unpack_from("<" + "I" * nbucket, lib_data, hash_sec["offset"] + 8)
+        chains = struct.unpack_from("<" + "I" * nchain, lib_data, hash_sec["offset"] + 8 + nbucket * 4)
+        for target in ("gvar", "gfunc"):
+            idx = buckets[sysv_hash(target) % nbucket]
+            found = False
+            while idx != 0:
+                if lib_dynsym[idx]["name"] == target:
+                    found = True
+                    break
+                idx = chains[idx]
+            assert found, "SysV .hash lookup failed for %s" % target
 
         app_obj = asm("elf_app", """bits 64
 global _start
@@ -396,8 +434,10 @@ _start:
         assert text["addr"] + 3 + 4 + disp == r_off, "GOTPCREL must resolve to the slot VA"
         assert any(p["type"] == 3 for p in img["phdrs"]), "PT_INTERP expected"
         if sys.platform == "linux":
-            p = run([str(app_bin)])
-            assert p.returncode == 42, "ELF64 data import run rc=%d" % p.returncode
+            env = dict(os.environ, LD_LIBRARY_PATH=str(tmp))
+            p = run([str(app_bin)], env=env)
+            assert p.returncode == 42, "ELF64 data import run rc=%d stderr=%r" % (
+                p.returncode, p.stderr)
 
         # Negative: direct PC32 reference to an imported data symbol -> LK017.
         direct_obj = asm("elf_direct", """bits 64

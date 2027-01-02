@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 543 张：Done 543。
+> 收录 544 张：Done 544。
 
 ## By Status
 
-### Done（543）
+### Done（544）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -553,3 +553,4 @@
 | TC-542 | tatum-objcopy Mach-O/OMF (P31 M4): lossless Mach-O 32/64 and OMF emitters, binary extraction, and archive rejection | L2 | 2027-01-02 | [TC-542-objcopy-macho-omf.md](TC-542-objcopy-macho-omf.md) |
 | TC-543 | tatum-objcopy symbol ops, addresses/padding, and srec/ihex (P31 M5) | L2 | 2027-01-02 | [TC-543-objcopy-syms-addrs-hex.md](TC-543-objcopy-syms-addrs-hex.md) |
 | TC-544 | P31 M6: tatum-objcopy manual, install/CPack/version-identity, and P30/P31 closure | L2 | 2027-01-02 | [TC-544-objcopy-docs-install-closure.md](TC-544-objcopy-docs-install-closure.md) |
+| TC-545 | Fix ELF64 -shared missing DT_HASH (BUG-096) and P31 GCC/Clang warnings | L0 | 2027-01-02 | [TC-545-elf-dthash-and-objtools-warnings.md](TC-545-elf-dthash-and-objtools-warnings.md) |
