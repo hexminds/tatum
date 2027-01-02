@@ -178,6 +178,11 @@ diagnostic, format or contract; no ADR.
     pre-existing and unrelated.
   - Linker warning `link_script.c:736:32 -Wtautological-compare` on the Ubuntu Release
     build is pre-existing and outside this card.
+  - macOS (`silverfox`, macOS 11.7.11): native `dwarfdump` on a marked Mach-O 64 object
+    lists `DW_AT_name`/`file_names` as `app.mtm` with rows 2/3/4; new tests 10/10 OK;
+    full Release CTest 351/351 passed (14 host-dependent SKIPs) using Python 3.10 via
+    `-DPython3_EXECUTABLE=/usr/local/opt/python@3.10/bin/python3.10`. Only warning is
+    pre-existing `src/link/link_pe.c:373` `-Wswitch`.
 - Deviations: none on the implementation plan. CodeView (`src/dbg.c`) still uses the
   input path (outside the handoff scope). Multi-file `%line` inputs keep the single
   `file_names` entry (first emitted row wins), as planned and documented.
