@@ -1494,28 +1494,38 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     case 0xF9: /* STC */
         exec_i_set_flag(cpu, EXEC_F_CF, 1);
         break;
-    case 0x8C: { /* MOV r/m16, Sreg (ADR-0286 D3 rule 3) */
+    case 0x8C: { /* MOV r/m16, Sreg (ADR-0286 D3 rule 3; ADR-0326 D1 / BUG-098) */
         ModRM rm;
+        uint64_t sel;
         DECODE_RM();
-        if (rm.reg > 3) {
-            r = EXEC_ERR_UNSUPPORTED; /* FS/GS/reserved */
+        if (rm.reg > 5) {
+            r = EXEC_ERR_UNSUPPORTED; /* reserved reg fields 6/7 */
             goto done;
         }
-        exec_i_rm_put(c, &rm, 2, md.rex, c->seg[exec_i_seg_slot[rm.reg]]);
+        sel = rm.reg < 4 ? (uint64_t)c->seg[exec_i_seg_slot[rm.reg]]
+                         : (uint64_t)c->seg_cache[rm.reg == 4 ? EXEC_SEG_FS : EXEC_SEG_GS].sel;
+        if (rm.mod == 3) {
+            /* Register destination: operand-size write, zero-extended (SDM). */
+            exec_i_op_set(c, rm.rm, md.width, md.rex, sel);
+        } else {
+            exec_i_rm_put(c, &rm, 2, md.rex, sel); /* m16 memory destination */
+        }
         break;
     }
-    case 0x8E: { /* MOV Sreg, r/m16 (ADR-0286 D3 rule 3; ADR-0324 M2a) */
+    case 0x8E: { /* MOV Sreg, r/m16 (ADR-0286 D3 rule 3; ADR-0324 M2a; ADR-0326 D1) */
         ModRM rm;
         uint16_t sel;
         DECODE_RM();
-        if (rm.reg > 3 || rm.reg == 1) {
-            r = EXEC_ERR_UNSUPPORTED; /* CS load and FS/GS/reserved */
+        if (rm.reg > 5 || rm.reg == 1) {
+            r = EXEC_ERR_UNSUPPORTED; /* CS load and reserved reg fields */
             goto done;
         }
         sel = (uint16_t)exec_i_rm_get(c, &rm, 2, md.rex);
         if (exec_i_pm_active(c)) {
-            static const int slot_map[4] = {EXEC_SEG_ES, EXEC_SEG_CS, EXEC_SEG_SS, EXEC_SEG_DS};
-            r = exec_i_pm_load_seg(c, slot_map[rm.reg], sel);
+            static const int slot_map[6] = {EXEC_SEG_ES, EXEC_SEG_CS, EXEC_SEG_SS,
+                                            EXEC_SEG_DS, EXEC_SEG_FS, EXEC_SEG_GS};
+            int slot = slot_map[rm.reg];
+            r = exec_i_pm_load_seg(c, slot, sel);
             if (r != EXEC_OK) {
                 int vec = exec_i_pm_err_to_vec(r);
                 if (vec >= 0) {
@@ -1523,20 +1533,41 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
                 }
                 goto done;
             }
-        } else {
+            if (exec_i_lm_active(c) && slot >= EXEC_SEG_FS) {
+                if (slot == EXEC_SEG_FS) {
+                    c->fs_base = c->seg_cache[EXEC_SEG_FS].base;
+                } else {
+                    c->gs_base = c->seg_cache[EXEC_SEG_GS].base;
+                }
+            }
+        } else if (rm.reg < 4) {
             c->seg[exec_i_seg_slot[rm.reg]] = sel;
+        } else {
+            int slot = rm.reg == 4 ? EXEC_SEG_FS : EXEC_SEG_GS;
+            c->seg_cache[slot].sel = sel;
+            if (c->segmented && c->bits == 16) {
+                if (slot == EXEC_SEG_FS) {
+                    c->fs_base = (uint64_t)sel << 4;
+                } else {
+                    c->gs_base = (uint64_t)sel << 4;
+                }
+            }
         }
         break;
     }
     case 0x06:
     case 0x0E:
     case 0x16:
-    case 0x1E: { /* PUSH ES/CS/SS/DS (ADR-0286 D3 rule 4) */
+    case 0x1E: { /* PUSH ES/CS/SS/DS (ADR-0286 D3 rule 4; ADR-0326 D3) */
         int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp;
         if (md.bits == 64) {
-            r = EXEC_ERR_UNSUPPORTED;
+            uint64_t nip_ = 0;
+            r = exec_i_raise_ud(c, snap_ip, &nip_);
+            if (r == EXEC_ERR_FAULT) {
+                ip = nip_;
+            }
             goto done;
         }
         sp = exec_i_reg_get(c, EXEC_SP, sp_w) - step;
@@ -1546,12 +1577,16 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     }
     case 0x07:
     case 0x17:
-    case 0x1F: { /* POP ES/SS/DS (ADR-0286 D3 rule 4) */
+    case 0x1F: { /* POP ES/SS/DS (ADR-0286 D3 rule 4; ADR-0326 D3) */
         int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
         uint64_t step = (uint64_t)md.stack_w;
         uint64_t sp;
         if (md.bits == 64) {
-            r = EXEC_ERR_UNSUPPORTED;
+            uint64_t nip_ = 0;
+            r = exec_i_raise_ud(c, snap_ip, &nip_);
+            if (r == EXEC_ERR_FAULT) {
+                ip = nip_;
+            }
             goto done;
         }
         sp = exec_i_reg_get(c, EXEC_SP, sp_w);
@@ -1685,10 +1720,12 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             cpu->gpr[EXEC_DX] = edx;
             break;
         }
-        if (cc == 0xB2) { /* LSS r16, m16:16 (segmented 16-bit real mode; ADR-0322 D4) */
+        if (cc == 0xB2) { /* LSS r16/32, m16:16/m16:32 (ADR-0322 D4; ADR-0326 D2) */
             ModRM rm;
             uint64_t off16, seg16;
-            if (!c->segmented || md.bits != 16 || md.lock || md.rep || md.op66) {
+            int pm32 = exec_i_pm_active(c) && md.bits == 32;
+            if ((!pm32 && !(c->segmented && md.bits == 16)) || md.lock || md.rep ||
+                (!pm32 && md.op66)) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
             }
@@ -1697,6 +1734,31 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             if (rm.mod == 3) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
+            }
+            if (pm32) {
+                int w = md.width;
+                uint64_t offset, sel;
+                offset = exec_i_mem_get(c, rm.addr, w);
+                if (c->step_err != EXEC_OK) {
+                    r = c->step_err;
+                    goto done;
+                }
+                sel = exec_i_mem_get(c, rm.addr + (uint64_t)w, 2);
+                if (c->step_err != EXEC_OK) {
+                    r = c->step_err;
+                    goto done;
+                }
+                r = exec_i_pm_load_seg(c, EXEC_SEG_SS, (uint16_t)sel);
+                if (r != EXEC_OK) {
+                    int vec = exec_i_pm_err_to_vec(r);
+                    if (vec >= 0) {
+                        r = exec_i_pm_raise_exc(c, vec, true, (uint32_t)(uint16_t)sel, snap_ip, &ip,
+                                                r);
+                    }
+                    goto done;
+                }
+                exec_i_reg_set(c, rm.reg, w, offset);
+                break;
             }
             if (rm.addr_w == 4 && rm.addr > 0xFFFCu) {
                 r = EXEC_ERR_MEM_RANGE;
@@ -1712,11 +1774,14 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             c->seg[3] = (uint16_t)seg16; /* SS */
             break;
         }
-        if (cc == 0xB4 || cc == 0xB5) { /* LFS/LGS r16, m16:16 (ADR-0325 D2) */
+        if (cc == 0xB4 ||
+            cc == 0xB5) { /* LFS/LGS r16/32, m16:16/m16:32 (ADR-0325 D2; ADR-0326 D2) */
             ModRM rm;
             uint64_t off16, seg16;
             int seg_slot = cc == 0xB4 ? EXEC_SEG_FS : EXEC_SEG_GS;
-            if (!c->segmented || md.bits != 16 || md.lock || md.rep || md.op66) {
+            int pm32 = exec_i_pm_active(c) && md.bits == 32;
+            if ((!pm32 && !(c->segmented && md.bits == 16)) || md.lock || md.rep ||
+                (!pm32 && md.op66)) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
             }
@@ -1725,6 +1790,31 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             if (rm.mod == 3) {
                 r = EXEC_ERR_UNSUPPORTED;
                 goto done;
+            }
+            if (pm32) {
+                int w = md.width;
+                uint64_t offset, sel;
+                offset = exec_i_mem_get(c, rm.addr, w);
+                if (c->step_err != EXEC_OK) {
+                    r = c->step_err;
+                    goto done;
+                }
+                sel = exec_i_mem_get(c, rm.addr + (uint64_t)w, 2);
+                if (c->step_err != EXEC_OK) {
+                    r = c->step_err;
+                    goto done;
+                }
+                r = exec_i_pm_load_seg(c, seg_slot, (uint16_t)sel);
+                if (r != EXEC_OK) {
+                    int vec = exec_i_pm_err_to_vec(r);
+                    if (vec >= 0) {
+                        r = exec_i_pm_raise_exc(c, vec, true, (uint32_t)(uint16_t)sel, snap_ip, &ip,
+                                                r);
+                    }
+                    goto done;
+                }
+                exec_i_reg_set(c, rm.reg, w, offset);
+                break;
             }
             if (rm.addr_w == 4 && rm.addr > 0xFFFCu) {
                 r = EXEC_ERR_MEM_RANGE;
@@ -1746,15 +1836,11 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             break;
         }
         if (cc == 0xA0 || cc == 0xA1 || cc == 0xA8 || cc == 0xA9) {
-            /* PUSH/POP FS/GS (ADR-0325 D3) */
+            /* PUSH/POP FS/GS (ADR-0325 D3; ADR-0326 D3 for 64-bit mode) */
             int sp_w = md.bits == 16 ? 2 : (md.bits == 32 ? 4 : 8);
             uint64_t step = (uint64_t)md.stack_w;
             uint64_t sp;
             int seg_slot = (cc & 0x08) ? EXEC_SEG_GS : EXEC_SEG_FS;
-            if (md.bits == 64) {
-                r = EXEC_ERR_UNSUPPORTED;
-                goto done;
-            }
             GATE_FEAT(CPU_FEAT_I386);
             if (cc == 0xA0 || cc == 0xA8) {
                 sp = exec_i_reg_get(c, EXEC_SP, sp_w) - step;
@@ -1780,6 +1866,13 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
                             r = exec_i_pm_raise_exc(c, vec, true, sel, snap_ip, &ip, r);
                         }
                         goto done;
+                    }
+                    if (exec_i_lm_active(c)) {
+                        if (seg_slot == EXEC_SEG_FS) {
+                            c->fs_base = c->seg_cache[EXEC_SEG_FS].base;
+                        } else {
+                            c->gs_base = c->seg_cache[EXEC_SEG_GS].base;
+                        }
                     }
                 } else {
                     c->seg_cache[seg_slot].sel = sel;

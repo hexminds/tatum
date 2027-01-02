@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.313
+version: 1.315
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-03
@@ -372,6 +372,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0323](0323-headless-c11-embedding-api-phase23-jcc16-movnti-ud.md) | Headless C11 embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 (L2) | Accepted | — |
 | [ADR-0324](0324-system-mode-x86-emulation-and-emu-bus.md) | System-mode x86-64 emulation scope (M0-M5) and isolated PC device bus (L3) | Accepted | — |
 | [ADR-0325](0325-headless-c11-embedding-api-phase24-shld-shrd-fsgs.md) | Headless C11 embedding API Phase 24: LFS/LGS, PUSH/POP FS/GS, segmented 0x64/0x65; SHLD/SHRD defers to ADR-0289 (L2) | Accepted | — |
+| [ADR-0326](0326-headless-c11-embedding-api-phase25-segment-register-completion.md) | Headless C11 embedding API Phase 25: FS/GS selector moves, protected-mode LFS/LGS/LSS, 64-bit segment-register stack semantics and #UD (L2) | Accepted | — |
 
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 

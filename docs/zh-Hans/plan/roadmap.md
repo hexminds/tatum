@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.207
+version: 0.208
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-03
@@ -439,3 +439,11 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 | **3C** | `.cfi_*` / `.eh_frame` 与多格式 `-g` 透传（`ADR-0282`） | L2 | **已完成（`TC-465`）** |
 | **3D** | 数据/TLS 导入、`tatum-ar` Mach-O 归档、`tatum-nm` Mach-O/OMF（`ADR-0283`） | L2 | **已完成（`TC-466`）**；关闭 FR-105 |
 
+
+## 23. 嵌入 API 阶段 25：段寄存器收尾（ADR-0326）
+
+> 目标：收口 `ExecCpu` 中剩余的段寄存器缺口（阶段 25），记录于 `ADR-0326`（`Proposed`）与任务卡 `TC-566`。本批次同时纠正 `ADR-0325` §2「Not in this batch」中关于 64 位模式的前提，并修复 `BUG-098`（`0x8C` 寄存器目的宽度）。实现前须由 owner 批准 `ADR-0326`（`Accepted`）与 `TC-566`（`Confirmed`）。
+
+| 项目 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **阶段 25** | `0x8C`/`0x8E` 的 FS/GS 选择子槽与 `0x8C` 寄存器目的按操作数尺寸写（`BUG-098`）；保护模式 32 位 `LFS`/`LGS`/`LSS`（`m16:32`、`66` 为 `m16:16`）；64 位下执行 `PUSH`/`POP FS/GS`（`0F A0/A1/A8/A9`）并对 `PUSH`/`POP ES/CS/SS/DS`（`06/07/0E/16/17/1E/1F`）投递架构 `#UD`（`ADR-0326` D1–D3） | L2 | **已完成**（`ADR-0326` / `TC-566`）；TDD 先红后绿 + Debug/Release ctest + 文档同步；`BUG-098` 已 `Fixed`。推迟项见 `ADR-0326` §2「Not in this batch」：64 位 `LFS`/`LGS`/`LSS`、flat32 非 PM 形式、PM32 `0x64`/`0x65` 前缀与描述符 base/limit 翻译、`0x8E` 的 CS 与保留 reg 6/7 的 `#UD`、`LAR`/`LSL`/`VERR`/`VERW`、`CLTS`/`INVD`/`WBINVD`/`ARPL`、hint NOP/CET、`MOVDIRI`/`MOVDIR64B`、M6 |

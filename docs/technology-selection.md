@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.44
+version: 0.45
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-03
@@ -750,3 +750,38 @@ lock shld ax, bx, 1     ; EXEC_ERR_UNSUPPORTED (LOCK not allowed)
 ```
 
 - **Close-out backfill**: `TC-565` landed 2027-01-03 with D2 (`LFS`/`LGS`), D3 (`PUSH`/`POP FS/GS`), D4 (segmented 16-bit `0x64`/`0x65`) in `src/exec.c` and `src/exec_core.c`; D1 deferred to `ADR-0289` with no `src/exec_alu.c` change. Diagnostics: no new codes; existing `EXEC_ERR_UNSUPPORTED` / `EXEC_ERR_MEM_RANGE` / real-mode IVT `#UD` (`EXEC_ERR_FAULT`) / PM32 `#GP` (`EXEC_ERR_FAULT` + error code) paths reused. Regression: `tests/unit/test_exec.c` (`phase24_*` + updated `ADR-0286` `PUSH FS` expectation) and `tests/unit/test_tatum_embed.c` (`cpu_phase24_public_contract`), full Debug/Release CTest and `tools/verify.py`; the 4 host NASM 2.15.05 failures are pre-existing (TC-531). SDM note recorded in `ADR-0325` §2 D1: for `count > operand size`, `SHLD`/`SHRD` leave `DEST` and all flags undefined, so `CF = 0` (`ADR-0289`) is a project convention rather than an SDM requirement.
+
+### 7.24 Headless C11 embedding API Phase 25 (FS/GS selector moves, PM32 `LFS`/`LGS`/`LSS`, 64-bit segment-register stack semantics) — `ADR-0326`
+
+- **Background and problem**: After `ADR-0325` / `TC-565` (Phase 24) the segment-register family in `ExecCpu` still had three gaps: `0x8C`/`0x8E` rejected reg fields 4/5 (FS/GS) even though `seg_cache[4/5].sel` is the architectural selector source; `LSS`/`LFS`/`LGS` (`0F B2/B4/B5`) ran only in segmented 16-bit real mode although `exec_i_pm_load_seg`/`exec_i_pm_raise_exc` already supply the protected-mode descriptor checks and exception delivery; and 64-bit segment-stack opcodes deviated from the SDM. Phase 24's "Not in this batch" note claimed `PUSH`/`POP FS/GS` and `LFS`/`LGS` were invalid in 64-bit mode — both are in fact valid (SDM Vol. 2; NASM 3.02 assembles them under `bits 64`); the opcodes that are invalid in 64-bit mode are `PUSH ES/CS/SS/DS` (`06/0E/16/1E`) and `POP ES/SS/DS` (`07/17/1F`). In addition, the `0x8C` register-destination width was wrong (`BUG-098`): the executor always wrote 2 bytes, contradicting the `ADR-0018` §1.4 hardware measurement (`8C C0` → 32-bit zero-extended, `48 8C C0` → 64-bit zero-extended, memory destination always 2 bytes) and the assembler's own `GPR.NONE:8C/s` widths (`INV-01`).
+- **Alternatives compared**: keeping `ADR-0286` D3 rule 3's fixed 16-bit `0x8C` register write while adding FS/GS slots (rejected — contradicts SDM, `ADR-0018` §1.4 and the assembler widths, leaving `BUG-098` open); converting 64-bit `0F A0/A1/A8/A9` to `#UD` per the erroneous Phase 24 note (rejected — architecturally wrong, breaks FS/GS save/restore in 64-bit code); adding 64-bit `LFS`/`LGS`/`LSS` (`m16:32`/`m16:64`) in this batch (rejected — outside the owner-selected scope, needs 64-bit far-pointer memory shapes); routing PM32 `LFS`/`LGS`/`LSS` memory operands through segment-cache translation (rejected — the engine's PM32 data path is flat by design; separate change).
+- **Conclusion and rationale**: `ADR-0326` D1 extends `0x8C`/`0x8E` to reg fields 0..5 and writes `0x8C` register destinations at `md.width` via `exec_i_op_set` (zero-extended; 2-byte memory destination kept), fixing `BUG-098` and partially superseding `ADR-0286` D3 rule 3; D2 allows PM32 `LSS`/`LFS`/`LGS` (`66` selects `m16:16`) reading the far pointer with `exec_i_mem_get` and loading the selector through `exec_i_pm_load_seg` + `exec_i_pm_raise_exc` (destination register written only after the selector check passes); D3 executes 64-bit `PUSH`/`POP FS/GS` (8-byte slot, `66` → 2-byte slot; LM selector load syncs `fs_base`/`gs_base`) and raises `#UD` via `exec_i_raise_ud` for 64-bit `06/07/0E/16/17/1E/1F`. No public API field, `ExecResult` code, CLI option, diagnostic code, or generated artifact changes. To be implemented by `TC-566` (2027-01-03).
+- **Positive example (32-bit protected mode and 64-bit long mode)**:
+
+```nasm
+bits 32
+mov eax, es             ; 8C C0: EAX = ES selector zero-extended to 32 bits (BUG-098 fix)
+mov fs, eax             ; 8E E0: PM32 descriptor load through exec_i_pm_load_seg
+lfs eax, [ebx]          ; 0F B4 03: PM32 m16:32 — offset at [ebx], selector at [ebx+4]
+lss esp, [ebx]          ; 0F B2 23: SS descriptor checks (#SS/#NP/#GP)
+
+bits 64
+mov rax, fs             ; 48 8C E0: RAX = selector zero-extended to 64 bits
+push fs                 ; 0F A0: 8-byte stack slot (66 -> 2-byte slot)
+pop gs                  ; 0F A9: selector in low 16 bits, loads GS descriptor
+```
+
+- **Negative example (rejections and architectural `#UD`)**:
+
+```nasm
+bits 32
+mov cs, ax              ; 8E C8: EXEC_ERR_UNSUPPORTED (CS load out of this batch)
+
+bits 64
+push es                 ; 06: architectural #UD (EXEC_ERR_UD in flat 64-bit, vector-6 frame with IDT)
+pop ds                  ; 1F: architectural #UD
+lss rsp, [rbx]          ; 0F B2: valid in 64-bit mode but unimplemented -> EXEC_ERR_UNSUPPORTED
+lock push fs            ; F0 0F A0: EXEC_ERR_UNSUPPORTED (LOCK rejected)
+```
+
+- **Close-out backfill**: `TC-566` landed 2027-01-03 with D1 (`0x8C`/`0x8E` FS/GS slots; `0x8C` register destinations written via `exec_i_op_set` at `md.width`, memory destinations stay `m16`; `0x8E` long-mode `fs_base`/`gs_base` sync; fixes `BUG-098`), D2 (PM32 `LSS`/`LFS`/`LGS` via `exec_i_mem_get` + `exec_i_pm_load_seg` + `exec_i_pm_raise_exc`, destination register written after the descriptor check), and D3 (64-bit `PUSH`/`POP FS`/`GS` with 8/2-byte slots and LM base sync; 64-bit `06/07/0E/16/17/1E/1F` `#UD` through `exec_i_raise_ud`) in `src/exec.c`. Diagnostics: no new codes; reused `EXEC_ERR_UNSUPPORTED`, `EXEC_ERR_MEM_RANGE`, `EXEC_ERR_UD`, `EXEC_ERR_GP`/`NP`/`SS`, and PM/LM IDT `#GP` delivery (`EXEC_ERR_FAULT`). Regression: `tests/unit/test_exec.c` (`phase25_mov_sreg_fsgs_width`, `phase25_pm32_lss_lfs_lgs`, `phase25_seg_stack_64` + updated `ADR-0286`/`ADR-0325` expectations) and `tests/unit/test_tatum_embed.c` (`cpu_phase25_public_contract`); red `test_exec` 98/7599, `test_tatum_embed` 12/1711; green 7599/7599 and 1711/1711; full Debug/Release CTest and `tools/verify.py`.

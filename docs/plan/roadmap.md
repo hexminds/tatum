@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.207
+version: 0.208
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-03
@@ -465,3 +465,11 @@ Operating steps and verification commands are in [`../guide-add-instruction.md`]
 | Item | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | --- | --- |
 | **Phase 24** | `LFS`/`LGS` (`0F B4/B5`), `PUSH`/`POP FS/GS` (`0F A0/A1/A8/A9`), and segmented 16-bit `0x64`/`0x65` prefix (`ADR-0325` D2–D4); `SHLD`/`SHRD` (`0F A4/A5/AC/AD`) already covered by `ADR-0289` | L2 | **Done** (`ADR-0325` / `TC-565`); TDD red-first + Debug/Release ctest + docs sync. Deferred items recorded in `ADR-0325` §2 "Not in this batch": 32-bit PM `LFS`/`LGS`, 64-bit `#UD` delivery, `MOV FS/GS`, `LAR`/`LSL`, `CLTS`/`INVD`/`WBINVD`, `MOVDIRI`/`MOVDIR64B`, hint NOPs/CET, M6 FP/vector |
+
+## 23. Embedding API Phase 25: Segment-register completion (ADR-0326)
+
+> Goal: close the remaining segment-register gap in `ExecCpu` (Phase 25), recorded in `ADR-0326` (`Proposed`) with task card `TC-566`. The batch also corrects the 64-bit premise recorded in `ADR-0325` §2 "Not in this batch" and fixes `BUG-098` (`0x8C` register-destination width). Owner approval of `ADR-0326` (`Accepted`) and `TC-566` (`Confirmed`) precedes implementation.
+
+| Item | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | --- | --- |
+| **Phase 25** | `0x8C`/`0x8E` FS/GS selector slots with `0x8C` register-destination operand-size width (`BUG-098`); protected-mode 32-bit `LFS`/`LGS`/`LSS` (`m16:32`, `66` `m16:16`); 64-bit execution of `PUSH`/`POP FS/GS` (`0F A0/A1/A8/A9`) and architectural `#UD` for `PUSH`/`POP ES/CS/SS/DS` (`06/07/0E/16/17/1E/1F`) (`ADR-0326` D1–D3) | L2 | **Done** (`ADR-0326` / `TC-566`); TDD red-first + Debug/Release ctest + docs sync; `BUG-098` `Fixed`. Deferred items recorded in `ADR-0326` §2 "Not in this batch": 64-bit `LFS`/`LGS`/`LSS`, flat32 non-PM forms, PM32 `0x64`/`0x65` prefixes and descriptor base/limit translation, `0x8E` CS and reserved reg 6/7 `#UD`, `LAR`/`LSL`/`VERR`/`VERW`, `CLTS`/`INVD`/`WBINVD`/`ARPL`, hint NOPs/CET, `MOVDIRI`/`MOVDIR64B`, M6 |

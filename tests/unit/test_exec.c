@@ -2598,14 +2598,15 @@ static void phase4_flags_into_and_segments(void) {
         CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
     }
 
-    /* MOV r/m16, Sreg (8C): 16-bit operand fixed regardless of 66/REX.W. */
+    /* MOV r/m16, Sreg (8C): register destination uses operand size (ADR-0326 D1 /
+     * BUG-098); memory destination stays m16. */
     {
         static const uint8_t code[] = {0x8C, 0xC0};
         setup(0x100, code, sizeof code);
         g_cpu.gpr[EXEC_AX] = 0x1234FFFFULL;
         g_cpu.seg[2] /* ES */ = 0x5678;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678ULL); /* upper bits kept */
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678ULL); /* 16-bit mode: upper bits kept */
         CHECK_I64(exec_cycle_count(&g_cpu), 1);
     }
     {
@@ -2623,7 +2624,7 @@ static void phase4_flags_into_and_segments(void) {
         g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
         g_cpu.seg[2] /* ES */ = 0xABCD;
         CHECK(exec_step(&g_cpu) == EXEC_OK);
-        CHECK(g_cpu.gpr[EXEC_AX] == 0x112233445566ABCDULL);
+        CHECK(g_cpu.gpr[EXEC_AX] == 0x000000000000ABCDULL);
     }
     /* mov ax, cs (8C C8); mov ax, ds (8C D8) cycle 1. */
     {
@@ -2648,10 +2649,10 @@ static void phase4_flags_into_and_segments(void) {
         CHECK_I64(g_mem[0x2001], 0xAB);
         CHECK_I64(exec_cycle_count(&g_cpu), 3);
     }
-    /* 8C with FS/GS/reserved reg fields (4..7) -> unsupported. */
+    /* 8C with reserved reg fields (6/7) -> unsupported (FS/GS execute: ADR-0326 D1). */
     {
-        static const uint8_t bad[][2] = {{0x8C, 0xE0}, {0x8C, 0xE8}, {0x8C, 0xF0}, {0x8C, 0xF8}};
-        for (size_t i = 0; i < 4; i++) {
+        static const uint8_t bad[][2] = {{0x8C, 0xF0}, {0x8C, 0xF8}};
+        for (size_t i = 0; i < 2; i++) {
             setup(0x100, bad[i], 2);
             g_cpu.gpr[EXEC_AX] = 0x1234;
             ExecCpu before = g_cpu;
@@ -2694,11 +2695,10 @@ static void phase4_flags_into_and_segments(void) {
         CHECK(exec_step(&g_cpu) == EXEC_OK);
         CHECK_I64(g_cpu.seg[2], 0x2222);
     }
-    /* 8E with reg 1 (CS) or 4..7 (FS/GS/reserved) -> unsupported. */
+    /* 8E with reg 1 (CS) or reserved 6/7 -> unsupported (FS/GS execute: ADR-0326 D1). */
     {
-        static const uint8_t bad[][2] = {
-            {0x8E, 0xC8}, {0x8E, 0xE0}, {0x8E, 0xE8}, {0x8E, 0xF0}, {0x8E, 0xF8}};
-        for (size_t i = 0; i < 5; i++) {
+        static const uint8_t bad[][2] = {{0x8E, 0xC8}, {0x8E, 0xF0}, {0x8E, 0xF8}};
+        for (size_t i = 0; i < 3; i++) {
             setup(0x100, bad[i], 2);
             g_cpu.gpr[EXEC_AX] = 0x1234;
             ExecCpu before = g_cpu;
@@ -2749,7 +2749,7 @@ static void phase4_flags_into_and_segments(void) {
         static const uint8_t code[] = {0x06};
         setup_bits(64, 0x100, code, sizeof code);
         ExecCpu before = g_cpu;
-        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD); /* ADR-0326 D3: #UD in 64-bit mode */
         CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
     }
     /* POP ES/SS/DS (07/17/1F): 16-bit loads low 16 bits, SP += 2. */
@@ -2792,7 +2792,7 @@ static void phase4_flags_into_and_segments(void) {
         static const uint8_t code[] = {0x1F};
         setup_bits(64, 0x100, code, sizeof code);
         ExecCpu before = g_cpu;
-        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UD); /* ADR-0326 D3: #UD in 64-bit mode */
         CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
     }
     /* PUSH FS now supported (ADR-0325 D3 supersedes ADR-0286 D1's rejection). */
@@ -13269,14 +13269,21 @@ static void phase24_push_pop_fs_gs(void) {
     CHECK(g_cpu.ip == 0x0300 && g_cpu.last_error_code == 0x28u);
     CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0);
 
-    /* Failure paths: 64-bit #UD out of scope, i8086 gate, LOCK, and stack memory range
-     * all leave state unchanged through step rollback. */
+    /* 64-bit flat mode (ADR-0326 D3): PUSH/POP FS/GS use 8-byte stack slots. */
     setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, push_fs, sizeof push_fs);
     g_cpu.gpr[EXEC_SP] = 0x6000;
-    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
-    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000 && g_cpu.ip == 0x100);
+    g_cpu.seg_cache[EXEC_SEG_FS].sel = 0x0200;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x5FF8);
+    CHECK(get_u64_le(g_mem, 0x5FF8) == 0x0000000000000200ULL);
     setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, pop_gs, sizeof pop_gs);
-    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    g_cpu.gpr[EXEC_SP] = 0x5FF8;
+    put_u64_le(g_mem, 0x5FF8, 0x0000000000000210ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000 && g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x0210);
+
+    /* Failure paths: i8086 gate, LOCK, and stack memory range all leave state
+     * unchanged through step rollback. */
     setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, push_fs, sizeof push_fs);
     g_cpu.segmented = true;
     g_cpu.profile = c8086;
@@ -13368,6 +13375,408 @@ static void phase24_fs_gs_prefix(void) {
     put_u32_le(g_mem, 0x1010, 0x11223344u);
     CHECK(exec_step(&g_cpu) == EXEC_OK);
     CHECK(g_cpu.gpr[EXEC_AX] == 0x11223344u); /* EAX load zero-extends RAX (ADR-0300) */
+}
+
+static void phase25_mov_sreg_fsgs_width(void) {
+    /* ADR-0326 D1: 0x8C/0x8E FS/GS slots and 0x8C register-destination width (BUG-098). */
+    static const uint8_t mov_fs_ax[] = {0x8E, 0xE0};        /* mov fs, ax */
+    static const uint8_t mov_gs_ax[] = {0x8E, 0xE8};        /* mov gs, ax */
+    static const uint8_t rexw_gs_ax[] = {0x48, 0x8E, 0xE8}; /* REX.W ignored: mov gs, ax */
+    static const uint8_t mov_ax_fs[] = {0x8C, 0xE0};        /* mov ax, fs */
+    static const uint8_t mov_ax_gs[] = {0x8C, 0xE8};        /* mov ax, gs */
+    static const uint8_t mov_es_eax[] = {0x8C, 0xC0};       /* mov eax, es */
+    static const uint8_t mov_es_rax[] = {0x48, 0x8C, 0xC0}; /* mov rax, es */
+    static const uint8_t mov_es_eax16[] = {0x66, 0x8C, 0xC0};
+    static const uint8_t mov_es_mem32[] = {0x8C, 0x03};       /* mov [ebx], es */
+    static const uint8_t mov_es_mem64[] = {0x48, 0x8C, 0x03}; /* mov [rbx], es */
+    uint8_t seg_mem[0x10000];
+
+    /* Segmented 16-bit real mode: 8E loads FS/GS selector and base = sel << 4. */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, mov_fs_ax, sizeof mov_fs_ax);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_AX] = 0x0200;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0x0200);
+    CHECK(g_cpu.fs_base == 0x2000u);
+    CHECK(g_cpu.seg[2] == 0 && g_cpu.seg[3] == 0); /* ES/SS untouched */
+
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, mov_gs_ax, sizeof mov_gs_ax);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_AX] = 0x0340;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x0340);
+    CHECK(g_cpu.gs_base == 0x3400u);
+
+    /* 8C E0/E8: 16-bit register destination reads seg_cache[4/5].sel. */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, mov_ax_fs, sizeof mov_ax_fs);
+    g_cpu.segmented = true;
+    g_cpu.seg_cache[EXEC_SEG_FS].sel = 0x0234;
+    g_cpu.gpr[EXEC_AX] = 0x1234FFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x12340234ULL); /* 16-bit write keeps upper bits */
+
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, mov_ax_gs, sizeof mov_ax_gs);
+    g_cpu.segmented = true;
+    g_cpu.seg_cache[EXEC_SEG_GS].sel = 0x0345;
+    g_cpu.gpr[EXEC_AX] = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0345ULL);
+
+    /* 32-bit flat: 8C C0 writes the full 32-bit register (BUG-098). */
+    setup_bits(32, 0x100, mov_es_eax, sizeof mov_es_eax);
+    g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+    g_cpu.seg[2] /* ES */ = 0x002B;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x112233440000002BULL);
+
+    /* 64-bit: 8C C0 (no REX.W) and 48 8C C0 zero-extend to 64 bits; 66 keeps upper bits. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, mov_es_eax, sizeof mov_es_eax);
+    g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+    g_cpu.seg[2] /* ES */ = 0x002B;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x000000000000002BULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, mov_es_rax, sizeof mov_es_rax);
+    g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+    g_cpu.seg[2] = 0x002B;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x000000000000002BULL);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, mov_es_eax16, sizeof mov_es_eax16);
+    g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+    g_cpu.seg[2] = 0x002B;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x112233445566002BULL);
+
+    /* Memory destination always writes 2 bytes regardless of 66/REX.W. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, mov_es_mem32, sizeof mov_es_mem32);
+    g_cpu.gpr[EXEC_BX] = 0x2000;
+    g_cpu.seg[2] = 0x002B;
+    g_mem[0x2000] = 0xAA;
+    g_mem[0x2001] = 0xAA;
+    g_mem[0x2002] = 0xAA;
+    g_mem[0x2003] = 0xAA;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_mem[0x2000] == 0x2B && g_mem[0x2001] == 0x00);
+    CHECK(g_mem[0x2002] == 0xAA && g_mem[0x2003] == 0xAA);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, mov_es_mem64, sizeof mov_es_mem64);
+    g_cpu.gpr[EXEC_BX] = 0x2000;
+    g_cpu.seg[2] = 0x002B;
+    g_mem[0x2000] = 0xAA;
+    g_mem[0x2001] = 0xAA;
+    g_mem[0x2002] = 0xAA;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_mem[0x2000] == 0x2B && g_mem[0x2001] == 0x00 && g_mem[0x2002] == 0xAA);
+
+    /* 32-bit flat: 8E E0/E8 write only the selector cache (no fs_base/gs_base in non-PM). */
+    setup_bits(32, 0x100, mov_fs_ax, sizeof mov_fs_ax);
+    g_cpu.gpr[EXEC_AX] = 0x55551234ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0x1234);
+    CHECK(g_cpu.fs_base == 0);
+
+    setup_bits(32, 0x100, mov_gs_ax, sizeof mov_gs_ax);
+    g_cpu.gpr[EXEC_AX] = 0x55551234ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x1234);
+
+    /* PM32: 8E E0 loads the FS descriptor through exec_i_pm_load_seg. */
+    setup_pm32_flat(0x100, mov_fs_ax, sizeof mov_fs_ax);
+    put_desc(g_mem, 0x1030, 0x12345000u, 0xFFFFF, 0x92, 0xC);
+    g_cpu.gpr[EXEC_AX] = 0x0030;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0x30);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].base == 0x12345000u);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].limit == 0xFFFFFFFFu);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].valid);
+    CHECK(g_mem[0x1035] == 0x93); /* accessed bit set */
+
+    /* PM32 system selector -> #GP(0x28) delivered through IDT, FS unchanged. */
+    setup_pm32_flat(0x100, mov_fs_ax, sizeof mov_fs_ax);
+    put_idt_gate32(g_mem, 0x2000, 13, 0x08, 0x0300, 0x8E);
+    g_cpu.gpr[EXEC_AX] = 0x0028;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0300 && g_cpu.last_error_code == 0x28u);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0);
+
+    /* PM32 default IDT: fallback #GP with full rollback. */
+    setup_pm32_flat(0x100, mov_fs_ax, sizeof mov_fs_ax);
+    g_cpu.idtr.base = 0;
+    g_cpu.idtr.limit = 0x03FFu;
+    g_cpu.gpr[EXEC_AX] = 0x0028;
+    {
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_GP);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* LM: 8E E0 loads FS and syncs fs_base from the descriptor base. */
+    setup_lm64_flat(0x100, mov_fs_ax, sizeof mov_fs_ax);
+    put_gdt_desc64(g_mem, 0x1000, 0x30, 0x12345000u, 0xFFFFFu, 0x92u, 0xCFu);
+    g_cpu.gpr[EXEC_AX] = 0x0030;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0x30);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].base == 0x12345000u);
+    CHECK(g_cpu.fs_base == 0x12345000ULL);
+
+    /* LM: REX.W is ignored for 8E (source stays r/m16); GS load syncs gs_base. */
+    setup_lm64_flat(0x100, rexw_gs_ax, sizeof rexw_gs_ax);
+    put_gdt_desc64(g_mem, 0x1000, 0x30, 0x12345000u, 0xFFFFFu, 0x92u, 0xCFu);
+    g_cpu.gpr[EXEC_AX] = 0x0030;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x30);
+    CHECK(g_cpu.gs_base == 0x12345000ULL);
+
+    /* LM: null selector marks the cache invalid and syncs base to 0. */
+    setup_lm64_flat(0x100, mov_fs_ax, sizeof mov_fs_ax);
+    g_cpu.fs_base = 0x1234ULL;
+    g_cpu.gpr[EXEC_AX] = 0x0000;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0 && !g_cpu.seg_cache[EXEC_SEG_FS].valid);
+    CHECK(g_cpu.fs_base == 0);
+}
+
+static void phase25_pm32_lss_lfs_lgs(void) {
+    /* ADR-0326 D2: protected-mode 32-bit LSS/LFS/LGS (m16:32, 66 -> m16:16). */
+    static const uint8_t lfs_eax[] = {0x0F, 0xB4, 0x03}; /* lfs eax, [ebx] */
+    static const uint8_t lgs_eax[] = {0x0F, 0xB5, 0x03}; /* lgs eax, [ebx] */
+    static const uint8_t lss_esp[] = {0x0F, 0xB2, 0x23}; /* lss esp, [ebx] */
+    static const uint8_t lfs_eax16[] = {0x66, 0x0F, 0xB4, 0x03};
+    static const uint8_t lfs_reg[] = {0x0F, 0xB4, 0xC0}; /* mod=3 */
+    static const uint8_t lock_lfs[] = {0xF0, 0x0F, 0xB4, 0x03};
+    static const uint8_t rep_lfs[] = {0xF3, 0x0F, 0xB4, 0x03};
+
+    /* LFS eax, [ebx]: offset at [ebx], selector at [ebx+4] loaded into FS. */
+    setup_pm32_flat(0x100, lfs_eax, sizeof lfs_eax);
+    put_desc(g_mem, 0x1030, 0x12345000u, 0xFFFFF, 0x92, 0xC);
+    g_cpu.gpr[EXEC_BX] = 0x7000;
+    put_u32_le(g_mem, 0x7000, 0x12345678u);
+    g_mem[0x7004] = 0x30;
+    g_mem[0x7005] = 0x00;
+    g_cpu.gpr[EXEC_AX] = 0xFFFFFFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x12345678ULL);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0x30 && g_cpu.seg_cache[EXEC_SEG_FS].valid);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].base == 0x12345000u);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].limit == 0xFFFFFFFFu);
+    CHECK(g_cpu.ip == 0x103);
+
+    /* LGS eax, [ebx]: selector 0x10 ring-0 data descriptor. */
+    setup_pm32_flat(0x100, lgs_eax, sizeof lgs_eax);
+    g_cpu.gpr[EXEC_BX] = 0x7000;
+    put_u32_le(g_mem, 0x7000, 0xCAFEBABEu);
+    g_mem[0x7004] = 0x10;
+    g_mem[0x7005] = 0x00;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xCAFEBABEULL);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x10 && g_cpu.seg_cache[EXEC_SEG_GS].valid);
+
+    /* LSS esp, [ebx]: loads SS (seg_cache[SS], seg[3]) and ESP. */
+    setup_pm32_flat(0x100, lss_esp, sizeof lss_esp);
+    g_cpu.gpr[EXEC_BX] = 0x7000;
+    put_u32_le(g_mem, 0x7000, 0x00008000u);
+    g_mem[0x7004] = 0x10;
+    g_mem[0x7005] = 0x00;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x8000ULL);
+    CHECK(g_cpu.seg[3] == 0x10 && g_cpu.seg_cache[EXEC_SEG_SS].sel == 0x10);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_SS].valid && g_cpu.seg_cache[EXEC_SEG_SS].base == 0);
+
+    /* 66 prefix: 16-bit offset m16:16 form, upper EAX bits preserved. */
+    setup_pm32_flat(0x100, lfs_eax16, sizeof lfs_eax16);
+    put_desc(g_mem, 0x1030, 0x2000u, 0xFFFFF, 0x92, 0xC);
+    g_cpu.gpr[EXEC_BX] = 0x7000;
+    g_mem[0x7000] = 0xEF;
+    g_mem[0x7001] = 0xBE;
+    g_mem[0x7002] = 0x30;
+    g_mem[0x7003] = 0x00;
+    g_cpu.gpr[EXEC_AX] = 0xAAAA5555ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xAAAABEEFULL);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0x30);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].base == 0x2000u);
+
+    /* System selector -> #GP(0x28) delivered through IDT; destination unchanged. */
+    setup_pm32_flat(0x100, lfs_eax, sizeof lfs_eax);
+    put_idt_gate32(g_mem, 0x2000, 13, 0x08, 0x0300, 0x8E);
+    g_cpu.gpr[EXEC_BX] = 0x7000;
+    put_u32_le(g_mem, 0x7000, 0xDEADBEEFu);
+    g_mem[0x7004] = 0x28; /* TSS system descriptor */
+    g_mem[0x7005] = 0x00;
+    g_cpu.gpr[EXEC_AX] = 0x11111111ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0300 && g_cpu.last_error_code == 0x28u);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x11111111ULL);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0);
+
+    /* Default IDT: LFS with not-present selector falls back to #NP with rollback. */
+    setup_pm32_flat(0x100, lfs_eax, sizeof lfs_eax);
+    g_cpu.idtr.base = 0;
+    g_cpu.idtr.limit = 0x03FFu;
+    put_desc(g_mem, 0x1030, 0, 0xFFFFF, 0x12, 0xC); /* present=0 data */
+    g_cpu.gpr[EXEC_BX] = 0x7000;
+    put_u32_le(g_mem, 0x7000, 0xDEADBEEFu);
+    g_mem[0x7004] = 0x30;
+    g_mem[0x7005] = 0x00;
+    g_cpu.gpr[EXEC_AX] = 0x22222222ULL;
+    {
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_NP);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Default IDT: LSS with not-present descriptor falls back to #SS with rollback. */
+    setup_pm32_flat(0x100, lss_esp, sizeof lss_esp);
+    g_cpu.idtr.base = 0;
+    g_cpu.idtr.limit = 0x03FFu;
+    put_desc(g_mem, 0x1030, 0, 0x7FFF, 0x12, 0x4);
+    g_cpu.gpr[EXEC_BX] = 0x7000;
+    put_u32_le(g_mem, 0x7000, 0x8000u);
+    g_mem[0x7004] = 0x30;
+    g_mem[0x7005] = 0x00;
+    {
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_SS);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Memory range failure on the offset read rolls back completely. */
+    setup_pm32_flat(0x100, lfs_eax, sizeof lfs_eax);
+    g_cpu.gpr[EXEC_BX] = EXEC_MEM_SIZE - 2u;
+    g_cpu.gpr[EXEC_AX] = 0x33333333ULL;
+    {
+        ExecCpu before = g_cpu;
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+        CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+    }
+
+    /* Rejections: mod=3, LOCK, REP, flat 32-bit non-PM (CR0.PE=0), 64-bit. */
+    setup_pm32_flat(0x100, lfs_reg, sizeof lfs_reg);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_pm32_flat(0x100, lock_lfs, sizeof lock_lfs);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_pm32_flat(0x100, rep_lfs, sizeof rep_lfs);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, lfs_eax, sizeof lfs_eax);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, lfs_eax, sizeof lfs_eax);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase25_seg_stack_64(void) {
+    /* ADR-0326 D3: 64-bit PUSH/POP FS/GS execute; 64-bit segment PUSH/POP raise #UD. */
+    static const uint8_t push_fs[] = {0x0F, 0xA0};
+    static const uint8_t push_fs_o16[] = {0x66, 0x0F, 0xA0};
+    static const uint8_t push_gs[] = {0x0F, 0xA8};
+    static const uint8_t pop_fs[] = {0x0F, 0xA1};
+    static const uint8_t pop_gs[] = {0x0F, 0xA9};
+    static const uint8_t pop_gs_o16[] = {0x66, 0x0F, 0xA9};
+    static const uint8_t lock_push_fs[] = {0xF0, 0x0F, 0xA0};
+    static const uint8_t push_es[] = {0x06};
+    static const uint8_t seg_stack_bad[] = {0x06, 0x07, 0x0E, 0x16, 0x17, 0x1E, 0x1F};
+
+    /* 64-bit flat: PUSH FS/GS use 8-byte slots; 66 selects a 2-byte slot. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, push_fs, sizeof push_fs);
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+    g_cpu.seg_cache[EXEC_SEG_FS].sel = 0x1234;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x5FF8);
+    CHECK(get_u64_le(g_mem, 0x5FF8) == 0x1234ULL);
+    CHECK(g_cpu.ip == 0x102);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, push_fs_o16, sizeof push_fs_o16);
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+    g_cpu.seg_cache[EXEC_SEG_FS].sel = 0x1234;
+    g_mem[0x5FFC] = 0xAA;
+    g_mem[0x5FFD] = 0xAA;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x5FFE);
+    CHECK(g_mem[0x5FFE] == 0x34 && g_mem[0x5FFF] == 0x12);
+    CHECK(g_mem[0x5FFC] == 0xAA && g_mem[0x5FFD] == 0xAA);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, push_gs, sizeof push_gs);
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+    g_cpu.seg_cache[EXEC_SEG_GS].sel = 0xABCD;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x5FF8);
+    CHECK(get_u64_le(g_mem, 0x5FF8) == 0xABCDULL);
+
+    /* 64-bit flat POP: low 16 bits of the slot become the selector. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, pop_gs, sizeof pop_gs);
+    g_cpu.gpr[EXEC_SP] = 0x5FF8;
+    put_u64_le(g_mem, 0x5FF8, 0x0000000000000010ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x0010);
+
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, pop_gs_o16, sizeof pop_gs_o16);
+    g_cpu.gpr[EXEC_SP] = 0x5FFE;
+    g_mem[0x5FFE] = 0x10;
+    g_mem[0x5FFF] = 0x00;
+    g_mem[0x6000] = 0xAA;
+    g_mem[0x6001] = 0xAA;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x0010);
+    CHECK(g_mem[0x6000] == 0xAA && g_mem[0x6001] == 0xAA); /* 2-byte slot only */
+
+    /* LM POP GS loads the descriptor and syncs gs_base from the cache base. */
+    setup_lm64_flat(0x100, pop_gs, sizeof pop_gs);
+    put_gdt_desc64(g_mem, 0x1000, 0x30, 0x12345000u, 0xFFFFFu, 0x92u, 0xCFu);
+    g_cpu.gpr[EXEC_SP] = 0x5FF8;
+    put_u64_le(g_mem, 0x5FF8, 0x30ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x30);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].base == 0x12345000u);
+    CHECK(g_cpu.gs_base == 0x12345000ULL);
+
+    /* LM POP FS with null selector marks the cache invalid and clears fs_base. */
+    setup_lm64_flat(0x100, pop_fs, sizeof pop_fs);
+    g_cpu.fs_base = 0x5000ULL;
+    g_cpu.gpr[EXEC_SP] = 0x5FF8;
+    put_u64_le(g_mem, 0x5FF8, 0ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_FS].sel == 0 && !g_cpu.seg_cache[EXEC_SEG_FS].valid);
+    CHECK(g_cpu.fs_base == 0);
+
+    /* LM POP GS system selector -> #GP(0x28) delivered; GS unchanged. */
+    setup_lm64_flat(0x100, pop_gs, sizeof pop_gs);
+    put_idt_gate64(g_mem, 0x2000, 13, 0x08, 0x500, 0, 0x8E);
+    g_cpu.gpr[EXEC_SP] = 0x5FF8;
+    put_u64_le(g_mem, 0x5FF8, 0x28ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x500 && g_cpu.last_error_code == 0x28u);
+    CHECK(g_cpu.seg_cache[EXEC_SEG_GS].sel == 0x10); /* fixture value, no partial load */
+
+    /* 64-bit flat: invalid segment stack opcodes raise #UD with zero state change. */
+    for (size_t i = 0; i < sizeof seg_stack_bad; i++) {
+        uint8_t one[1];
+        one[0] = seg_stack_bad[i];
+        setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, one, sizeof one);
+        g_cpu.gpr[EXEC_SP] = 0x6000;
+        {
+            ExecCpu before = g_cpu;
+            CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+            CHECK(memcmp(&before, &g_cpu, sizeof before) == 0);
+        }
+    }
+
+    /* LM with an IDT gate: #UD is delivered as vector 6 and returns EXEC_ERR_FAULT. */
+    setup_lm64_flat(0x100, push_es, sizeof push_es);
+    put_idt_gate64(g_mem, 0x2000, 6, 0x08, 0x600, 0, 0x8E);
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x600);
+    CHECK(g_cpu.last_error_code == 0);
+
+    /* LOCK PUSH FS still rejected in 64-bit mode. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, lock_push_fs, sizeof lock_push_fs);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
 }
 
 static void run_tests(void) {
@@ -13483,6 +13892,9 @@ static void run_tests(void) {
     phase24_lfs_lgs();
     phase24_push_pop_fs_gs();
     phase24_fs_gs_prefix();
+    phase25_mov_sreg_fsgs_width();
+    phase25_pm32_lss_lfs_lgs();
+    phase25_seg_stack_64();
     m2a_pm_cr_gdtr_idtr();
     m2a_pm_seg_cache_and_limits();
     m2a_pm_lldt_ltr_smsw_lmsw();

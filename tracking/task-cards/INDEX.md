@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 564 张：Done 564。
+> 收录 565 张：Done 565。
 
 ## By Status
 
-### Done（564）
+### Done（565）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -574,3 +574,4 @@
 | TC-563 | TC-563 — I/O APIC (82093AA) with interrupt redirection | - | 2027-01-03 | [TC-563-emu-io-apic-redirection.md](TC-563-emu-io-apic-redirection.md) |
 | TC-564 | TC-564 — `exec_inject_irq` in protected and long mode | - | 2027-01-03 | [TC-564-exec-inject-irq-pm-lm.md](TC-564-exec-inject-irq-pm-lm.md) |
 | TC-565 | Embedding API Phase 24: SHLD/SHRD, LFS/LGS, and PUSH/POP FS/GS | L2 | 2027-01-03 | [TC-565-embedding-api-phase24-shld-shrd-fsgs.md](TC-565-embedding-api-phase24-shld-shrd-fsgs.md) |
+| TC-566 | Embedding API Phase 25: FS/GS selector moves, PM32 LFS/LGS/LSS, and 64-bit segment-register stack semantics | L2 | 2027-01-03 | [TC-566-embedding-api-phase25-segment-register-completion.md](TC-566-embedding-api-phase25-segment-register-completion.md) |
