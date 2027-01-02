@@ -11394,6 +11394,181 @@ static void phase20_ins_outs(void) {
     CHECK(log.in_calls == 0);
 }
 
+static void phase21_daa_das(void) {
+    /* ADR-0321 D2: DAA (0x27) and DAS (0x2F) per Intel SDM Vol. 2. */
+    static const uint8_t daa[] = {0x27};
+    static const uint8_t das[] = {0x2F};
+
+    /* DAA: 0x6C (low nibble > 9, <= 0x99) -> 0x72, AF=1, CF=0 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, daa, sizeof daa);
+    g_cpu.gpr[EXEC_AX] = 0x126C;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x1272);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_SF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 0);
+
+    /* DAA: 0xA0 (old_al > 0x99, low nibble 0) -> 0x00, AF=0, CF=1, ZF=1 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, daa, sizeof daa);
+    g_cpu.gpr[EXEC_AX] = 0xAABBCCA0u;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xAABBCC00u);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_PF) == 1);
+
+    /* DAA with AF=1 and CF=1: 0x32 -> 0x98, AF=1, CF=1, SF=1 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, daa, sizeof daa);
+    g_cpu.gpr[EXEC_AX] = 0x0032;
+    g_cpu.flags = (1u << EXEC_F_AF) | (1u << EXEC_F_CF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0098);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_SF) == 1);
+
+    /* DAS: 0x05 - 0x09 = 0xFC -> DAS -> 0x96, AF=1, CF=1 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, das, sizeof das);
+    g_cpu.gpr[EXEC_AX] = 0x00FC;
+    g_cpu.flags = (1u << EXEC_F_AF) | (1u << EXEC_F_CF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0096);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+
+    /* DAS: 0x1A -> 0x14, AF=1, CF=0 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, das, sizeof das);
+    g_cpu.gpr[EXEC_AX] = 0x001A;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0014);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+}
+
+static void phase21_aaa_aas(void) {
+    /* ADR-0321 D3: AAA (0x37) and AAS (0x3F) per Intel SDM Vol. 2. */
+    static const uint8_t aaa[] = {0x37};
+    static const uint8_t aas[] = {0x3F};
+
+    /* AAA adjust branch: AX=0x090E -> 0x0A04, AF=CF=1 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, aaa, sizeof aaa);
+    g_cpu.gpr[EXEC_AX] = 0x090E;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0A04);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+
+    /* AAA non-adjust branch: AX=0x0335 -> 0x0305, AF=CF=0 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, aaa, sizeof aaa);
+    g_cpu.gpr[EXEC_AX] = 0x0335;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0305);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+
+    /* AAS adjust branch: AX=0x02FC (AF=1) -> 0x0106, AF=CF=1 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, aas, sizeof aas);
+    g_cpu.gpr[EXEC_AX] = 0xDEAD02FCu;
+    g_cpu.flags = (1u << EXEC_F_AF);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xDEAD0106u);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 1);
+
+    /* AAS non-adjust branch: AX=0x0237 -> 0x0207, AF=CF=0 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, aas, sizeof aas);
+    g_cpu.gpr[EXEC_AX] = 0x0237;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0207);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_AF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+}
+
+static void phase21_aam_aad(void) {
+    /* ADR-0321 D4: AAM imm8 (0xD4 ib) and AAD imm8 (0xD5 ib). */
+    static const uint8_t aam10[] = {0xD4, 0x0A};
+    static const uint8_t aam8[] = {0xD4, 0x08};
+    static const uint8_t aam0[] = {0xD4, 0x00};
+    static const uint8_t aad10[] = {0xD5, 0x0A};
+    static const uint8_t aad16[] = {0xD5, 0x10};
+    static const uint8_t trunc_aam[] = {0xD4};
+    static uint8_t seg_mem[0x20000];
+
+    /* AAM 10: AL=47 (0x2F) -> AH=4, AL=7 */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, aam10, sizeof aam10);
+    g_cpu.gpr[EXEC_AX] = 0x002F;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0407);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_SF) == 0);
+
+    /* AAM 8: AL=0x18 (24) -> AH=3, AL=0, ZF=1, PF=1 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, aam8, sizeof aam8);
+    g_cpu.gpr[EXEC_AX] = 0x55550018u;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x55550300u);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_PF) == 1);
+
+    /* AAM 0: flat -> EXEC_ERR_DIVIDE rollback; segmented 16-bit -> IVT vector 0 fault */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, aam0, sizeof aam0);
+    g_cpu.gpr[EXEC_AX] = 0x0042;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_DIVIDE);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0042 && g_cpu.ip == 0x100);
+
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, aam0, sizeof aam0);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_SP] = 0x4000;
+    seg_mem[0x0000] = 0x34;
+    seg_mem[0x0001] = 0x12;
+    seg_mem[0x0002] = 0x00;
+    seg_mem[0x0003] = 0x10;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.seg[0] == 0x1000 && g_cpu.ip == 0x1234);
+
+    /* AAD 10: AX=0x0407 -> AX=0x002F (47) */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, aad10, sizeof aad10);
+    g_cpu.gpr[EXEC_AX] = 0x0407;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x002F);
+
+    /* AAD 16: AX=0x0A05 -> AX=0x00A5, SF=1 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, aad16, sizeof aad16);
+    g_cpu.gpr[EXEC_AX] = 0xCAFE0A05u;
+    g_cpu.flags = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xCAFE00A5u);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_SF) == 1);
+
+    /* Truncation rollback */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, trunc_aam, sizeof trunc_aam);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+}
+
+static void phase21_bcd_rejections(void) {
+    /* ADR-0321 D1: all six opcodes rejected in 64-bit mode. */
+    static const uint8_t cases[][2] = {
+        {0x27}, {0x2F}, {0x37}, {0x3F}, {0xD4, 0x0A}, {0xD5, 0x0A},
+    };
+    size_t i;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, cases[i], 2);
+        CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -11492,6 +11667,10 @@ static void run_tests(void) {
     phase19_far_rejections();
     phase20_lds_les();
     phase20_ins_outs();
+    phase21_daa_das();
+    phase21_aaa_aas();
+    phase21_aam_aad();
+    phase21_bcd_rejections();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

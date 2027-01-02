@@ -3612,6 +3612,46 @@ static void cpu_phase20_public_contract(void) {
     tatum_embed_cpu_free(cpu);
 }
 
+static void cpu_phase21_public_contract(void) {
+    /* ADR-0321: 16-bit AAA/DAA/AAM/AAD end-to-end via embedding API. */
+    static const uint8_t code[] = {
+        0x37,       /* aaa */
+        0x27,       /* daa */
+        0xD4, 0x0A, /* aam 10 */
+        0xD5, 0x0A, /* aad 10 */
+    };
+    TatumEmbedCpuConfig cfg;
+    TatumEmbedCpu *cpu;
+    uint64_t val = 0;
+
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 16;
+    cfg.org = 0x100;
+    cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_AX, 0, 0x090E), 0);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* aaa -> 0x0A04 */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+    CHECK_I64(val, 0x0A04);
+
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_AX, 0, 0x006C), 0);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* daa w/ AF=1,CF=1 -> 0x00D2 */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+    CHECK_I64(val, 0x00D2);
+
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* aam 10 -> 0x1500 (210) */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+    CHECK_I64(val, 0x1500);
+
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* aad 10 -> 0x00D2 (210) */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_AX, 0, &val), 0);
+    CHECK_I64(val, 0x00D2);
+
+    tatum_embed_cpu_free(cpu);
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3647,6 +3687,7 @@ static void run_tests(void) {
     cpu_phase18_public_contract();
     cpu_phase19_public_contract();
     cpu_phase20_public_contract();
+    cpu_phase21_public_contract();
 }
 
 TEST_MAIN()

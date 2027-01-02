@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -602,3 +602,28 @@ lds esi, [ebx]          ; C5 -> EXEC_ERR_UNSUPPORTED
 ```
 
 - **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase20_lds_les`, `phase20_ins_outs`, 6766 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase20_public_contract`, 1585 checks); no new diagnostic codes or CLI options.
+
+### 7.19 Headless C11 embedding API Phase 21 (8086 BCD/decimal adjust) — `ADR-0321`
+
+- **Background and problem**: After `ADR-0320`, `ExecCpu` still rejected the six classic 8086 BCD/decimal adjust instructions (`DAA` `0x27`, `DAS` `0x2F`, `AAA` `0x37`, `AAS` `0x3F`, `AAM imm8` `0xD4 ib`, `AAD imm8` `0xD5 ib`).
+- **Alternatives compared**: restricting `AAM`/`AAD` to `imm8 == 0x0A` — rejected because Intel SDM Vol. 2 specifies the general `imm8` base; permitting the opcodes in 64-bit mode — rejected because they are invalid (`#UD`) in 64-bit mode; bundling undocumented `SALC` (`0xD6`) — rejected as outside Intel SDM Vol. 2.
+- **Conclusion and rationale**: implement exact Intel SDM Vol. 2 pseudocode in 16/32-bit modes only (`md.bits != 64`), rejecting 64-bit mode and `LOCK`/`REP`, preserving upper bits above `AL`/`AX`, and routing `AAM 0` through `raise_fault(c, 0, snap_ip, &ip, EXEC_ERR_DIVIDE)`. To be implemented by `TC-551` (2027-01-02).
+- **Positive example (16/32-bit modes)**:
+
+```nasm
+bits 16
+add al, 0x09
+aaa                     ; 37: adjust ASCII sum
+daa                     ; 27: adjust packed BCD sum
+aam 10                  ; D4 0A: AH = AL / 10, AL = AL % 10
+aad 10                  ; D5 0A: AL = (AL + AH * 10) & 0xFF, AH = 0
+```
+
+- **Negative example (64-bit mode)**:
+
+```nasm
+bits 64
+daa                     ; 27 -> EXEC_ERR_UNSUPPORTED
+```
+
+- **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase21_daa_das`, `phase21_aaa_aas`, `phase21_aam_aad`, `phase21_bcd_rejections`, 6853 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase21_public_contract`, 1601 checks); no new diagnostic codes or CLI options.

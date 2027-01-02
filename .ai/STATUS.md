@@ -5,9 +5,9 @@
 
 ## Overview
 
-- **Task cards**: 549 (Done 549)
-- **Sessions**: 546 (latest: [SESSION-20270102-25](sessions/SESSION-20270102-25.md))
-- **ADRs**: 320
+- **Task cards**: 550 (Done 550)
+- **Sessions**: 547 (latest: [SESSION-20270102-26](sessions/SESSION-20270102-26.md))
+- **ADRs**: 321
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-551](../tracking/task-cards/TC-551-headless-c11-embedding-api-phase21-bcd-adjust.md) | Done | L2 | 2027-01-02 | Embedding API Phase 21: 8086 BCD/decimal adjust |
 | [TC-550](../tracking/task-cards/TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md) | Done | L2 | 2027-01-02 | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS |
 | [TC-549](../tracking/task-cards/TC-549-headless-c11-embedding-api-phase19-far-control-flow.md) | Done | L2 | 2027-01-02 | Embedding API Phase 19: real-mode far CALL/JMP/RET |
 | [TC-548](../tracking/task-cards/TC-548-headless-c11-embedding-api-phase18-addr-size-override.md) | Done | L2 | 2027-01-02 | Embedding API Phase 18: 0x67 address-size override prefix |
 | [TC-547](../tracking/task-cards/TC-547-headless-c11-embedding-api-phase17-indirect-stack-movsxd.md) | Done | L2 | 2027-01-02 | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD |
-| [TC-546](../tracking/task-cards/TC-546-headless-c11-embedding-api-phase16-fsgsbase.md) | Done | L2 | 2027-01-02 | Embedding API Phase 16: FSGSBASE and 64-bit FS/GS segment bases |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-26](sessions/SESSION-20270102-26.md) | Embedding API Phase 21: 8086 BCD/decimal adjust (ADR-0321) |
 | 2027-01-02 | [SESSION-20270102-25](sessions/SESSION-20270102-25.md) | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS (ADR-0320) |
 | 2027-01-02 | [SESSION-20270102-24](sessions/SESSION-20270102-24.md) | Embedding API Phase 19: real-mode far CALL/JMP/RET (ADR-0319) |
 | 2027-01-02 | [SESSION-20270102-23](sessions/SESSION-20270102-23.md) | Embedding API Phase 18: 0x67 address-size override prefix (ADR-0318) |
 | 2027-01-02 | [SESSION-20270102-22](sessions/SESSION-20270102-22.md) | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD (ADR-0317) |
-| 2027-01-02 | [SESSION-20270102-21](sessions/SESSION-20270102-21.md) | Embedding API Phase 16: FSGSBASE and 64-bit FS/GS segment bases (ADR-0316) |

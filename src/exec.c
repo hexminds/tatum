@@ -2673,6 +2673,96 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         break;
     }
 
+    case 0x27:   /* DAA (ADR-0321 D2) */
+    case 0x2F: { /* DAS (ADR-0321 D2) */
+        uint8_t old_al, al;
+        int old_cf, old_af, cf;
+        if (md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        old_al = (uint8_t)(reg_get(c, EXEC_AX, 1) & 0xFFu);
+        al = old_al;
+        old_cf = bit(c, EXEC_F_CF);
+        old_af = bit(c, EXEC_F_AF);
+        cf = 0;
+        if (((old_al & 0x0Fu) > 9u) || old_af) {
+            if (op == 0x27) {
+                uint16_t sum = (uint16_t)old_al + 6u;
+                al = (uint8_t)(sum & 0xFFu);
+                cf = old_cf || (sum > 0xFFu);
+            } else {
+                al = (uint8_t)((old_al - 6u) & 0xFFu);
+                cf = old_cf || (old_al < 6u);
+            }
+            set_flag(c, EXEC_F_AF, 1);
+        } else {
+            set_flag(c, EXEC_F_AF, 0);
+        }
+        if ((old_al > 0x99u) || old_cf) {
+            al = (uint8_t)((op == 0x27 ? (al + 0x60u) : (al - 0x60u)) & 0xFFu);
+            cf = 1;
+        }
+        reg_set(c, EXEC_AX, 1, al);
+        set_flag(c, EXEC_F_CF, cf);
+        set_flag(c, EXEC_F_SF, (al & 0x80u) != 0);
+        set_flag(c, EXEC_F_ZF, al == 0);
+        set_flag(c, EXEC_F_PF, parity8(al));
+        break;
+    }
+
+    case 0x37:   /* AAA (ADR-0321 D3) */
+    case 0x3F: { /* AAS (ADR-0321 D3) */
+        uint16_t ax;
+        if (md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        ax = (uint16_t)(reg_get(c, EXEC_AX, 2) & 0xFFFFu);
+        if (((ax & 0x0Fu) > 9u) || bit(c, EXEC_F_AF)) {
+            ax = (uint16_t)((op == 0x37 ? (ax + 0x0106u) : (ax - 0x0106u)) & 0xFFFFu);
+            set_flag(c, EXEC_F_AF, 1);
+            set_flag(c, EXEC_F_CF, 1);
+        } else {
+            set_flag(c, EXEC_F_AF, 0);
+            set_flag(c, EXEC_F_CF, 0);
+        }
+        ax = (uint16_t)(ax & 0xFF0Fu);
+        reg_set(c, EXEC_AX, 2, ax);
+        break;
+    }
+
+    case 0xD4:   /* AAM imm8 (ADR-0321 D4) */
+    case 0xD5: { /* AAD imm8 (ADR-0321 D4) */
+        uint8_t base, al, ah, res_al, res_ah;
+        if (md.bits == 64) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        NEED(1);
+        FETCH8(base);
+        al = (uint8_t)(reg_get(c, EXEC_AX, 1) & 0xFFu);
+        ah = (uint8_t)((reg_get(c, EXEC_AX, 2) >> 8) & 0xFFu);
+        if (op == 0xD4) {
+            if (base == 0) {
+                uint64_t nip = ip;
+                r = raise_fault(c, 0, snap_ip, &nip, EXEC_ERR_DIVIDE);
+                ip = nip;
+                goto done;
+            }
+            res_ah = (uint8_t)(al / base);
+            res_al = (uint8_t)(al % base);
+        } else {
+            res_al = (uint8_t)((al + (uint32_t)ah * base) & 0xFFu);
+            res_ah = 0;
+        }
+        reg_set(c, EXEC_AX, 2, ((uint64_t)res_ah << 8) | res_al);
+        set_flag(c, EXEC_F_SF, (res_al & 0x80u) != 0);
+        set_flag(c, EXEC_F_ZF, res_al == 0);
+        set_flag(c, EXEC_F_PF, parity8(res_al));
+        break;
+    }
+
     case 0xE4:
     case 0xE5:
     case 0xE6:
