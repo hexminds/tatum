@@ -1,10 +1,10 @@
 ---
 title: Comparison and Measurement Report Archive Index
 doc_id: COMPARE-INDEX
-version: 0.18
+version: 0.19
 status: Draft
 owner: funnyddq
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 source_of_truth: false
 ---
 
@@ -34,6 +34,7 @@ Archiving means **paths and conclusions are frozen**: once a report is written i
 | [`insn-form-gap-audit-2026-12.md`](./insn-form-gap-audit-2026-12.md) | Form-level audit wrap-up | Byte-by-byte audit of 4063 signatures / 11374 variants; the 337 initial candidates were all classified through TC-284…TC-291, and the final run gives same 10784 / reject 86 / diff 20 / nasm_fail 156, with all 86 explained by NASM permissiveness and no real gaps (TC-283/291, ADR-0204/0206) | 2026-12-03 | Re-run `insn_form_census.py --check` after an instruction-table or NASM version change; implementing those 86 requires an ADR first to revise §4.2; this document has status: Accepted and is where the current conclusion lands |
 | [`preproc-read-buffer-2026-11.md`](./preproc-read-buffer-2026-11.md) | Read-in strategy benchmark | `--read-buffer` stream mode versus the `fgets` line path differs by −1.2%…+1.1% on a real corpus (within noise), so `N=0` keeps the default; the benefit is capability rather than speed, and dual-mode identity is guarded by `TestReadBuffer` (TC-132 / ADR-0096) | 2026-11-25 | Re-run `tools/bench/preproc_read.py` on another machine or corpus; absolute timings are not a contract, dual-mode identity is |
 | [`x86-shift-count-one-encoding.md`](./x86-shift-count-one-encoding.md) | Encoding compatibility note | Encoding note for shift/rotate with "count of 1", plus the `D0`/`D1` recommendation; the landed conclusions are ADR-0010 and ADR-0012 (originally under `compatibility/`, moved in by ADR-0232 D1) | 2026-11-18 | Re-verify after an instruction-table or encoding-selection change; the ADRs are authoritative for the landed conclusions, this document keeps only the explanation |
+| [`bochs-qemu-architecture-comparison-2027-01.md`](./bochs-qemu-architecture-comparison-2027-01.md) | Bochs/QEMU architecture comparison | Neither Bochs 3.1 nor QEMU 11.1.5 ships a text x86 assembler; Bochs unifies decoding and Intel/GAS disassembly via X-Macros, QEMU decouples SDM-style `decode-new` from Capstone disassembly, while Tatum stays zero-dependency with one `insns.dat` source driving both assembly and disassembly | 2027-01-02 | Re-verify after a major Bochs/QEMU version upgrade or a Tatum instruction-table architecture change |
 
 ## 2. Archive Rules
 
