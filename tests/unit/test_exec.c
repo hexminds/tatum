@@ -11187,6 +11187,213 @@ static void phase19_far_rejections(void) {
     }
 }
 
+static void phase20_lds_les(void) {
+    /* ADR-0320 D1: C5 (LDS r16, m16:16) and C4 (LES r16, m16:16) in segmented 16-bit mode. */
+    static const uint8_t lds_si_bx[] = {0xC5, 0x37};          /* lds si, [bx] */
+    static const uint8_t les_di_bx_es[] = {0x26, 0xC4, 0x3F}; /* les di, [es:bx] */
+    static const uint8_t les_a32[] = {0x67, 0xC4, 0x3B};      /* a32 les di, [ebx] */
+    static const uint8_t les_reg[] = {0xC4, 0xC3};            /* mod == 3 rejected */
+    static const uint8_t lds_reg[] = {0xC5, 0xC3};            /* mod == 3 rejected */
+    static const uint8_t lds_lock[] = {0xF0, 0xC5, 0x37};     /* LOCK rejected */
+    static const uint8_t lds_op66[] = {0x66, 0xC5, 0x37};     /* 0x66 rejected */
+    static const uint8_t vex_andn32[] = {0xC4, 0xE2, 0x70, 0xF2, 0xC2};
+    static uint8_t seg_mem[0x40000];
+
+    /* LDS SI, [BX] from DS:0x0010 = 0x2000:0x1234 */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, lds_si_bx, sizeof lds_si_bx);
+    g_cpu.segmented = true;
+    g_cpu.seg[1] = 0x0200; /* DS */
+    g_cpu.gpr[EXEC_BX] = 0x0010;
+    g_cpu.flags = 0x0341;
+    seg_mem[0x2010] = 0x34;
+    seg_mem[0x2011] = 0x12;
+    seg_mem[0x2012] = 0x00;
+    seg_mem[0x2013] = 0x20;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SI] == 0x1234);
+    CHECK(g_cpu.seg[1] == 0x2000);
+    CHECK(g_cpu.flags == 0x0341);
+    CHECK(g_cpu.ip == 0x0102);
+
+    /* LES DI, [ES:BX] from ES:0x0020 = 0x3000:0x5678 */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, les_di_bx_es, sizeof les_di_bx_es);
+    g_cpu.segmented = true;
+    g_cpu.seg[2] = 0x0300; /* ES */
+    g_cpu.gpr[EXEC_BX] = 0x0020;
+    seg_mem[0x3020] = 0x78;
+    seg_mem[0x3021] = 0x56;
+    seg_mem[0x3022] = 0x00;
+    seg_mem[0x3023] = 0x30;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0x5678);
+    CHECK(g_cpu.seg[2] == 0x3000);
+    CHECK(g_cpu.ip == 0x0103);
+
+    /* 0x67 64 KiB segment-limit check */
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, les_a32, sizeof les_a32);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_BX] = 0xFFFDULL;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+
+    /* Rejections: mod==3, LOCK, 0x66, flat 16-bit C4/C5, 32/64-bit C5 */
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, les_reg, sizeof les_reg);
+    g_cpu.segmented = true;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, lds_reg, sizeof lds_reg);
+    g_cpu.segmented = true;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, lds_lock, sizeof lds_lock);
+    g_cpu.segmented = true;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, lds_op66, sizeof lds_op66);
+    g_cpu.segmented = true;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, lds_si_bx, sizeof lds_si_bx);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, les_di_bx_es + 1, 2);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, lds_si_bx, sizeof lds_si_bx);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, lds_si_bx, sizeof lds_si_bx);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+
+    /* 32-bit 0xC4 still routes to VEX3 BMI1 decoder */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, vex_andn32, sizeof vex_andn32);
+    g_cpu.gpr[EXEC_CX] = 0x00000F0FULL;
+    g_cpu.gpr[EXEC_DX] = 0x0000FFFFULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0x0000F0F0ULL);
+}
+
+static uint32_t p20_seq_in(void *user, uint16_t port, int width) {
+    PortLog *p = (PortLog *)user;
+    uint32_t v = p->in_return + (uint32_t)p->in_calls;
+    p->in_calls++;
+    p->in_port = port;
+    p->in_width = width;
+    return v;
+}
+
+static void p20_seq_out(void *user, uint16_t port, int width, uint32_t value) {
+    PortLog *p = (PortLog *)user;
+    p->out_calls++;
+    p->out_port = port;
+    p->out_width = width;
+    p->out_value = value;
+}
+
+static void phase20_ins_outs(void) {
+    /* ADR-0320 D2: 6C..6F (INSB/INSW/INSD/OUTSB/OUTSW/OUTSD). */
+    static const uint8_t rep_insb[] = {0xF3, 0x6C};
+    static const uint8_t insw[] = {0x6D};
+    static const uint8_t rep_outsb[] = {0xF3, 0x6E};
+    static const uint8_t outsw_es[] = {0x26, 0x6F};
+    static const uint8_t insd[] = {0x6D};
+    static uint8_t seg_mem[0x40000];
+    PortLog log;
+
+    /* REP INSB in segmented 16-bit mode (DF=0, CX=3) */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, rep_insb, sizeof rep_insb);
+    g_cpu.segmented = true;
+    g_cpu.seg[2] = 0x0200; /* ES */
+    g_cpu.gpr[EXEC_DI] = 0x0010;
+    g_cpu.gpr[EXEC_CX] = 3;
+    g_cpu.gpr[EXEC_DX] = 0x03F8;
+    memset(&log, 0, sizeof log);
+    log.in_return = 0x41;
+    exec_set_port_cb(&g_cpu, p20_seq_in, p20_seq_out, &log);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(log.in_calls == 3 && log.in_port == 0x03F8 && log.in_width == 1);
+    CHECK(seg_mem[0x2010] == 0x41 && seg_mem[0x2011] == 0x42 && seg_mem[0x2012] == 0x43);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0x0013 && g_cpu.gpr[EXEC_CX] == 0);
+    CHECK(g_cpu.cycle_count == 1 + 3 + 3); /* 1 + 3 data bytes + 3 port accesses */
+
+    /* REP INSB with CX=0 is a no-op even with NULL port callback */
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, rep_insb, sizeof rep_insb);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_CX] = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.cycle_count == 1);
+
+    /* INSW with DF=1 decrements DI by 2 */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, insw, sizeof insw);
+    g_cpu.segmented = true;
+    g_cpu.seg[2] = 0x0200;
+    g_cpu.gpr[EXEC_DI] = 0x0020;
+    g_cpu.gpr[EXEC_DX] = 0x01F0;
+    g_cpu.flags = 1u << EXEC_F_DF;
+    memset(&log, 0, sizeof log);
+    log.in_return = 0xBEEF;
+    exec_set_port_cb(&g_cpu, p20_seq_in, p20_seq_out, &log);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(log.in_calls == 1 && log.in_width == 2);
+    CHECK(seg_mem[0x2020] == 0xEF && seg_mem[0x2021] == 0xBE);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0x001E);
+
+    /* REP OUTSB with DF=0, CX=2 */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, rep_outsb, sizeof rep_outsb);
+    g_cpu.segmented = true;
+    g_cpu.seg[1] = 0x0100; /* DS */
+    g_cpu.gpr[EXEC_SI] = 0x0030;
+    g_cpu.gpr[EXEC_CX] = 2;
+    g_cpu.gpr[EXEC_DX] = 0x0080;
+    seg_mem[0x1030] = 0x55;
+    seg_mem[0x1031] = 0xAA;
+    memset(&log, 0, sizeof log);
+    exec_set_port_cb(&g_cpu, p20_seq_in, p20_seq_out, &log);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(log.out_calls == 2 && log.out_port == 0x0080 && log.out_width == 1);
+    CHECK(log.out_value == 0xAA);
+    CHECK(g_cpu.gpr[EXEC_SI] == 0x0032 && g_cpu.gpr[EXEC_CX] == 0);
+
+    /* OUTSW with ES: override */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, outsw_es, sizeof outsw_es);
+    g_cpu.segmented = true;
+    g_cpu.seg[2] = 0x0300;
+    g_cpu.gpr[EXEC_SI] = 0x0004;
+    g_cpu.gpr[EXEC_DX] = 0x0040;
+    seg_mem[0x3004] = 0x34;
+    seg_mem[0x3005] = 0x12;
+    memset(&log, 0, sizeof log);
+    exec_set_port_cb(&g_cpu, p20_seq_in, p20_seq_out, &log);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(log.out_calls == 1 && log.out_width == 2 && log.out_value == 0x1234);
+    CHECK(g_cpu.gpr[EXEC_SI] == 0x0006);
+
+    /* 32-bit INSD width = 4 */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, insd, sizeof insd);
+    g_cpu.gpr[EXEC_DI] = 0x2000;
+    g_cpu.gpr[EXEC_DX] = 0x0CF8;
+    memset(&log, 0, sizeof log);
+    log.in_return = 0x12345678u;
+    exec_set_port_cb(&g_cpu, p20_seq_in, p20_seq_out, &log);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(log.in_calls == 1 && log.in_width == 4);
+    CHECK(g_mem[0x2000] == 0x78 && g_mem[0x2003] == 0x12);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0x2004);
+
+    /* Missing callback rejects with EXEC_ERR_UNSUPPORTED */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, insw, sizeof insw);
+    g_cpu.gpr[EXEC_DI] = 0x2000;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+
+    /* CPU gating: 8086 rejects INS with EXEC_ERR_UD; 186 accepts */
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, insw, sizeof insw);
+    g_cpu.profile = cpu_lookup("8086");
+    g_cpu.gpr[EXEC_DI] = 0x2000;
+    memset(&log, 0, sizeof log);
+    exec_set_port_cb(&g_cpu, p20_seq_in, p20_seq_out, &log);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+    CHECK(log.in_calls == 0);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -11283,6 +11490,8 @@ static void run_tests(void) {
     phase19_far_indirect();
     phase19_far_ret();
     phase19_far_rejections();
+    phase20_lds_les();
+    phase20_ins_outs();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

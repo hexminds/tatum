@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -574,3 +574,31 @@ jmp 0x1000:0x0000       ; EA -> EXEC_ERR_UNSUPPORTED
 ```
 
 - **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase19_far_*`, 6701 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase19_public_contract`, 1561 checks); no new diagnostic codes or CLI options.
+
+### 7.18 Headless C11 embedding API Phase 20 (real-mode `LDS`/`LES` and `INS`/`OUTS`) — `ADR-0320`
+
+- **Background and problem**: After `ADR-0319`, `ExecCpu` still rejected real-mode far pointer loads (`C5` `LDS`, 16-bit `C4` `LES`) and string port I/O (`6C..6F` `INS`/`OUTS`), which are common in bootloaders, DOS, and BIOS code.
+- **Alternatives compared**: allowing `LDS`/`LES` in flat 16-bit mode — rejected because flat mode ignores `DS`/`ES` for data translation; skipping `i80186` gating on `INS`/`OUTS` — rejected because `INS`/`OUTS` were introduced on the 80186 (`ADR-0288`); bundling `LFS`/`LGS`/`LSS` (`0F B2/B4/B5`) — rejected because `FS`/`GS` selectors are not modeled in 16/32-bit modes.
+- **Conclusion and rationale**: accept `C5`/`C4` only when `c->segmented && md.bits == 16` (routing 32/64-bit `C4` to the existing VEX3 decoder unchanged), and add `6C..6F` to the `md.rep != 0` allowlist gated on `CPU_FEAT_I80186` reusing `on_port_in`/`on_port_out`, `md.addr_w`, `EXEC_F_DF`, and `step_port_accesses`. To be implemented by `TC-550` (2027-01-02).
+- **Positive example (segmented 16-bit real mode)**:
+
+```nasm
+bits 16
+lds si, [bx]            ; C5 37: SI = [DS:BX], DS = [DS:BX+2]
+les di, [bx]            ; C4 3F: DI = [DS:BX], ES = [DS:BX+2]
+rep insb                ; F3 6C: read CX bytes from port DX to ES:DI
+rep outsw               ; F3 6F: write CX words from DS:SI to port DX
+```
+
+- **Negative example (flat 16-bit / register operand / 32-bit `LDS`)**:
+
+```nasm
+bits 16                 ; segmented = 0 (flat mode)
+lds si, [bx]            ; C5 -> EXEC_ERR_UNSUPPORTED
+bits 16                 ; segmented = 1
+les ax, bx              ; C4 with mod == 3 -> EXEC_ERR_UNSUPPORTED
+bits 32
+lds esi, [ebx]          ; C5 -> EXEC_ERR_UNSUPPORTED
+```
+
+- **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase20_lds_les`, `phase20_ins_outs`, 6766 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase20_public_contract`, 1585 checks); no new diagnostic codes or CLI options.

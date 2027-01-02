@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 548 张：Done 548。
+> 收录 549 张：Done 549。
 
 ## By Status
 
-### Done（548）
+### Done（549）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -558,3 +558,4 @@
 | TC-547 | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD | L2 | 2027-01-02 | [TC-547-headless-c11-embedding-api-phase17-indirect-stack-movsxd.md](TC-547-headless-c11-embedding-api-phase17-indirect-stack-movsxd.md) |
 | TC-548 | Embedding API Phase 18: 0x67 address-size override prefix | L2 | 2027-01-02 | [TC-548-headless-c11-embedding-api-phase18-addr-size-override.md](TC-548-headless-c11-embedding-api-phase18-addr-size-override.md) |
 | TC-549 | Embedding API Phase 19: real-mode far CALL/JMP/RET | L2 | 2027-01-02 | [TC-549-headless-c11-embedding-api-phase19-far-control-flow.md](TC-549-headless-c11-embedding-api-phase19-far-control-flow.md) |
+| TC-550 | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS | L2 | 2027-01-02 | [TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md](TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md) |

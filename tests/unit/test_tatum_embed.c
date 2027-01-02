@@ -3541,6 +3541,77 @@ static void cpu_phase19_public_contract(void) {
     tatum_embed_cpu_free(cpu);
 }
 
+static uint32_t p20_pub_in(void *user, uint16_t port, int width) {
+    (void)port;
+    (void)width;
+    uint32_t *v = (uint32_t *)user;
+    return (*v)++;
+}
+
+static void p20_pub_out(void *user, uint16_t port, int width, uint32_t value) {
+    (void)port;
+    (void)width;
+    uint32_t *v = (uint32_t *)user;
+    *v = value;
+}
+
+static void cpu_phase20_public_contract(void) {
+    /* ADR-0320: segmented 16-bit LDS/LES and REP INSB/OUTSB end-to-end. */
+    static const uint8_t code[] = {
+        0xC5, 0x37, /* lds si, [bx] */
+        0xC4, 0x3F, /* les di, [bx] */
+        0xF3, 0x6C, /* rep insb */
+        0xF3, 0x6E, /* rep outsb */
+    };
+    static const uint8_t ptr_ds[] = {0x10, 0x00, 0x00, 0x10}; /* 0x1000:0x0010 */
+    static const uint8_t ptr_es[] = {0x20, 0x00, 0x00, 0x20}; /* 0x2000:0x0020 */
+    TatumEmbedCpuConfig cfg;
+    TatumEmbedCpu *cpu;
+    uint64_t val = 0;
+    uint32_t port_state = 0x61;
+    uint8_t buf[2] = {0, 0};
+
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 16;
+    cfg.org = 0x100;
+    cfg.segmented = 1;
+    cfg.mem_size = 0x40000;
+    cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+    tatum_embed_cpu_set_port_cb(cpu, p20_pub_in, p20_pub_out, &port_state);
+
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x0500), 0);
+    CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x0500, ptr_ds, sizeof ptr_ds), 0);
+    CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x10500, ptr_es, sizeof ptr_es), 0);
+
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* lds si, [bx] */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_SI, 0, &val), 0);
+    CHECK_I64(val, 0x0010);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_DS, 0, &val), 0);
+    CHECK_I64(val, 0x1000);
+
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* les di, [bx] */
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_DI, 0, &val), 0);
+    CHECK_I64(val, 0x0020);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_ES, 0, &val), 0);
+    CHECK_I64(val, 0x2000);
+
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_CX, 0, 2), 0);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* rep insb */
+    CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x20020, buf, 2), 0);
+    CHECK_I64(buf[0], 0x61);
+    CHECK_I64(buf[1], 0x62);
+
+    buf[0] = 0x7A;
+    CHECK_I64(tatum_embed_cpu_mem_write(cpu, 0x10010, buf, 1), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_CX, 0, 1), 0);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK); /* rep outsb */
+    CHECK_I64(port_state, 0x7A);
+
+    tatum_embed_cpu_free(cpu);
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3575,6 +3646,7 @@ static void run_tests(void) {
     cpu_phase17_public_contract();
     cpu_phase18_public_contract();
     cpu_phase19_public_contract();
+    cpu_phase20_public_contract();
 }
 
 TEST_MAIN()
