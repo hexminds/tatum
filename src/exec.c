@@ -1508,6 +1508,10 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             static const int slot_map[4] = {EXEC_SEG_ES, EXEC_SEG_CS, EXEC_SEG_SS, EXEC_SEG_DS};
             r = exec_i_pm_load_seg(c, slot_map[rm.reg], sel);
             if (r != EXEC_OK) {
+                int vec = exec_i_pm_err_to_vec(r);
+                if (vec >= 0) {
+                    r = exec_i_pm_raise_exc(c, vec, true, sel, snap_ip, &ip, r);
+                }
                 goto done;
             }
         } else {
@@ -1546,9 +1550,21 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
         exec_i_reg_set(c, EXEC_SP, sp_w, sp + step);
         break;
     }
-    case 0xCF: { /* IRET (segmented 16-bit only) */
+    case 0xCF: { /* IRET / IRETD */
         uint16_t sp;
         uint64_t nip, ncs, nfl;
+        if (exec_i_pm_active(c)) {
+            r = exec_i_pm_iret(c, &nip);
+            if (r != EXEC_OK) {
+                int vec = exec_i_pm_err_to_vec(r);
+                if (vec >= 0) {
+                    r = exec_i_pm_raise_exc(c, vec, false, 0u, snap_ip, &ip, r);
+                }
+                goto done;
+            }
+            ip = nip;
+            break;
+        }
         if (!(c->segmented && md.bits == 16)) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
@@ -2733,8 +2749,23 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
         break;
     }
     case 0x9A:
-    case 0xEA: { /* far CALL/JMP ptr16:16 (ADR-0319 D2, segmented 16-bit only) */
+    case 0xEA: { /* far CALL/JMP ptr16:16 / ptr16:32 */
         uint64_t new_ip, new_cs;
+        if (exec_i_pm_active(c)) {
+            int off_w = md.width == 2 ? 2 : 4;
+            NEED(off_w + 2);
+            new_ip = exec_i_fetch_le(c, &ip, off_w, md.bits);
+            new_cs = exec_i_fetch_le(c, &ip, 2, 16);
+            if (op == 0x9A) {
+                r = exec_i_pm_far_call(c, (uint16_t)new_cs, new_ip, ip, snap_ip, &ip);
+            } else {
+                r = exec_i_pm_far_jmp(c, (uint16_t)new_cs, new_ip, snap_ip, &ip);
+            }
+            if (r != EXEC_OK) {
+                goto done;
+            }
+            break;
+        }
         if (!(c->segmented && md.bits == 16)) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
@@ -2755,8 +2786,19 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
         break;
     }
     case 0xCA:
-    case 0xCB: { /* RETF [imm16] (ADR-0319 D4, segmented 16-bit only) */
+    case 0xCB: { /* RETF [imm16] */
         uint64_t imm = 0, sp, new_ip, new_cs;
+        if (exec_i_pm_active(c)) {
+            if (op == 0xCA) {
+                NEED(2);
+                imm = exec_i_fetch_le(c, &ip, 2, 16);
+            }
+            r = exec_i_pm_far_ret(c, imm, snap_ip, &ip);
+            if (r != EXEC_OK) {
+                goto done;
+            }
+            break;
+        }
         if (!(c->segmented && md.bits == 16)) {
             r = EXEC_ERR_UNSUPPORTED;
             goto done;
@@ -3248,10 +3290,15 @@ done:
         r = cpu->step_err;
     }
     if (r == EXEC_ERR_FAULT) {
-        /* Delivered #UD frame (ADR-0286 D4): the one non-OK result that commits
-         * state. Frame writes go to the write callbacks; no instruction
-         * completed, so insn_count/cycle_count stay unchanged. */
-        cpu->ip = (uint16_t)ip;
+        /* Delivered #UD frame (ADR-0286 D4) or protected-mode IDT fault (ADR-0324 M2b):
+         * commits state; no instruction completed, so insn_count/cycle_count stay unchanged. */
+        if (md.bits == 16) {
+            cpu->ip = (uint16_t)ip;
+        } else if (md.bits == 32) {
+            cpu->ip = ip & 0xFFFFFFFFULL;
+        } else {
+            cpu->ip = ip;
+        }
         exec_i_commit_step_writes(cpu);
         cpu->step_err = EXEC_OK;
         cpu->step_data_bytes = 0;
@@ -3259,6 +3306,7 @@ done:
         return r;
     }
     if (r != EXEC_OK) {
+        bool keep_halted = (r == EXEC_ERR_TRIPLE_FAULT);
         for (size_t k = cpu->n_step_writes; k > 0; k--) {
             cpu->mem[cpu->step_writes[k - 1].addr] = cpu->step_writes[k - 1].old_byte;
         }
@@ -3276,7 +3324,7 @@ done:
         memcpy(cpu->seg_cache, snap_seg_cache, sizeof snap_seg_cache);
         cpu->cpl = snap_cpl;
         cpu->ip = snap_ip;
-        cpu->halted = snap_halted;
+        cpu->halted = keep_halted ? true : snap_halted;
         cpu->step_err = EXEC_OK;
         cpu->step_data_bytes = 0;
         cpu->step_port_accesses = 0;

@@ -113,5 +113,16 @@ ExecResult exec_i_pm_get_cr(const ExecCpu *c, int idx, uint64_t *out);
 ExecResult exec_i_pm_set_cr(ExecCpu *c, int idx, uint64_t val);
 ExecResult exec_i_pm_exec_0f00(ExecCpu *c, const StepMode *md, const ModRM *rm);
 ExecResult exec_i_pm_exec_0f01_mem(ExecCpu *c, const StepMode *md, const ModRM *rm);
+int exec_i_pm_err_to_vec(ExecResult r);
+ExecResult exec_i_pm_deliver_vec(ExecCpu *c, int vector, bool is_sw_int, bool has_err,
+                                 uint32_t err_code, uint64_t ret_ip, uint64_t *out_ip);
+ExecResult exec_i_pm_raise_exc(ExecCpu *c, int vector, bool has_err, uint32_t err_code,
+                               uint64_t fault_ip, uint64_t *out_ip, ExecResult fallback);
+ExecResult exec_i_pm_iret(ExecCpu *c, uint64_t *out_ip);
+ExecResult exec_i_pm_far_jmp(ExecCpu *c, uint16_t sel, uint64_t off, uint64_t fault_ip,
+                             uint64_t *out_ip);
+ExecResult exec_i_pm_far_call(ExecCpu *c, uint16_t sel, uint64_t off, uint64_t ret_ip,
+                              uint64_t fault_ip, uint64_t *out_ip);
+ExecResult exec_i_pm_far_ret(ExecCpu *c, uint64_t imm, uint64_t fault_ip, uint64_t *out_ip);
 
 #endif /* TATUM_EXEC_INTERNAL_H */

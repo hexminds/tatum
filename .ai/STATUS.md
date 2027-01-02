@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 554 (Done 554)
-- **Sessions**: 551 (latest: [SESSION-20270102-30](sessions/SESSION-20270102-30.md))
+- **Task cards**: 555 (Done 555)
+- **Sessions**: 552 (latest: [SESSION-20270102-31](sessions/SESSION-20270102-31.md))
 - **ADRs**: 324
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-556](../tracking/task-cards/TC-556-exec-m2b-idt-exceptions-tss-and-ring-transitions.md) | Done | L1 | 2027-01-02 | System-mode M2b: 32-bit IDT gates, unified exception delivery, TSS stack switching, and far transfers |
 | [TC-555](../tracking/task-cards/TC-555-exec-m2a-protected-mode-state-and-descriptors.md) | Done | L1 | 2027-01-02 | System-mode M2a: 32-bit protected-mode state, CR0-CR4, GDTR/IDTR/LDTR/TR, and descriptor caches |
 | [TC-554](../tracking/task-cards/TC-554-exec-m1-modular-split-and-bochs-diff.md) | Done | L1 | 2027-01-02 | System-mode M1: split src/exec.c into internal modules and add optional Bochs diff harness |
 | [TC-553](../tracking/task-cards/TC-553-headless-c11-embedding-api-phase23-jcc16-movnti-ud.md) | Done | L2 | 2027-01-02 | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 |
 | [TC-552](../tracking/task-cards/TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md) | Done | L2 | 2027-01-02 | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS |
-| [TC-551](../tracking/task-cards/TC-551-headless-c11-embedding-api-phase21-bcd-adjust.md) | Done | L2 | 2027-01-02 | Embedding API Phase 21: 8086 BCD/decimal adjust |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-31](sessions/SESSION-20270102-31.md) | System-mode M2b: 32-bit IDT gates, exceptions, TSS stack switching, far transfers (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-30](sessions/SESSION-20270102-30.md) | System-mode M2a: 32-bit protected-mode state, CR0-CR4, and descriptor caches (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-29](sessions/SESSION-20270102-29.md) | System-mode M1: split src/exec.c and add optional Bochs diff harness (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-28](sessions/SESSION-20270102-28.md) | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 (ADR-0323) |
 | 2027-01-02 | [SESSION-20270102-27](sessions/SESSION-20270102-27.md) | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS (ADR-0322) |
-| 2027-01-02 | [SESSION-20270102-26](sessions/SESSION-20270102-26.md) | Embedding API Phase 21: 8086 BCD/decimal adjust (ADR-0321) |

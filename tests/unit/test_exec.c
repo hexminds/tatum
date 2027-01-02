@@ -12177,6 +12177,250 @@ static void m2a_pm_rollback(void) {
     CHECK(g_cpu.seg_cache[EXEC_SEG_DS].base == 0x2000);
 }
 
+static void put_idt_gate32(uint8_t *mem, uint64_t idt_base, int vec, uint16_t sel, uint32_t off,
+                           uint8_t type_attr) {
+    uint64_t addr = idt_base + (uint64_t)(unsigned)vec * 8u;
+    mem[addr + 0] = (uint8_t)(off & 0xFFu);
+    mem[addr + 1] = (uint8_t)((off >> 8) & 0xFFu);
+    mem[addr + 2] = (uint8_t)(sel & 0xFFu);
+    mem[addr + 3] = (uint8_t)((sel >> 8) & 0xFFu);
+    mem[addr + 4] = 0;
+    mem[addr + 5] = type_attr;
+    mem[addr + 6] = (uint8_t)((off >> 16) & 0xFFu);
+    mem[addr + 7] = (uint8_t)((off >> 24) & 0xFFu);
+}
+
+static uint32_t get_u32_le(const uint8_t *mem, uint64_t addr) {
+    return (uint32_t)mem[addr] | ((uint32_t)mem[addr + 1] << 8) | ((uint32_t)mem[addr + 2] << 16) |
+           ((uint32_t)mem[addr + 3] << 24);
+}
+
+static void put_u32_le(uint8_t *mem, uint64_t addr, uint32_t val) {
+    mem[addr + 0] = (uint8_t)(val & 0xFFu);
+    mem[addr + 1] = (uint8_t)((val >> 8) & 0xFFu);
+    mem[addr + 2] = (uint8_t)((val >> 16) & 0xFFu);
+    mem[addr + 3] = (uint8_t)((val >> 24) & 0xFFu);
+}
+
+static void setup_pm32_flat(uint32_t eip, const uint8_t *code, size_t code_len) {
+    setup_flat_mem(32, eip, g_mem, EXEC_MEM_SIZE, code, code_len);
+    g_cpu.image_start = 0x100;
+    g_cpu.image_len = 0x800;
+    g_cpu.cr[0] = 1u; /* PE=1 */
+    g_cpu.gdtr.base = 0x1000;
+    g_cpu.gdtr.limit = 0x0037;
+    g_cpu.idtr.base = 0x2000;
+    g_cpu.idtr.limit = 0x07FF;
+    /* 0x08: ring-0 code (base=0, limit=4G) */
+    put_desc(g_mem, 0x1008, 0, 0xFFFFF, 0x9A, 0xC);
+    /* 0x10: ring-0 data/stack (base=0, limit=4G) */
+    put_desc(g_mem, 0x1010, 0, 0xFFFFF, 0x92, 0xC);
+    /* 0x18: ring-3 code (base=0, limit=4G) */
+    put_desc(g_mem, 0x1018, 0, 0xFFFFF, 0xFA, 0xC);
+    /* 0x20: ring-3 data/stack (base=0, limit=4G) */
+    put_desc(g_mem, 0x1020, 0, 0xFFFFF, 0xF2, 0xC);
+    /* 0x28: 32-bit available TSS (base=0x5000, limit=0x67) */
+    put_desc(g_mem, 0x1028, 0x5000, 0x0067, 0x89, 0x0);
+    g_cpu.seg[0] = 0x08;
+    g_cpu.seg[1] = 0x10;
+    g_cpu.seg[2] = 0x10;
+    g_cpu.seg[3] = 0x10;
+    g_cpu.seg_cache[EXEC_SEG_CS] = (ExecSegCache){0x08, 0xFFFFFFFFu, 0, 0xC09Au, true};
+    g_cpu.seg_cache[EXEC_SEG_DS] = (ExecSegCache){0x10, 0xFFFFFFFFu, 0, 0xC092u, true};
+    g_cpu.seg_cache[EXEC_SEG_ES] = (ExecSegCache){0x10, 0xFFFFFFFFu, 0, 0xC092u, true};
+    g_cpu.seg_cache[EXEC_SEG_SS] = (ExecSegCache){0x10, 0xFFFFFFFFu, 0, 0xC092u, true};
+    g_cpu.cpl = 0;
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+}
+
+static void m2b_idt_int_and_iretd_same_ring(void) {
+    static const uint8_t code[] = {
+        0xFB,       /* sti */
+        0xCD, 0x30, /* int 0x30 (interrupt gate -> clears IF) */
+        0xCD, 0x31, /* int 0x31 (trap gate -> preserves IF) */
+    };
+    setup_pm32_flat(0x100, code, sizeof code);
+    /* Place IRETD handlers at 0x0300 and 0x0400. */
+    g_mem[0x0300] = 0xCF;                                    /* iretd */
+    g_mem[0x0400] = 0xCF;                                    /* iretd */
+    put_idt_gate32(g_mem, 0x2000, 0x30, 0x08, 0x0300, 0x8E); /* 32-bit interrupt gate, DPL=0 */
+    put_idt_gate32(g_mem, 0x2000, 0x31, 0x08, 0x0400, 0x8F); /* 32-bit trap gate, DPL=0 */
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* sti */
+    CHECK((g_cpu.flags & (1ULL << EXEC_F_IF)) != 0);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* int 0x30 */
+    CHECK(g_cpu.ip == 0x0300);
+    CHECK((g_cpu.flags & (1ULL << EXEC_F_IF)) == 0);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000 - 12);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP]) == 0x103);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP] + 4) == 0x08);
+    CHECK((get_u32_le(g_mem, g_cpu.gpr[EXEC_SP] + 8) & (1u << EXEC_F_IF)) != 0);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* iretd */
+    CHECK(g_cpu.ip == 0x103);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000);
+    CHECK((g_cpu.flags & (1ULL << EXEC_F_IF)) != 0);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* int 0x31 (trap gate) */
+    CHECK(g_cpu.ip == 0x0400);
+    CHECK((g_cpu.flags & (1ULL << EXEC_F_IF)) != 0); /* IF preserved */
+    CHECK(exec_step(&g_cpu) == EXEC_OK);             /* iretd */
+    CHECK(g_cpu.ip == 0x105);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000);
+}
+
+static void m2b_idt_exc_error_code_and_gp(void) {
+    /* MOV DS, AX (with AX=0x40 -> #GP(0x40)) ; DIV EBX (with EBX=0 -> #DE) */
+    static const uint8_t code[] = {
+        0x8E,
+        0xD8, /* mov ds, ax */
+        0xF7,
+        0xF3, /* div ebx */
+    };
+    setup_pm32_flat(0x100, code, sizeof code);
+    put_idt_gate32(g_mem, 0x2000, 0, 0x08, 0x0300, 0x8E);  /* #DE */
+    put_idt_gate32(g_mem, 0x2000, 13, 0x08, 0x0400, 0x8E); /* #GP */
+    g_mem[0x0300] = 0xCF;
+    g_mem[0x0400] = 0xCF;
+
+    g_cpu.gpr[EXEC_AX] = 0x40;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0400);
+    CHECK(g_cpu.last_error_code == 0x40u);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000 - 16);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP]) == 0x40u);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP] + 4) == 0x100u);
+
+    /* Now test #DE (no error code). */
+    g_cpu.ip = 0x102;
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+    g_cpu.gpr[EXEC_AX] = 10;
+    g_cpu.gpr[EXEC_DX] = 0;
+    g_cpu.gpr[EXEC_BX] = 0;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0300);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000 - 12);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP]) == 0x102u);
+}
+
+static void m2b_tss_ring3_to_ring0_and_iretd(void) {
+    static const uint8_t code[] = {
+        0xCD,
+        0x30, /* int 0x30 from ring 3 */
+    };
+    setup_pm32_flat(0x100, code, sizeof code);
+    /* TSS at 0x5000: ESP0=0x7000, SS0=0x10 */
+    put_u32_le(g_mem, 0x5004, 0x7000u);
+    put_u32_le(g_mem, 0x5008, 0x0010u);
+    g_cpu.tr = (ExecSegCache){0x28, 0x0067u, 0x5000u, 0x008Bu, true};
+    /* Start in ring 3 */
+    g_cpu.cpl = 3;
+    g_cpu.seg[0] = 0x1B;
+    g_cpu.seg[3] = 0x23;
+    g_cpu.seg_cache[EXEC_SEG_CS] = (ExecSegCache){0x1B, 0xFFFFFFFFu, 0, 0xC0FAu, true};
+    g_cpu.seg_cache[EXEC_SEG_SS] = (ExecSegCache){0x23, 0xFFFFFFFFu, 0, 0xC0F2u, true};
+    g_cpu.gpr[EXEC_SP] = 0x6000;
+    /* Interrupt gate DPL=3 so ring 3 may invoke INT 0x30 */
+    put_idt_gate32(g_mem, 0x2000, 0x30, 0x08, 0x0300, 0xEE);
+    g_mem[0x0300] = 0xCF; /* iretd */
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.cpl == 0);
+    CHECK(g_cpu.seg[0] == 0x08);
+    CHECK(g_cpu.seg[3] == 0x10);
+    CHECK(g_cpu.ip == 0x0300);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x7000 - 20);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP] + 0) == 0x102u);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP] + 4) == 0x1Bu);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP] + 12) == 0x6000u);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP] + 16) == 0x23u);
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* iretd back to ring 3 */
+    CHECK(g_cpu.cpl == 3);
+    CHECK(g_cpu.seg[0] == 0x1B);
+    CHECK(g_cpu.seg[3] == 0x23);
+    CHECK(g_cpu.ip == 0x102);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000);
+}
+
+static void m2b_double_and_triple_fault(void) {
+    static const uint8_t code[] = {0x8E, 0xD8}; /* mov ds, ax (AX=0x40 -> #GP) */
+    setup_pm32_flat(0x100, code, sizeof code);
+    /* Only #DF (vector 8) present; #GP (vector 13) missing -> escalates to #DF(0) */
+    put_idt_gate32(g_mem, 0x2000, 8, 0x08, 0x0500, 0x8E);
+    g_cpu.gpr[EXEC_AX] = 0x40;
+
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0500);
+    CHECK(g_cpu.last_error_code == 0u);
+    CHECK(get_u32_le(g_mem, g_cpu.gpr[EXEC_SP]) == 0u);
+
+    /* Neither #GP nor #DF present -> triple fault halt */
+    setup_pm32_flat(0x100, code, sizeof code);
+    g_cpu.gpr[EXEC_AX] = 0x40;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRIPLE_FAULT);
+    CHECK(g_cpu.halted);
+}
+
+static void m2b_far_jmp_call_ret_privilege(void) {
+    /* CALLF 0x0008:0x00000200 ; JMPF 0x0008:0x00000250 */
+    static const uint8_t code[] = {
+        0x9A, 0x00, 0x02, 0x00, 0x00, 0x08, 0x00, /* call far 0x08:0x200 */
+        0xEA, 0x50, 0x02, 0x00, 0x00, 0x08, 0x00, /* jmp far 0x08:0x250 */
+    };
+    setup_pm32_flat(0x100, code, sizeof code);
+    g_mem[0x0200] = 0xCB; /* retf */
+    g_mem[0x0250] = 0x90; /* nop */
+
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* callf */
+    CHECK(g_cpu.ip == 0x0200);
+    CHECK(g_cpu.seg[0] == 0x08);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000 - 8);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* retf */
+    CHECK(g_cpu.ip == 0x107);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x6000);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* jmpf */
+    CHECK(g_cpu.ip == 0x0250);
+
+    /* Ring 3 CALLF to non-conforming ring 0 code segment -> #GP */
+    setup_pm32_flat(0x100, code, sizeof code);
+    put_idt_gate32(g_mem, 0x2000, 13, 0x08, 0x0400, 0x8E);
+    g_cpu.cpl = 3;
+    g_cpu.seg[0] = 0x1B;
+    g_cpu.seg[3] = 0x23;
+    g_cpu.seg_cache[EXEC_SEG_CS] = (ExecSegCache){0x1B, 0xFFFFFFFFu, 0, 0xC0FAu, true};
+    g_cpu.seg_cache[EXEC_SEG_SS] = (ExecSegCache){0x23, 0xFFFFFFFFu, 0, 0xC0F2u, true};
+    put_u32_le(g_mem, 0x5004, 0x7000u);
+    put_u32_le(g_mem, 0x5008, 0x0010u);
+    g_cpu.tr = (ExecSegCache){0x28, 0x0067u, 0x5000u, 0x008Bu, true};
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_FAULT);
+    CHECK(g_cpu.ip == 0x0400);
+}
+
+static void m2b_real_mode_regression(void) {
+    /* Segmented 16-bit real-mode INT 0x20 / IRET still uses IVT when CR0.PE == 0. */
+    static const uint8_t code[] = {0xCD, 0x20};
+    memset(g_mem, 0, EXEC_MEM_SIZE);
+    exec_init(&g_cpu, 16, 0x100, g_mem);
+    g_cpu.segmented = true;
+    g_cpu.a20_enabled = true;
+    g_cpu.seg[0] = 0;
+    g_cpu.seg[3] = 0;
+    g_cpu.gpr[EXEC_SP] = 0x2000;
+    exec_load_image(&g_cpu, code, sizeof code);
+    g_cpu.image_len = 0x800;
+    g_mem[0x20 * 4 + 0] = 0x00;
+    g_mem[0x20 * 4 + 1] = 0x03;
+    g_mem[0x20 * 4 + 2] = 0x00;
+    g_mem[0x20 * 4 + 3] = 0x00;
+    g_mem[0x0300] = 0xCF; /* iret */
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0300);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x102);
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -12290,6 +12534,12 @@ static void run_tests(void) {
     m2a_pm_seg_cache_and_limits();
     m2a_pm_lldt_ltr_smsw_lmsw();
     m2a_pm_rollback();
+    m2b_idt_int_and_iretd_same_ring();
+    m2b_idt_exc_error_code_and_gp();
+    m2b_tss_ring3_to_ring0_and_iretd();
+    m2b_double_and_triple_fault();
+    m2b_far_jmp_call_ret_privilege();
+    m2b_real_mode_regression();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

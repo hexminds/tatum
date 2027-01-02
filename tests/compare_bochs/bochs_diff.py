@@ -45,6 +45,13 @@ CASES: list[tuple[str, list[str], int]] = [
     ("neg_not", ["mov ax, 0x0042", "neg ax", "mov bx, 0x00ff", "not bx"], ARITH_FLAG_MASK),
 ]
 
+# 32-bit protected-mode snippets compared against Bochs after entering CR0.PE=1 (ADR-0324 M2b).
+PM32_CASES: list[tuple[str, list[str], int]] = [
+    ("pm32_alu_add_sub", ["mov eax, 0x12345678", "add eax, 0x00001111", "sub eax, 0x00000222"], ARITH_FLAG_MASK),
+    ("pm32_flags_cf_of", ["mov eax, 0x7fffffff", "add eax, 1", "mov ebx, 0xffffffff", "add ebx, 1"], ARITH_FLAG_MASK),
+    ("pm32_logic_shift", ["mov eax, 0xf0f00f0f", "xor eax, 0xaaaaaaaa", "shl eax, 1", "mov ebx, 0x80000001", "ror ebx, 1"], ARITH_FLAG_MASK),
+]
+
 
 def find_bochs_and_bios(bochs_arg: str | None) -> tuple[str, Path, Path] | None:
     bochs = bochs_arg or shutil.which("bochs") or shutil.which("bochs.exe")
@@ -209,6 +216,167 @@ def run_bochs(
     return regs, flags
 
 
+def run_tatum_dbg_32(tatum_dbg: str, insns: list[str]) -> tuple[dict[str, int], int]:
+    prologue32 = [
+        "xor eax, eax",
+        "mov ebx, eax",
+        "mov ecx, eax",
+        "mov edx, eax",
+        "mov ebp, eax",
+        "mov esi, eax",
+        "mov edi, eax",
+        "push eax",
+        "popfd",
+    ]
+    all_insns = [*prologue32, *insns]
+    script = "\n".join(["a", *all_insns, "hlt", "", f"t {len(all_insns)}", "r", "q", ""])
+    proc = subprocess.run(
+        [tatum_dbg, "-b", "32", "-o", f"0x{ORG:x}", "--color", "never"],
+        input=script,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"tatum-dbg (32) failed (rc={proc.returncode}): {proc.stderr.strip()}")
+    reg_lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("EAX=")]
+    if not reg_lines:
+        raise RuntimeError(f"tatum-dbg (32) output missing register dump:\n{proc.stdout}")
+    kv = dict(re.findall(r"([A-Z]+)=([0-9A-Fa-f]+)", reg_lines[-1]))
+    regs = {
+        "EAX": int(kv["EAX"], 16),
+        "EBX": int(kv["EBX"], 16),
+        "ECX": int(kv["ECX"], 16),
+        "EDX": int(kv["EDX"], 16),
+        "EBP": int(kv["EBP"], 16),
+        "ESI": int(kv["ESI"], 16),
+        "EDI": int(kv["EDI"], 16),
+    }
+    flags = int(kv["EFLAGS"], 16)
+    return regs, flags
+
+
+def assemble_pm32_boot(tatum: str, insns: list[str], work: Path, name: str) -> bytes:
+    src = work / f"{name}.asm"
+    out = work / f"{name}.bin"
+    lines = [
+        "bits 16",
+        f"org 0x{ORG:x}",
+        "cli",
+        "xor ax, ax",
+        "mov ds, ax",
+        "mov es, ax",
+        "mov ss, ax",
+        "mov sp, 0x7000",
+        "lgdt [gdt_desc]",
+        "mov eax, cr0",
+        "or eax, 1",
+        "mov cr0, eax",
+        "jmp dword 0x08:pm32_entry",
+        "align 8",
+        "gdt_start:",
+        "  dq 0",
+        "  dq 0x00CF9A000000FFFF",  # 0x08: ring-0 32-bit flat code
+        "  dq 0x00CF92000000FFFF",  # 0x10: ring-0 32-bit flat data
+        "gdt_end:",
+        "gdt_desc:",
+        "  dw gdt_end - gdt_start - 1",
+        "  dd gdt_start",
+        "bits 32",
+        "pm32_entry:",
+        "  mov ax, 0x10",
+        "  mov ds, ax",
+        "  mov es, ax",
+        "  mov ss, ax",
+        "  mov esp, 0x7000",
+        "  xor eax, eax",
+        "  mov ebx, eax",
+        "  mov ecx, eax",
+        "  mov edx, eax",
+        "  mov ebp, eax",
+        "  mov esi, eax",
+        "  mov edi, eax",
+        "  push eax",
+        "  popfd",
+        *[f"  {ln}" for ln in insns],
+        "  hlt",
+    ]
+    src.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    proc = subprocess.run(
+        [tatum, "--syntax=nasm", "-f", "bin", "-o", str(out), str(src)],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"tatum failed on {name}: {proc.stderr.strip()}")
+    return out.read_bytes()
+
+
+def run_bochs_pm32(
+    bochs: str, bios: Path, vga: Path, code: bytes, work: Path, name: str
+) -> tuple[dict[str, int], int]:
+    if len(code) > 510:
+        raise RuntimeError(f"{name}: snippet exceeds boot sector ({len(code)} bytes)")
+    img = work / f"{name}.img"
+    sector = bytearray(1474560)
+    sector[: len(code)] = code
+    sector[510] = 0x55
+    sector[511] = 0xAA
+    img.write_bytes(sector)
+
+    log_sink = "NUL" if os.name == "nt" else "/dev/null"
+    cfg_path = work / f"{name}.bochsrc"
+    cfg_path.write_text(
+        "\n".join(
+            [
+                "megs: 32",
+                "display_library: nogui",
+                f'romimage: file="{bios}"',
+                f'vgaromimage: file="{vga}"',
+                f'floppya: 1_44="{img}", status=inserted',
+                "boot: floppy",
+                f"log: {log_sink}",
+            ]
+        )
+        + "\n",
+        encoding="ascii",
+    )
+    end_addr = ORG + len(code) - 1
+    rc_path = work / f"{name}.rc"
+    rc_path.write_text(f"lb 0x{end_addr:x}\nc\nr\nq\n", encoding="ascii")
+    proc = subprocess.run(
+        [bochs, "-q", "-f", str(cfg_path), "-debugger", "-rc", str(rc_path)],
+        input="\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    out = proc.stdout + "\n" + proc.stderr
+
+    def grab32(names: tuple[str, ...]) -> int | None:
+        for nm in names:
+            hits = re.findall(rf"\b{nm}:\s*(?:0x)?([0-9A-Fa-f_]+)", out, flags=re.IGNORECASE)
+            if hits:
+                return int(hits[-1].replace("_", ""), 16) & 0xFFFFFFFF
+        return None
+
+    regs = {
+        "EAX": grab32(("rax", "eax")),
+        "EBX": grab32(("rbx", "ebx")),
+        "ECX": grab32(("rcx", "ecx")),
+        "EDX": grab32(("rdx", "edx")),
+        "EBP": grab32(("rbp", "ebp")),
+        "ESI": grab32(("rsi", "esi")),
+        "EDI": grab32(("rdi", "edi")),
+    }
+    eflags_hits = re.findall(r"eflags:?\s+0x[0-9A-Fa-f]+", out, flags=re.IGNORECASE)
+    if any(v is None for v in regs.values()) or not eflags_hits:
+        raise RuntimeError(
+            f"failed to parse Bochs 32-bit dump for {name} (stop near 0x{end_addr:x}):\n{out[-1200:]}"
+        )
+    return {k: int(v) for k, v in regs.items() if v is not None}, parse_bochs_flags(eflags_hits[-1])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Black-box diff: tatum-dbg vs Bochs")
     ap.add_argument("--tatum", required=True, help="path to tatum executable")
@@ -245,10 +413,31 @@ def main() -> int:
             else:
                 print(f"PASS {name}")
 
+        for name, insns, flag_mask in PM32_CASES:
+            code = assemble_pm32_boot(args.tatum, insns, work, name)
+            t_regs, t_flags = run_tatum_dbg_32(args.tatum_dbg, insns)
+            b_regs, b_flags = run_bochs_pm32(bochs, bios, vga, code, work, name)
+
+            diffs = []
+            for r in ("EAX", "EBX", "ECX", "EDX", "EBP", "ESI", "EDI"):
+                if t_regs[r] != b_regs[r]:
+                    diffs.append(f"{r}: tatum={t_regs[r]:08X} bochs={b_regs[r]:08X}")
+            tf = t_flags & flag_mask
+            bf = b_flags & flag_mask
+            if tf != bf:
+                diffs.append(f"EFLAGS(0x{flag_mask:04X}): tatum={tf:04X} bochs={bf:04X}")
+
+            if diffs:
+                failed += 1
+                print(f"FAIL {name}: " + ", ".join(diffs), file=sys.stderr)
+            else:
+                print(f"PASS {name}")
+
+    total = len(CASES) + len(PM32_CASES)
     if failed:
-        print(f"bochs_diff: {failed}/{len(CASES)} cases failed", file=sys.stderr)
+        print(f"bochs_diff: {failed}/{total} cases failed", file=sys.stderr)
         return 1
-    print(f"bochs_diff: {len(CASES)}/{len(CASES)} cases matched Bochs")
+    print(f"bochs_diff: {total}/{total} cases matched Bochs")
     return 0
 
 

@@ -357,6 +357,13 @@ ExecResult exec_i_int_deliver(ExecCpu *c, int vector, uint64_t *ip) {
     if (c->on_trap && c->on_trap(c->on_trap_user, EXEC_TRAP_INT, vector) != 0) {
         return EXEC_OK;
     }
+    if (exec_i_pm_active(c)) {
+        ExecResult pr = exec_i_pm_deliver_vec(c, vector, true, false, 0u, *ip, &nip);
+        if (pr == EXEC_OK || pr == EXEC_ERR_FAULT) {
+            *ip = nip;
+        }
+        return pr;
+    }
     if (!(c->segmented && c->bits == 16)) {
         return EXEC_ERR_UNSUPPORTED;
     }
@@ -372,6 +379,9 @@ ExecResult exec_i_int_deliver(ExecCpu *c, int vector, uint64_t *ip) {
  * modes return flat_result with zero state change (ADR-0286 D4, ADR-0287 D1). */
 ExecResult exec_i_raise_fault(ExecCpu *c, int vector, uint64_t fault_ip, uint64_t *new_ip,
                               ExecResult flat_result) {
+    if (exec_i_pm_active(c)) {
+        return exec_i_pm_raise_exc(c, vector, false, 0u, fault_ip, new_ip, flat_result);
+    }
     if (c->segmented && c->bits == 16) {
         if (!ivt_deliver(c, vector, fault_ip, new_ip)) {
             return EXEC_ERR_MEM_RANGE;
@@ -626,7 +636,8 @@ int exec_reg_is_high_byte(const char *name) {
 
 uint64_t exec_reg_get(const ExecCpu *cpu, int index, int high_byte) {
     if (index >= 0 && index < 8) {
-        return high_byte ? (cpu->gpr[index] >> 8) & 0xFFu : cpu->gpr[index] & 0xFFFFu;
+        uint64_t mask = (cpu->bits == 16) ? 0xFFFFULL : (cpu->bits == 32) ? 0xFFFFFFFFULL : ~0ULL;
+        return high_byte ? (cpu->gpr[index] >> 8) & 0xFFu : cpu->gpr[index] & mask;
     }
     if (index >= EXEC_R8 && index <= EXEC_R15) {
         return cpu->gpr[index - EXEC_R8 + 8];
@@ -648,7 +659,10 @@ void exec_reg_set(ExecCpu *cpu, int index, int high_byte, uint64_t value) {
         if (high_byte) {
             cpu->gpr[index] = (cpu->gpr[index] & ~0xFF00ULL) | ((value & 0xFFULL) << 8);
         } else {
-            cpu->gpr[index] = value & 0xFFFFu;
+            uint64_t mask = (cpu->bits == 16)   ? 0xFFFFULL
+                            : (cpu->bits == 32) ? 0xFFFFFFFFULL
+                                                : ~0ULL;
+            cpu->gpr[index] = value & mask;
         }
     } else if (index >= EXEC_R8 && index <= EXEC_R15) {
         cpu->gpr[index - EXEC_R8 + 8] = value;

@@ -63,20 +63,21 @@ enum {
 
 typedef enum {
     EXEC_OK = 0,
-    EXEC_ERR_UNSUPPORTED,    /* 白名单外操作码或 ModRM 扩展 */
-    EXEC_ERR_TRUNCATED,      /* 指令或立即数/位移超出镜像 */
-    EXEC_ERR_BITS,           /* 本批只执行 16 位 */
-    EXEC_ERR_HALTED,         /* 已停机，不再取指 */
-    EXEC_ERR_MEM_RANGE,      /* 访存超出配置的平坦内存 mem_size */
-    EXEC_ERR_UD,             /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
-    EXEC_ERR_IRQ_MASKED = 7, /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
-    EXEC_ERR_FAULT = 8,      /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
-    EXEC_ERR_DIVIDE = 9,     /* #DE with no real-mode IVT delivery (ADR-0287 D1) */
-    EXEC_ERR_GP = 10,        /* #GP general protection fault (ADR-0324 M2a) */
-    EXEC_ERR_SS = 11,        /* #SS stack segment fault (ADR-0324 M2a) */
-    EXEC_ERR_NP = 12,        /* #NP segment not present (ADR-0324 M2a) */
-    EXEC_ERR_TS = 13,        /* #TS invalid TSS (ADR-0324 M2a) */
-    EXEC_ERR_DF = 14         /* #DF double fault (ADR-0324 M2a) */
+    EXEC_ERR_UNSUPPORTED,      /* 白名单外操作码或 ModRM 扩展 */
+    EXEC_ERR_TRUNCATED,        /* 指令或立即数/位移超出镜像 */
+    EXEC_ERR_BITS,             /* 本批只执行 16 位 */
+    EXEC_ERR_HALTED,           /* 已停机，不再取指 */
+    EXEC_ERR_MEM_RANGE,        /* 访存超出配置的平坦内存 mem_size */
+    EXEC_ERR_UD,               /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
+    EXEC_ERR_IRQ_MASKED = 7,   /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
+    EXEC_ERR_FAULT = 8,        /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
+    EXEC_ERR_DIVIDE = 9,       /* #DE with no real-mode IVT delivery (ADR-0287 D1) */
+    EXEC_ERR_GP = 10,          /* #GP general protection fault (ADR-0324 M2a) */
+    EXEC_ERR_SS = 11,          /* #SS stack segment fault (ADR-0324 M2a) */
+    EXEC_ERR_NP = 12,          /* #NP segment not present (ADR-0324 M2a) */
+    EXEC_ERR_TS = 13,          /* #TS invalid TSS (ADR-0324 M2a) */
+    EXEC_ERR_DF = 14,          /* #DF double fault (ADR-0324 M2a) */
+    EXEC_ERR_TRIPLE_FAULT = 15 /* Triple fault halt (ADR-0324 M2b) */
 } ExecResult;
 
 #define EXEC_STEP_WRITE_CAP 4096u /* per-step write log capacity (ADR-0287 D3) */
@@ -135,6 +136,8 @@ typedef struct {
     ExecSegCache tr;              /* TR descriptor cache (ADR-0324 M2a) */
     ExecSegCache seg_cache[6];    /* Hidden descriptor caches CS/DS/ES/SS/FS/GS */
     uint8_t cpl;                  /* Current privilege level 0..3 */
+    uint8_t fault_depth;          /* Active exception delivery depth (0=none, 1=primary, 2=#DF) */
+    uint32_t last_error_code;     /* Last delivered protected-mode exception error code */
     const CpuDef *profile;        /* NULL = 不受限；否则按型号能力位门控 */
     bool segmented;               /* 仅 16 位模式：CS/DS/ES/SS 线性地址翻译 */
     bool a20_enabled;             /* 仅 segmented 生效；0 时线性地址位 20 强制 0 */
