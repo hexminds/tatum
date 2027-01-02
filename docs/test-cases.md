@@ -1831,6 +1831,12 @@ source_of_truth: false
 - **测试条件**：tests/unit/test_link_macho_dyn.c 构造最小 MH_DYLIB 与 LinkImage，不依赖系统 libSystem
 - **可能出现的测试结果**：通过：39 项检查全部通过；失败：导出识别、桩/槽字节、绑定 opcodes 或诊断码与期望不符，多为动态链接布局回归
 
+### test_emu
+
+- **测试目的**：Isolated deterministic PC chipset/peripheral bus unit tests (TC-559 / ADR-0324 M5a): verifies EmuBus port/MMIO dispatch, width masking, open-bus reads, tick/reset fan-out, ExecCpu IN/OUT attachment, dual 8259A PIC (ICW1-ICW4, cascade IRQ2, OCW1-OCW3, EOI), 8254 PIT (modes 0/2/3, latch, IRQ0), 16550 UART (DLAB, TX/RX ring buffers, loopback, IRQ4), MC146818 CMOS/RTC (NMI mask, NVRAM, deterministic BCD tick rollover), and 8042 PS/2 + A20 gate (self-test, output port, fast A20 0x92, scancode queue IRQ1)
+- **测试条件**：Standalone C11 executable test_emu linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero external dependencies
+- **可能出现的测试结果**：Pass: exit 0 with all 63 checks passed; fail: non-zero exit with diagnostic line number for bus dispatch, IRQ cascade, timer mode, UART framing/IRQ, RTC rollover, or PS/2 A20/scancode regression
+
 ## 检查脚本
 
 ### eh_frame_e2e

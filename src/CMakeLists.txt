@@ -142,6 +142,20 @@ target_include_directories(tatum_embed
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+# Isolated deterministic PC chipset/peripheral bus (ADR-0324 M5a):
+# strictly one-way dependency on tatum_asm (for ExecCpu hook attachment);
+# tatum_asm, tatum_pipeline, tatum_embed, and all CLI binaries stay untouched.
+add_library(tatum_emu STATIC
+    emu/emu_bus.c
+    emu/emu_pic8259.c
+    emu/emu_pit8254.c
+    emu/emu_uart16550.c
+    emu/emu_rtc146818.c
+    emu/emu_ps2_8042.c
+)
+target_link_libraries(tatum_emu PUBLIC tatum_asm)
+target_include_directories(tatum_emu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
 # 覆盖率引导 fuzz（ADR-0105 D5）：核心库只插桩、不链 libFuzzer 运行时——运行时
 # 由 tests/fuzz 的 harness 提供。此树下 tatum / tatum-dbg 不构建：它们链同一个
 # 库却拿不到 sancov 运行时，链接必然失败，留着只会误导。

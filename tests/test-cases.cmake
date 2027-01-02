@@ -2828,3 +2828,11 @@ tatum_case_descr(
     CONDITIONS "tests/objtools/objcopy_e2e.py --tatum <build>/tatum --objdump <build>/tatum-objdump --objcopy <build>/tatum-objcopy --ar <build>/tatum-ar; generates temporary fixtures on the fly with no external dependencies"
     RESULTS "Pass: exit 0 with byte-identical ELF64/32 round-trip, expected section/symbol edits, and matching OC error codes/exit codes; fail: round-trip mismatch, broken reloc/symtab remapping, or wrong exit/error code"
 )
+
+tatum_case_descr(
+    NAME test_emu
+    GROUP "单元测试"
+    PURPOSE "Isolated deterministic PC chipset/peripheral bus unit tests (TC-559 / ADR-0324 M5a): verifies EmuBus port/MMIO dispatch, width masking, open-bus reads, tick/reset fan-out, ExecCpu IN/OUT attachment, dual 8259A PIC (ICW1-ICW4, cascade IRQ2, OCW1-OCW3, EOI), 8254 PIT (modes 0/2/3, latch, IRQ0), 16550 UART (DLAB, TX/RX ring buffers, loopback, IRQ4), MC146818 CMOS/RTC (NMI mask, NVRAM, deterministic BCD tick rollover), and 8042 PS/2 + A20 gate (self-test, output port, fast A20 0x92, scancode queue IRQ1)"
+    CONDITIONS "Standalone C11 executable test_emu linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero external dependencies"
+    RESULTS "Pass: exit 0 with all 63 checks passed; fail: non-zero exit with diagnostic line number for bus dispatch, IRQ cascade, timer mode, UART framing/IRQ, RTC rollover, or PS/2 A20/scancode regression"
+)

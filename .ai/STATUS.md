@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 557 (Done 557)
-- **Sessions**: 554 (latest: [SESSION-20270102-33](sessions/SESSION-20270102-33.md))
+- **Task cards**: 558 (Done 558)
+- **Sessions**: 555 (latest: [SESSION-20270103-01](sessions/SESSION-20270103-01.md))
 - **ADRs**: 324
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-559](../tracking/task-cards/TC-559-emu-m5a-bus-and-core-chipset.md) | Done | L1 | 2027-01-03 | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (PIC, PIT, UART, CMOS/RTC, 8042 PS/2 + A20) |
 | [TC-558](../tracking/task-cards/TC-558-exec-m4-long-mode-system-state.md) | Done | L1 | 2027-01-02 | System-mode M4: 64-bit long-mode system state, MSRs, IDT/IST, SWAPGS, SYSCALL/SYSRET, SYSENTER/SYSEXIT, IRETQ, PUSHFQ/POPFQ |
 | [TC-557](../tracking/task-cards/TC-557-exec-m3-paging-tlb-and-pf.md) | Done | L1 | 2027-01-02 | System-mode M3: 32-bit, PAE, and 4-level 64-bit paging with CR2, A/D rollback, and INVLPG |
 | [TC-556](../tracking/task-cards/TC-556-exec-m2b-idt-exceptions-tss-and-ring-transitions.md) | Done | L1 | 2027-01-02 | System-mode M2b: 32-bit IDT gates, unified exception delivery, TSS stack switching, and far transfers |
 | [TC-555](../tracking/task-cards/TC-555-exec-m2a-protected-mode-state-and-descriptors.md) | Done | L1 | 2027-01-02 | System-mode M2a: 32-bit protected-mode state, CR0-CR4, GDTR/IDTR/LDTR/TR, and descriptor caches |
-| [TC-554](../tracking/task-cards/TC-554-exec-m1-modular-split-and-bochs-diff.md) | Done | L1 | 2027-01-02 | System-mode M1: split src/exec.c into internal modules and add optional Bochs diff harness |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-03 | [SESSION-20270103-01](sessions/SESSION-20270103-01.md) | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-33](sessions/SESSION-20270102-33.md) | System-mode M4: 64-bit long-mode system state, MSRs, IDT/IST, SWAPGS, SYSCALL/SYSRET, IRETQ (ADR-03… |
 | 2027-01-02 | [SESSION-20270102-32](sessions/SESSION-20270102-32.md) | System-mode M3: 32-bit, PAE, and 64-bit 4-level paging with CR2 and A/D rollback (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-31](sessions/SESSION-20270102-31.md) | System-mode M2b: 32-bit IDT gates, exceptions, TSS stack switching, far transfers (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-30](sessions/SESSION-20270102-30.md) | System-mode M2a: 32-bit protected-mode state, CR0-CR4, and descriptor caches (ADR-0324) |
-| 2027-01-02 | [SESSION-20270102-29](sessions/SESSION-20270102-29.md) | System-mode M1: split src/exec.c and add optional Bochs diff harness (ADR-0324) |

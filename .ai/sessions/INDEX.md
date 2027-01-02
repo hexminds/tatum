@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 554 份：当前 383 份，归档 171 份。
+> 收录 555 份：当前 384 份，归档 171 份。
 
-### 2027-01（43 份）
+### 2027-01（44 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-03 | `SESSION-20270103-01` | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (ADR-0324) | [SESSION-20270103-01.md](SESSION-20270103-01.md) |
 | 2027-01-02 | `SESSION-20270102-33` | System-mode M4: 64-bit long-mode system state, MSRs, IDT/IST, SWAPGS, SYSCALL/SYSRET, IRETQ (ADR-03… | [SESSION-20270102-33.md](SESSION-20270102-33.md) |
 | 2027-01-02 | `SESSION-20270102-32` | System-mode M3: 32-bit, PAE, and 64-bit 4-level paging with CR2 and A/D rollback (ADR-0324) | [SESSION-20270102-32.md](SESSION-20270102-32.md) |
 | 2027-01-02 | `SESSION-20270102-31` | System-mode M2b: 32-bit IDT gates, exceptions, TSS stack switching, far transfers (ADR-0324) | [SESSION-20270102-31.md](SESSION-20270102-31.md) |
