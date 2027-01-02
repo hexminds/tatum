@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -549,3 +549,28 @@ a32 mov ax, [ebx]       ; 67 8B 03 -> EXEC_ERR_UD (or real-mode vector 6)
 ```
 
 - **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase18_addr67_*`, 6621 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase18_public_contract`, 1540 checks); no new diagnostic codes or CLI options.
+
+### 7.17 Headless C11 embedding API Phase 19 (real-mode far `CALL`/`JMP`/`RET`) — `ADR-0319`
+
+- **Background and problem**: After `ADR-0317`/`ADR-0318`, `ExecCpu` still rejected real-mode far control flow (`9A`, `EA`, `FF /3`, `FF /5`, `CB`, `CA`), blocking cross-segment calls, jumps, and returns in segmented 16-bit bootloaders and DOS/BIOS stubs.
+- **Alternatives compared**: allowing far ops in flat 16-bit mode — rejected because flat mode ignores `CS` for fetch; modeling protected-mode descriptors/call gates — rejected as a §1.2 non-goal; bundling `0x66` `m16:32` far ops — rejected as out of scope for real-mode 16:16 control flow.
+- **Conclusion and rationale**: accept `9A`/`EA`/`FF /3`/`FF /5`/`CB`/`CA` only when `c->segmented && md.bits == 16`, pushing old `CS` then return `IP` on the `SS` stack for far calls, rejecting `mod == 3` and `LOCK` on `FF /3` and `FF /5`, enforcing the 64 KiB segment limit for `addr_w == 4`, and keeping flat 16-bit, 32-bit, and 64-bit modes at `EXEC_ERR_UNSUPPORTED`. Implemented by `TC-549` (2027-01-02).
+- **Positive example (segmented 16-bit real mode)**:
+
+```nasm
+bits 16
+call 0x2000:0x0010      ; 9A 10 00 00 20: push CS, push IP, CS:IP = 2000:0010
+jmp far [bx]            ; FF 2F: load off16/seg16 from DS:BX, jump
+retf                    ; CB: pop IP, pop CS
+```
+
+- **Negative example (flat / 64-bit / register operand)**:
+
+```nasm
+bits 64
+retf                    ; CB -> EXEC_ERR_UNSUPPORTED
+bits 16                 ; segmented = 0 (flat mode)
+jmp 0x1000:0x0000       ; EA -> EXEC_ERR_UNSUPPORTED
+```
+
+- **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase19_far_*`, 6701 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase19_public_contract`, 1561 checks); no new diagnostic codes or CLI options.

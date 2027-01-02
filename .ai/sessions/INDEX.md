@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 544 份：当前 373 份，归档 171 份。
+> 收录 545 份：当前 374 份，归档 171 份。
 
-### 2027-01（33 份）
+### 2027-01（34 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-24` | Embedding API Phase 19: real-mode far CALL/JMP/RET (ADR-0319) | [SESSION-20270102-24.md](SESSION-20270102-24.md) |
 | 2027-01-02 | `SESSION-20270102-23` | Embedding API Phase 18: 0x67 address-size override prefix (ADR-0318) | [SESSION-20270102-23.md](SESSION-20270102-23.md) |
 | 2027-01-02 | `SESSION-20270102-22` | Embedding API Phase 17: indirect CALL/JMP, PUSH/POP r/m and MOVSXD (ADR-0317) | [SESSION-20270102-22.md](SESSION-20270102-22.md) |
 | 2027-01-02 | `SESSION-20270102-21` | Embedding API Phase 16: FSGSBASE and 64-bit FS/GS segment bases (ADR-0316) | [SESSION-20270102-21.md](SESSION-20270102-21.md) |

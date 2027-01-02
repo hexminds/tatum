@@ -2493,7 +2493,35 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 reg_set(cpu, EXEC_SP, sp_w, sp);
                 break;
             }
-            r = EXEC_ERR_UNSUPPORTED; /* FF /3, /5 (far), /7, or REX.R */
+            if (rm.reg == 3 || rm.reg == 5) { /* far CALL/JMP m16:16 (ADR-0319 D3) */
+                uint64_t new_ip, new_cs;
+                if (!(c->segmented && md.bits == 16) || rm.mod == 3) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                if (rm.addr_w == 4 && rm.addr > 0xFFFCULL) {
+                    r = EXEC_ERR_MEM_RANGE;
+                    goto done;
+                }
+                new_ip = mem_get_seg(c, rm.seg, (uint16_t)rm.addr, 2);
+                new_cs = mem_get_seg(c, rm.seg, (uint16_t)(rm.addr + 2), 2);
+                if (c->step_err != EXEC_OK) {
+                    r = c->step_err;
+                    goto done;
+                }
+                if (rm.reg == 3) {
+                    uint64_t cur_sp = reg_get(c, EXEC_SP, 2);
+                    uint16_t sp1 = (uint16_t)(cur_sp - 2);
+                    uint16_t sp2 = (uint16_t)(cur_sp - 4);
+                    stack_put(cpu, &md, sp1, 2, c->seg[0]);
+                    stack_put(cpu, &md, sp2, 2, (uint16_t)ip);
+                    reg_set(cpu, EXEC_SP, 2, sp2);
+                }
+                c->seg[0] = (uint16_t)new_cs;
+                ip = (uint16_t)new_ip;
+                break;
+            }
+            r = EXEC_ERR_UNSUPPORTED; /* FF /7 or REX.R */
             goto done;
         }
         if (md.lock && rm.mod == 3) {
@@ -3832,6 +3860,47 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
         if (md.bits == 16) {
             ip = (uint16_t)ip;
         }
+        break;
+    }
+    case 0x9A:
+    case 0xEA: { /* far CALL/JMP ptr16:16 (ADR-0319 D2, segmented 16-bit only) */
+        uint64_t new_ip, new_cs;
+        if (!(c->segmented && md.bits == 16)) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        NEED(4);
+        new_ip = fetch_le(c, &ip, 2, 16);
+        new_cs = fetch_le(c, &ip, 2, 16);
+        if (op == 0x9A) {
+            uint64_t cur_sp = reg_get(cpu, EXEC_SP, 2);
+            uint16_t sp1 = (uint16_t)(cur_sp - 2);
+            uint16_t sp2 = (uint16_t)(cur_sp - 4);
+            stack_put(cpu, &md, sp1, 2, c->seg[0]);
+            stack_put(cpu, &md, sp2, 2, (uint16_t)ip);
+            reg_set(cpu, EXEC_SP, 2, sp2);
+        }
+        c->seg[0] = (uint16_t)new_cs;
+        ip = (uint16_t)new_ip;
+        break;
+    }
+    case 0xCA:
+    case 0xCB: { /* RETF [imm16] (ADR-0319 D4, segmented 16-bit only) */
+        uint64_t imm = 0, sp, new_ip, new_cs;
+        if (!(c->segmented && md.bits == 16)) {
+            r = EXEC_ERR_UNSUPPORTED;
+            goto done;
+        }
+        if (op == 0xCA) {
+            NEED(2);
+            imm = fetch_le(c, &ip, 2, 16);
+        }
+        sp = reg_get(cpu, EXEC_SP, 2);
+        new_ip = stack_get(cpu, &md, sp, 2);
+        new_cs = stack_get(cpu, &md, (uint16_t)(sp + 2), 2);
+        reg_set(cpu, EXEC_SP, 2, (uint16_t)(sp + 4 + imm));
+        c->seg[0] = (uint16_t)new_cs;
+        ip = (uint16_t)new_ip;
         break;
     }
     case 0xC2: { /* RET imm16 (ADR-0287 D4) */

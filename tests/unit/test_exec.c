@@ -11030,6 +11030,163 @@ static void phase18_addr67_cpu_gate(void) {
     CHECK(g_cpu.gpr[EXEC_AX] == 0x5678ULL);
 }
 
+static void phase19_far_direct(void) {
+    /* ADR-0319 D2: 9A (CALL ptr16:16) and EA (JMP ptr16:16) in segmented 16-bit. */
+    static const uint8_t call_far[] = {0x9A, 0x10, 0x00, 0x00, 0x10};
+    static const uint8_t jmp_far[] = {0xEA, 0x20, 0x00, 0x00, 0x10};
+    static const uint8_t trunc[] = {0x9A, 0x10, 0x00};
+    static uint8_t seg_mem[0x20000];
+    uint16_t orig_flags;
+
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, call_far, sizeof call_far);
+    g_cpu.segmented = true;
+    g_cpu.seg[0] = 0x0000;
+    g_cpu.seg[3] = 0x0000;
+    g_cpu.gpr[EXEC_SP] = 0x4000;
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_ZF);
+    orig_flags = g_cpu.flags;
+    /* Place NOP at 0x1000:0x0010 (linear 0x10010). */
+    seg_mem[0x10010] = 0x90;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg[0] == 0x1000);
+    CHECK(g_cpu.ip == 0x0010);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FFC);
+    CHECK(seg_mem[0x3FFC] == 0x05 && seg_mem[0x3FFD] == 0x01); /* return IP = 0x0105 */
+    CHECK(seg_mem[0x3FFE] == 0x00 && seg_mem[0x3FFF] == 0x00); /* old CS = 0x0000 */
+    CHECK(g_cpu.flags == orig_flags);
+
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, jmp_far, sizeof jmp_far);
+    g_cpu.segmented = true;
+    g_cpu.seg[0] = 0x0000;
+    g_cpu.flags = orig_flags;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg[0] == 0x1000);
+    CHECK(g_cpu.ip == 0x0020);
+    CHECK(g_cpu.flags == orig_flags);
+
+    /* Truncation rollback */
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, trunc, sizeof trunc);
+    g_cpu.segmented = true;
+    g_cpu.seg[0] = 0x0000;
+    g_cpu.gpr[EXEC_SP] = 0x4000;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+    CHECK(g_cpu.seg[0] == 0x0000);
+    CHECK(g_cpu.ip == 0x0100);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x4000);
+}
+
+static void phase19_far_indirect(void) {
+    /* ADR-0319 D3: FF /3 (CALL m16:16) and FF /5 (JMP m16:16). */
+    static const uint8_t call_m[] = {0xFF, 0x1F};         /* call far [bx] */
+    static const uint8_t jmp_m_es[] = {0x26, 0xFF, 0x2F}; /* jmp far es:[bx] */
+    static const uint8_t jmp_a32[] = {0x67, 0xFF, 0x2B};  /* jmp far [ebx] */
+    static const uint8_t call_reg[] = {0xFF, 0xD8};       /* FF /3 mod=3 */
+    static const uint8_t lock_call[] = {0xF0, 0xFF, 0x1F};
+    static uint8_t seg_mem[0x20000];
+
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, call_m, sizeof call_m);
+    g_cpu.segmented = true;
+    g_cpu.seg[0] = 0x0000;
+    g_cpu.seg[1] = 0x0200;
+    g_cpu.seg[3] = 0x0000;
+    g_cpu.gpr[EXEC_BX] = 0x0010;
+    g_cpu.gpr[EXEC_SP] = 0x4000;
+    /* Far ptr at DS:0010 = 0x2010: 0x0034, 0x1000 */
+    seg_mem[0x2010] = 0x34;
+    seg_mem[0x2011] = 0x00;
+    seg_mem[0x2012] = 0x00;
+    seg_mem[0x2013] = 0x10;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg[0] == 0x1000);
+    CHECK(g_cpu.ip == 0x0034);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x3FFC);
+    CHECK(seg_mem[0x3FFC] == 0x02 && seg_mem[0x3FFD] == 0x01); /* ret IP = 0x0102 */
+
+    /* ES: override */
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, jmp_m_es, sizeof jmp_m_es);
+    g_cpu.segmented = true;
+    g_cpu.seg[2] = 0x0300;
+    g_cpu.gpr[EXEC_BX] = 0x0020;
+    seg_mem[0x3020] = 0x78;
+    seg_mem[0x3021] = 0x56;
+    seg_mem[0x3022] = 0x00;
+    seg_mem[0x3023] = 0x08;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.seg[0] == 0x0800);
+    CHECK(g_cpu.ip == 0x5678);
+
+    /* 0x67 64 KiB segment limit check */
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, jmp_a32, sizeof jmp_a32);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_BX] = 0xFFFDULL;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+
+    /* Register operand and LOCK rejected */
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, call_reg, sizeof call_reg);
+    g_cpu.segmented = true;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, lock_call, sizeof lock_call);
+    g_cpu.segmented = true;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+}
+
+static void phase19_far_ret(void) {
+    /* ADR-0319 D4: CB (RETF) and CA iw (RETF imm16). */
+    static const uint8_t retf[] = {0xCB};
+    static const uint8_t retf4[] = {0xCA, 0x04, 0x00};
+    static uint8_t seg_mem[0x20000];
+
+    memset(seg_mem, 0, sizeof seg_mem);
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, retf, sizeof retf);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_SP] = 0x3FFC;
+    seg_mem[0x3FFC] = 0x05;
+    seg_mem[0x3FFD] = 0x01;
+    seg_mem[0x3FFE] = 0x00;
+    seg_mem[0x3FFF] = 0x02;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0105);
+    CHECK(g_cpu.seg[0] == 0x0200);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x4000);
+
+    setup_flat_mem(16, 0x100, seg_mem, sizeof seg_mem, retf4, sizeof retf4);
+    g_cpu.segmented = true;
+    g_cpu.gpr[EXEC_SP] = 0x3FF8;
+    seg_mem[0x3FF8] = 0x22;
+    seg_mem[0x3FF9] = 0x00;
+    seg_mem[0x3FFA] = 0x00;
+    seg_mem[0x3FFB] = 0x05;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.ip == 0x0022);
+    CHECK(g_cpu.seg[0] == 0x0500);
+    CHECK(g_cpu.gpr[EXEC_SP] == 0x4000);
+}
+
+static void phase19_far_rejections(void) {
+    /* ADR-0319 D1: reject all six far opcodes in flat 16, 32, and 64-bit modes. */
+    static const uint8_t cases[][5] = {
+        {0x9A, 0x10, 0x00, 0x00, 0x10},
+        {0xEA, 0x10, 0x00, 0x00, 0x10},
+        {0xFF, 0x1B},
+        {0xFF, 0x2B},
+        {0xCB},
+        {0xCA, 0x04, 0x00},
+    };
+    static const int modes[3] = {16, 32, 64};
+    size_t m, i;
+    for (m = 0; m < 3; m++) {
+        for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+            setup_flat_mem(modes[m], 0x100, g_mem, EXEC_MEM_SIZE, cases[i], 5);
+            g_cpu.gpr[EXEC_SP] = 0x4000;
+            CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+        }
+    }
+}
+
 static void run_tests(void) {
     nop_and_hlt();
     mov_immediates();
@@ -11122,6 +11279,10 @@ static void run_tests(void) {
     phase18_addr67_modrm();
     phase18_addr67_non_modrm();
     phase18_addr67_cpu_gate();
+    phase19_far_direct();
+    phase19_far_indirect();
+    phase19_far_ret();
+    phase19_far_rejections();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();
