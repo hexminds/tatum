@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02

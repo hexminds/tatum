@@ -857,9 +857,8 @@ static int link_cli_validate(LinkCli *o, InputFmt *fmt_out, unsigned *bits_out) 
                      "--emit-symtab is only valid for ELF, PE or Mach-O output");
         usage_error = true;
     }
-    if (o->emit_debug && o->libs.n > 0 && fmt != FMT_MACHO) {
-        diag_error_c("LK009", "tatum-link", 0,
-                     "--emit-symtab is only valid for static ELF or PE output");
+    if (o->emit_debug && o->libs.n > 0 && fmt != FMT_MACHO && fmt != FMT_COFF) {
+        diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is only valid for static ELF output");
         usage_error = true;
     }
     if (o->emit_debug && o->binary_output) {

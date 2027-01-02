@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -655,10 +655,11 @@ byte-identical without the flag.
   with `st_value = image_base + sec->rva + off` (defined) / `off` (abs) / `0` (undef) and
   `st_shndx` = the output section-header index (or `SHN_ABS`/`SHN_UNDEF`). The non-`emit_debug`
   code path is untouched.
-- **Gating (ADR-0247 D2, widened by ADR-0282 D6/D7/D9, ADR-0306 D1 and ADR-0307 D1)**: `-g` with
+- **Gating (ADR-0247 D2, widened by ADR-0282 D6/D7/D9, ADR-0306 D1, ADR-0307 D1 and ADR-0315 D1)**: `-g` with
   `--dynamic-linker`, OMF, `--target=kex`, `-T`/`--script` or `--oformat=binary` reports
   `LK009` (exit 2), so a debug request never silently degrades; `-l` is rejected with
-  `LK009` for ELF/PE output and accepted for Mach-O output. ELF32 and PE are accepted since
+  `LK009` for ELF output (`--emit-symtab is only valid for static ELF output`) and accepted
+  for PE (ADR-0315) and Mach-O (ADR-0307) output. ELF32 and PE are accepted since
   ADR-0282 (§26); static Mach-O is accepted since ADR-0306 (§28) and dynamic Mach-O since
   ADR-0307 (§29) for native symbol-table emission only. The format gate message is
   `--emit-symtab is only valid for ELF, PE or Mach-O output`.

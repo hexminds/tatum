@@ -457,6 +457,64 @@ def check_pe_multi(tatum, link, tmp):
     assert p.returncode == 0 and out2.read_bytes() == data, "multi -g not reproducible"
 
 
+def check_pe_dyn(tatum, link, tmp):
+    """ADR-0315: PE32+ -g with -l kernel32 keeps CodeView .debug$S/.debug$T and .idata."""
+    src = """\
+bits 64
+extern ExitProcess
+section .text
+global _start
+_start:
+    sub rsp, 40
+    mov ecx, 42
+    call ExitProcess
+"""
+    obj = assemble(tatum, src, tmp / "pedyn.asm", "win64", debug=True)
+    extra = []
+    if os.name != "nt":
+        stub_obj = assemble(
+            tatum,
+            "bits 64\nsection .text\nglobal stub\nstub:\n    ret\n",
+            tmp / "k32_stub.asm",
+            "win64",
+        )
+        k32_def = tmp / "kernel32.def"
+        k32_def.write_text("LIBRARY kernel32\nEXPORTS\n  ExitProcess=stub\n", encoding="utf-8")
+        k32_dll = tmp / "kernel32.dll"
+        p = run([link, "-shared", "--image-base", "0x190000000", "--def", str(k32_def),
+                 "-o", str(k32_dll), str(stub_obj)])
+        assert p.returncode == 0, "synth kernel32.dll failed\n%s\n%s" % (p.stdout, p.stderr)
+        extra = ["-L", str(tmp)]
+
+    out_g = tmp / "pedyn_g.exe"
+    p = run([link, "-g", "--image-base", "0x400000", "--subsystem", "console",
+             "-o", str(out_g), "-e", "_start", *extra, "-l", "kernel32", str(obj)])
+    assert p.returncode == 0, "PE -g -l kernel32 link failed\n%s\n%s" % (p.stdout, p.stderr)
+    data = out_g.read_bytes()
+    pe = parse_pe(data)
+    names = [sh["name"] for sh in pe["sections"]]
+    assert ".idata" in names, names
+    assert ".debug$S" in names and ".debug$T" in names, names
+    ds = pe_sec(pe, ".debug$S")
+    blob = pe_section_data(data, ds)
+    assert u32(blob, 0) == 4, "missing CodeView signature in PE -g -l .debug$S"
+    labels = cv_labels(blob)
+    assert "_start" in labels, labels
+
+    # Without -g: .idata present, no CodeView sections emitted.
+    out_plain = tmp / "pedyn_plain.exe"
+    p = run([link, "--image-base", "0x400000", "--subsystem", "console",
+             "-o", str(out_plain), "-e", "_start", *extra, "-l", "kernel32", str(obj)])
+    assert p.returncode == 0, "PE plain -l kernel32 link failed\n%s\n%s" % (p.stdout, p.stderr)
+    plain_names = [sh["name"] for sh in parse_pe(out_plain.read_bytes())["sections"]]
+    assert ".idata" in plain_names, plain_names
+    assert ".debug$S" not in plain_names and ".debug$T" not in plain_names, plain_names
+
+    if os.name == "nt":
+        p = run([str(out_g)])
+        assert p.returncode == 42, "PE -g -l kernel32 exited %d, expected 42" % p.returncode
+
+
 def check_negatives(tatum, link, tmp):
     e64 = assemble(tatum, "bits 64\nsection .text\nglobal _start\n_start:\n    ret\n",
                    tmp / "neg64.asm", "elf64")
@@ -474,10 +532,10 @@ def check_negatives(tatum, link, tmp):
              str(e64)])
     assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
 
-    # Dynamic ELF link: static-only for ELF/PE, distinct message (ADR-0307 D1).
+    # Dynamic ELF link: static-only for ELF (ADR-0315 D1).
     p = run([link, "-g", "-l", "c", "-o", str(tmp / "gdyn.elf"), "-e", "_start", str(e64)])
     assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
-    assert "only valid for static ELF or PE output" in p.stderr, p.stderr
+    assert "only valid for static ELF output" in p.stderr, p.stderr
 
     # --target=kex.
     p = run([link, "--target=kex", "--image-base=0x400000", "-g", "-o", str(tmp / "gkex"),
@@ -503,6 +561,7 @@ def main():
         check_pe(args.tatum, args.link, tmp, "pe64", "win64", 64, 0x20B, 1)
         check_pe(args.tatum, args.link, tmp, "pe32", "win32", 32, 0x10B, 1)
         check_pe_multi(args.tatum, args.link, tmp)
+        check_pe_dyn(args.tatum, args.link, tmp)
         check_negatives(args.tatum, args.link, tmp)
     except AssertionError as e:
         print("debug_passthrough_e2e: FAIL: %s" % e)
