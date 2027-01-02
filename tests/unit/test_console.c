@@ -3,19 +3,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Console code-page alignment test (TC-147 / ADR-0252).
+/* Console code-page alignment test (TC-147 / BUG-095 / TC-539).
  *
- * The platform boundary is deliberately asymmetric: stdout/stderr use UCRT's
- * _O_U8TEXT on console handles but never change GetConsoleOutputCP(); stdin is
- * the only stream whose console input code page is switched to CP_UTF8, and
- * only when stdin is actually a console. Redirected streams are left alone.
+ * When attached to a real Windows console, tatum_console_utf8() switches the
+ * console output code page to CP_UTF8 (never _O_U8TEXT, which fastfails on
+ * narrow stdio under MSVC UCRT) and switches the input code page to CP_UTF8
+ * when stdin is a console; both are restored via atexit. Redirected streams
+ * are left alone.
  *
  * Automated properties:
- *   1. The output code page is unchanged across tatum_console_utf8().
- *   2. The input code page becomes CP_UTF8 only for console stdin; otherwise it
- *      stays at its previous value.
- *   3. The first Windows call returns true (best-effort hint), later calls
- *      return false; POSIX always returns false.
+ *   1. Output code page becomes CP_UTF8 iff any standard stream is a console.
+ *   2. Input code page becomes CP_UTF8 iff stdin is a console.
+ *   3. Narrow stdio writes to stdout/stderr succeed after initialization.
+ *   4. Subsequent calls return false; POSIX always returns false.
  *
  * Real-terminal rendering and atexit restoration remain manual checks. */
 
@@ -34,8 +34,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
-static bool stdin_is_console(void) {
-    intptr_t raw = _get_osfhandle(_fileno(stdin));
+static bool stream_is_console(FILE *f) {
+    intptr_t raw = _get_osfhandle(_fileno(f));
     DWORD mode = 0;
 
     return raw != -1 && GetConsoleMode((HANDLE)raw, &mode) != 0;
@@ -44,14 +44,21 @@ static bool stdin_is_console(void) {
 static void codepage_property(void) {
     UINT in_before = GetConsoleCP();
     UINT out_before = GetConsoleOutputCP();
-    bool console_in = stdin_is_console();
-    bool changed = tatum_console_utf8();
+    bool console_in = stream_is_console(stdin);
+    bool console_any = console_in || stream_is_console(stdout) || stream_is_console(stderr);
+    (void)tatum_console_utf8();
     UINT in_after = GetConsoleCP();
     UINT out_after = GetConsoleOutputCP();
 
-    /* ADR-0252 D3: output is a per-stream mode, never a code-page switch. */
-    CHECK(out_after == out_before);
-    CHECK(changed);
+    /* BUG-095 / TC-539: narrow stdio must remain valid after console init. */
+    CHECK(fputs("", stdout) >= 0);
+    CHECK(fputs("", stderr) >= 0);
+
+    if (console_any) {
+        CHECK(out_after == CP_UTF8);
+    } else {
+        CHECK(out_after == out_before);
+    }
 
     if (console_in) {
         CHECK(in_after == CP_UTF8);

@@ -1,10 +1,10 @@
 ---
 title: "UTF-8 end-to-end cross-platform support: paths, command line, and console (L2)"
 adr_id: ADR-0252
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-02
 category: decision
 source_of_truth: false
 ---
@@ -46,18 +46,35 @@ All 38 `fopen` call sites across the tree, and the three canonicalization/stat h
 
 The four executables keep their `int main(int argc, char **argv)` signatures: each `main` becomes a thin wrapper that obtains the UTF-8 argv and delegates to the previous body (renamed to `<tool>_main_run`). No `wmain`, and no `/SUBSYSTEM:WINDOWS` / `WinMain` — the binaries stay console-subsystem programs.
 
-### D3 Console layer — `_O_U8TEXT` for output, `SetConsoleCP` for input
+### D3 Console layer — `SetConsoleOutputCP` for output, `SetConsoleCP` for input (amended 2027-01-02, `BUG-095` / `TC-539`)
 
-`tatum_console_utf8()` (called once, early, by `cli.c` and `dbg.c`) treats the console as two halves with different constraints:
+> **Amendment (`BUG-095` / `TC-539`, 2027-01-02)**: The original D3 specified UCRT's
+> `_O_U8TEXT` stream mode for console `stdout`/`stderr`. In practice, MSVC UCRT forbids any
+> **narrow** `stdio` call (`printf`, `fprintf`, `puts`, `fwrite`, `fputs`) on an `_O_U8TEXT`
+> stream and immediately calls `_invalid_parameter_noinfo_noreturn()` →
+> `__fastfail(FAST_FAIL_INVALID_ARG)` (`0xC0000409`). Because redirected CTest pipes skipped
+> `_setmode`, the crash only surfaced on real interactive Windows consoles (`tatum.exe
+> --version` crashed immediately). Output handling is therefore reverted to
+> `SetConsoleOutputCP(CP_UTF8)` with `atexit` restoration.
 
-**Output (stdout/stderr)** — set UCRT's `_O_U8TEXT` stream mode **only when the underlying handle is a console** (`GetConsoleMode` succeeds on `_get_osfhandle`):
+`tatum_console_utf8()` (called once, early, by `cli.c` and `dbg.c`) handles both console
+halves via code-page switching with `atexit` restoration:
 
-- console handles: the CRT transcodes the narrow UTF-8 bytes to UTF-16 and writes via `WriteConsoleW`, so display is correct regardless of the console code page (936 or 65001), and the output code page is left untouched;
-- redirected/pipe handles: the mode is **not** set, so bytes are written verbatim (UTF-8). This also sidesteps a UCRT defect where the `_O_U8TEXT` write path crashes on a non-console handle (inside `corecrt_internal_stdio.h`'s `write_text`).
+**Output (stdout/stderr)** — if any standard stream (`stdout`, `stderr`, `stdin`) is
+attached to a console (`GetConsoleMode` succeeds on `_get_osfhandle`), save
+`GetConsoleOutputCP()`, switch to `CP_UTF8` via `SetConsoleOutputCP(CP_UTF8)`, and restore
+on normal exit via `atexit(console_restore)`. Redirected/pipe handles are left untouched and
+receive raw UTF-8 bytes verbatim.
 
-**Input (stdin)** — set `SetConsoleCP(CP_UTF8)`, recording the previous value and restoring it via `atexit`. This is console global state, but it is unavoidable: raw mode reads via `ReadConsoleInputW` (UTF-16, code-page independent), whereas the VT byte path (`ReadFile`) and the line-mode `fgets` fallback both deliver bytes in the console **input** code page; without 65001 they would feed GBK bytes to a frontend that parses UTF-8. A killed process leaves the input code page set — the same known limitation as the prior implementation.
+**Input (stdin)** — set `SetConsoleCP(CP_UTF8)`, recording the previous value and restoring
+it via `atexit`. Raw mode reads via `ReadConsoleInputW` (UTF-16, code-page independent),
+whereas the VT byte path (`ReadFile`) and the line-mode `fgets` fallback both deliver bytes
+in the console **input** code page; without 65001 they would feed GBK bytes to a frontend
+that parses UTF-8. A killed process leaves the changed code page(s) set — a known limitation
+of console global state.
 
-`_O_U8TEXT` requires UCRT (MSVC 2015+ / clang-cl); on the legacy msvcrt (MinGW default) `_setmode` fails and output silently falls back to the previous behaviour. On POSIX the function is a no-op (the terminal is a byte stream; encoding is the locale's concern).
+On POSIX the function is a no-op (the terminal is a byte stream; encoding is the locale's
+concern).
 
 ## 3. Alternatives and reasons for rejection
 
@@ -65,7 +82,7 @@ The four executables keep their `int main(int argc, char **argv)` signatures: ea
 | --- | --- |
 | `wmain` / `wWinMain` entry point | Changes the public entry signature of all four binaries; does not help any tooling or caller that expects a standard `main`; recovers argv but still leaves `fopen`/`_fullpath`/`_stat64` ANSI, so the path layer would still need the D1 wrappers anyway. |
 | `/SUBSYSTEM:WINDOWS` + `WinMain` + `GetCommandLineW` | Requires switching the subsystem away from console, which changes process attachment to the console and complicates stdio setup; explicitly rejected as a needless restructure when `GetCommandLineW` works from an ordinary `main`. |
-| Global **output** code-page switch (`SetConsoleOutputCP(65001)` + `atexit` restore) | The output code page is cross-process shared state: changing it pollutes the caller's shell display, cannot be restored if the process crashes or is killed, and Windows 7's 65001 output code page has historical rendering bugs. `_O_U8TEXT`'s `WriteConsoleW` path yields the same display result per-stream without touching the code page. (The **input** code-page switch `SetConsoleCP(65001)` is retained — see D3 — because the raw `ReadFile`/`fgets` console paths have no stream-mode equivalent.) |
+| `_O_U8TEXT` stream mode for output (originally chosen in `ADR-0252` D3) | **Reversed 2027-01-02 (`BUG-095` / `TC-539`)**: MSVC UCRT forbids narrow `stdio` (`printf`/`fprintf`/`puts`/`fwrite`) on `_O_U8TEXT` streams and fastfails (`0xC0000409`) on every interactive Windows console invocation. Restored `SetConsoleOutputCP(CP_UTF8)` + `atexit` restoration. |
 | Transcode source content on read / `db` operands | Violates the byte-oriented model: `db "好的"` in a UTF-8 source must emit the UTF-8 bytes verbatim. Re-encoding source or string operands would silently change emitted bytes and break round-trip fidelity. |
 | `_O_U16TEXT` (UTF-16 stream mode) | Forces the program to write UTF-16 wide strings to stdout, which contradicts the internal UTF-8 invariant and would still need a UTF-8→UTF-16 conversion at every write site rather than once at the boundary. |
 

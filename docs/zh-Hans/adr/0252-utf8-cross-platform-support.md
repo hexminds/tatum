@@ -1,10 +1,10 @@
 ---
 title: "UTF-8 端到端跨平台支持：路径、命令行与控制台（L2）"
 adr_id: ADR-0252
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-02
 category: decision
 source_of_truth: false
 ---
@@ -46,18 +46,17 @@ source_of_truth: false
 
 四个可执行程序保持其 `int main(int argc, char **argv)` 签名：每个 `main` 成为薄包装，获取 UTF-8 argv 后委托给先前的函数体（重命名为 `<tool>_main_run`）。无 `wmain`，无 `/SUBSYSTEM:WINDOWS` / `WinMain` —— 二进制保持控制台子系统程序。
 
-### D3 控制台层 —— 输出用 `_O_U8TEXT`，输入用 `SetConsoleCP`
+### D3 控制台层 —— 输出用 `SetConsoleOutputCP`，输入用 `SetConsoleCP`（2027-01-02 修订，`BUG-095` / `TC-539`）
 
-`tatum_console_utf8()`（由 `cli.c` 与 `dbg.c` 早期各调用一次）把控制台视为约束不同的两半：
+> **修订（`BUG-095` / `TC-539`，2027-01-02）**：原 D3 为控制台 `stdout`/`stderr` 指定了 UCRT 的 `_O_U8TEXT` 流模式。实际运行中，MSVC UCRT 严禁在 `_O_U8TEXT` 流上调用任何**窄字符** `stdio` 函数（`printf`、`fprintf`、`puts`、`fwrite`、`fputs`），首次写入即调用 `_invalid_parameter_noinfo_noreturn()` → `__fastfail(FAST_FAIL_INVALID_ARG)`（`0xC0000409`）。由于重定向的 CTest 管道跳过了 `_setmode`，该崩溃仅在真实交互式 Windows 控制台暴露（`tatum.exe --version` 直接崩溃）。输出侧因此恢复为 `SetConsoleOutputCP(CP_UTF8)` 并在 `atexit` 中恢复。
 
-**输出（stdout/stderr）** —— 仅当底层句柄是控制台时（对 `_get_osfhandle` 的 `GetConsoleMode` 成功）设置 UCRT 的 `_O_U8TEXT` 流模式：
+`tatum_console_utf8()`（由 `cli.c` 与 `dbg.c` 早期各调用一次）通过带 `atexit` 恢复的代码页切换处理控制台两半：
 
-- 控制台句柄：CRT 把窄 UTF-8 字节转码为 UTF-16 并经 `WriteConsoleW` 写出，因此无论控制台代码页（936 或 65001）显示都正确，且输出代码页不被改动；
-- 重定向/管道句柄：**不**设置该模式，字节原样写出（UTF-8）。这还绕开一个 UCRT 缺陷——`_O_U8TEXT` 写路径在非控制台句柄上崩溃（`corecrt_internal_stdio.h` 的 `write_text` 内部）。
+**输出（stdout/stderr）** —— 若任一标准流（`stdout`、`stderr`、`stdin`）挂在控制台上（对 `_get_osfhandle` 的 `GetConsoleMode` 成功），保存 `GetConsoleOutputCP()`，经 `SetConsoleOutputCP(CP_UTF8)` 切到 `CP_UTF8`，并在正常退出时经 `atexit(console_restore)` 恢复。重定向/管道句柄不受影响，原样输出 UTF-8 字节。
 
-**输入（stdin）** —— 设置 `SetConsoleCP(CP_UTF8)`，记录旧值并经 `atexit` 恢复。这是控制台全局状态，但不可避免：raw 模式经 `ReadConsoleInputW`（UTF-16，与代码页无关）读取，而 VT 字节路径（`ReadFile`）与行模式 `fgets` 回退都以控制台**输入**代码页交付字节；没有 65001 它们会把 GBK 字节喂给解析 UTF-8 的前端。被 kill 的进程会留下已设置的输入代码页 —— 与先前实现相同的已知限制。
+**输入（stdin）** —— 设置 `SetConsoleCP(CP_UTF8)`，记录旧值并经 `atexit` 恢复。raw 模式经 `ReadConsoleInputW`（UTF-16，与代码页无关）读取，而 VT 字节路径（`ReadFile`）与行模式 `fgets` 回退都以控制台**输入**代码页交付字节；没有 65001 它们会把 GBK 字节喂给解析 UTF-8 的前端。被 kill 的进程会留下已改动的代码页 —— 控制台全局状态的既有局限。
 
-`_O_U8TEXT` 需要 UCRT（MSVC 2015+ / clang-cl）；在旧 msvcrt（MinGW 默认）上 `_setmode` 失败且输出静默回退到旧行为。在 POSIX 上该函数是空操作（终端是字节流；编码由 locale 负责）。
+在 POSIX 上该函数是空操作（终端是字节流；编码由 locale 负责）。
 
 ## 3. 替代方案与拒绝理由
 
@@ -65,7 +64,7 @@ source_of_truth: false
 | --- | --- |
 | `wmain` / `wWinMain` 入口点 | 改变全部四个二进制的公开入口签名；对期望标准 `main` 的任何工具或调用者无帮助；恢复 argv 但 `fopen`/`_fullpath`/`_stat64` 仍是 ANSI，故路径层反正仍需 D1 包装。 |
 | `/SUBSYSTEM:WINDOWS` + `WinMain` + `GetCommandLineW` | 需要把子系统切离控制台，改变进程与控制台的附着并使 stdio 设置复杂化；当普通 `main` 中的 `GetCommandLineW` 即可工作时，明确拒绝为不必要重构。 |
-| 全局**输出**代码页切换（`SetConsoleOutputCP(65001)` + `atexit` 恢复） | 输出代码页是跨进程共享状态：改动它污染调用者的 shell 显示，进程崩溃或被 kill 时无法恢复，且 Windows 7 的 65001 输出代码页有历史渲染 bug。`_O_U8TEXT` 的 `WriteConsoleW` 路径在不触碰代码页的情况下产生同样逐流的显示结果。（**输入**代码页切换 `SetConsoleCP(65001)` 保留 —— 见 D3 —— 因为 raw `ReadFile`/`fgets` 控制台路径没有流模式等价物。） |
+| 输出用 `_O_U8TEXT` 流模式（原 `ADR-0252` D3 选型） | **2027-01-02 撤销（`BUG-095` / `TC-539`）**：MSVC UCRT 严禁在 `_O_U8TEXT` 流上调用窄字符 `stdio`（`printf`/`fprintf`/`puts`/`fwrite`），导致每次交互式 Windows 控制台调用直接 fastfail（`0xC0000409`）。已恢复为 `SetConsoleOutputCP(CP_UTF8)` + `atexit` 恢复。 |
 | 读取时转码源内容 / `db` 操作数 | 违反面向字节模型：UTF-8 源中的 `db "好的"` 必须原样发射 UTF-8 字节。重编码源或字符串操作数会静默改变发射字节并破坏往返保真。 |
 | `_O_U16TEXT`（UTF-16 流模式） | 迫使程序向 stdout 写 UTF-16 宽字符串，与内部 UTF-8 不变式矛盾，且仍需在每个写出点做 UTF-8→UTF-16 转换而非在边界做一次。 |
 

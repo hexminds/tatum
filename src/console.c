@@ -11,17 +11,22 @@
 #define NOMINMAX
 #include <windows.h>
 
-#include <fcntl.h>
 #include <io.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-static bool g_done;    /* 只做一次：之后的调用不再动代码页 */
-static bool g_have_in; /* 输入代码页是否被本模块改过（决定要不要恢复） */
+static bool g_done;     /* 只做一次：之后的调用不再动代码页 */
+static bool g_have_out; /* 输出代码页是否被本模块改过（决定要不要恢复） */
+static bool g_have_in;  /* 输入代码页是否被本模块改过（决定要不要恢复） */
+static UINT g_saved_out;
 static UINT g_saved_in;
 
 static void console_restore(void) {
+    if (g_have_out) {
+        SetConsoleOutputCP(g_saved_out);
+        g_have_out = false;
+    }
     if (g_have_in) {
         SetConsoleCP(g_saved_in);
         g_have_in = false;
@@ -41,41 +46,44 @@ static bool stream_is_console(FILE *f) {
 }
 
 bool tatum_console_utf8(void) {
+    bool changed = false;
+
     if (g_done) {
         return false;
     }
     g_done = true;
 
-    /* 输出侧（ADR-0252）：只对**真正挂在控制台上**的 stdout/stderr 切
-     * UCRT 的 `_O_U8TEXT`。控制台句柄下 CRT 把 UTF-8 窄字节转 UTF-16 走
-     * `WriteConsoleW`（显示与代码页无关，936/65001 都正确，且不改输出代码
-     * 页）；重定向/管道的句柄**不设模式**，原样输出 UTF-8 字节——同时绕开
-     * UCRT 的 `_O_U8TEXT` 写入路径（旧版 UCRT 对非控制台句柄走这条路径会
-     * 在 `corecrt_internal_stdio.h` 的写入函数里崩溃）。 */
-    if (stream_is_console(stdout)) {
-        (void)_setmode(_fileno(stdout), _O_U8TEXT);
-    }
-    if (stream_is_console(stderr)) {
-        (void)_setmode(_fileno(stderr), _O_U8TEXT);
+    /* 输出侧（BUG-095 / TC-539）：不能对 stdout/stderr 设 `_O_U8TEXT`——
+     * MSVC UCRT 严禁在 `_O_U8TEXT` 流上调用窄字符 stdio（printf/fprintf/
+     * puts/fwrite），首次写入即触发 `_invalid_parameter_noinfo_noreturn`
+     * / `__fastfail(FAST_FAIL_INVALID_ARG)`（0xC0000409）。恢复为仅在
+     * 任一标准流挂在控制台上时切换输出代码页到 UTF-8，退出时 via atexit
+     * 恢复；重定向/管道句柄不受影响。 */
+    if (stream_is_console(stdout) || stream_is_console(stderr) || stream_is_console(stdin)) {
+        UINT cp = GetConsoleOutputCP();
+        if (cp != CP_UTF8 && SetConsoleOutputCP(CP_UTF8) != 0) {
+            g_saved_out = cp;
+            g_have_out = true;
+            changed = true;
+        }
     }
 
     /* 输入侧：raw 模式走 `ReadConsoleInputW`（UTF-16，与代码页无关），但
      * VT 字节路径 `ReadFile` 与行模式 `fgets` 回退都按**输入代码页**把按键
-     * 换成字节；不切 65001 就会把 GBK 字节喂给按 UTF-8 解析的前端。这仍是
-     * 控制台全局状态，故记录原值并在退出时恢复（进程被强杀时无法恢复，与
-     * 旧实现相同的既有局限）。 */
+     * 换成字节；不切 65001 就会把 GBK 字节喂给按 UTF-8 解析的前端。 */
     if (stream_is_console(stdin)) {
         UINT cp = GetConsoleCP();
         if (cp != CP_UTF8 && SetConsoleCP(CP_UTF8) != 0) {
             g_saved_in = cp;
             g_have_in = true;
+            changed = true;
         }
     }
 
-    if (g_have_in) {
+    if (changed) {
         atexit(console_restore);
     }
-    return true;
+    return changed;
 }
 
 #else /* POSIX */
