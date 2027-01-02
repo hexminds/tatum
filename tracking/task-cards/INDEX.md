@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 553 张：Done 553。
+> 收录 554 张：Done 554。
 
 ## By Status
 
-### Done（553）
+### Done（554）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -563,3 +563,4 @@
 | TC-552 | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS | L2 | 2027-01-02 | [TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md](TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md) |
 | TC-553 | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 | L2 | 2027-01-02 | [TC-553-headless-c11-embedding-api-phase23-jcc16-movnti-ud.md](TC-553-headless-c11-embedding-api-phase23-jcc16-movnti-ud.md) |
 | TC-554 | System-mode M1: split src/exec.c into internal modules and add optional Bochs diff harness | L1 | 2027-01-02 | [TC-554-exec-m1-modular-split-and-bochs-diff.md](TC-554-exec-m1-modular-split-and-bochs-diff.md) |
+| TC-555 | System-mode M2a: 32-bit protected-mode state, CR0-CR4, GDTR/IDTR/LDTR/TR, and descriptor caches | L1 | 2027-01-02 | [TC-555-exec-m2a-protected-mode-state-and-descriptors.md](TC-555-exec-m2a-protected-mode-state-and-descriptors.md) |

@@ -14,7 +14,11 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     uint64_t snap_gpr[EXEC_GPR_COUNT];
     uint16_t snap_seg[4];
     uint64_t snap_fs_base, snap_gs_base;
-    uint16_t snap_flags;
+    uint64_t snap_flags;
+    uint64_t snap_cr[5];
+    ExecDescTable snap_gdtr, snap_idtr;
+    ExecSegCache snap_ldtr, snap_tr, snap_seg_cache[6];
+    uint8_t snap_cpl;
     uint64_t snap_ip = cpu->ip;
     bool snap_halted = cpu->halted;
     ExecResult r = EXEC_OK;
@@ -77,6 +81,13 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     snap_fs_base = cpu->fs_base;
     snap_gs_base = cpu->gs_base;
     snap_flags = cpu->flags;
+    memcpy(snap_cr, cpu->cr, sizeof snap_cr);
+    snap_gdtr = cpu->gdtr;
+    snap_idtr = cpu->idtr;
+    snap_ldtr = cpu->ldtr;
+    snap_tr = cpu->tr;
+    memcpy(snap_seg_cache, cpu->seg_cache, sizeof snap_seg_cache);
+    snap_cpl = cpu->cpl;
     snap_ip = cpu->ip;
     snap_halted = cpu->halted;
     cpu->n_step_writes = 0;
@@ -1484,14 +1495,24 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
         exec_i_rm_put(c, &rm, 2, md.rex, c->seg[exec_i_seg_slot[rm.reg]]);
         break;
     }
-    case 0x8E: { /* MOV Sreg, r/m16 (ADR-0286 D3 rule 3) */
+    case 0x8E: { /* MOV Sreg, r/m16 (ADR-0286 D3 rule 3; ADR-0324 M2a) */
         ModRM rm;
+        uint16_t sel;
         DECODE_RM();
         if (rm.reg > 3 || rm.reg == 1) {
             r = EXEC_ERR_UNSUPPORTED; /* CS load and FS/GS/reserved */
             goto done;
         }
-        c->seg[exec_i_seg_slot[rm.reg]] = (uint16_t)exec_i_rm_get(c, &rm, 2, md.rex);
+        sel = (uint16_t)exec_i_rm_get(c, &rm, 2, md.rex);
+        if (exec_i_pm_active(c)) {
+            static const int slot_map[4] = {EXEC_SEG_ES, EXEC_SEG_CS, EXEC_SEG_SS, EXEC_SEG_DS};
+            r = exec_i_pm_load_seg(c, slot_map[rm.reg], sel);
+            if (r != EXEC_OK) {
+                goto done;
+            }
+        } else {
+            c->seg[exec_i_seg_slot[rm.reg]] = sel;
+        }
         break;
     }
     case 0x06:
@@ -2283,14 +2304,68 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             }
             break; /* bounds-checked no-op */
         }
+        if (cc == 0x00) { /* 0F 00: SLDT/STR/LLDT/LTR (ADR-0324 M2a) */
+            ModRM rm;
+            uint8_t mb0 = 0;
+            NEED(1);
+            FETCH8(mb0);
+            if (exec_i_decode_modrm(c, &ip, mb0, &md, &rm)) {
+                r = EXEC_ERR_TRUNCATED;
+                goto done;
+            }
+            r = exec_i_pm_exec_0f00(c, &md, &rm);
+            if (r != EXEC_OK) {
+                goto done;
+            }
+            break;
+        }
+        if (cc == 0x20 || cc == 0x22) { /* MOV r32/64, CRn / MOV CRn, r32/64 (ADR-0324 M2a) */
+            uint8_t mbc = 0;
+            int cr_idx, gpr_idx;
+            NEED(1);
+            FETCH8(mbc);
+            cr_idx = ((mbc >> 3) & 7) | (md.rex_r ? 8 : 0);
+            gpr_idx = (mbc & 7) | (md.rex_b ? 8 : 0);
+            if (cc == 0x20) {
+                uint64_t val = 0;
+                r = exec_i_pm_get_cr(c, cr_idx, &val);
+                if (r != EXEC_OK) {
+                    goto done;
+                }
+                exec_i_reg_set(c, gpr_idx, md.bits == 64 ? 8 : 4, val);
+            } else {
+                uint64_t val = exec_i_reg_get(c, gpr_idx, md.bits == 64 ? 8 : 4);
+                r = exec_i_pm_set_cr(c, cr_idx, val);
+                if (r != EXEC_OK) {
+                    goto done;
+                }
+            }
+            break;
+        }
         if (cc == 0x01) { /* 0F 01: XGETBV (D0), XSETBV (D1), RDTSCP (F9) (ADR-0291) */
             uint8_t mb = 0;
             int mod, reg, rm;
+            uint64_t ip_saved = ip;
             NEED(1);
             FETCH8(mb);
             mod = (mb >> 6) & 3;
             reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
             rm = (mb & 7) | (md.rex_b ? 8 : 0);
+            if (reg == 4 || reg == 6 || (mod != 3 && reg <= 3)) {
+                ModRM mrm;
+                ip = ip_saved;
+                NEED(1);
+                FETCH8(mb);
+                if (exec_i_decode_modrm(c, &ip, mb, &md, &mrm)) {
+                    r = EXEC_ERR_TRUNCATED;
+                    goto done;
+                }
+                r = exec_i_pm_exec_0f01_mem(c, &md, &mrm);
+                if (r != EXEC_OK) {
+                    goto done;
+                }
+                break;
+            }
             if (mod == 3 && reg == 5 && rm == 0) { /* SERIALIZE (0F 01 E8) (ADR-0294) */
                 GATE_FEAT(CPU_FEAT_SERIALIZE);
                 break;
@@ -3193,6 +3268,13 @@ done:
         cpu->fs_base = snap_fs_base;
         cpu->gs_base = snap_gs_base;
         cpu->flags = snap_flags;
+        memcpy(cpu->cr, snap_cr, sizeof snap_cr);
+        cpu->gdtr = snap_gdtr;
+        cpu->idtr = snap_idtr;
+        cpu->ldtr = snap_ldtr;
+        cpu->tr = snap_tr;
+        memcpy(cpu->seg_cache, snap_seg_cache, sizeof snap_seg_cache);
+        cpu->cpl = snap_cpl;
         cpu->ip = snap_ip;
         cpu->halted = snap_halted;
         cpu->step_err = EXEC_OK;

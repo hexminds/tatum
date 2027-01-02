@@ -30,6 +30,7 @@ bool exec_init_mem(ExecCpu *cpu, int bits, uint64_t org, uint8_t *mem, size_t me
     cpu->mem_size = mem_size;
     cpu->image_start = org;
     cpu->image_len = 0;
+    exec_i_pm_init_defaults(cpu);
     return true;
 }
 
@@ -334,7 +335,7 @@ static bool ivt_deliver(ExecCpu *c, int vector, uint64_t ret_ip, uint64_t *out_i
     new_ip = (uint16_t)(c->mem[ivt] | ((uint16_t)c->mem[ivt + 1] << 8));
     new_cs = (uint16_t)(c->mem[ivt + 2] | ((uint16_t)c->mem[ivt + 3] << 8));
     c->step_data_bytes += 4; /* raw linear IVT reads count as data bytes */
-    vals[0] = c->flags;
+    vals[0] = (uint16_t)c->flags;
     vals[1] = c->seg[0];
     vals[2] = (uint16_t)ret_ip;
     for (int k = 0; k < 3; k++) {
@@ -454,7 +455,7 @@ int exec_inject_irq(ExecCpu *cpu, int vector) {
     }
     cpu->in_step = true;
     snap_ip = cpu->ip;
-    snap_flags = cpu->flags;
+    snap_flags = (uint16_t)cpu->flags;
     memcpy(snap_seg, cpu->seg, sizeof snap_seg);
     snap_sp = cpu->gpr[EXEC_SP];
     snap_halted = cpu->halted;
@@ -517,6 +518,16 @@ const char *exec_result_message(ExecResult r) {
         return "instruction fault delivered through real-mode IVT";
     case EXEC_ERR_DIVIDE:
         return "divide error (no real-mode IVT delivery)";
+    case EXEC_ERR_GP:
+        return "general protection fault (#GP)";
+    case EXEC_ERR_SS:
+        return "stack segment fault (#SS)";
+    case EXEC_ERR_NP:
+        return "segment not present (#NP)";
+    case EXEC_ERR_TS:
+        return "invalid TSS (#TS)";
+    case EXEC_ERR_DF:
+        return "double fault (#DF)";
     default:
         return "execution error";
     }

@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 553 (Done 553)
-- **Sessions**: 550 (latest: [SESSION-20270102-29](sessions/SESSION-20270102-29.md))
+- **Task cards**: 554 (Done 554)
+- **Sessions**: 551 (latest: [SESSION-20270102-30](sessions/SESSION-20270102-30.md))
 - **ADRs**: 324
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-555](../tracking/task-cards/TC-555-exec-m2a-protected-mode-state-and-descriptors.md) | Done | L1 | 2027-01-02 | System-mode M2a: 32-bit protected-mode state, CR0-CR4, GDTR/IDTR/LDTR/TR, and descriptor caches |
 | [TC-554](../tracking/task-cards/TC-554-exec-m1-modular-split-and-bochs-diff.md) | Done | L1 | 2027-01-02 | System-mode M1: split src/exec.c into internal modules and add optional Bochs diff harness |
 | [TC-553](../tracking/task-cards/TC-553-headless-c11-embedding-api-phase23-jcc16-movnti-ud.md) | Done | L2 | 2027-01-02 | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 |
 | [TC-552](../tracking/task-cards/TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md) | Done | L2 | 2027-01-02 | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS |
 | [TC-551](../tracking/task-cards/TC-551-headless-c11-embedding-api-phase21-bcd-adjust.md) | Done | L2 | 2027-01-02 | Embedding API Phase 21: 8086 BCD/decimal adjust |
-| [TC-550](../tracking/task-cards/TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md) | Done | L2 | 2027-01-02 | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-02 | [SESSION-20270102-30](sessions/SESSION-20270102-30.md) | System-mode M2a: 32-bit protected-mode state, CR0-CR4, and descriptor caches (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-29](sessions/SESSION-20270102-29.md) | System-mode M1: split src/exec.c and add optional Bochs diff harness (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-28](sessions/SESSION-20270102-28.md) | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 (ADR-0323) |
 | 2027-01-02 | [SESSION-20270102-27](sessions/SESSION-20270102-27.md) | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS (ADR-0322) |
 | 2027-01-02 | [SESSION-20270102-26](sessions/SESSION-20270102-26.md) | Embedding API Phase 21: 8086 BCD/decimal adjust (ADR-0321) |
-| 2027-01-02 | [SESSION-20270102-25](sessions/SESSION-20270102-25.md) | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS (ADR-0320) |

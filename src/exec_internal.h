@@ -56,7 +56,7 @@ ExecResult exec_i_raise_ud(ExecCpu *c, uint64_t fault_ip, uint64_t *new_ip);
 void exec_i_commit_step_writes(ExecCpu *cpu);
 
 /* exec_alu.c */
-static inline int bit(const ExecCpu *c, int b) { return (c->flags & (1u << b)) != 0; }
+static inline int bit(const ExecCpu *c, int b) { return (c->flags & (1ULL << b)) != 0; }
 void exec_i_set_flag(ExecCpu *c, int bit, int on);
 int exec_i_parity8(uint8_t v);
 void exec_i_add_flags_carry(ExecCpu *c, uint64_t a, uint64_t b, int w, int carry);
@@ -100,5 +100,18 @@ void exec_i_string(ExecCpu *c, const StepMode *md, uint8_t op);
 
 /* exec.c */
 ExecResult exec_i_step_core(ExecCpu *cpu);
+
+/* exec_pm.c */
+bool exec_i_pm_active(const ExecCpu *c);
+void exec_i_pm_init_defaults(ExecCpu *c);
+ExecResult exec_i_pm_load_seg(ExecCpu *c, int seg_slot_idx, uint16_t sel);
+ExecResult exec_i_pm_load_ldtr(ExecCpu *c, uint16_t sel);
+ExecResult exec_i_pm_load_tr(ExecCpu *c, uint16_t sel);
+ExecResult exec_i_pm_translate(const ExecCpu *c, int seg_slot_idx, uint64_t offset, int width,
+                               uint64_t *out_lin);
+ExecResult exec_i_pm_get_cr(const ExecCpu *c, int idx, uint64_t *out);
+ExecResult exec_i_pm_set_cr(ExecCpu *c, int idx, uint64_t val);
+ExecResult exec_i_pm_exec_0f00(ExecCpu *c, const StepMode *md, const ModRM *rm);
+ExecResult exec_i_pm_exec_0f01_mem(ExecCpu *c, const StepMode *md, const ModRM *rm);
 
 #endif /* TATUM_EXEC_INTERNAL_H */

@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 550 份：当前 379 份，归档 171 份。
+> 收录 551 份：当前 380 份，归档 171 份。
 
-### 2027-01（39 份）
+### 2027-01（40 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-02 | `SESSION-20270102-30` | System-mode M2a: 32-bit protected-mode state, CR0-CR4, and descriptor caches (ADR-0324) | [SESSION-20270102-30.md](SESSION-20270102-30.md) |
 | 2027-01-02 | `SESSION-20270102-29` | System-mode M1: split src/exec.c and add optional Bochs diff harness (ADR-0324) | [SESSION-20270102-29.md](SESSION-20270102-29.md) |
 | 2027-01-02 | `SESSION-20270102-28` | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 (ADR-0323) | [SESSION-20270102-28.md](SESSION-20270102-28.md) |
 | 2027-01-02 | `SESSION-20270102-27` | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS (ADR-0322) | [SESSION-20270102-27.md](SESSION-20270102-27.md) |

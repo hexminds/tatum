@@ -13,9 +13,9 @@
 
 void exec_i_set_flag(ExecCpu *c, int bit, int on) {
     if (on) {
-        c->flags = (uint16_t)(c->flags | (1u << bit));
+        c->flags |= (1ULL << bit);
     } else {
-        c->flags = (uint16_t)(c->flags & ~(uint16_t)(1u << bit));
+        c->flags &= ~(1ULL << bit);
     }
 }
 

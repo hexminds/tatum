@@ -95,6 +95,7 @@ add_library(tatum_asm STATIC
     exec_alu.c
     exec_string.c
     exec_sys.c
+    exec_pm.c
     isa_audit.c
 )
 target_link_libraries(tatum_asm PUBLIC tatum_util)

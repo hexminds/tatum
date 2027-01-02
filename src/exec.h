@@ -71,7 +71,12 @@ typedef enum {
     EXEC_ERR_UD,             /* 指令在配置的 CPU 型号下未定义（ADR-0284 D3） */
     EXEC_ERR_IRQ_MASKED = 7, /* IRQ 注入被 IF=0 屏蔽（ADR-0285 D4） */
     EXEC_ERR_FAULT = 8,      /* #UD delivered through the real-mode IVT (ADR-0286 D4) */
-    EXEC_ERR_DIVIDE = 9      /* #DE with no real-mode IVT delivery (ADR-0287 D1) */
+    EXEC_ERR_DIVIDE = 9,     /* #DE with no real-mode IVT delivery (ADR-0287 D1) */
+    EXEC_ERR_GP = 10,        /* #GP general protection fault (ADR-0324 M2a) */
+    EXEC_ERR_SS = 11,        /* #SS stack segment fault (ADR-0324 M2a) */
+    EXEC_ERR_NP = 12,        /* #NP segment not present (ADR-0324 M2a) */
+    EXEC_ERR_TS = 13,        /* #TS invalid TSS (ADR-0324 M2a) */
+    EXEC_ERR_DF = 14         /* #DF double fault (ADR-0324 M2a) */
 } ExecResult;
 
 #define EXEC_STEP_WRITE_CAP 4096u /* per-step write log capacity (ADR-0287 D3) */
@@ -95,13 +100,41 @@ typedef struct {
 } ExecWriteSlot;
 
 typedef struct {
-    int bits;    /* 16 / 32 / 64 */
-    uint64_t ip; /* IP/EIP/RIP；16 位模式只取低 16 位 */
-    uint16_t flags;
+    uint64_t base;
+    uint16_t limit;
+} ExecDescTable;
+
+typedef struct {
+    uint16_t sel;
+    uint32_t limit;
+    uint64_t base;
+    uint16_t attr; /* raw access + flags nibble (bits 40..55 >> 40) */
+    bool valid;
+} ExecSegCache;
+
+/* Segment cache slots: 0=CS, 1=DS, 2=ES, 3=SS, 4=FS, 5=GS. */
+#define EXEC_SEG_CS 0
+#define EXEC_SEG_DS 1
+#define EXEC_SEG_ES 2
+#define EXEC_SEG_SS 3
+#define EXEC_SEG_FS 4
+#define EXEC_SEG_GS 5
+
+typedef struct {
+    int bits;                     /* 16 / 32 / 64 */
+    uint64_t ip;                  /* IP/EIP/RIP；16 位模式只取低 16 位 */
+    uint64_t flags;               /* FLAGS/EFLAGS/RFLAGS (widened for ADR-0324 M2–M4) */
     uint64_t gpr[EXEC_GPR_COUNT]; /* AX..DI + R8..R15 */
     uint16_t seg[4];              /* CS DS ES SS */
     uint64_t fs_base;             /* 64-bit FS segment base (ADR-0316 D1) */
     uint64_t gs_base;             /* 64-bit GS segment base (ADR-0316 D1) */
+    uint64_t cr[5];               /* CR0..CR4 (ADR-0324 M2a) */
+    ExecDescTable gdtr;           /* GDTR (ADR-0324 M2a) */
+    ExecDescTable idtr;           /* IDTR (ADR-0324 M2a) */
+    ExecSegCache ldtr;            /* LDTR descriptor cache (ADR-0324 M2a) */
+    ExecSegCache tr;              /* TR descriptor cache (ADR-0324 M2a) */
+    ExecSegCache seg_cache[6];    /* Hidden descriptor caches CS/DS/ES/SS/FS/GS */
+    uint8_t cpl;                  /* Current privilege level 0..3 */
     const CpuDef *profile;        /* NULL = 不受限；否则按型号能力位门控 */
     bool segmented;               /* 仅 16 位模式：CS/DS/ES/SS 线性地址翻译 */
     bool a20_enabled;             /* 仅 segmented 生效；0 时线性地址位 20 强制 0 */
