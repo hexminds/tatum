@@ -300,13 +300,13 @@ def golden_statements_roundtrip() -> None:
                 key = f"{src.name}:{addr}"
                 try:
                     txt = disasm_one(body, bits, tmp)
-                    asm = tmp / "rt.asm"
+                    asm = tmp / f"rt_{checked}.asm"
+                    out = tmp / f"b_{checked}.bin"
                     asm.write_bytes((f"bits {bits}\n{txt}\n").encode("utf-8"))
-                    proc = run(["-f", "bin", "-o",
-                                str(tmp / "b.bin"), str(asm)])
+                    proc = run(["-f", "bin", "-o", str(out), str(asm)])
                     if proc.returncode != 0:
                         raise AssertionError(f"重汇编失败：{proc.stderr}")
-                    got = (tmp / "b.bin").read_bytes()
+                    got = out.read_bytes()
                     if got != body:
                         raise AssertionError(
                             f"字节不符：{body.hex()} → {txt!r} → {got.hex()}"
