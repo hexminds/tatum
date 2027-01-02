@@ -1260,6 +1260,58 @@ static void port_io_hooks_and_rejection(void) {
         CHECK_I64(log.out_value, 0xAB);
     }
 
+    /* BUG-097 (TC-561): 0x66 overrides 16-bit IN/OUT (0xE5/0xE7/0xED/0xEF) to 32-bit. */
+    {
+        static const uint8_t code[] = {0x66, 0xE5, 0x40}; /* in eax, 0x40 */
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        log.in_return = 0x12345678u;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_port, 0x40);
+        CHECK_I64(log.in_width, 4);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12345678);
+    }
+    {
+        static const uint8_t code[] = {0x66, 0xE7, 0x40}; /* out 0x40, eax */
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        g_cpu.gpr[EXEC_AX] = 0x80001234u;
+        exec_set_port_cb(&g_cpu, NULL, port_out_stub, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.out_port, 0x40);
+        CHECK_I64(log.out_width, 4);
+        CHECK_I64(log.out_value, 0x80001234u);
+    }
+    {
+        static const uint8_t code[] = {0x66, 0xED}; /* in eax, dx */
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        g_cpu.gpr[EXEC_DX] = 0x0CFCu;
+        log.in_return = 0x12378086u;
+        exec_set_port_cb(&g_cpu, port_in_stub, NULL, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.in_port, 0x0CFCu);
+        CHECK_I64(log.in_width, 4);
+        CHECK_I64(g_cpu.gpr[EXEC_AX], 0x12378086u);
+    }
+    {
+        static const uint8_t code[] = {0x66, 0xEF}; /* out dx, eax */
+        setup(0x100, code, sizeof code);
+        PortLog log;
+        memset(&log, 0, sizeof log);
+        g_cpu.gpr[EXEC_DX] = 0x0CF8u;
+        g_cpu.gpr[EXEC_AX] = 0x80000000u;
+        exec_set_port_cb(&g_cpu, NULL, port_out_stub, &log);
+        CHECK(exec_step(&g_cpu) == EXEC_OK);
+        CHECK_I64(log.out_port, 0x0CF8u);
+        CHECK_I64(log.out_width, 4);
+        CHECK_I64(log.out_value, 0x80000000u);
+    }
+
     /* Missing direction callback rejects with zero state change. */
     {
         static const uint8_t code[] = {0xE4, 0x60};
@@ -6665,7 +6717,8 @@ static void phase7_profile_gating(void) {
      * pentium (i586), pentium-pro (i686), core2 (x86-64). */
 
     /* 8086 profile, 16-bit: every Phase 7 form raises EXEC_ERR_UD with zero
-     * state change; 0F C8 (BSWAP width 2) and 66 0F C8 stay UNSUPPORTED. */
+     * state change; 0F C8 (BSWAP width 2) stays UNSUPPORTED, while 66 0F C8
+     * (BSWAP EAX, width 4) raises EXEC_ERR_UD since BUG-097 / TC-561. */
     {
         static const uint8_t c_setcc[] = {0x0F, 0x90, 0xC0};
         static const uint8_t c_setmem[] = {0x0F, 0x94, 0x07};
@@ -6702,7 +6755,7 @@ static void phase7_profile_gating(void) {
         phase7_gate_case("8086", 16, c_cmp8, sizeof c_cmp8, EXEC_ERR_UD);
         phase7_gate_case("8086", 16, c_cmp, sizeof c_cmp, EXEC_ERR_UD);
         phase7_gate_case("8086", 16, c_bswap16, sizeof c_bswap16, EXEC_ERR_UNSUPPORTED);
-        phase7_gate_case("8086", 16, c_bswap66, sizeof c_bswap66, EXEC_ERR_UNSUPPORTED);
+        phase7_gate_case("8086", 16, c_bswap66, sizeof c_bswap66, EXEC_ERR_UD);
     }
     /* 386dx profile, 16-bit: i386 forms execute, i486/i686 forms raise #UD;
      * BSWAP width 2 stays UNSUPPORTED before the gate. */

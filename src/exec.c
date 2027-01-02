@@ -190,6 +190,13 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
                 md.lock = 1;
                 continue;
             }
+            if (p == 0x66) { /* BUG-097 (TC-561): 16-bit -> 32-bit operand-size override */
+                ip++;
+                ip = (uint16_t)ip;
+                md.op66 = 1;
+                md.width = 4;
+                continue;
+            }
             if (p == 0x67) { /* ADR-0318 D1: 16-bit -> 32-bit address override (i386) */
                 ip++;
                 ip = (uint16_t)ip;
@@ -216,7 +223,7 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
             md.seg_override = so;
         }
     }
-    md.stack_w = md.width == 2 || md.op66 ? 2 : (cpu->bits == 64 ? 8 : md.width);
+    md.stack_w = md.width == 2 ? 2 : (cpu->bits == 64 ? 8 : md.width);
     if (md.bits == 16 && md.op67 && cpu->profile &&
         !cpu_feat_contains(cpu->profile->feat, CPU_FEAT_I386)) {
         uint64_t nip = 0;
@@ -1131,7 +1138,7 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     case 0x6F: { /* INSB/INSW/INSD/OUTSB/OUTSW/OUTSD (ADR-0320 D2) */
         int is_out = (op & 2) != 0;
         int width8 = (op & 1) == 0;
-        int w = width8 ? 1 : (md.bits == 16 || md.op66 ? 2 : 4);
+        int w = width8 ? 1 : (((md.bits == 16) != (md.op66 != 0)) ? 2 : 4);
         int addr_w = md.addr_w;
         uint64_t amask = exec_i_width_mask(addr_w);
         int segmented = c->segmented && md.bits == 16;
@@ -1295,7 +1302,7 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     case 0xE7: { /* IN/OUT AL|AX|EAX, imm8 (ADR-0285 D2) */
         int is_out = (op & 2) != 0;
         int width8 = (op & 1) == 0;
-        int w = width8 ? 1 : (md.bits == 16 || md.op66 ? 2 : 4);
+        int w = width8 ? 1 : (((md.bits == 16) != (md.op66 != 0)) ? 2 : 4);
         uint64_t port;
         NEED(1);
         port = exec_i_fetch_le(c, &ip, 1, md.bits);
@@ -1324,7 +1331,7 @@ ExecResult exec_i_step_core(ExecCpu *cpu) {
     case 0xEF: { /* IN/OUT AL|AX|EAX, DX */
         int is_out = (op & 2) != 0;
         int width8 = (op & 1) == 0;
-        int w = width8 ? 1 : (md.bits == 16 || md.op66 ? 2 : 4);
+        int w = width8 ? 1 : (((md.bits == 16) != (md.op66 != 0)) ? 2 : 4);
         uint16_t port = (uint16_t)(exec_i_reg_get(c, EXEC_DX, 2) & 0xFFFFu);
         if (is_out) {
             if (!c->on_port_out) {
