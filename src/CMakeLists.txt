@@ -142,7 +142,7 @@ target_include_directories(tatum_embed
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-# Isolated deterministic PC chipset/peripheral bus (ADR-0324 M5a):
+# Isolated deterministic PC chipset/peripheral bus (ADR-0324 M5a + M5b):
 # strictly one-way dependency on tatum_asm (for ExecCpu hook attachment);
 # tatum_asm, tatum_pipeline, tatum_embed, and all CLI binaries stay untouched.
 add_library(tatum_emu STATIC
@@ -152,6 +152,9 @@ add_library(tatum_emu STATIC
     emu/emu_uart16550.c
     emu/emu_rtc146818.c
     emu/emu_ps2_8042.c
+    emu/emu_vga.c
+    emu/emu_pci.c
+    emu/emu_ide.c
 )
 target_link_libraries(tatum_emu PUBLIC tatum_asm)
 target_include_directories(tatum_emu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

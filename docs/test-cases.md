@@ -1837,6 +1837,12 @@ source_of_truth: false
 - **测试条件**：Standalone C11 executable test_emu linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero external dependencies
 - **可能出现的测试结果**：Pass: exit 0 with all 63 checks passed; fail: non-zero exit with diagnostic line number for bus dispatch, IRQ cascade, timer mode, UART framing/IRQ, RTC rollover, or PS/2 A20/scancode regression
 
+### test_emu_m5b
+
+- **测试目的**：Headless M5b PC peripheral unit tests (TC-560 / ADR-0324 M5b): verifies VGA text mode + Bochs VBE/BGA framebuffer (0x3C0-0x3DF, 0x01CE/0x01CF, ID 0xB0C5, deterministic retrace, banked 0xA0000 and LFB MMIO), PCI Type-1 config space (0xCF8/0xCFC, enable bit gating, BAR size-mask probing, open-bus absent slots), IDE/ATA PIO controller (0x1F0-0x1F7 + 0x3F6, IDENTIFY 0xEC, LBA28/LBA48 READ/WRITE, memory & callback backends, ABRT/nIEN/SRST/IRQ), and ExecCpu bus integration
+- **测试条件**：Standalone C11 executable test_emu_m5b linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero host filesystem access
+- **可能出现的测试结果**：Pass: exit 0 with 48 checks, 0 failed; fail: non-zero exit with diagnostic line number for VGA/VBE, PCI config/BAR probe, IDE PIO, or ExecCpu integration regression
+
 ## 检查脚本
 
 ### eh_frame_e2e

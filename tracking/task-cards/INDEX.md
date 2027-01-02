@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 558 张：Done 558。
+> 收录 559 张：Done 559。
 
 ## By Status
 
-### Done（558）
+### Done（559）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -568,3 +568,4 @@
 | TC-557 | System-mode M3: 32-bit, PAE, and 4-level 64-bit paging with CR2, A/D rollback, and INVLPG | L1 | 2027-01-02 | [TC-557-exec-m3-paging-tlb-and-pf.md](TC-557-exec-m3-paging-tlb-and-pf.md) |
 | TC-558 | System-mode M4: 64-bit long-mode system state, MSRs, IDT/IST, SWAPGS, SYSCALL/SYSRET, SYSENTER/SYSEXIT, IRETQ, PUSHFQ/POPFQ | L1 | 2027-01-02 | [TC-558-exec-m4-long-mode-system-state.md](TC-558-exec-m4-long-mode-system-state.md) |
 | TC-559 | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (PIC, PIT, UART, CMOS/RTC, 8042 PS/2 + A20) | L1 | 2027-01-03 | [TC-559-emu-m5a-bus-and-core-chipset.md](TC-559-emu-m5a-bus-and-core-chipset.md) |
+| TC-560 | System-mode M5b: headless VGA/Bochs VBE framebuffer, PCI Type-1 config space, and IDE/ATA PIO | L1 | 2027-01-03 | [TC-560-emu-m5b-vga-pci-ide.md](TC-560-emu-m5b-vga-pci-ide.md) |

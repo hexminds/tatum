@@ -78,10 +78,14 @@ if(WIN32)
 endif()
 add_test(NAME test_config COMMAND test_config)
 
-# Isolated deterministic PC chipset/peripheral bus unit tests (ADR-0324 M5a)
+# Isolated deterministic PC chipset/peripheral bus unit tests (ADR-0324 M5a + M5b)
 add_executable(test_emu test_emu.c)
 target_link_libraries(test_emu PRIVATE tatum_emu tatum_asm)
 add_test(NAME test_emu COMMAND test_emu)
+
+add_executable(test_emu_m5b test_emu_m5b.c)
+target_link_libraries(test_emu_m5b PRIVATE tatum_emu tatum_asm)
+add_test(NAME test_emu_m5b COMMAND test_emu_m5b)
 
 # NASM 测试套件移植的宏/预处理器用例（CTest 分类标签 macro）
 add_subdirectory(nasm_macros)

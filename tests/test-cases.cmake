@@ -2836,3 +2836,11 @@ tatum_case_descr(
     CONDITIONS "Standalone C11 executable test_emu linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero external dependencies"
     RESULTS "Pass: exit 0 with all 63 checks passed; fail: non-zero exit with diagnostic line number for bus dispatch, IRQ cascade, timer mode, UART framing/IRQ, RTC rollover, or PS/2 A20/scancode regression"
 )
+
+tatum_case_descr(
+    NAME test_emu_m5b
+    GROUP "单元测试"
+    PURPOSE "Headless M5b PC peripheral unit tests (TC-560 / ADR-0324 M5b): verifies VGA text mode + Bochs VBE/BGA framebuffer (0x3C0-0x3DF, 0x01CE/0x01CF, ID 0xB0C5, deterministic retrace, banked 0xA0000 and LFB MMIO), PCI Type-1 config space (0xCF8/0xCFC, enable bit gating, BAR size-mask probing, open-bus absent slots), IDE/ATA PIO controller (0x1F0-0x1F7 + 0x3F6, IDENTIFY 0xEC, LBA28/LBA48 READ/WRITE, memory & callback backends, ABRT/nIEN/SRST/IRQ), and ExecCpu bus integration"
+    CONDITIONS "Standalone C11 executable test_emu_m5b linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero host filesystem access"
+    RESULTS "Pass: exit 0 with 48 checks, 0 failed; fail: non-zero exit with diagnostic line number for VGA/VBE, PCI config/BAR probe, IDE PIO, or ExecCpu integration regression"
+)
