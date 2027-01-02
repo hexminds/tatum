@@ -25,6 +25,40 @@ static void bus_port_out_cb(void *user, uint16_t port, int width, uint32_t value
     emu_bus_port_out((EmuBus *)user, port, width, value);
 }
 
+static bool bus_mmio_read_cb(void *user, uint64_t addr, int width, uint32_t *out) {
+    EmuBus *bus = (EmuBus *)user;
+    size_t i;
+
+    if (bus == NULL || out == NULL) {
+        return false;
+    }
+    for (i = 0; i < bus->n_mmio; i++) {
+        const EmuMmioRange *r = &bus->mmio[i];
+        if (addr >= r->base && (addr - r->base) < r->size) {
+            *out = emu_bus_mmio_read(bus, addr, width);
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool bus_mmio_write_cb(void *user, uint64_t addr, int width, uint32_t value) {
+    EmuBus *bus = (EmuBus *)user;
+    size_t i;
+
+    if (bus == NULL) {
+        return false;
+    }
+    for (i = 0; i < bus->n_mmio; i++) {
+        const EmuMmioRange *r = &bus->mmio[i];
+        if (addr >= r->base && (addr - r->base) < r->size) {
+            emu_bus_mmio_write(bus, addr, width, value);
+            return true;
+        }
+    }
+    return false;
+}
+
 void emu_bus_init(EmuBus *bus) {
     if (bus == NULL) {
         return;
@@ -177,4 +211,15 @@ void emu_bus_attach(ExecCpu *cpu, EmuBus *bus) {
         return;
     }
     exec_set_port_cb(cpu, bus_port_in_cb, bus_port_out_cb, bus);
+}
+
+void emu_bus_attach_mmio(ExecCpu *cpu, EmuBus *bus) {
+    if (cpu == NULL) {
+        return;
+    }
+    if (bus == NULL) {
+        exec_set_mmio_cb(cpu, NULL, NULL, NULL);
+        return;
+    }
+    exec_set_mmio_cb(cpu, bus_mmio_read_cb, bus_mmio_write_cb, bus);
 }

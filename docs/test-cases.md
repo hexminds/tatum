@@ -1843,6 +1843,12 @@ source_of_truth: false
 - **测试条件**：Standalone C11 executable test_emu_m5b linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero host filesystem access
 - **可能出现的测试结果**：Pass: exit 0 with 48 checks, 0 failed; fail: non-zero exit with diagnostic line number for VGA/VBE, PCI config/BAR probe, IDE PIO, or ExecCpu integration regression
 
+### test_emu_apic
+
+- **测试目的**：Local APIC (xAPIC) and ExecCpu MMIO routing unit tests (TC-562 / ADR-0324 M5 optional): verifies register layout with 16-byte stride (ID/VERSION/TPR/PPR/LDR/DFR/SVR, ISR/TMR/IRR banks, ESR, LVT entries, ICR, APIC timer), SVR enable gating, TPR/PPR priority filtering with in-service masking, EOI clearing the highest-priority ISR bit, ICR self/destination-field/all-excluding-self shorthands with level-trigger TMR recording, deterministic APIC timer divide/decrement/one-shot/periodic-expiry behavior, and guest-code MMIO routing through emu_bus_attach_mmio (MMIO hit, RAM fallback miss, guest MMIO store, attachment clear restoring plain memory)
+- **测试条件**：Standalone C11 executable test_emu_apic linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero host filesystem access; expected values hand-derived from Intel SDM Vol. 3 Ch. 12
+- **可能出现的测试结果**：Pass: exit 0 with all checks, 0 failed; fail: non-zero exit with diagnostic line number for register layout, enable/priority gating, EOI/ISR, ICR delivery, timer expiry, or MMIO routing regression
+
 ## 检查脚本
 
 ### eh_frame_e2e

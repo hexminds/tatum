@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 557 份：当前 386 份，归档 171 份。
+> 收录 558 份：当前 387 份，归档 171 份。
 
-### 2027-01（46 份）
+### 2027-01（47 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2027-01-03 | `SESSION-20270103-04` | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) | [SESSION-20270103-04.md](SESSION-20270103-04.md) |
 | 2027-01-03 | `SESSION-20270103-03` | Fix 16-bit 0x66 operand-size override prefix and IN/OUT/INS/OUTS width (BUG-097) | [SESSION-20270103-03.md](SESSION-20270103-03.md) |
 | 2027-01-03 | `SESSION-20270103-02` | System-mode M5b: headless VGA/Bochs VBE, PCI Type-1 config space, and IDE/ATA PIO (ADR-0324) | [SESSION-20270103-02.md](SESSION-20270103-02.md) |
 | 2027-01-03 | `SESSION-20270103-01` | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (ADR-0324) | [SESSION-20270103-01.md](SESSION-20270103-01.md) |

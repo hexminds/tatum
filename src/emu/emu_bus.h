@@ -77,4 +77,10 @@ void emu_bus_reset(EmuBus *bus);
 /* Attach bus port I/O handlers to an ExecCpu instance. Caller owns both. */
 void emu_bus_attach(ExecCpu *cpu, EmuBus *bus);
 
+/* Attach bus MMIO range dispatch to an ExecCpu instance (TC-562): guest memory
+ * accesses whose address falls inside a registered MMIO range are routed to the
+ * owning device; misses keep the ordinary memory path. Passing NULL for bus
+ * clears the callbacks. Caller owns both. */
+void emu_bus_attach_mmio(ExecCpu *cpu, EmuBus *bus);
+
 #endif /* TATUM_EMU_BUS_H */

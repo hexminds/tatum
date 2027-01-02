@@ -155,6 +155,7 @@ add_library(tatum_emu STATIC
     emu/emu_vga.c
     emu/emu_pci.c
     emu/emu_ide.c
+    emu/emu_apic_local.c
 )
 target_link_libraries(tatum_emu PUBLIC tatum_asm)
 target_include_directories(tatum_emu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

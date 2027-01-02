@@ -90,6 +90,15 @@ void exec_set_port_cb(ExecCpu *cpu, ExecPortInFn in_fn, ExecPortOutFn out_fn, vo
     cpu->on_port_user = user;
 }
 
+void exec_set_mmio_cb(ExecCpu *cpu, ExecMmioReadFn read_fn, ExecMmioWriteFn write_fn, void *user) {
+    if (!cpu) {
+        return;
+    }
+    cpu->on_mmio_read = read_fn;
+    cpu->on_mmio_write = write_fn;
+    cpu->on_mmio_user = user;
+}
+
 void exec_set_trap_cb(ExecCpu *cpu, ExecTrapFn fn, void *user) {
     if (!cpu) {
         return;
@@ -159,6 +168,13 @@ int exec_i_mem_range_ok(const ExecCpu *c, uint64_t a, int w) {
 
 uint64_t exec_i_mem_get(ExecCpu *c, uint64_t a, int w) {
     uint64_t v = 0;
+    if (c->on_mmio_read != NULL) {
+        uint32_t mmio_v = 0;
+        if (c->on_mmio_read(c->on_mmio_user, a, w, &mmio_v)) {
+            c->step_data_bytes += (uint64_t)w;
+            return (uint64_t)mmio_v & exec_i_width_mask(w);
+        }
+    }
     if (exec_i_page_active(c)) {
         for (int i = 0; i < w; i++) {
             uint64_t pa = 0;
@@ -201,6 +217,12 @@ uint64_t exec_i_mem_get(ExecCpu *c, uint64_t a, int w) {
 }
 
 void exec_i_mem_put(ExecCpu *c, uint64_t a, int w, uint64_t v) {
+    if (c->on_mmio_write != NULL) {
+        if (c->on_mmio_write(c->on_mmio_user, a, w, (uint32_t)(v & 0xFFFFFFFFULL))) {
+            c->step_data_bytes += (uint64_t)w;
+            return;
+        }
+    }
     if (exec_i_page_active(c)) {
         for (int i = 0; i < w; i++) {
             uint64_t pa = 0;

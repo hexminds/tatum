@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 560 张：Done 560。
+> 收录 561 张：Done 561。
 
 ## By Status
 
-### Done（560）
+### Done（561）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -570,3 +570,4 @@
 | TC-559 | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (PIC, PIT, UART, CMOS/RTC, 8042 PS/2 + A20) | L1 | 2027-01-03 | [TC-559-emu-m5a-bus-and-core-chipset.md](TC-559-emu-m5a-bus-and-core-chipset.md) |
 | TC-560 | System-mode M5b: headless VGA/Bochs VBE framebuffer, PCI Type-1 config space, and IDE/ATA PIO | L1 | 2027-01-03 | [TC-560-emu-m5b-vga-pci-ide.md](TC-560-emu-m5b-vga-pci-ide.md) |
 | TC-561 | Fix 16-bit IN/OUT (0xE4-0xE7, 0xEC-0xEF) 0x66 operand-size override width (BUG-097) | L0 | 2027-01-03 | [TC-561-fix-exec-in-out-op66-width.md](TC-561-fix-exec-in-out-op66-width.md) |
+| TC-562 | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) | L1 | 2027-01-03 | [TC-562-emu-local-apic-mmio-routing.md](TC-562-emu-local-apic-mmio-routing.md) |

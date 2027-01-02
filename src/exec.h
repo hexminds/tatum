@@ -89,6 +89,13 @@ typedef void (*ExecMemWriteFn)(void *user, uint64_t addr, uint8_t old_byte, uint
 typedef uint32_t (*ExecPortInFn)(void *user, uint16_t port, int width);
 typedef void (*ExecPortOutFn)(void *user, uint16_t port, int width, uint32_t value);
 
+/* MMIO hooks (ADR-0324 M5 / TC-562): consulted at the top of the unified
+ * internal memory accessors before normal memory access. The callback receives
+ * the (untranslated) effective address and returns true when it handled the
+ * access; false keeps the ordinary memory path. */
+typedef bool (*ExecMmioReadFn)(void *user, uint64_t addr, int width, uint32_t *out);
+typedef bool (*ExecMmioWriteFn)(void *user, uint64_t addr, int width, uint32_t value);
+
 /* Trap callback kinds (ADR-0285 D3), locked to TATUM_EMBED_TRAP_*. */
 enum { EXEC_TRAP_INT = 0, EXEC_TRAP_SYSCALL = 1 };
 
@@ -168,6 +175,9 @@ typedef struct {
     void *on_port_user;
     ExecTrapFn on_trap; /* 可选陷阱覆盖回调（NULL 或返回 0 走默认路径） */
     void *on_trap_user;
+    ExecMmioReadFn on_mmio_read; /* 可选 MMIO 路由回调（TC-562，NULL 时零开销） */
+    ExecMmioWriteFn on_mmio_write;
+    void *on_mmio_user;
     uint64_t insn_count;         /* 成功指令数（ADR-0285 D4） */
     uint64_t cycle_count;        /* 确定性周期近似：1 + 数据访存字节 + 端口访问 */
     uint64_t step_data_bytes;    /* 当前步数据访存字节（成功时提交） */
@@ -193,6 +203,10 @@ void exec_set_mem_write_cb(ExecCpu *cpu, ExecMemWriteFn fn, void *user);
 
 /* 端口 I/O 回调注册（ADR-0285 D2）；NULL, NULL 清除，reset 需由调用方保留。 */
 void exec_set_port_cb(ExecCpu *cpu, ExecPortInFn in_fn, ExecPortOutFn out_fn, void *user);
+
+/* MMIO 路由回调注册（TC-562 / ADR-0324 M5）；NULL, NULL 清除。命中回调的访问
+ * 不再触碰普通内存，未命中走原路径，行为逐字节不变。 */
+void exec_set_mmio_cb(ExecCpu *cpu, ExecMmioReadFn read_fn, ExecMmioWriteFn write_fn, void *user);
 
 /* 陷阱覆盖回调注册（ADR-0285 D3）。 */
 void exec_set_trap_cb(ExecCpu *cpu, ExecTrapFn fn, void *user);

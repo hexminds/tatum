@@ -5,8 +5,8 @@
 
 ## Overview
 
-- **Task cards**: 560 (Done 560)
-- **Sessions**: 557 (latest: [SESSION-20270103-03](sessions/SESSION-20270103-03.md))
+- **Task cards**: 561 (Done 561)
+- **Sessions**: 558 (latest: [SESSION-20270103-04](sessions/SESSION-20270103-04.md))
 - **ADRs**: 324
 - **Open bugs**: 0 (none)
 
@@ -18,18 +18,18 @@ None.
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-562](../tracking/task-cards/TC-562-emu-local-apic-mmio-routing.md) | Done | L1 | 2027-01-03 | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) |
 | [TC-561](../tracking/task-cards/TC-561-fix-exec-in-out-op66-width.md) | Done | L0 | 2027-01-03 | Fix 16-bit IN/OUT (0xE4-0xE7, 0xEC-0xEF) 0x66 operand-size override width (BUG-097) |
 | [TC-560](../tracking/task-cards/TC-560-emu-m5b-vga-pci-ide.md) | Done | L1 | 2027-01-03 | System-mode M5b: headless VGA/Bochs VBE framebuffer, PCI Type-1 config space, and IDE/ATA PIO |
 | [TC-559](../tracking/task-cards/TC-559-emu-m5a-bus-and-core-chipset.md) | Done | L1 | 2027-01-03 | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (PIC, PIT, UART, CMOS/RTC, 8042 PS/2 + A20) |
 | [TC-558](../tracking/task-cards/TC-558-exec-m4-long-mode-system-state.md) | Done | L1 | 2027-01-02 | System-mode M4: 64-bit long-mode system state, MSRs, IDT/IST, SWAPGS, SYSCALL/SYSRET, SYSENTER/SYSEXIT, IRETQ, PUSHFQ/POPFQ |
-| [TC-557](../tracking/task-cards/TC-557-exec-m3-paging-tlb-and-pf.md) | Done | L1 | 2027-01-02 | System-mode M3: 32-bit, PAE, and 4-level 64-bit paging with CR2, A/D rollback, and INVLPG |
 
 ## Recent 5 Sessions
 
 | Date | Session | Topic |
 | --- | --- | --- |
+| 2027-01-03 | [SESSION-20270103-04](sessions/SESSION-20270103-04.md) | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) |
 | 2027-01-03 | [SESSION-20270103-03](sessions/SESSION-20270103-03.md) | Fix 16-bit 0x66 operand-size override prefix and IN/OUT/INS/OUTS width (BUG-097) |
 | 2027-01-03 | [SESSION-20270103-02](sessions/SESSION-20270103-02.md) | System-mode M5b: headless VGA/Bochs VBE, PCI Type-1 config space, and IDE/ATA PIO (ADR-0324) |
 | 2027-01-03 | [SESSION-20270103-01](sessions/SESSION-20270103-01.md) | System-mode M5a: isolated src/emu/ deterministic device bus and core PC chipset (ADR-0324) |
 | 2027-01-02 | [SESSION-20270102-33](sessions/SESSION-20270102-33.md) | System-mode M4: 64-bit long-mode system state, MSRs, IDT/IST, SWAPGS, SYSCALL/SYSRET, IRETQ (ADR-03… |
-| 2027-01-02 | [SESSION-20270102-32](sessions/SESSION-20270102-32.md) | System-mode M3: 32-bit, PAE, and 64-bit 4-level paging with CR2 and A/D rollback (ADR-0324) |
