@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 561 张：Done 561。
+> 收录 562 张：Done 562。
 
 ## By Status
 
-### Done（561）
+### Done（562）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -571,3 +571,4 @@
 | TC-560 | System-mode M5b: headless VGA/Bochs VBE framebuffer, PCI Type-1 config space, and IDE/ATA PIO | L1 | 2027-01-03 | [TC-560-emu-m5b-vga-pci-ide.md](TC-560-emu-m5b-vga-pci-ide.md) |
 | TC-561 | Fix 16-bit IN/OUT (0xE4-0xE7, 0xEC-0xEF) 0x66 operand-size override width (BUG-097) | L0 | 2027-01-03 | [TC-561-fix-exec-in-out-op66-width.md](TC-561-fix-exec-in-out-op66-width.md) |
 | TC-562 | Local APIC (xAPIC) device under src/emu/ with ExecCpu MMIO routing (ADR-0324 M5 optional) | L1 | 2027-01-03 | [TC-562-emu-local-apic-mmio-routing.md](TC-562-emu-local-apic-mmio-routing.md) |
+| TC-563 | TC-563 — I/O APIC (82093AA) with interrupt redirection | - | 2027-01-03 | [TC-563-emu-io-apic-redirection.md](TC-563-emu-io-apic-redirection.md) |

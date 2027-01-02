@@ -1,7 +1,7 @@
 ---
 title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.36
+version: 0.37
 status: Draft
 owner: funnyddq
 last_reviewed: 2027-01-03
@@ -43,13 +43,15 @@ TC-484 (ADR-0291) adds the Phase 9 embedding features on the same engine: determ
 
 TC-562 delivers the ADR-0324 M5 optional Local APIC as a clean-room xAPIC device (`src/emu/emu_apic_local.*`, hand-derived from Intel SDM Vol. 3 Ch. 12): 16-byte (128-bit) register stride in a caller-mapped 4 KiB MMIO page (default base `0xFEE00000`), SVR enable gating, TPR/PPR priority filtering with in-service masking, EOI, ICR self/destination-field delivery in the single-core model, LVT entries, and a deterministic APIC timer driven only by `emu_bus_tick` cycles. Delivery follows the M5a device convention: the device records pending vectors in IRR and the host injects them. It also adds generic `ExecCpu` MMIO routing (`exec_set_mmio_cb()` consulted at the top of the unified `exec_i_mem_get`/`exec_i_mem_put` accessors, `emu_bus_attach_mmio()` wiring bus MMIO ranges): misses keep the ordinary memory path byte-for-byte unchanged.
 
+TC-563 completes the APIC subsystem with a clean-room 82093AA-compatible I/O APIC (`src/emu/emu_apic_io.*`): indirect `IOREGSEL`/`IOWIN` register access in a caller-mapped 4 KiB MMIO page (default base `0xFEC00000`), `IOAPICID`/`IOAPICVER`/`IOAPICARB`, and 24 redirection entries (`IOREDTBL`) carrying vector, delivery mode, polarity, trigger mode, mask, and physical destination ID (bits 63:56). Input pins (`emu_apic_io_raise_pin`/`lower_pin`) translate through the unmasked, matching-destination entry and forward to the attached Local APIC; level-triggered entries record Remote IRR status and re-assert while set is dropped. Message-based EOI broadcast (level-triggered re-arm loop) and logical destination mode are documented non-goals of the single-core deterministic model.
+
 ### 1.2 Explicit non-goals
 
 | Not doing | Reason |
 | --- | --- |
 | JIT / calling host CPU execution | ADR-0112 §3: cross-platform determinism (INV-08) cannot be guaranteed |
 | Vector instructions (MMX/SSE/AVX/VEX/EVEX) | ADR-0112 §2 item 4: phased rollout, integers first |
-| System I/O, interrupts, protected mode, paging | Baseline `ExecCpu` uses host port/trap callbacks and real-mode IVT delivery (`ADR-0285`–`ADR-0287`). Clean-room protected mode, paging, long-mode system state, and the isolated `src/emu/` PC device bus are authorized and delivered under **M0–M5** per [ADR-0324](adr/0324-system-mode-x86-emulation-and-emu-bus.md) (implemented in TC-554–TC-562, including generic MMIO routing and the xAPIC Local APIC) |
+| System I/O, interrupts, protected mode, paging | Baseline `ExecCpu` uses host port/trap callbacks and real-mode IVT delivery (`ADR-0285`–`ADR-0287`). Clean-room protected mode, paging, long-mode system state, and the isolated `src/emu/` PC device bus are authorized and delivered under **M0–M5** per [ADR-0324](adr/0324-system-mode-x86-emulation-and-emu-bus.md) (implemented in TC-554–TC-563, including generic MMIO routing, the xAPIC Local APIC, and the I/O APIC) |
 | Full 32/64-bit address space | `tatum-dbg` images are still only 64 KiB (memory access wraps with low 16 bits); `tatum_embed` can configure a flat `mem_size >= 64 KiB` (default `0x110000`, covering VGA `0xA0000`/`0xB8000`) with strict bounds instead of wrapping (ADR-0281, §2.1); registers retain full width |
 | Segmented address translation (default) | Default model stays DOS DEBUG-style flat (CS=DS=ES=SS=0, linear address = offset). Opt-in 16-bit real-mode `seg << 4` translation with A20 is available through `tatum_embed` (ADR-0284, §2.2); protected-mode descriptors/selectors/paging and 32/64-bit segment bases (FS/GS) remain out of scope |
 | Floating point / x87 | Same as above, outside the integer subset |

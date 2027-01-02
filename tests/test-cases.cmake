@@ -2852,3 +2852,10 @@ tatum_case_descr(
     CONDITIONS "Standalone C11 executable test_emu_apic linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero host filesystem access; expected values hand-derived from Intel SDM Vol. 3 Ch. 12"
     RESULTS "Pass: exit 0 with all checks, 0 failed; fail: non-zero exit with diagnostic line number for register layout, enable/priority gating, EOI/ISR, ICR delivery, timer expiry, or MMIO routing regression"
 )
+tatum_case_descr(
+    NAME test_emu_apic_io
+    GROUP "单元测试"
+    PURPOSE "I/O APIC (82093AA-compatible) unit tests (TC-563 / ADR-0324 M5 optional): verifies indirect register access through IOREGSEL/IOWIN (ID write masking to bits 24-27, read-only VERSION/ARB, non-window offsets inert, non-dword widths ignored), reset restoring masked REDTBL defaults while preserving the board-level Local APIC attachment, REDTBL round-trips with full RTE field encode/decode (vector, delivery mode, polarity, trigger mode, mask, destination ID bits 63:56), redirection delivery into the attached Local APIC (masked drop, destination mismatch drop, unmasked edge delivery, level-triggered Remote IRR recording with re-assert drop while set, level-only lower forwarding, out-of-range pins inert), and end-to-end guest programming of IOREDTBL through the MMIO routing path"
+    CONDITIONS "Standalone C11 executable test_emu_apic_io linked against tatum_emu and tatum_asm; zero global state, zero malloc, zero host wall-clock access, zero host filesystem access; expected values hand-derived from Intel SDM Vol. 3 Ch. 12 and the 82093AA register map"
+    RESULTS "Pass: exit 0 with 89 checks, 0 failed; fail: non-zero exit with diagnostic line number for register access, REDTBL round-trip, redirection delivery, level-trigger semantics, or guest MMIO programming regression"
+)
