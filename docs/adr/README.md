@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.301
+version: 1.302
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -362,6 +362,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0313](0313-agents-budget-and-local-entry.md) | Raise the `AGENTS.md` context budget to 20 KB and restore the local environment entry (L3) | Accepted | — |
 | [ADR-0314](0314-object-tools-objdump-objcopy.md) | Add `tatum-objdump` and `tatum-objcopy` object inspection and rewriting tools, amending the disassembler non-goal (L3) | Accepted | — |
 | [ADR-0315](0315-pe-dyn-emit-symtab.md) | Extend `tatum-link -g/--emit-symtab` to PE images with `-l` DLL imports (L2) | Accepted | — |
+| [ADR-0316](0316-headless-c11-embedding-api-phase16-fsgsbase.md) | Headless C11 embedding API Phase 16: `FSGSBASE` and 64-bit `FS`/`GS` segment bases (L2) | Accepted | — |
 
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 

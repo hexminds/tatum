@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -470,3 +470,29 @@ tatum-link -g -l c -o app.elf app.o   # LK009, exit 2: only valid for static ELF
 ```
 
 - **Close-out backfill**: implemented in `src/link/link_main.c:860-863`; regression in `tests/link/debug_passthrough_e2e.py` (`check_pe_dyn`, Debug & Release both `PASS`, Windows runtime exit `42`); no new diagnostic codes.
+
+### 7.14 Headless C11 embedding API Phase 16 (`FSGSBASE` & 64-bit `FS`/`GS` bases) — `ADR-0316`
+
+- **Background and problem**: `ADR-0298` aligned `CPUID.(EAX=07H,ECX=0):EBX[0]` with `CPU_FEAT_FSGSBASE` for `cpu excavator` and `cpu fsgsbase` while deferring execution of `RDFSBASE`/`RDGSBASE`/`WRFSBASE`/`WRGSBASE` (`F3 0F AE /0..3`). `ExecCpu` also lacked `fs_base`/`gs_base` registers and 64-bit `0x64`/`0x65` (`FS:`/`GS:`) segment-override prefixes, blocking TLS/per-CPU snippets in `tatum-embed` consumers.
+- **Alternatives compared**: keeping `fs_base`/`gs_base` internal-only (blocks state-snapshot inspection and time-travel debugging); adding separate `get/set_fs_base` functions (duplicates atomic snapshot logic); extending `0x64`/`0x65` to 32-bit mode (no GDT/LDT descriptor bases in `ExecCpu`); omitting `0x64`/`0x65` overrides (makes `WRFSBASE`/`WRGSBASE` unusable for memory addressing).
+- **Conclusion and rationale**: add `fs_base`/`gs_base` to `ExecCpu` and append them to the `struct_size`-versioned `TatumEmbedCpuState` (preserving binary compatibility with older callers), dispatch `F3 0F AE /0..3` in 64-bit mode gated on `CPU_FEAT_FSGSBASE`, and apply `0x64`/`0x65` overrides in 64-bit mode (`decode_modrm` and `A0..A3` `moffs`). Implemented by `TC-546` (2027-01-02).
+- **Positive example (64-bit `WRFSBASE` + `FS:` override on `excavator`)**:
+
+```nasm
+bits 64
+wrfsbase rax          ; F3 48 0F AE D0: fs_base = rax
+mov [fs:8], rbx       ; 64 48 89 1C 25 08 00 00 00: store at fs_base + 8
+rdfsbase rcx          ; F3 48 0F AE C1: rcx = fs_base
+```
+
+- **Negative example (profile without `fsgsbase` or non-64-bit mode)**:
+
+```nasm
+bits 64
+cpu sandybridge
+rdfsbase rax          ; EXEC_ERR_UD (no CPU_FEAT_FSGSBASE)
+bits 32
+rdfsbase eax          ; EXEC_ERR_UNSUPPORTED (64-bit only)
+```
+
+- **Close-out backfill**: implemented in `include/tatum/tatum_embed.h`, `src/exec.{h,c}`, and `src/tatum_embed.c`; unit tests in `tests/unit/test_exec.c` (`phase16_*`, 6439 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase16_public_contract`, 1505 checks); no new diagnostic codes or CLI options.

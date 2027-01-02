@@ -100,6 +100,8 @@ typedef struct {
     uint16_t flags;
     uint64_t gpr[EXEC_GPR_COUNT]; /* AX..DI + R8..R15 */
     uint16_t seg[4];              /* CS DS ES SS */
+    uint64_t fs_base;             /* 64-bit FS segment base (ADR-0316 D1) */
+    uint64_t gs_base;             /* 64-bit GS segment base (ADR-0316 D1) */
     const CpuDef *profile;        /* NULL = 不受限；否则按型号能力位门控 */
     bool segmented;               /* 仅 16 位模式：CS/DS/ES/SS 线性地址翻译 */
     bool a20_enabled;             /* 仅 segmented 生效；0 时线性地址位 20 强制 0 */

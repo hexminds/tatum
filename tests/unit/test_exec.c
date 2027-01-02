@@ -10036,6 +10036,126 @@ static void phase15_profile_gating(void) {
     CHECK(exec_step(&g_cpu) == EXEC_OK);
 }
 
+static void phase16_fsgsbase_64(void) {
+    /* F3 0F AE /0..3: RDFSBASE, RDGSBASE, WRFSBASE, WRGSBASE (SDM Vol.2). */
+    static const uint8_t code[] = {
+        0xF3, 0x48, 0x0F, 0xAE, 0xD0, /* wrfsbase rax */
+        0xF3, 0x48, 0x0F, 0xAE, 0xD9, /* wrgsbase rcx */
+        0xF3, 0x48, 0x0F, 0xAE, 0xC2, /* rdfsbase rdx */
+        0xF3, 0x48, 0x0F, 0xAE, 0xCB, /* rdgsbase rbx */
+        0xF3, 0x0F, 0xAE, 0xD6,       /* wrfsbase esi (32-bit zero-ext) */
+        0xF3, 0x0F, 0xAE, 0xC7,       /* rdfsbase edi (32-bit zero-ext) */
+        0xF3, 0x41, 0x0F, 0xAE, 0xC0, /* rdfsbase r8d (32-bit zero-ext) */
+        0xF3, 0x4D, 0x0F, 0xAE, 0xC9, /* rdgsbase r9 (64-bit, REX.R ignored) */
+        0xF3, 0x41, 0x0F, 0xAE, 0xDA, /* wrgsbase r10d (32-bit zero-ext) */
+        0xF3, 0x41, 0x0F, 0xAE, 0xCB, /* rdgsbase r11d (32-bit zero-ext) */
+    };
+    uint16_t orig_flags;
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, code, sizeof code);
+    g_cpu.flags = (1u << EXEC_F_CF) | (1u << EXEC_F_ZF) | (1u << EXEC_F_SF) | (1u << EXEC_F_OF);
+    orig_flags = g_cpu.flags;
+    g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+    g_cpu.gpr[EXEC_CX] = 0x99AABBCCDDEEFF00ULL;
+    g_cpu.gpr[EXEC_SI] = 0xAABBCCDD12345678ULL;
+    g_cpu.gpr[EXEC_DI] = 0xFFFFFFFFFFFFFFFFULL;
+    g_cpu.gpr[8] = 0xDEADULL;
+    g_cpu.gpr[9] = 0xBEEFULL;
+    g_cpu.gpr[10] = 0x0102030405060708ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.fs_base == 0x1122334455667788ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gs_base == 0x99AABBCCDDEEFF00ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_DX] == 0x1122334455667788ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_BX] == 0x99AABBCCDDEEFF00ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.fs_base == 0x0000000012345678ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0x0000000012345678ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* rdfsbase r8d (32-bit) */
+    CHECK(g_cpu.gpr[8] == 0x0000000012345678ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* rdgsbase r9 (64-bit, REX.R ignored) */
+    CHECK(g_cpu.gpr[9] == 0x99AABBCCDDEEFF00ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* wrgsbase r10d (32-bit) */
+    CHECK(g_cpu.gs_base == 0x0000000005060708ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK); /* rdgsbase r11d (32-bit) */
+    CHECK(g_cpu.gpr[11] == 0x0000000005060708ULL);
+    CHECK(g_cpu.flags == orig_flags);
+}
+
+static void phase16_fsgs_overrides_64(void) {
+    static const uint8_t code[] = {
+        0x64, 0x48, 0x89, 0x03,                                     /* mov [fs:rbx], rax */
+        0x64, 0x48, 0x8B, 0x13,                                     /* mov rdx, [fs:rbx] */
+        0x65, 0x48, 0x89, 0x0B,                                     /* mov [gs:rbx], rcx */
+        0x65, 0x48, 0x8B, 0x33,                                     /* mov rsi, [gs:rbx] */
+        0x64, 0xA0, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* mov al, [fs:2] */
+        0x64, 0x65, 0x48, 0x8B, 0x3B, /* last prefix wins: mov rdi, [gs:rbx] */
+        0x64, 0x48, 0x8B, 0x03,       /* OOB read: mov rax, [fs:rbx] */
+    };
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, code, sizeof code);
+    g_cpu.fs_base = 0x2000ULL;
+    g_cpu.gs_base = 0x3000ULL;
+    g_cpu.gpr[EXEC_BX] = 0x10ULL;
+    g_cpu.gpr[EXEC_AX] = 0x1122334455667788ULL;
+    g_cpu.gpr[EXEC_CX] = 0xA1B2C3D4E5F60718ULL;
+    g_mem[0x2002] = 0x5A;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_DX] == 0x1122334455667788ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_SI] == 0xA1B2C3D4E5F60718ULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK((g_cpu.gpr[EXEC_AX] & 0xFFULL) == 0x5AULL);
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gpr[EXEC_DI] == 0xA1B2C3D4E5F60718ULL);
+
+    g_cpu.fs_base = EXEC_MEM_SIZE;
+    g_cpu.gpr[EXEC_AX] = 0xCAFEBABEULL;
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_MEM_RANGE);
+    CHECK(g_cpu.gpr[EXEC_AX] == 0xCAFEBABEULL);
+}
+
+static void phase16_rejections(void) {
+    static const uint8_t rdfsbase32[] = {0xF3, 0x0F, 0xAE, 0xC0};
+    static const uint8_t wrfsbase_trunc[] = {0xF3, 0x48, 0x0F, 0xAE};
+    static const uint8_t fs_override32[] = {0x64, 0x89, 0x03};
+
+    /* 32-bit and 16-bit modes reject FSGSBASE with EXEC_ERR_UNSUPPORTED. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, rdfsbase32, sizeof rdfsbase32);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+    setup_flat_mem(16, 0x100, g_mem, EXEC_MEM_SIZE, rdfsbase32, sizeof rdfsbase32);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+
+    /* 32-bit mode keeps rejecting 0x64/0x65 segment override prefixes. */
+    setup_flat_mem(32, 0x100, g_mem, EXEC_MEM_SIZE, fs_override32, sizeof fs_override32);
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UNSUPPORTED);
+
+    /* Truncation takes precedence over profile gating. */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, wrfsbase_trunc, sizeof wrfsbase_trunc);
+    g_cpu.profile = cpu_lookup("core2");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_TRUNCATED);
+}
+
+static void phase16_profile_gating(void) {
+    static const uint8_t rdfsbase64[] = {0xF3, 0x48, 0x0F, 0xAE, 0xC0};
+    static const uint8_t wrgsbase64[] = {0xF3, 0x48, 0x0F, 0xAE, 0xDA};
+
+    /* sandybridge lacks fsgsbase -> #UD */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, rdfsbase64, sizeof rdfsbase64);
+    g_cpu.profile = cpu_lookup("sandybridge");
+    CHECK(exec_step(&g_cpu) == EXEC_ERR_UD);
+
+    /* fsgsbase and excavator carry CPU_FEAT_FSGSBASE -> OK */
+    setup_flat_mem(64, 0x100, g_mem, EXEC_MEM_SIZE, wrgsbase64, sizeof wrgsbase64);
+    g_cpu.profile = cpu_lookup("excavator");
+    g_cpu.gpr[EXEC_DX] = 0x4000ULL;
+    CHECK(exec_step(&g_cpu) == EXEC_OK);
+    CHECK(g_cpu.gs_base == 0x4000ULL);
+}
+
 static void exec_moffs_a0_a3(void) {
     /* 16-bit segmented: exact inbox repro (C6 06 81 10 42; A0 81 10; F4). */
     {
@@ -10562,6 +10682,10 @@ static void run_tests(void) {
     phase15_bmi2_64();
     phase15_bmi2_rejections();
     phase15_profile_gating();
+    phase16_fsgsbase_64();
+    phase16_fsgs_overrides_64();
+    phase16_rejections();
+    phase16_profile_gating();
     exec_moffs_a0_a3();
     exec_reg8_preserve_upper();
     exec_pop_sp();

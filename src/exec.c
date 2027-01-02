@@ -584,7 +584,7 @@ typedef struct {
     int rex_r, rex_x, rex_b, rex_w;
     int op66;
     int stack_w;      /* stack slot width: 2 in 16/66-bit, 8 in 64-bit mode, else width */
-    int seg_override; /* 16-bit segmented mode: 0..3 (CS/DS/ES/SS), -1 = none */
+    int seg_override; /* 16-bit: 0..3 (CS/DS/ES/SS); 64-bit: 4=FS, 5=GS; -1 = none */
     int rep;          /* 0 none, 1 REP/REPE (F3), 2 REPNE (F2); last prefix wins */
     int lock;         /* F0 LOCK prefix seen (ADR-0290 D2) */
 } StepMode;
@@ -991,7 +991,13 @@ static int decode_modrm(const ExecCpu *c, uint64_t *ip, uint8_t byte, const Step
         if (index < 16) {
             ea += reg_get(c, (int)index, 8) * (uint64_t)scale;
         }
-        out->addr = md->bits == 32 ? (uint64_t)(uint32_t)(ea + disp) : (ea + disp);
+        uint64_t seg_base = 0;
+        if (md->bits == 64 && md->seg_override == 4) {
+            seg_base = c->fs_base;
+        } else if (md->bits == 64 && md->seg_override == 5) {
+            seg_base = c->gs_base;
+        }
+        out->addr = md->bits == 32 ? (uint64_t)(uint32_t)(ea + disp) : (ea + disp + seg_base);
         return 0;
     }
 }
@@ -1487,6 +1493,7 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
     ExecCpu *c = cpu;
     uint64_t snap_gpr[EXEC_GPR_COUNT];
     uint16_t snap_seg[4];
+    uint64_t snap_fs_base, snap_gs_base;
     uint16_t snap_flags;
     uint64_t snap_ip = cpu->ip;
     bool snap_halted = cpu->halted;
@@ -1546,6 +1553,8 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
 
     memcpy(snap_gpr, cpu->gpr, sizeof snap_gpr);
     memcpy(snap_seg, cpu->seg, sizeof snap_seg);
+    snap_fs_base = cpu->fs_base;
+    snap_gs_base = cpu->gs_base;
     snap_flags = cpu->flags;
     snap_ip = cpu->ip;
     snap_halted = cpu->halted;
@@ -1605,6 +1614,11 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             if (p == 0xF0) { /* LOCK (ADR-0290 D2) */
                 ip++;
                 md.lock = 1;
+                continue;
+            }
+            if (cpu->bits == 64 && (p == 0x64 || p == 0x65)) { /* FS:/GS: (ADR-0316 D3) */
+                ip++;
+                md.seg_override = (p == 0x64) ? 4 : 5;
                 continue;
             }
             break;
@@ -1703,6 +1717,11 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
                 mem_put_seg(c, seg_idx, (uint16_t)addr, w, reg_get(cpu, 0, w));
             }
         } else {
+            if (md.bits == 64 && md.seg_override == 4) {
+                addr += c->fs_base;
+            } else if (md.bits == 64 && md.seg_override == 5) {
+                addr += c->gs_base;
+            }
             if (op == 0xA0 || op == 0xA1) {
                 reg_set(cpu, 0, w, mem_get(c, addr, w));
             } else {
@@ -2722,11 +2741,12 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             r = EXEC_ERR_UNSUPPORTED; /* non-lockable 0F opcode (ADR-0290 D2) */
             goto done;
         }
-        if (md.rep != 0 && !((md.rep == 1 && (cc == 0xB8 || cc == 0xBC || cc == 0xBD ||
-                                              cc == 0x38 || cc == 0x1E || cc == 0xC7)) ||
-                             (md.rep == 2 && cc == 0x38))) {
-            r = EXEC_ERR_UNSUPPORTED; /* F3/F2 0F only for Phase 10/11/12 opcodes
-                                         (ADR-0292/0293/0294) */
+        if (md.rep != 0 &&
+            !((md.rep == 1 && (cc == 0xB8 || cc == 0xBC || cc == 0xBD || cc == 0x38 || cc == 0x1E ||
+                               cc == 0xC7 || cc == 0xAE)) ||
+              (md.rep == 2 && cc == 0x38))) {
+            r = EXEC_ERR_UNSUPPORTED; /* F3/F2 0F only for Phase 10/11/12/16 opcodes
+                                         (ADR-0292/0293/0294/0316) */
             goto done;
         }
         if (cc == 0xA2) { /* CPUID (SDM Vol.2 CPUID); requires i486 */
@@ -3465,6 +3485,31 @@ static ExecResult exec_step_core(ExecCpu *cpu) {
             mod = (mb >> 6) & 3;
             reg = ((mb >> 3) & 7) | (md.rex_r ? 8 : 0);
             rm_idx = (mb & 7) | (md.rex_b ? 8 : 0);
+            if (md.rep == 1 && mod == 3 && ((mb >> 3) & 7) <= 3) {
+                /* F3 0F AE /0..3: RDFSBASE/RDGSBASE/WRFSBASE/WRGSBASE (ADR-0316 D2). */
+                int raw_reg = (mb >> 3) & 7;
+                int w = md.rex_w ? 8 : 4;
+                if (md.bits != 64) {
+                    r = EXEC_ERR_UNSUPPORTED;
+                    goto done;
+                }
+                GATE_FEAT(CPU_FEAT_FSGSBASE);
+                FETCH8(mb);
+                if (raw_reg == 0) {
+                    reg_set(cpu, rm_idx, w, c->fs_base);
+                } else if (raw_reg == 1) {
+                    reg_set(cpu, rm_idx, w, c->gs_base);
+                } else if (raw_reg == 2) {
+                    c->fs_base = reg_get(cpu, rm_idx, w);
+                } else {
+                    c->gs_base = reg_get(cpu, rm_idx, w);
+                }
+                break;
+            }
+            if (md.rep != 0) {
+                r = EXEC_ERR_UNSUPPORTED; /* F3 0F AE only for FSGSBASE (ADR-0316 D2) */
+                goto done;
+            }
             if (mod == 3 && (reg == 5 || reg == 6 || reg == 7) && rm_idx == 0) {
                 /* LFENCE (E8), MFENCE (F0), SFENCE (F8) */
                 GATE_FEAT(CPU_FEAT_SSE2);
@@ -4122,6 +4167,8 @@ done:
         cpu->n_step_writes = 0;
         memcpy(cpu->gpr, snap_gpr, sizeof snap_gpr);
         memcpy(cpu->seg, snap_seg, sizeof snap_seg);
+        cpu->fs_base = snap_fs_base;
+        cpu->gs_base = snap_gs_base;
         cpu->flags = snap_flags;
         cpu->ip = snap_ip;
         cpu->halted = snap_halted;

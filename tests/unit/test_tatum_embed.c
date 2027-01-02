@@ -3320,6 +3320,70 @@ static void cpu_phase15_public_contract(void) {
     }
 }
 
+static void cpu_phase16_public_contract(void) {
+    /* ADR-0316: FSGSBASE, 64-bit FS:/GS: overrides, and versioned TatumEmbedCpuState. */
+    static const uint8_t code[] = {
+        0xF3, 0x48, 0x0F, 0xAE, 0xD0,                         /* wrfsbase rax */
+        0x64, 0x48, 0x89, 0x1C, 0x25, 0x08, 0x00, 0x00, 0x00, /* mov [fs:8], rbx */
+        0xF3, 0x48, 0x0F, 0xAE, 0xC9,                         /* rdgsbase rcx */
+    };
+    TatumEmbedCpuConfig cfg;
+    TatumEmbedCpu *cpu;
+    TatumEmbedCpuState st, old_st;
+    uint64_t val = 0;
+    uint8_t buf[8];
+    size_t old_sz = offsetof(TatumEmbedCpuState, fs_base);
+
+    tatum_embed_cpu_config_init(&cfg);
+    cfg.bits = 64;
+    cfg.org = 0x100;
+    cfg.cpu_profile = "excavator";
+    cpu = tatum_embed_cpu_create(&cfg);
+    CHECK(cpu != NULL);
+    CHECK_I64(tatum_embed_cpu_load_image(cpu, code, sizeof code), 0);
+
+    tatum_embed_cpu_state_init(&st);
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &st), 0);
+    CHECK_I64(st.fs_base, 0ULL);
+    CHECK_I64(st.gs_base, 0ULL);
+
+    st.gs_base = 0x5000ULL;
+    CHECK_I64(tatum_embed_cpu_set_state(cpu, &st), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_AX, 0, 0x2000ULL), 0);
+    CHECK_I64(tatum_embed_cpu_reg_set(cpu, TATUM_EMBED_REG_BX, 0, 0x1122334455667788ULL), 0);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_step(cpu), TATUM_EMBED_EXEC_OK);
+    CHECK_I64(tatum_embed_cpu_reg_get(cpu, TATUM_EMBED_REG_CX, 0, &val), 0);
+    CHECK_I64(val, 0x5000ULL);
+    CHECK_I64(tatum_embed_cpu_mem_read(cpu, 0x2008ULL, buf, 8), 0);
+    CHECK_I64(buf[0], 0x88);
+    CHECK_I64(buf[7], 0x11);
+
+    /* Smaller struct_size compatibility: trailing fs_base/gs_base untouched on get, 0 on set. */
+    memset(&old_st, 0xAA, sizeof old_st);
+    old_st.struct_size = old_sz;
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &old_st), 0);
+    CHECK_I64(old_st.struct_size, old_sz);
+    CHECK_I64(old_st.fs_base, 0xAAAAAAAAAAAAAAAAULL);
+    CHECK_I64(tatum_embed_cpu_set_state(cpu, &old_st), 0);
+    tatum_embed_cpu_state_init(&st);
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &st), 0);
+    CHECK_I64(st.fs_base, 0ULL);
+    CHECK_I64(st.gs_base, 0ULL);
+
+    /* Reset clears fs_base/gs_base. */
+    st.fs_base = 0x1234ULL;
+    st.gs_base = 0x5678ULL;
+    CHECK_I64(tatum_embed_cpu_set_state(cpu, &st), 0);
+    CHECK_I64(tatum_embed_cpu_reset(cpu, 0x100), 0);
+    tatum_embed_cpu_state_init(&st);
+    CHECK_I64(tatum_embed_cpu_get_state(cpu, &st), 0);
+    CHECK_I64(st.fs_base, 0ULL);
+    CHECK_I64(st.gs_base, 0ULL);
+    tatum_embed_cpu_free(cpu);
+}
+
 static void run_tests(void) {
     asm_basic_tatum_spans_and_options();
     asm_dialects_nasm_masm_asm86();
@@ -3350,6 +3414,7 @@ static void run_tests(void) {
     cpu_phase13_public_contract();
     cpu_phase14_public_contract();
     cpu_phase15_public_contract();
+    cpu_phase16_public_contract();
 }
 
 TEST_MAIN()

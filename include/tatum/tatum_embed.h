@@ -310,6 +310,8 @@ typedef struct {
     int halted;
     uint64_t insn_count;
     uint64_t cycle_count;
+    uint64_t fs_base; /* 64-bit FS segment base (ADR-0316 D1) */
+    uint64_t gs_base; /* 64-bit GS segment base (ADR-0316 D1) */
 } TatumEmbedCpuState;
 
 /* Zeroes the struct and sets struct_size = sizeof(TatumEmbedCpuState). */

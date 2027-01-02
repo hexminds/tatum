@@ -746,6 +746,8 @@ int tatum_embed_cpu_get_state(const TatumEmbedCpu *cpu, TatumEmbedCpuState *stat
     full.halted = cpu->cpu.halted ? 1 : 0;
     full.insn_count = cpu->cpu.insn_count;
     full.cycle_count = cpu->cpu.cycle_count;
+    full.fs_base = cpu->cpu.fs_base;
+    full.gs_base = cpu->cpu.gs_base;
     memcpy(state, &full, n);
     if (req != 0 && n >= sizeof(size_t)) {
         state->struct_size = req; /* keep caller's smaller prefix size */
@@ -780,5 +782,7 @@ int tatum_embed_cpu_set_state(TatumEmbedCpu *cpu, const TatumEmbedCpuState *stat
     cpu->cpu.halted = full.halted != 0;
     cpu->cpu.insn_count = full.insn_count;
     cpu->cpu.cycle_count = full.cycle_count;
+    cpu->cpu.fs_base = full.fs_base;
+    cpu->cpu.gs_base = full.gs_base;
     return 0;
 }
