@@ -5,24 +5,26 @@
 
 ## Overview
 
-- **Task cards**: 552 (Done 552)
+- **Task cards**: 553 (Confirmed 1, Done 552)
 - **Sessions**: 549 (latest: [SESSION-20270102-28](sessions/SESSION-20270102-28.md))
-- **ADRs**: 323
+- **ADRs**: 324
 - **Open bugs**: 0 (none)
 
 ## Active Task Cards
 
-None.
+| Card | Status | Level | Title |
+| --- | --- | --- | --- |
+| [TC-554](../tracking/task-cards/TC-554-exec-m1-modular-split-and-bochs-diff.md) | Confirmed | L1 | System-mode M1: split src/exec.c into internal modules and add optional Bochs diff harness |
 
 ## Recent 5 Task Cards
 
 | Card | Status | Level | Created | Title |
 | --- | --- | --- | --- | --- |
+| [TC-554](../tracking/task-cards/TC-554-exec-m1-modular-split-and-bochs-diff.md) | Confirmed | L1 | 2027-01-02 | System-mode M1: split src/exec.c into internal modules and add optional Bochs diff harness |
 | [TC-553](../tracking/task-cards/TC-553-headless-c11-embedding-api-phase23-jcc16-movnti-ud.md) | Done | L2 | 2027-01-02 | Embedding API Phase 23: near Jcc rel16, MOVNTI, and UD0/UD1 |
 | [TC-552](../tracking/task-cards/TC-552-headless-c11-embedding-api-phase22-legacy-int-lss.md) | Done | L2 | 2027-01-02 | Embedding API Phase 22: legacy 16/32-bit integer completion and real-mode LSS |
 | [TC-551](../tracking/task-cards/TC-551-headless-c11-embedding-api-phase21-bcd-adjust.md) | Done | L2 | 2027-01-02 | Embedding API Phase 21: 8086 BCD/decimal adjust |
 | [TC-550](../tracking/task-cards/TC-550-headless-c11-embedding-api-phase20-lds-les-ins-outs.md) | Done | L2 | 2027-01-02 | Embedding API Phase 20: real-mode LDS/LES and INS/OUTS |
-| [TC-549](../tracking/task-cards/TC-549-headless-c11-embedding-api-phase19-far-control-flow.md) | Done | L2 | 2027-01-02 | Embedding API Phase 19: real-mode far CALL/JMP/RET |
 
 ## Recent 5 Sessions
 

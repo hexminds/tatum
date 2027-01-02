@@ -1,7 +1,7 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2027-01-02
@@ -687,3 +687,32 @@ lock movnti [ebx], eax  ; F0 0F C3 03 -> EXEC_ERR_UNSUPPORTED
 ```
 
 - **Close-out backfill**: implemented in `src/exec.c`; unit tests in `tests/unit/test_exec.c` (`phase23_jcc_rel16`, `phase23_movnti`, `phase23_ud0_ud1`, 6990 checks) and `tests/unit/test_tatum_embed.c` (`cpu_phase23_public_contract`, 1634 checks); no new diagnostic codes, `ExecResult` values, or CLI options.
+
+### 7.22 System-mode x86-64 emulation scope (M0–M5) and isolated PC device bus — `ADR-0324`
+
+- **Background and problem**: After `ADR-0323` (Phase 23 / `TC-553`), `src/exec.c` reached 4,984 lines while `docs/design-execution-engine.md` §1.2 still excluded protected mode, paging, long-mode system state, and PC chipset devices. Validating 32-bit protected-mode and 64-bit long-mode kernels deterministically without external emulators requires an L3 scope boundary that preserves Apache-2.0 licensing, pure C11 zero-dependency builds (`INV-05`), and cross-platform determinism (`INV-08`).
+- **Alternatives compared**: porting Bochs C++ directly (rejected: LGPL-2.1+ vs Apache-2.0, C++/GUI dependencies violate `INV-05`, global mutable state breaks reentrancy and `step_writes` rollback); porting QEMU CPU/TCG (rejected: GPL-2.0, TCG/JIT violates `INV-08`, GLib/QOM violates `INV-05`, lazy flags/`setjmp` complicate atomic rollback); putting PC devices inside `src/exec.c` (rejected: bloats `tatum_core` and breaks CPU-only embedding); pulling M6 (x87/SSE/AVX SoftFloat) into the initial scope (rejected: 8–16+ weeks of orthogonal work).
+- **Conclusion and rationale**: approve clean-room pure-C11 system-mode emulation across **M0–M5** (M1 module split + optional Bochs black-box diff; M2 32-bit protected mode & unified exceptions; M3 paging 32/PAE/4-level; M4 64-bit long-mode system state; M5 isolated PC chipset/bus under `src/emu/` as a separate CMake target `tatum_emu`). Normative truth is the Intel SDM; local Bochs and QEMU sources are read-only reference only (never copied). M6 (x87/SSE/AVX) stays deferred. To be tracked starting with `TC-554` (M1, 2027-01-02).
+- **Positive example (pure C11 device bus callback contract, no global state)**:
+
+```c
+typedef struct EmuDevOps {
+    uint32_t (*read)(void *user, uint64_t addr, int width);
+    void (*write)(void *user, uint64_t addr, int width, uint32_t val);
+    void (*tick)(void *user, uint64_t cycles);
+    void (*reset)(void *user);
+} EmuDevOps;
+
+/* Wired into ExecCpu through existing port/mem/IRQ hooks. */
+```
+
+- **Negative example (forbidden copyleft/JIT/global coupling)**:
+
+```c
+/* WRONG: copying LGPL/GPL code, using host clocks, or adding JIT/GLib */
+#include <glib.h>
+#include <time.h>
+static ExecCpu g_cpu;   /* breaks reentrancy & INV-08 */
+```
+
+- **Close-out backfill**: pending M0–M5 implementation (`ADR-0324` accepted 2027-01-02; M1 task card `TC-554` drafted).
